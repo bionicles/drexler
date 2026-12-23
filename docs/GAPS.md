@@ -68,7 +68,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** A car whose shape is computed, cut into blocks, and weighed from each material's density and fill.
 
-- **Missing:** It is not crash-tested, and the energy-cell and motor blocks are stand-ins without a designed interior. The strength we give for hollow blocks is that of their material. Thin struts buckle sooner, and the joints between blocks bear far less than the blocks. Materials that expand differently when they warm up can also peel off each other. At 1,350 kilograms our car is no lighter than one made of steel, though the book's prices count on a light one.
+- **Missing:** It is not crash-tested, and the energy-cell and motor blocks are stand-ins without a designed interior. The strength that we give for a block is what its struts bear under pressure before they buckle. The joints between blocks bear far less when they are pulled. Materials that expand differently when they warm up can also peel off each other. At 1,350 kilograms our car is no lighter than one made of steel, though the book's prices count on a light one.
 - **Closes with:** Structural analysis of the block lattice, with its joints; real designs for each functional block; and a lighter car.
 
 ## Microblocks

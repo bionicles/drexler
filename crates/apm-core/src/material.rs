@@ -234,8 +234,8 @@ impl Material {
 }
 
 /// A stretch-dominated octet-truss lattice: Deshpande, Fleck & Ashby, *J. Mech. Phys. Solids* 49
-/// (2001) 1747. Effective stiffness and strength fall only linearly with fill, which is why
-/// light parts can still be stiff.
+/// (2001) 1747. Effective stiffness falls only linearly with fill, which is why light parts can
+/// still be stiff. Strength does too, until the struts get so thin that they buckle.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Lattice {
     density: f64,
@@ -254,9 +254,18 @@ impl Lattice {
     pub fn modulus(&self) -> f64 {
         self.modulus * self.blend(9.0)
     }
-    /// Effective strength, Pa: σ·ρ̄/3 for a truss, blending to the solid value when full.
+    /// Effective strength under pressure, Pa: σ·ρ̄/3 for a truss, blending to the solid value when full. What its struts
+    /// bear is the strength of the solid or the stress at which they buckle, whichever is less. Joints between blocks
+    /// are another matter: see [`crate::joint`].
     pub fn strength(&self) -> f64 {
-        self.strength * self.blend(3.0)
+        let truss = self.fill / 3.0 * self.strength.min(self.buckling());
+        truss + (self.fill * self.strength - truss) * self.solidity()
+    }
+    /// Stress at which a strut buckles, Pa: Euler's π²E/4·(a/l)², with the slenderness that goes with the fill, ρ̄ =
+    /// 6√2π·(a/l)². As if its ends could turn freely. If they can't, it bears up to four times that.
+    fn buckling(&self) -> f64 {
+        use std::f64::consts::{PI, SQRT_2};
+        PI * self.modulus * self.fill / (24.0 * SQRT_2)
     }
     /// Fill at which the lattice would reach a target modulus: the "programme" for a block.
     pub fn fill_for_modulus(&self, target: f64) -> f64 {
@@ -267,11 +276,14 @@ impl Lattice {
         }
         high
     }
-    /// The truss law ρ̄/n holds below ~30 % fill; above it we interpolate to the solid (our choice).
+    /// The truss law ρ̄/n, blending to the solid.
     fn blend(&self, n: f64) -> f64 {
         let truss = self.fill / n;
-        let solid = ((self.fill - 0.3) / 0.7).clamp(0.0, 1.0).powi(2);
-        truss + (self.fill - truss) * solid
+        truss + (self.fill - truss) * self.solidity()
+    }
+    /// Truss laws hold below ~30 % fill; above it we interpolate to the solid (our choice).
+    fn solidity(&self) -> f64 {
+        ((self.fill - 0.3) / 0.7).clamp(0.0, 1.0).powi(2)
     }
 }
 
@@ -295,10 +307,14 @@ mod tests {
     }
 
     #[test]
-    fn five_percent_frame_beats_steel_per_kilogram_in_strength() {
+    fn five_percent_frame_beats_steel_per_kilogram_even_though_it_buckles() {
         let frame = MaterialId::Frame.get().lattice(0.05);
+        assert!((75e6..90e6).contains(&frame.strength()), "{} Pa", frame.strength());
         let steel = 1.0e9 / 7850.0;
-        assert!(frame.strength() / frame.density() > 10.0 * steel);
+        assert!((3.0..4.0).contains(&(frame.strength() / frame.density() / steel)));
+        // Thicker struts do not buckle.
+        let dense = MaterialId::Frame.get().lattice(0.3);
+        assert!((dense.strength() / (20e9 * 0.3 / 3.0) - 1.0).abs() < 1e-9);
     }
 
     #[test]
