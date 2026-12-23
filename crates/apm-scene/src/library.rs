@@ -165,25 +165,22 @@ pub struct MillKit {
 
 impl MillKit {
     fn build(assets: &mut Assets) -> Self {
-        // From afar, a drum has its tools on.
-        let armed = || {
-            let end = mill::DRUM - mill::TOOL;
-            let cone = |z| Shape::limb(Vec3::X * end, Vec3::X * mill::DRUM, 0.66, 0.12).at(Vec3::Z * z);
-            let tools = Shape::union(mill::rows().map(|z| cone(z).around(Vec3::Z, mill::TIPS)));
-            [mill::drum(), vec![(tools, Paint::Tool)]].concat()
-        };
         let near = [mill::rotor(), mill::axle(), mill::drum(), mill::roller(), mill::shaft()];
-        let far = [mill::rotor(), mill::axle(), armed(), mill::roller(), mill::shaft()];
         let groups = parallel((0..near.len()).collect(), |n| carve_all(near[n].clone()));
-        let mut solid = |parts: Vec<(Shape, Paint)>, detail: Detail| {
-            let solids = layered(parts.into_iter().map(|(shape, paint)| shape.painted(paint)).collect());
-            assets.plain(Mesh::of(&solids, detail))
+        let mesh_of = |parts: Vec<(Shape, Paint)>, detail: Detail| {
+            Mesh::of(&layered(parts.into_iter().map(|(shape, paint)| shape.painted(paint)).collect()), detail)
         };
-        let meshes = far.map(|parts| {
-            let rough = [(0.24, 0.08), (0.40, 0.30)].map(|(cell, tolerance)| Detail { cell, tolerance });
-            rough.map(|detail| solid(parts.clone(), detail))
-        });
-        let bulkhead = solid(mill::bulkhead(), Detail { cell: 0.4, tolerance: 0.14 });
+        // Solids for when atoms are too small to be seen, and how many sides the tools of the drum have there.
+        let levels = [(Detail { cell: 0.30, tolerance: 0.15 }, 7), (Detail { cell: 0.45, tolerance: 0.40 }, 4)];
+        let mut meshes = near.map(|parts| levels.map(|(detail, _)| mesh_of(parts.clone(), detail)));
+        const DRUM: usize = 2;
+        // The sockets are hidden under the tools.
+        meshes[DRUM][1] = mesh_of(mill::drum()[..1].to_vec(), levels[1].0);
+        for (mesh, (_, sides)) in meshes[DRUM].iter_mut().zip(levels) {
+            mill::tools(sides).for_each(|tool| mesh.append(&tool));
+        }
+        let meshes = meshes.map(|levels| levels.map(|mesh| assets.plain(mesh)));
+        let bulkhead = assets.plain(mesh_of(mill::bulkhead(), Detail { cell: 0.4, tolerance: 0.14 }));
         let half = Vec3::splat(0.5);
         let mesh = Mesh::cuboid(Aabb::centered(Vec3::ZERO, half), Paint::Ivory, &[]);
         let slab = assets.mesh(MeshAsset { mesh, half, structure: Structure::None });

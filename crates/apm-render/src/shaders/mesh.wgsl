@@ -6,7 +6,7 @@ struct MeshInfo { half: vec3f, structure: f32 }; // structure: 0, or 1 + plain s
 @group(1) @binding(1) var<storage, read> infos: array<MeshInfo>;
 
 struct Varying {
-  @builtin(position) clip: vec4f,
+  @builtin(position) @invariant clip: vec4f,
   @location(0) view: vec3f,
   @location(1) normal: vec3f,
   @location(2) local: vec3f,           // position in the block's box, −1…1
@@ -111,13 +111,29 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
   return color * (1.0 - 0.42 * line);
 }
 
+// Whether the ninth of the block that `local` is in has been left out.
+fn is_missing(i: Instance, local: vec3f) -> bool {
+  let cell = vec3u(clamp(floor((local * 0.5 + 0.5) * 3.0), vec3f(0.0), vec3f(2.0)));
+  return ((i.cells >> (cell.x + 3u * cell.y + 9u * cell.z)) & 1u) == 0u;
+}
+
+// Where a line of sight goes, relative to the eye, but along the axes of the scene.
+fn unturned(view: vec3f) -> vec3f {
+  return view * mat3x3f(G.view_from_world[0].xyz, G.view_from_world[1].xyz, G.view_from_world[2].xyz);
+}
+
+// Finds what is nearest, so that atoms are only looked up there.
+@fragment
+fn nearest(v: Varying) {
+  if (is_missing(instances[v.instance], v.local) || near_hole(unturned(v.view))) { discard; }
+}
+
 @fragment
 fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
   let i = instances[v.instance];
   // All derivatives come before any discard.
   let worked = blockwork(G.palette[v.paint].rgb, v.paint, v.local, v.local_normal, v.structure, seam_strength(i), v.length);
-  let cell = vec3u(clamp(floor((v.local * 0.5 + 0.5) * 3.0), vec3f(0.0), vec3f(2.0)));
-  if (((i.cells >> (cell.x + 3u * cell.y + 9u * cell.z)) & 1u) == 0u) { discard; }
+  if (is_missing(i, v.local)) { discard; }
 
   var normal = normalize(v.normal);
   var albedo = worked;
@@ -129,10 +145,9 @@ fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
   if (G.grain.x > 0.0) {
     var m = axes(i);
     m = mat3x3f(normalize(m[0]), normalize(m[1]), normalize(m[2]));
-    let sight = normalize(v.view) * mat3x3f(G.view_from_world[0].xyz, G.view_from_world[1].xyz, G.view_from_world[2].xyz);
+    let world = unturned(v.view);
     let pixels = 0.5 * G.viewport.y / (G.lens.y * -v.view.z * G.grain.x);
-    let world = v.view * mat3x3f(G.view_from_world[0].xyz, G.view_from_world[1].xyz, G.view_from_world[2].xyz);
-    let seen = grain_at(v.nanometres, sight * m, normalize(v.local_normal), pixels, world);
+    let seen = grain_at(v.nanometres, normalize(world) * m, normalize(v.local_normal), pixels, world);
     if (seen.tint.y < 0.0) { discard; }
     normal = normalize((G.view_from_world * vec4f(m * seen.normal, 0.0)).xyz);
     albedo = mix(albedo, mix(albedo, vec3f(1.0), seen.tint.x) * seen.tint.y, seen.tint.z);

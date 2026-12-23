@@ -20,6 +20,15 @@ fn in_hole(p: vec3f) -> bool {
   return false;
 }
 
+// Whether `p` is so close to one of those places that it takes a closer look to tell.
+fn near_hole(p: vec3f) -> bool {
+  for (var i = 0u; i < u32(G.grain.z); i++) {
+    let away = (p - G.holes[i].xyz) * G.grain.x;
+    if (length(away.xz) < 1.2 * G.holes[i].w + 0.6 && abs(away.y) < 1.2) { return true; }
+  }
+  return false;
+}
+
 // What a line of sight along `ray` meets at `p` on a face with normal `n`. All in the object's axes and nanometres;
 // `pixels` is how many of them a nanometre covers, and `world` is the same place seen from the eye. A negative brightness
 // means that there is nothing here.
@@ -42,7 +51,9 @@ fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f) -> Grain 
   let holed = axis == 1u && G.grain.z > 0.0;
   if (holed && up < 0.0 && in_hole(world)) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
   // A flat line of sight passes over several atoms before it is as deep as their middles, and may graze any of them.
-  let looks = u32(clamp(ceil(hydrogen / -sight.z / 0.16), 1.0, 5.0));
+  // Atoms of a few pixels do not need as many looks.
+  let most = clamp(pixels * hydrogen, 1.0, 5.0);
+  let looks = u32(clamp(ceil(hydrogen / -sight.z / 0.16), 1.0, most));
   var nearest = 1e9;
   var recorded = false;
   var normal = vec3f(0.0, 0.0, 1.0);

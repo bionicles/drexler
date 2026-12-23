@@ -7,10 +7,13 @@
 //! Carved shapes describe where atom *centres* may be, so gaps are wider than they look by about an atom's radius on
 //! each side.
 
-use glam::Vec3;
+use std::f32::consts::TAU;
+
+use glam::{Vec2, Vec3};
 
 use crate::{
     crystal::{Atom, DIAMOND},
+    mesh::Mesh,
     palette::Paint,
     shape::Shape,
 };
@@ -84,6 +87,17 @@ pub fn drum() -> Vec<(Shape, Paint)> {
             .around(Vec3::Z, TIPS)
     });
     vec![(tube, Paint::Coral), (Shape::union(sockets), Paint::Mustard)]
+}
+
+/// The tools of a drum as simple spikes with so many sides, for when nobody can see their atoms.
+pub fn tools(sides: u32) -> impl Iterator<Item = Mesh> {
+    let around = (0..TIPS).map(|tip| Vec2::from_angle(TAU * tip as f32 / TIPS as f32).extend(0.0));
+    around.flat_map(move |out| {
+        rows().map(move |z| {
+            let ends = [DRUM - TOOL - 0.15, DRUM].map(|reach| out * reach + Vec3::Z * z);
+            Mesh::spike(ends, [0.80, 0.14], sides, Paint::Tool)
+        })
+    })
 }
 
 /// A roller that takes molecules from the duct, axis along z. Its pockets are snug around a molecule lying along the

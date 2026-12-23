@@ -41,6 +41,9 @@ pub const HERO: usize = 5;
 const SLIDE: f32 = 0.825 - STAND;
 /// Chambers narrower than this many pixels are left out; the wall's relief stands in for them.
 const SMALLEST: f32 = 32.0;
+/// The feeders of a chamber that stands behind another can only be seen through two hatches in a row. They count as so
+/// much narrower than they are.
+const SECLUDED: f32 = 0.3;
 /// Width at which a chamber's contents have fully emerged from the haze.
 const CLEAR: f32 = 90.0;
 
@@ -197,6 +200,8 @@ pub struct Place {
     stretch: f32,
     /// Which chamber of the factory this is.
     number: u32,
+    /// Whether it stands behind another one, so that it can only be seen through a hatch.
+    is_behind: bool,
 }
 
 /// Reflection that swaps the direction of flow.
@@ -263,6 +268,7 @@ impl Place {
             at: self.point(feeder_center(hatch)),
             scale: self.scale / RATIO as f32,
             number: feeder_number(self.number, hatch),
+            is_behind: self.is_behind || hatch % RATIO != RATIO - 1,
             ..*self
         }
     }
@@ -644,7 +650,7 @@ impl Moment {
             let fixed = self.about.unwrap_or(limit);
             let shift = (limit - fixed) * (RATIO as f64).powf(zoom) as f32;
             let at = shift + (self.site.origin - limit) * scale - (self.eye - fixed);
-            Place { at, scale, mirrored: self.site.mirrored, stretch: 1.0, number }
+            Place { at, scale, mirrored: self.site.mirrored, stretch: 1.0, number, is_behind: false }
         };
         let in_works = |stage: i32| stage >= self.stages;
         match (self.in_works(), in_works(stage)) {
@@ -1042,8 +1048,8 @@ impl<'w> Painter<'w> {
             // Its floor and ceiling keep the light off what is in view.
             self.hull(place, haze);
         }
-        // How wide its feeders are, more or less. All nine appear together.
-        let feeders = width / RATIO as f32;
+        // How wide its feeders are, more or less. All nine appear together: later, if there is little to see of them.
+        let feeders = width / RATIO as f32 * if place.is_behind { SECLUDED } else { 1.0 };
         if feeders < SMALLEST {
             let [frames, dark] = self.kits.fixtures.mosaic;
             self.out.draw(frames, place.instance(slot::FEEDERS, Affine3A::IDENTITY));
@@ -1540,7 +1546,8 @@ pub mod oven;
 mod tests {
     use super::*;
 
-    const OUTERMOST: Place = Place { at: Vec3::ZERO, scale: 1.0, mirrored: false, stretch: 1.0, number: 0 };
+    const OUTERMOST: Place =
+        Place { at: Vec3::ZERO, scale: 1.0, mirrored: false, stretch: 1.0, number: 0, is_behind: false };
 
     /// Outlines are drawn between things whose tags differ by more than the picture's detail buffer rounds away.
     #[test]

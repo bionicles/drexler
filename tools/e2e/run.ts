@@ -1,7 +1,8 @@
 // Tests the built page in a real browser:
 //
 //   bun run.ts checks                          does it work?
-//   bun run.ts speed [card=weak]               how fast is it, perhaps on the weaker graphics card?
+//   bun run.ts speed [card=weak] [pace=screen] [t=250,265]
+//                                              how fast is it, perhaps on the weaker graphics card, or without haste?
 //   bun run.ts shots [screens=phone,desktop] [scenes=intro,t90] [scheme=dark]
 //
 // Add `chrome=linux` or `chrome=windows` to choose the browser. Build the page first.
@@ -21,13 +22,14 @@ const url = `http://localhost:${site.port}${BASE}`;
 await Bun.sleep(1500);
 
 // To measure speed, let frames come as fast as they can be drawn.
-const flags = task === "speed" ? ["--disable-frame-rate-limit", "--disable-gpu-vsync"] : [];
+const gentle = choice.pace === "screen";
+const flags = task === "speed" && !gentle ? ["--disable-frame-rate-limit", "--disable-gpu-vsync"] : [];
 if (choice.card === "weak") flags.push("--force_low_power_gpu");
 const browser = openChrome(flags, choice.chrome as Side | undefined);
 let failures = 0;
 try {
   if (task === "checks") failures = await checks(browser, url);
-  else if (task === "speed") await speed(browser, url);
+  else if (task === "speed") await speed(browser, url, gentle, choice.t?.split(",").map(Number));
   else if (task === "shots") await shots(browser, url, choice.out ?? `${import.meta.dir}/../../out/e2e`, choice);
   else throw new Error(`no task named ${task}`);
 } finally {

@@ -1,9 +1,9 @@
 //! Triangle meshes from shapes, by dual contouring: flat faces stay flat and edges stay sharp.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, f32::consts::TAU};
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat3, UVec3, Vec3};
+use glam::{Mat3, UVec3, Vec2, Vec3};
 
 use crate::{
     palette::Paint,
@@ -109,6 +109,29 @@ impl Mesh {
             mesh.facet(&[first, first + 1, first + 2, first + 3]);
         }
         mesh.translate(bounds.center());
+        mesh
+    }
+
+    /// A round spike that sticks out of something, in `3 × sides − 2` triangles: from `foot`, which is left open, to
+    /// `tip`, with a radius for each.
+    pub fn spike([foot, tip]: [Vec3; 2], radii: [f32; 2], sides: u32, paint: Paint) -> Self {
+        let out = (tip - foot).normalize();
+        let (u, v) = out.any_orthonormal_pair();
+        let slope = (radii[0] - radii[1]) / foot.distance(tip);
+        let around = (0..sides).map(|side| Vec2::from_angle(TAU * side as f32 / sides as f32));
+        let mut mesh = Self::default();
+        for way in around.map(|way| u * way.x + v * way.y) {
+            let normal = (way + out * slope).normalize();
+            mesh.push(Vertex::new(foot + way * radii[0], normal, paint));
+            mesh.push(Vertex::new(tip + way * radii[1], normal, paint));
+        }
+        for side in 0..sides {
+            let [a, b] = [2 * side, 2 * ((side + 1) % sides)];
+            mesh.indices.extend([a, b, b + 1, a, b + 1, a + 1]);
+        }
+        for side in 2..sides {
+            mesh.indices.extend([1, 2 * side - 1, 2 * side + 1]);
+        }
         mesh
     }
 
@@ -460,6 +483,20 @@ mod tests {
             }
         }
         balance.values().all(|&count| count == 0)
+    }
+
+    #[test]
+    fn a_spike_faces_outwards() {
+        for (foot, tip) in [(Vec3::ZERO, Vec3::X), (Vec3::Y, Vec3::Y - Vec3::Z), (Vec3::X, Vec3::ONE)] {
+            let mesh = Mesh::spike([foot, tip], [0.3, 0.1], 7, Paint::Tool);
+            assert_eq!(mesh.indices.len(), 3 * (3 * 7 - 2));
+            for t in mesh.indices.chunks(3) {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(mesh.vertices[i as usize].position));
+                let middle = (a + b + c) / 3.0;
+                let axis = foot + (tip - foot) * 0.5;
+                assert!((b - a).cross(c - a).dot(middle - axis) > 0.0, "inside out at {middle}");
+            }
+        }
     }
 
     #[test]

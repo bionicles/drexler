@@ -102,7 +102,14 @@ impl Factory {
 
 /// The surroundings of `point`, for drawing things in units of `size`.
 fn around(from: &Eyepoint, point: DVec3, size: f64) -> Place {
-    Place { at: MIRROR * from.sees(point), scale: from.size(size), mirrored: true, stretch: 1.0, number: 0 }
+    Place {
+        at: MIRROR * from.sees(point),
+        scale: from.size(size),
+        mirrored: true,
+        stretch: 1.0,
+        number: 0,
+        is_behind: false,
+    }
 }
 
 impl<'w> Painter<'w> {

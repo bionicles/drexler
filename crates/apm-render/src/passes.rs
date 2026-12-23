@@ -57,6 +57,8 @@ struct Pipelines {
     meshes: wgpu::RenderPipeline,
     /// The same two for layers of blocks.
     cut_shadow: wgpu::RenderPipeline,
+    /// Finds the nearest mesh for every pixel, before anything is worked out for it.
+    nearest: wgpu::RenderPipeline,
     cut: wgpu::RenderPipeline,
     balls: wgpu::RenderPipeline,
     discs: wgpu::RenderPipeline,
@@ -207,15 +209,25 @@ impl Renderer {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let t = &self.targets;
         {
-            let mut pass = begin(&mut encoder, "shadow", &[], Some((&self.shadow, 1.0)));
+            let mut pass = begin(&mut encoder, "shadow", &[], Some((&self.shadow, Some(1.0))));
             pass.set_bind_group(0, &self.globals_group, &[]);
             for (pipeline, cut) in [(&self.pipelines.shadow, false), (&self.pipelines.cut_shadow, true)] {
                 pass.set_pipeline(pipeline);
                 self.geometry.draw_meshes(&mut pass, cut);
             }
         }
+        // Atoms on surfaces take a while to look up, so that is only done for what will be seen.
+        let far = if frame.nanometres > 0.0 {
+            let mut pass = begin(&mut encoder, "nearest", &[], Some((&t.depth, Some(0.0))));
+            pass.set_bind_group(0, &self.globals_group, &[]);
+            pass.set_pipeline(&self.pipelines.nearest);
+            self.geometry.draw_meshes(&mut pass, false);
+            None
+        } else {
+            Some(0.0)
+        };
         {
-            let mut pass = begin(&mut encoder, "surface", &[&t.albedo, &t.detail], Some((&t.depth, 0.0)));
+            let mut pass = begin(&mut encoder, "surface", &[&t.albedo, &t.detail], Some((&t.depth, far)));
             pass.set_bind_group(0, &self.globals_group, &[]);
             for (pipeline, cut) in [(&self.pipelines.meshes, false), (&self.pipelines.cut, true)] {
                 pass.set_pipeline(pipeline);
@@ -248,11 +260,12 @@ fn internal(output: (u32, u32), quality: Quality) -> (u32, u32) {
     (scale(output.0), scale(output.1))
 }
 
+/// Begins a pass that draws into `colors`, from nothing, and `depth`: from a value everywhere, or from what is there.
 fn begin<'a>(
     encoder: &'a mut wgpu::CommandEncoder,
     label: &str,
     colors: &[&wgpu::TextureView],
-    depth: Option<(&wgpu::TextureView, f32)>,
+    depth: Option<(&wgpu::TextureView, Option<f32>)>,
 ) -> wgpu::RenderPass<'a> {
     let colors: Vec<_> = colors
         .iter()
@@ -273,7 +286,10 @@ fn begin<'a>(
         color_attachments: &colors,
         depth_stencil_attachment: depth.map(|(view, clear)| wgpu::RenderPassDepthStencilAttachment {
             view,
-            depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store }),
+            depth_ops: Some(wgpu::Operations {
+                load: clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
+                store: wgpu::StoreOp::Store,
+            }),
             stencil_ops: None,
         }),
         ..Default::default()
@@ -394,11 +410,11 @@ impl Pipelines {
             .build(fragment, &[])
         };
         let depth = Some((wgpu::CompareFunction::GreaterEqual, 0));
-        let meshes = |fragment| {
+        let meshes = |fragment, targets| {
             Builder { depth, ..Builder::new(device, "meshes", &mesh_code) }
                 .layouts(&[&globals_layout, geometry.mesh_layout()])
                 .vertex("vertex", &[Some(vertex.clone())])
-                .build(Some(fragment), &surface)
+                .build(Some(fragment), targets)
         };
         let [balls, discs] = ["ball", "disc"].map(|form| {
             Builder { depth, strip: true, ..Builder::new(device, form, &atom_code) }
@@ -419,8 +435,9 @@ impl Pipelines {
         Self {
             shadow: shadow("shadow_vertex", None),
             cut_shadow: shadow("cut_shadow_vertex", Some("cut_shadow")),
-            meshes: meshes("fragment"),
-            cut: meshes("cut"),
+            meshes: meshes("fragment", &surface),
+            nearest: meshes("nearest", &[]),
+            cut: meshes("cut", &surface),
             balls,
             discs,
             light: image("light", style::LIGHT, LIGHT_INPUTS, LIGHT),
