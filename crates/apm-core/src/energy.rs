@@ -71,6 +71,15 @@ impl EnergyLedger {
     }
 }
 
+/// What `mass` kilograms cost at 2026 prices in the United States, dollars: electricity for bonding, and acetylene, as if
+/// all of it were carbon.
+pub fn price(mass: f64) -> [f64; 2] {
+    const PER_KWH: f64 = 0.0914;
+    const PER_KILOGRAM: f64 = 1.02;
+    const ACETYLENE_FOR_CARBON: f64 = 26.04 / 24.02;
+    [BONDING_PER_KG / KWH * PER_KWH * mass, ACETYLENE_FOR_CARBON * PER_KILOGRAM * mass]
+}
+
 /// At every stage, every gram is lifted once, with the arm that does it, and everything slides in rails and joints. We
 /// assume that nothing is recovered when things stop.
 fn motion(factory: &Factory) -> f64 {
@@ -101,6 +110,14 @@ mod tests {
         assert!((least_bonding() / 9.3e6 - 1.0).abs() < 0.01, "{}", least_bonding());
         assert!((published_steps() / 96e6 - 1.0).abs() < 0.01, "{}", published_steps());
         assert!((3.0..3.5).contains(&(published_steps() / BONDING_PER_KG)));
+    }
+
+    /// What the list of gaps says about the price of the car.
+    #[test]
+    fn c09_the_car_costs_more_than_a_dinner() {
+        let [electricity, acetylene] = price(1352.0);
+        assert!((950.0..1050.0).contains(&electricity), "{electricity}");
+        assert!((1450.0..1550.0).contains(&acetylene), "{acetylene}");
     }
 
     #[test]

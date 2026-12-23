@@ -195,7 +195,7 @@ pub const GAPS: &[Gap] = &[
         chapter: "Bonding",
         evidence: Evidence::Open,
         shown: "On a belt, drums add 54 layers of atoms to each block, one after another. Every drum sets down 90 pairs of atoms on a block, but a full layer takes about 7,500. So each drum you see stands for about eighty.",
-        missing: "Only a single step of each kind is simulated, not a layer, and not how a layer begins, ends or meets an edge. A real layer takes more than the two drums you see: by published reactions, ten to fifteen encounters for each pair of atoms. Some put hydrogen back. Others make the tools ready again: a tool cannot simply let its hydrogen go, and one touch is not enough to load it with carbon.",
+        missing: "Only a single step of each kind is simulated, not a layer, and not how a layer begins, ends or meets an edge. A real layer takes more than the two drums you see: by published reactions, ten to fifteen encounters for each pair of atoms. Some put hydrogen back. Others make the tools ready again. The tools hold hydrogen harder than almost anything does, so the one roller that takes it off here stands for several steps with other tools. One touch is not enough to load carbon either.",
         closes_with: "A complete reaction sequence for one layer of diamond, simulated step by step, and then tried with a scanning probe.",
     },
     Gap {

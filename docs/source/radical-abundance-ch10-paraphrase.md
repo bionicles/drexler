@@ -320,7 +320,7 @@ what remains unproven.
 | C6 | 149 | Next stage: several cycles per second | At equal linear speed we get 0.7 Hz one level down and about 2 Hz two levels down, so "several" holds from the second level. **Discrepancy noted** |
 | C7 | 149 | Main chamber done in under a minute | 30 s |
 | C8 | 149 | Sleeve-and-door cycle excludes contaminants | Animated; not a contamination model |
-| C9 | 149 | Car costs no more than a good dinner | Not modelled (economics) |
+| C9 | 149 | Car costs no more than a good dinner | Not our car. At the book's 30 MJ/kg and 2026 prices: about $1,000 of electricity and $1,500 of acetylene for 1,352 kg. It would take a car about ten times as light, or one made almost wholly from used blocks |
 | C10 | 149 | The car is recycled next door | Disassembly is the exact time-reverse of the assembly schedule |
 | C11 | 149 | No welds, bolts, epoxy or rivets | Dispersion-force joints: see C37 |
 | C12 | 149 | Equal speed ⇒ time, stress and frequency scale with size | Frequency ∝ 1/L at constant v; inertial stress ρv² is size-independent |
@@ -336,7 +336,7 @@ what remains unproven.
 | C22 | 151 | Below microblocks: no robot arms, no local computers | Hard-automation mills replace arms below the threshold |
 | C23 | 151 | Microblock 10²–10³ × molecular diameter, 10⁶–10⁹ × volume, < λ(visible) | 436 nm vs ~0.4 nm: 10³ × and 10⁹ × |
 | C24 | 152 | Functional blocks: motors, gear trains, sensors, computers | Block kinds in the material library |
-| C25 | 152 | Blocks self-align, then bond on contact | Two nanoblocks pull together in molecular dynamics (`apm-md`, scenario `snap`); larger joins are drawn |
+| C25 | 152 | Blocks self-align, then bond on contact | Two nanoblocks pull together in molecular dynamics (`apm-md`, scenario `snap`). Self-alignment works up to a few microns, by published measurements on graphite; larger parts have to be placed exactly |
 | C26 | 152 | Larger blocks = faster; smaller = finer | Trade-off exposed in the planner |
 | C27 | 152 | A warehouse, not more machinery, sits behind the last stage | Modelled |
 | C28 | 153 | Raw → refined → bound → monomer → microblock | The mill's stage order |
@@ -346,7 +346,7 @@ what remains unproven.
 | C32 | 154 | Precision persists if each step is reliable | Yield = (1−ε)ᴺ; required ε computed |
 | C33 | 154 | Tools prepare activated monomers | Reactive MD |
 | C34 | 154 | 1–2-atom monomers suffice for varied materials | Stated |
-| C35 | 154 | 10⁷ encounters/s ÷ 10⁷ atoms ⇒ own mass in ≈ 1 s | Checked: about 1 s for 1–2 atoms per encounter |
+| C35 | 154 | 10⁷ encounters/s ÷ 10⁷ atoms ⇒ own mass in ≈ 1 s | The division is right for 1–2 atoms per encounter. By published chemistry it takes 10 to 15 encounters for each pair of atoms, so several seconds. At a car a day, the mills we drew need only 10⁴ encounters/s |
 | C36 | 154 | A 100× shortfall is still fine | Sensitivity in the planner |
 | C37 | 155 | Dispersion forces hold blocks ≥ a few nm | Hamaker energy ≫ k_BT, checked |
 | C38 | 155 | ≈ 50 steps to a microblock | ~25 monomer steps + ~28 doublings ≈ 53 |
@@ -355,6 +355,6 @@ what remains unproven.
 | C41 | 155 | Lines can build more lines | "Factory" is itself a selectable product |
 | C42 | 156 | Bonding dominates energy; motion and purification are small | Energy ledger by stage |
 | C43 | 156 | Irreversibility costs chemical energy per step | exp(−ΔE/k_BT) error floor |
-| C44 | 156 | ≈ 30 MJ/kg of carbon ≈ 8 kWh ≈ $1 | C + O₂ = 32.8 MJ/kg = 9.1 kWh; 30 MJ = 8.3 kWh |
+| C44 | 156 | ≈ 30 MJ/kg of carbon ≈ 8 kWh ≈ $1 | A comparison with fuel, not a calculation: C + O₂ = 32.8 MJ/kg. Chemistry sets a floor of 9.3; published reaction steps add up to 96. 8.3 kWh cost $0.76 (industry) to $1.52 (households) at 2026 US prices |
 | C45 | 156 | Waste heat pushes mills away from homes | Heat load computed |
 | C46 | 156 | Molecular toll is paid once; assembly afterwards is easy | Block reuse in recycling avoids re-paying it |

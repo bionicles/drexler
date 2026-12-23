@@ -87,6 +87,8 @@ const SETTLING: f32 = 2.5;
 const CARRIED: f32 = TIPS as f32 / 2.0;
 /// Angle from one tool to the next.
 const STEP: f32 = TAU / TIPS as f32;
+/// Beats from the block to the roller that takes hydrogen off the tools: 265 degrees round the drum, on its upstream side.
+const GIVEN: f32 = 265.0 / 360.0 * TIPS as f32;
 /// How far behind the axis of a drum its layer begins to be drawn: behind the tool that is just leaving.
 const EDGE: f32 = 1.9;
 
@@ -272,6 +274,12 @@ pub mod sights {
     pub fn rotors() -> Vec3 {
         Vec3::new(PURE - SPACING, 0.0, ROTORS[0])
     }
+}
+
+/// The axis of the roller that takes the hydrogen off the tools of the drum at `x`.
+fn takeoff_axis(x: f32) -> Vec3 {
+    let turn = GIVEN * STEP;
+    Vec3::new(x, DRUMS + 0.5 * LAYER, 0.0) + (DRUM + POCKET + 0.16) * Vec3::new(turn.sin(), -turn.cos(), 0.0)
 }
 
 /// Where the outer end of a tool is, seen from the axis of its drum, and how it is turned, when the drum has turned by
@@ -693,8 +701,9 @@ impl<'w> Painter<'w> {
                 continue;
             }
             let number = 10 * pair as u32;
-            self.drum(mill, x, DRUMS, number, [kit.tools.loaded, kit.tools.bare]);
-            self.drum(mill, x - 0.5 * PAIR, DRUMS + 0.5 * LAYER, number + 4, [kit.tools.open, kit.tools.used]);
+            self.drum(mill, x, DRUMS, number, [kit.tools.loaded, kit.tools.bare], CARRIED);
+            let used = [kit.tools.open, kit.tools.used];
+            self.drum(mill, x - 0.5 * PAIR, DRUMS + 0.5 * LAYER, number + 4, used, GIVEN);
 
             // The roller turns against the drum below it, pocket on tool: half a beat after another tool met the block.
             let (_, since) = mill.meets(x);
@@ -709,7 +718,7 @@ impl<'w> Painter<'w> {
             // Between two rollers, the floor of the duct.
             let right = if pair == 0 { END } else { x + PAIR - CLEAR };
             self.floor(mill, x + CLEAR, right, 9000 + pair as u32);
-            self.freed(mill, pair);
+            self.takeoff(mill, pair, number + 9);
         }
         self.supply(mill);
         // It begins where the gas comes from the sorting rotors, and is closed at the hatch.
@@ -728,9 +737,9 @@ impl<'w> Painter<'w> {
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), 30_000 + number, block);
     }
 
-    /// A drum whose tools look like the first of `tools` until they have met the block, and then like the second until
-    /// they reach the top.
-    fn drum(&mut self, mill: &Mill, x: f32, y: f32, number: u32, tools: [AtomsId; 2]) {
+    /// A drum whose tools look like the first of `tools` until they have met the block, and then like the second for so many
+    /// beats.
+    fn drum(&mut self, mill: &Mill, x: f32, y: f32, number: u32, tools: [AtomsId; 2], beats: f32) {
         let kit = self.kits.mill;
         let axis = Vec3::new(x, y, 0.0);
         let (met, since) = mill.meets(x);
@@ -753,7 +762,7 @@ impl<'w> Painter<'w> {
             for (row, z) in rows().enumerate() {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
                 if !(recorded && row == front && self.at_work(mill, x, y, z, age, count)) {
-                    let look = tools[usize::from(age >= 0.0)];
+                    let look = tools[usize::from(ago < beats)];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
                 }
                 self.stem(mill, age * STEP, shift, 40_000 + tag + 11 * row as u32);
@@ -881,34 +890,41 @@ impl<'w> Painter<'w> {
         self.molecules(mill, self.kits.mill.acetylene, sharp, poses);
     }
 
-    /// The hydrogen that the first drum of a pair took off. At the top, tools of neighbouring rows let go of theirs, two
-    /// by two, and the molecules leave along the drum, through the back.
-    fn freed(&mut self, mill: &Mill, pair: usize) {
-        /// Beats that a molecule is on its way, and how far it gets in each, nm.
-        const BEATS: i64 = 13;
-        const PACE: f32 = 2.3;
-        let x = placer(pair) - 0.5 * PAIR;
-        let top = Vec3::new(x, DRUMS + 0.5 * LAYER + DRUM, 0.0);
-        let sharp = self.sharpness(mill, top);
+    /// The roller beside the first drum of a pair. It takes the hydrogen off the tools and carries it into a housing, from
+    /// where it leaves through the back.
+    fn takeoff(&mut self, mill: &Mill, pair: usize, number: u32) {
+        /// How much of the roller is under the housing, and how wide that is, nm.
+        const HOUSING: [f32; 2] = [-0.9, -3.0];
+        let drum = placer(pair) - 0.5 * PAIR;
+        let axis = takeoff_axis(drum);
+        // Where tools and pockets meet, seen from the roller. It turns the other way than the drum.
+        let meeting = GIVEN * STEP + 0.5 * PI;
+        let (tool, since) = mill.meets(drum + GIVEN * PITCH);
+        let kit = self.kits.mill;
+        self.part_of_mill(mill, kit.roller, number, turned(meeting - since * STEP, axis));
+        self.bearing(mill, axis.x, [axis.y; 2], number);
+        let (wall, front) = (0.8 - 0.5 * DEPTH * BAY, LONG + 0.3);
+        let half = DRUM - 0.02;
+        let housing = span(
+            Vec3::new(axis.x + HOUSING[1], axis.y - half, wall),
+            Vec3::new(axis.x + HOUSING[0], axis.y + half, front),
+        );
+        self.solid(mill, kit.slab, Some(Paint::Slate), 31_000 + number, housing);
+
+        let sharp = self.sharpness(mill, axis);
         if !mill.is_front || sharp <= MOLECULES_FROM[0] {
             return;
         }
-        // Half a beat after others met the block, tools are at the top.
-        let (met, since) = mill.meets(x - 0.5 * PITCH);
-        let beats = mill.beats.rem_euclid(1e5) as f32;
-        let poses: Vec<_> = (0..BEATS)
-            .flat_map(|n| (0..ROWS as i64 / 2).map(move |couple| (n, couple)))
-            .map(|(n, couple)| {
-                let age = since + n as f32;
-                let seed = 700_000 + seed(met - n, couple, pair);
-                let between = (2.0 * couple as f32 + 1.0 - 0.5 * (ROWS - 1) as f32) * ROW;
-                let loose = ramp(0.0, 1.0, age);
-                let away = Vec3::new(0.5 * (couple - 1) as f32 * loose, 0.22, between - PACE * age * loose);
-                let wander = 0.12 * loose * drift(seed, beats);
-                (seed, Affine3A::from_rotation_translation(tumble(seed, beats), top + away + wander))
+        // Half a turn takes them well into the housing.
+        let poses: Vec<_> = (0..=TIPS as i64 / 2)
+            .flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)))
+            .map(|(n, row, z)| {
+                let angle = meeting - (since + n as f32) * STEP;
+                let at = axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0) + Vec3::Z * z;
+                (700_000 + seed(tool - n, row as i64, pair), Affine3A::from_translation(at))
             })
             .collect();
-        self.molecules(mill, self.kits.mill.hydrogen, sharp, poses);
+        self.molecules(mill, kit.hydrogen, sharp, poses);
     }
 
     /// The sorting rotors, and the gas on both sides of them.
@@ -1111,6 +1127,24 @@ mod tests {
         for x in [START, FIRST, FIRST + 10.0, placer(20) + 3.0, LAST] {
             assert!((reached(arrival(x)) - x).abs() < 0.05, "{x} {}", reached(arrival(x)));
         }
+    }
+
+    /// It has room between the block, the duct and the next drum, and takes each hydrogen where the tool holds it.
+    #[test]
+    fn the_takeoff_roller_fits_and_meets_the_tools() {
+        const HYDROGEN: f32 = 0.106;
+        let drum = Vec3::new(placer(7) - 0.5 * PAIR, DRUMS + 0.5 * LAYER, 0.0);
+        let axis = takeoff_axis(drum.x);
+        assert!(axis.y - DRUM > WORK + 0.2, "{} nm above the block", axis.y - DRUM - WORK);
+        assert!(
+            axis.y + DRUM < DUCT[0] - DUCT[1] - 0.1,
+            "{} nm below the duct",
+            DUCT[0] - DUCT[1] - axis.y - DRUM
+        );
+        assert!(axis.x - 3.0 > placer(8) + DRUM + 1.0);
+        let held = drum + Vec3::from(tool_at(GIVEN * STEP).translation) * (1.0 + HYDROGEN / DRUM);
+        let pocket = axis + (drum - axis).normalize() * POCKET;
+        assert!(held.distance(pocket) < 0.1, "{held} {pocket}");
     }
 
     #[test]
