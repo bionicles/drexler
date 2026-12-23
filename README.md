@@ -7,7 +7,7 @@ all the way down to single atoms. It runs in a browser, on a phone, with WebGPU.
 Thirty seconds is how long it takes to put blocks together that were made before. The mills that make them can only
 be cooled at the pace of about a car a day.
 
-![The factory, the dive, the molecular mill and a carbon dimer being placed on diamond](docs/images/tour.webp)
+![Six moments of the tour: arms putting the car together, smaller chambers feeding larger ones, blocks in stock, a tool pulling a hydrogen atom off diamond, water carrying heat away, and a damaged block turning into gas](docs/images/tour.webp)
 
 Nobody has built this factory. Every part of the simulation says how sure we are of it: see
 [What's real?](docs/GAPS.md), which the app shows too. It is a model on paper, not a digital twin: there is no machine
