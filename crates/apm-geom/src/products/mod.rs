@@ -1,0 +1,242 @@
+//! Things to build. Each product is one function that returns painted solids and where to cut them.
+//!
+//! To add one, write a function returning a [`Product`] and list it in [`Product::catalogue`].
+
+mod car;
+mod drone;
+mod factory;
+mod house;
+mod rocket;
+
+use glam::Vec3;
+
+use crate::{
+    blocks::BlockGrid,
+    shape::{Aabb, Shape, Solid, layered},
+};
+
+/// A design the factory can make.
+#[derive(Clone)]
+pub struct Product {
+    /// Stable identifier.
+    pub id: &'static str,
+    /// Name shown to people.
+    pub name: &'static str,
+    /// Disjoint solids in metres: x is the exit direction, y is up, and the ground is y = 0.
+    pub solids: Vec<Solid>,
+    /// Outer box, m.
+    pub bounds: Aabb,
+    /// How the last stage's parts divide it.
+    pub grid: BlockGrid,
+}
+
+impl Product {
+    /// Assembles a product; `cuts` are the inner cut positions along each axis.
+    fn new(id: &'static str, name: &'static str, solids: Vec<Solid>, cuts: [&[f32]; 3]) -> Self {
+        let solids = layered(solids);
+        let bounds = solids.iter().fold(Aabb::EMPTY, |all, solid| all.union(solid.shape.bounds()));
+        let grid = BlockGrid::new(std::array::from_fn(|a| [&[bounds.min[a]], cuts[a], &[bounds.max[a]]].concat()));
+        Self { id, name, solids, bounds, grid }
+    }
+
+    /// Every product, the book's car first.
+    pub fn catalogue() -> Vec<fn() -> Self> {
+        vec![car::car, drone::drone, house::house, rocket::rocket, factory::factory]
+    }
+
+    /// Longest side, m.
+    pub fn length(&self) -> f32 {
+        self.bounds.size().max_element()
+    }
+}
+
+/// Smoothly interpolated curve through `(x, y)` knots (monotone cubic, so it never overshoots).
+fn curve(knots: &'static [(f32, f32)]) -> impl Fn(f32) -> f32 + Send + Sync + Copy {
+    move |x| {
+        let last = knots.len() - 1;
+        if x <= knots[0].0 {
+            return knots[0].1;
+        }
+        if x >= knots[last].0 {
+            return knots[last].1;
+        }
+        let i = knots.partition_point(|knot| knot.0 <= x) - 1;
+        let secant = |i: usize| (knots[i + 1].1 - knots[i].1) / (knots[i + 1].0 - knots[i].0);
+        let slope = |i: usize| match i {
+            0 => secant(0),
+            i if i == last => secant(last - 1),
+            i if secant(i - 1) * secant(i) <= 0.0 => 0.0,
+            i => 2.0 / (1.0 / secant(i - 1) + 1.0 / secant(i)),
+        };
+        let h = knots[i + 1].0 - knots[i].0;
+        let t = (x - knots[i].0) / h;
+        let (t2, t3) = (t * t, t * t * t);
+        (2.0 * t3 - 3.0 * t2 + 1.0) * knots[i].1
+            + (t3 - 2.0 * t2 + t) * h * slope(i)
+            + (3.0 * t2 - 2.0 * t3) * knots[i + 1].1
+            + (t3 - t2) * h * slope(i + 1)
+    }
+}
+
+/// Farther than any product reaches, m.
+const FAR: f32 = 100.0;
+
+/// Everywhere that the coordinate along `axis` (a unit basis vector) is between two values, for
+/// painting and trimming.
+fn slab(axis: Vec3, from: f32, to: f32) -> Shape {
+    let across = (Vec3::ONE - axis) * FAR;
+    Shape::new(Aabb { min: axis * from - across, max: axis * to + across }, move |p| {
+        let along = p.dot(axis);
+        (from - along).max(along - to)
+    })
+}
+
+/// Shorthand for a point.
+const fn v(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3::new(x, y, z)
+}
+
+/// Moves solids and their decals together.
+fn placed(solids: Vec<Solid>, place: impl Fn(Shape) -> Shape) -> Vec<Solid> {
+    let place_one = |solid: Solid| Solid {
+        shape: place(solid.shape),
+        paint: solid.paint,
+        decals: solid.decals.into_iter().map(|(region, paint)| (place(region), paint)).collect(),
+    };
+    solids.into_iter().map(place_one).collect()
+}
+
+/// Ellipsoid on the origin with the given half-axes.
+fn ellipsoid(radii: Vec3) -> Shape {
+    let deepest = radii.min_element();
+    Shape::new(Aabb::centered(Vec3::ZERO, radii), move |p| {
+        let (level, slope) = ((p / radii).length(), (p / (radii * radii)).length());
+        // First-order distance; it means nothing near the centre, so never claim to be deeper than possible.
+        if level < 0.1 { -deepest } else { (level * (level - 1.0) / slope).max(-deepest) }
+    })
+}
+
+/// Solid of revolution around the x axis between `ends`. `radius(x)` may slope by up to about 1 and is
+/// nowhere more than `widest`.
+fn revolved(ends: [f32; 2], widest: f32, radius: impl Fn(f32) -> f32 + Send + Sync + 'static) -> Shape {
+    let bounds = Aabb { min: v(ends[0], -widest, -widest), max: v(ends[1], widest, widest) };
+    Shape::new(bounds, move |p| {
+        let across = p.y.hypot(p.z) - radius(p.x);
+        across.max(ends[0] - p.x).max(p.x - ends[1])
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use glam::{IVec3, UVec3};
+
+    use super::*;
+    use crate::{Detail, blocks::volumes};
+
+    /// Length, height and width of the space a chamber has for its product, relative to the chamber.
+    const ENVELOPE: Vec3 = Vec3::new(0.609, 0.30, 0.34);
+    /// A feeder chamber is a third as big, with a little room to spare.
+    const FEEDER_ENVELOPE: f32 = 0.38;
+
+    fn each(check: impl Fn(Product)) {
+        Product::catalogue().into_iter().for_each(|make| check(make()));
+    }
+
+    #[test]
+    fn products_travel_lengthwise_and_stand_on_the_ground() {
+        each(|product| {
+            let (id, size) = (product.id, product.bounds.size());
+            assert!(product.bounds.min.y.abs() < 1e-3 * size.x, "{id} floats: {:?}", product.bounds);
+            assert_eq!(size.max_element(), size.x, "{id} is longest sideways: {size}");
+            // Shrunk to fit, it still uses at least two thirds of the length there is.
+            let scale = (ENVELOPE / size).min_element();
+            assert!(scale * size.x > 0.66 * ENVELOPE.x, "{id} is too short for its size: {size}");
+        });
+    }
+
+    #[test]
+    fn all_27_parts_fit_the_chambers_that_make_them() {
+        each(|product| {
+            assert_eq!(product.grid.counts(), UVec3::splat(3), "{}", product.id);
+            let scale = (ENVELOPE / product.bounds.size()).min_element();
+            for at in product.grid.cells() {
+                let share = scale * product.grid.cell(at).size() / ENVELOPE;
+                assert!(share.max_element() < FEEDER_ENVELOPE, "{} part {at} takes {share}", product.id);
+            }
+        });
+    }
+
+    #[test]
+    fn products_are_made_of_real_materials() {
+        each(|product| {
+            let step = product.length() / 100.0;
+            let counted: f64 = volumes(&product.solids, step).iter().map(|(_, volume)| volume).sum();
+            let mut samples = 0;
+            for solid in &product.solids {
+                let bounds = solid.shape.bounds();
+                let n = (bounds.size() / step).ceil().as_uvec3();
+                samples += (0..n.element_product())
+                    .map(|i| {
+                        bounds.min + (UVec3::new(i % n.x, i / n.x % n.y, i / (n.x * n.y)).as_vec3() + 0.5) * step
+                    })
+                    .filter(|&p| solid.shape.distance(p) < 0.0)
+                    .count();
+            }
+            let share = counted / (samples as f64 * f64::from(step).powi(3));
+            assert!(share > 0.9, "{}: only {share:.2} is material", product.id);
+        });
+    }
+
+    #[test]
+    fn every_part_is_one_piece() {
+        let broken: Vec<String> = Product::catalogue()
+            .into_iter()
+            .map(|make| make())
+            .flat_map(|product| {
+                let lumps = |at| (at, lumps(&product, at));
+                let broken: Vec<_> =
+                    product.grid.cells().map(lumps).filter(|(_, lumps)| lumps.len() > 1).collect();
+                broken.into_iter().map(move |(at, lumps)| format!("{} {at}: {lumps:.3?}", product.id))
+            })
+            .collect();
+        assert!(broken.is_empty(), "parts fall apart:\n{}", broken.join("\n"));
+    }
+
+    /// Size and centre of each separate lump in a part, by flood fill: a part you can pick up has one.
+    fn lumps(product: &Product, at: UVec3) -> Vec<(i32, Vec3)> {
+        const N: i32 = 30;
+        let cell = product.grid.cell(at);
+        let step = cell.size() / N as f32;
+        let solid = |i: IVec3| {
+            let p = cell.min + (i.as_vec3() + 0.5) * step;
+            let near = 0.35 * step.max_element();
+            product.solids.iter().any(|s| s.shape.bounds().distance(p) < near && s.shape.distance(p) < near)
+        };
+        let mut open: HashSet<IVec3> =
+            (0..N.pow(3)).map(|i| IVec3::new(i % N, i / N % N, i / (N * N))).filter(|&i| solid(i)).collect();
+        let mut lumps = Vec::new();
+        while let Some(&seed) = open.iter().next() {
+            let (mut stack, mut size, mut sum) = (vec![seed], 0, IVec3::ZERO);
+            open.remove(&seed);
+            while let Some(i) = stack.pop() {
+                size += 1;
+                sum += i;
+                for step in [IVec3::X, IVec3::Y, IVec3::Z] {
+                    stack.extend([i + step, i - step].into_iter().filter(|n| open.remove(n)));
+                }
+            }
+            lumps.push((size, cell.min + sum.as_vec3() / size as f32 * step));
+        }
+        lumps
+    }
+
+    #[test]
+    fn most_parts_are_not_empty() {
+        each(|product| {
+            let count = product.grid.blocks(&product.solids, Detail::full(product.length() / 65.0), 0.0).count();
+            assert!((18..=27).contains(&count), "{}: {count} parts", product.id);
+        });
+    }
+}

@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+repository = "https://github.com/bionicles/drexler"
+
+[workspace.dependencies]
+apm-core = { path = "crates/apm-core" }
+apm-geom = { path = "crates/apm-geom" }
+apm-md = { path = "crates/apm-md", default-features = false }
+apm-scene = { path = "crates/apm-scene" }
+apm-render = { path = "crates/apm-render" }
+bytemuck = { version = "1", features = ["derive"] }
+glam = { version = "0.30", features = ["bytemuck", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+[profile.wasm]
+inherits = "release"
+panic = "abort"
+strip = true

@@ -1,0 +1,131 @@
+// Atoms as one camera-facing square each, ray-traced per pixel: as exact spheres (`ball`), or as discs
+// with the same shading (`disc`), which lets the graphics card skip whatever is hidden behind them.
+
+struct Atom { position: vec3f, look: u32 }; // look: paint, openness, facing, owner's paint
+struct Batch { atom_base: u32, atom_count: u32, instance_base: u32 };
+
+@group(1) @binding(0) var<storage, read> instances: array<Instance>;
+@group(1) @binding(1) var<storage, read> atoms: array<Atom>;
+@group(1) @binding(2) var<uniform> B: Batch;
+
+const HYDROGEN = 19u;
+
+struct Varying {
+  @builtin(position) clip: vec4f,
+  @location(0) ray: vec3f,
+  @location(1) @interpolate(flat) center: vec3f,
+  @location(2) @interpolate(flat) radius: f32,
+  @location(3) @interpolate(flat) albedo: vec3f,
+  @location(4) @interpolate(flat) misc: vec4f, // glow, paint, id, haze
+  @location(5) @interpolate(flat) tiny: f32, // 1: too small on screen for its roundness to be seen
+};
+
+// Smooth pseudo-random motion with unit variance per axis: three incommensurate waves.
+fn wander(seed: u32, clock: f32) -> vec3f {
+  var sum = vec3f(0.0);
+  for (var w = 0u; w < 3u; w++) {
+    let s = seed * 7u + w * 101u;
+    let phase = 6.2831853 * vec3f(hash11(s), hash11(s + 1u), hash11(s + 2u));
+    let rate = 5.0 + 9.0 * vec3f(hash11(s + 3u), hash11(s + 4u), hash11(s + 5u));
+    sum += sin(clock * rate + phase);
+  }
+  return sum * 0.8165; // three unit sines have variance 3/2
+}
+
+// Whether an atom sits on the far side of its part. `facing` is 0 if unknown, or 1 + an octahedral map in
+// 15 × 15 steps. The margin allows for atoms near edges, which can be seen from a little way round.
+fn hidden(i: Instance, facing: u32, forward: vec3f) -> bool {
+  if (facing == 0u) { return false; }
+  let n = unpack_normal(vec2f(f32((facing - 1u) % 15u), f32((facing - 1u) / 15u)) / 7.0 - 1.0);
+  let world = vec3f(dot(i.row0.xyz, n), dot(i.row1.xyz, n), dot(i.row2.xyz, n));
+  return dot((G.view_from_world * vec4f(world, 0.0)).xyz, forward) > 0.45 * length(world);
+}
+
+fn sphere(vertex_index: u32, index: u32) -> Varying {
+  let local = index - B.instance_base;
+  let a = atoms[B.atom_base + local % B.atom_count];
+  let which = B.instance_base + local / B.atom_count;
+  let i = instances[which];
+
+  var v: Varying;
+  // Decide first, from the atom's place at rest: about half of them need no more work than this.
+  let rest = (G.view_from_world * vec4f(place(i, a.position), 1.0)).xyz;
+  if (hidden(i, (a.look >> 16u) & 0xffu, rest / max(length(rest), 1e-6))) {
+    v.clip = vec4f(0.0, 0.0, -1.0, 1.0);
+    return v;
+  }
+
+  let paint = a.look & 0xffu;
+  let openness = f32((a.look >> 8u) & 0xffu) / 255.0;
+  let seed = (i.paint >> 8u) * 8191u + local % B.atom_count;
+  let scale = length(i.row0.xyz);
+  // Hydrogen, light and held by one bond, moves about one and a half times as far.
+  let rms = bitcast<f32>(i.cells) * select(0.85, 1.25, paint == HYDROGEN);
+  v.center = rest;
+  if (rms > 0.0) {
+    v.center = (G.view_from_world * vec4f(place(i, a.position + rms * wander(seed, G.lens.w)), 1.0)).xyz;
+  }
+  v.radius = G.radii[paint / 4u][paint % 4u] * scale;
+
+  // Smallest square, facing the eye, that covers the sphere's perspective outline.
+  let away = max(length(v.center), 1e-6);
+  let forward = v.center / away;
+  let right = normalize(cross(forward, vec3f(0.0, 1.0, 0.0001)));
+  let up = cross(right, forward);
+  let sine = min(v.radius / away, 0.999);
+  v.tiny = 1.0 - smoothstep(1.0, 4.0, 0.5 * G.viewport.y * v.radius / (G.lens.y * away));
+  let reach = v.radius / sqrt(1.0 - sine * sine);
+  let corner = vec2f(f32(vertex_index & 1u), f32(vertex_index >> 1u)) * 2.0 - 1.0;
+  v.ray = v.center + (right * corner.x + up * corner.y) * reach;
+  v.clip = G.clip_from_view * vec4f(v.ray, 1.0);
+  if (v.center.z > -G.lens.z - v.radius) { v.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
+
+  let override_paint = i.paint & 0xffu;
+  let main_paint = select(paint, override_paint, override_paint != 0xffu && paint != HYDROGEN);
+  var color = G.palette[main_paint].rgb;
+  let owner = a.look >> 24u;
+  if (paint == HYDROGEN && owner > 0u) {
+    // Hydrogen caps take a pale version of the part they belong to, so machines read as one colour.
+    let part = select(owner, override_paint, override_paint != 0xffu);
+    color = mix(G.palette[part].rgb, vec3f(1.0), 0.30);
+  }
+  v.albedo = color * openness;
+  v.misc = vec4f(i.glow, f32(main_paint), hash11(which * 31u + 7u), i.haze);
+  return v;
+}
+
+@vertex
+fn vertex(@builtin(vertex_index) vertex_index: u32, @builtin(instance_index) index: u32) -> Varying {
+  return sphere(vertex_index, index);
+}
+
+struct Hit { surface: Surface, position: vec3f };
+
+fn trace(v: Varying) -> Hit {
+  let ray = normalize(v.ray);
+  let along = dot(ray, v.center);
+  let miss = v.center - ray * along;
+  let inside = v.radius * v.radius - dot(miss, miss);
+  if (inside < 0.0) { discard; }
+  let position = ray * (along - sqrt(inside));
+  // Crowds of tiny spheres would shimmer, and shade each other black. From afar, a sphere is a dot.
+  let normal = normalize(mix((position - v.center) / v.radius, -ray, v.tiny));
+  return Hit(surface(v.albedo, v.misc.x, normal, u32(v.misc.y), v.misc.z, v.misc.w), position);
+}
+
+struct Pixel {
+  @location(0) albedo: vec4f,
+  @location(1) detail: vec4f,
+  @builtin(frag_depth) depth: f32,
+};
+
+@fragment
+fn ball(v: Varying) -> Pixel {
+  let hit = trace(v);
+  return Pixel(hit.surface.albedo, hit.surface.detail, clamp(G.lens.z / -hit.position.z, 0.0, 1.0));
+}
+
+@fragment
+fn disc(v: Varying) -> Surface {
+  return trace(v).surface;
+}

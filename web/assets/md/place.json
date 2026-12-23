@@ -1,0 +1,55 @@
+{
+  "title": "Placing a carbon dimer on a radical site of diamond C(111)",
+  "description": "On the slab left by the abstraction, a second tool brings a C₂ group to the radical site. Its outer carbon bonds to the surface, and withdrawing the tool breaks its weaker bond to the payload. The placed group, -C≡C•, keeps one unpaired electron for the next step. Only the handle's path is prescribed.",
+  "potential": "REBO2 (Brenner 2002) with screened C-C range + AIREBO-type dispersion",
+  "citation": "Brenner et al., J. Phys.: Condens. Matter 14, 783 (2002); environment-dependent bond range after Pastewka et al., Phys. Rev. B 78, 161402(R) (2008); dispersion: Stuart, Tutein & Harrison, J. Chem. Phys. 112, 6472 (2000); repulsive wall: O'Connor, Andzelm & Robbins, J. Chem. Phys. 142, 024903 (2015)",
+  "temperature_k": 300.0,
+  "thermostat": "Langevin (BAOAB). While recording, only atoms next to the anchored layer and to the tool handle are coupled to the bath; the reaction zone evolves freely.",
+  "time_step_fs": 0.25,
+  "dispersion_cutoff_angstrom": 7.0,
+  "frame_dt_fs": 70.0,
+  "frame_count": 324,
+  "atom_count": 1211,
+  "tool_speed_m_per_s": 50.0,
+  "seed": 1,
+  "reliability": {
+    "criterion": "At the end, the bonds of the whole system are exactly the starting bonds minus the one meant to break plus the one meant to form.",
+    "runs": 24,
+    "successes": 24,
+    "success_fraction": 1.0,
+    "failures": []
+  },
+  "events": [
+    {
+      "name": "payload_bonded",
+      "frame": 82
+    },
+    {
+      "name": "tool_released",
+      "frame": 226
+    }
+  ],
+  "reaction_energy_ev": -1.117,
+  "reaction": "tool-C≡C• + •C(111) → tool• + •C≡C-C(111)",
+  "reaction_energy_kt": -43.2,
+  "surrogate_bonds": [
+    {
+      "atoms": [
+        1054,
+        1209
+      ],
+      "strength": 0.6878612716763006
+    }
+  ],
+  "surrogates": [
+    "The tool's apex atom is carbon standing in for germanium. Its bond to the payload is scaled to 0.688 of a C-C bond, the ratio of the average bond enthalpies of C-Ge (238 kJ/mol) and C-C (346 kJ/mol). Bond length, mass and angular terms are still those of carbon."
+  ],
+  "caveats": [
+    "Classical nuclei: no zero-point motion and no tunnelling, both of which matter for hydrogen.",
+    "REBO2 cuts C-H bonds off between 1.3 and 1.8 Å, which exaggerates the force needed to pull one apart. C-C bonds use an environment-dependent range tuned to rupture at about 6.6 nN.",
+    "Intermolecular repulsion is switched off for atoms with an unpaired electron, detected from coordination. This is a simplification of AIREBO's bond-order test.",
+    "Frames are instantaneous snapshots, not averages, so C-H vibrations (11 fs period) are undersampled.",
+    "The tool moves at 50 m/s so that the event fits in picoseconds. Proposed machines would move at millimetres to centimetres per second, giving the bonds vastly more time to equilibrate.",
+    "The handle is positioned perfectly; the success fraction reflects thermal motion only."
+  ]
+}

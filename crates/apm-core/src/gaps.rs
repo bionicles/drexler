@@ -1,0 +1,173 @@
+//! The gap ledger: what is shown, how sure we are, and what would close the distance.
+//!
+//! This is the single source for both `docs/GAPS.md` and the in-app "What's real?" panel.
+
+use serde::Serialize;
+
+/// How well supported something is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Evidence {
+    /// Done in a laboratory or in industry.
+    Demonstrated,
+    /// Follows from established physics; a test in this repository reproduces it.
+    Calculated,
+    /// Simulated here with a published model that has known limits.
+    Simulated,
+    /// Our design choice. Plausible, but nobody has built it.
+    Assumed,
+    /// Unknown. Needs research before anyone could build it.
+    Open,
+}
+
+/// One entry of the ledger.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Gap {
+    /// Short name.
+    pub title: &'static str,
+    /// Which part of the story it belongs to.
+    pub chapter: &'static str,
+    /// How well supported it is.
+    pub evidence: Evidence,
+    /// What you see here.
+    pub shown: &'static str,
+    /// What is missing between this and a working machine.
+    pub missing: &'static str,
+    /// What would settle it.
+    pub closes_with: &'static str,
+}
+
+/// The ledger, in story order.
+pub const GAPS: &[Gap] = &[
+    Gap {
+        title: "Smaller machines run faster",
+        chapter: "Factory",
+        evidence: Evidence::Calculated,
+        shown: "Every stage moves parts at the same 1.1 m/s, so each cycles three times as fast as the one it feeds.",
+        missing: "Nothing in principle: this is geometry plus constant speed.",
+        closes_with: "Already checked: tests in our code reproduce these numbers.",
+    },
+    Gap {
+        title: "Fourteen nested stages",
+        chapter: "Factory",
+        evidence: Evidence::Assumed,
+        shown: "Chambers shrink by ⅓ each time, down to machines a few microns across.",
+        missing: "The book does not fix a ratio (it uses ½ and ⅓ as examples), and nobody has built micron-scale robot arms that do this.",
+        closes_with: "Building and testing one middle stage: a millimetre chamber fed by tenth-millimetre parts.",
+    },
+    Gap {
+        title: "Arm motion",
+        chapter: "Factory",
+        evidence: Evidence::Assumed,
+        shown: "Four arms on rails share the work without touching each other, for the car and for every block it is made of. Tests check 2,400 moments of each cycle.",
+        missing: "Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch.",
+        closes_with: "Tuning the paths for every product, then a dynamics model of one chamber with flexible links.",
+    },
+    Gap {
+        title: "What the car is made of",
+        chapter: "Car",
+        evidence: Evidence::Assumed,
+        shown: "A car whose shape is computed, cut into blocks, and weighed from each material's density and fill.",
+        missing: "It is not crash-tested, and the energy-cell and motor blocks are stand-ins without a designed interior.",
+        closes_with: "Structural analysis of the block lattice; real designs for each functional block.",
+    },
+    Gap {
+        title: "Blocks that snap together",
+        chapter: "Microblocks",
+        evidence: Evidence::Simulated,
+        shown: "Two diamond nanoblocks, released half a nanometre apart, pull each other in. It worked in 8 of 8 simulated runs, and no chemical bond changed.",
+        missing: "Our model overestimates the pull, by up to three times, and its blocks are six-sided, not cubes. Real faces must be clean, flat and aligned: one stray particle spoils a joint.",
+        closes_with: "Adhesion measurements between atomically flat, passivated micron-scale faces.",
+    },
+    Gap {
+        title: "Taking blocks apart again",
+        chapter: "Recycling",
+        evidence: Evidence::Open,
+        shown: "Recycling runs the assembly schedule in reverse, block by block.",
+        missing: "A joint strong enough for a car must also release on command. We draw this step but have not designed the latch.",
+        closes_with: "A switchable joint: for example, mechanical latches inside the block faces.",
+    },
+    Gap {
+        title: "Reuse without wear",
+        chapter: "Recycling",
+        evidence: Evidence::Assumed,
+        shown: "98 % of blocks pass inspection and are used again.",
+        missing: "The number is a guess. Radiation, impact and oxidation damage are not modelled.",
+        closes_with: "Ageing data for sealed, atomically precise parts.",
+    },
+    Gap {
+        title: "Purifying the feedstock",
+        chapter: "Molecules",
+        evidence: Evidence::Calculated,
+        shown: "Impurities fall by a constant factor at every sorting stage.",
+        missing: "The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed.",
+        closes_with: "Computed binding energies for real pocket designs. Zeolite and membrane separations are today's analogue.",
+    },
+    Gap {
+        title: "Molecular machine parts",
+        chapter: "Molecules",
+        evidence: Evidence::Assumed,
+        shown: "Wheels and belts carved from a true diamond lattice, with hydrogen on every surface.",
+        missing: "The carved shapes are not energy-minimised, and curved surfaces would relax or rearrange.",
+        closes_with: "Relaxing each part with a quantum-derived force field.",
+    },
+    Gap {
+        title: "Adding atoms with a tool",
+        chapter: "Bonding",
+        evidence: Evidence::Simulated,
+        shown: "One tool pulls a hydrogen off diamond, and another leaves two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature.",
+        missing: "The force field approximates quantum mechanics. The tools are aligned perfectly and move at 50 m/s, far faster than real ones, and one carbon atom stands in for germanium. With 24 runs, a failure rate of up to about 12 % could go unseen.",
+        closes_with: "Quantum-chemistry checks of each step, then experiments on diamond.",
+    },
+    Gap {
+        title: "Carbon placed by a tool, in a laboratory",
+        chapter: "Bonding",
+        evidence: Evidence::Demonstrated,
+        shown: "The second tool copies a real idea. In 2026 a laboratory reported moving pairs of carbon atoms, one pair at a time, with a molecular tool that holds them by a germanium atom. Each step worked 84 to 97 % of the time (Cowie et al., arXiv:2605.27250).",
+        missing: "That was on silicon, not diamond, at 4 kelvin, with structures of up to eight carbon atoms. It is a preprint from one company, not yet confirmed by others.",
+        closes_with: "The same on diamond, at room temperature, with many tools at once.",
+    },
+    Gap {
+        title: "Doing it ten million times a second",
+        chapter: "Bonding",
+        evidence: Evidence::Open,
+        shown: "The book's rate, used in all throughput figures.",
+        missing: "Nothing in a laboratory comes near this rate. Today's scanning probes work one tip at a time.",
+        closes_with: "Stiff, parallel molecular mechanisms in place of single scanning-probe tips.",
+    },
+    Gap {
+        title: "Almost never making a mistake",
+        chapter: "Bonding",
+        evidence: Evidence::Calculated,
+        shown: "Stiff tools and one-way reactions keep the error rate low enough to build billions of atoms.",
+        missing: "Calculated for thermal misplacement only. Side reactions and radiation damage add to it.",
+        closes_with: "Measured error rates over long sequences, plus testing and rejecting bad blocks.",
+    },
+    Gap {
+        title: "Energy per kilogram",
+        chapter: "Energy",
+        evidence: Evidence::Calculated,
+        shown: "About 30 MJ per kilogram, nearly all of it for bonding atoms.",
+        missing: "The book calls energy use the hardest parameter to estimate. Real reaction paths could cost several times more.",
+        closes_with: "A complete, step-by-step reaction sequence with computed energies.",
+    },
+    Gap {
+        title: "Building the first one",
+        chapter: "Beyond",
+        evidence: Evidence::Open,
+        shown: "A finished factory. A factory is itself one of the products you can choose.",
+        missing: "The path from today's chemistry, biomolecules and scanning probes to the first mill.",
+        closes_with: "The research programme itself, starting from small systems that can make slightly better ones.",
+    },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_gap_says_how_to_close_it() {
+        for gap in GAPS {
+            assert!(!gap.missing.is_empty() && !gap.closes_with.is_empty(), "{}", gap.title);
+        }
+    }
+}

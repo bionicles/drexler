@@ -1,0 +1,60 @@
+{
+  "voice": "JBFqnCBsd6RMkjVDRZzb",
+  "voice_name": "George",
+  "model": "eleven_multilingual_v2",
+  "chapters": [
+    { "id": "button", "title": "Press the button", "lines": [
+      { "id": "garage", "text": "This is a factory the size of a one-car garage. Nothing here is magnified.", "pause": 0.5 },
+      { "id": "wall", "text": "On the left is a wall of smaller chambers. Each one is a complete copy of this factory, one third the size. And each of those has a wall of smaller factories behind it.", "pause": 0.6 },
+      { "id": "press", "text": "Now, press the button.", "pause": 1.4 },
+      { "id": "wait", "text": "At first, nothing seems to happen. The smallest machines are already working, but it takes fifteen seconds for the parts to reach us.", "pause": 4.8 }
+    ] },
+    { "id": "build", "title": "Thirty seconds", "lines": [
+      { "id": "arrive", "text": "Here they come. Four arms lift the parts from the wall, and snap them together. No welds, no bolts, no glue.", "pause": 0.8 },
+      { "id": "inside", "text": "Watch the cut faces as they go in: battery, motors, seats, frame. Every part arrives finished, inside and out.", "pause": 0.8 },
+      { "id": "thirty", "text": "Each arm places a part every few seconds. Thirty seconds, and there it is: one car.", "pause": 2.6 },
+      { "id": "exit", "text": "The door opens, and the car slides out in a sleeve that keeps dust from getting in. Then the sleeve folds away, to be used again.", "pause": 2.4 }
+    ] },
+    { "id": "dive", "title": "Smaller is faster", "lines": [
+      { "id": "follow", "text": "Where did those parts come from? Let's follow them back.", "pause": 0.8 },
+      { "id": "third", "text": "This chamber is one third as big. Its arms move at the same speed, but only a third as far. So they work three times as fast.", "pause": 0.8 },
+      { "id": "slow", "text": "To keep the motion visible, we slow the clock as we shrink. In reality these arms cycle tens of times a second. Then hundreds. Then thousands.", "pause": 0.8 },
+      { "id": "balance", "text": "And it balances. Nine small chambers, each three times as fast, each part one twenty-seventh the volume. Every layer moves the same mass in the same time.", "pause": 0.8 },
+      { "id": "length", "text": "Add up all the layers: one, plus a third, plus a ninth, and on, and on. The whole chain is only half as long again as the first chamber.", "pause": 1.0 }
+    ] },
+    { "id": "blocks", "title": "Microblocks", "lines": [
+      { "id": "smallest", "text": "Fourteen layers in, the whole chamber is four thousandths of a millimetre long. This is as small as robot arms go. Any smaller, and the computer that steers the arm would be far bigger than the arm.", "pause": 0.8 },
+      { "id": "electron", "text": "The blocks they hold are about half a micron across, close to the wavelength of light. To see one clearly, you would need an electron microscope.", "pause": 0.8 },
+      { "id": "kinds", "text": "Some blocks are plain structure. Others are motors, computers, batteries, or wires. They are made somewhere else, and kept here in stock.", "pause": 1.6 }
+    ] },
+    { "id": "molecules", "title": "Sorting molecules", "lines": [
+      { "id": "acetylene", "text": "So how do you make a block? You start with molecules. This is acetylene: two carbon atoms, two hydrogens. Everything jiggles, because at room temperature, everything always does.", "pause": 0.8 },
+      { "id": "sort", "text": "These wheels have pockets shaped to fit acetylene, and very little else. Each one cuts the impurities by a constant factor. A few in a row, and the stream is as good as perfect.", "pause": 0.8 },
+      { "id": "held", "text": "From here on, every molecule is held, and pointed the right way. Chance has been left outside.", "pause": 1.2 }
+    ] },
+    { "id": "bonding", "title": "Placing atoms", "lines": [
+      { "id": "abstract", "text": "Now, the chemistry. This is a simulation of a real diamond surface, capped with hydrogen. A tool comes down, and pulls away a single hydrogen atom.", "pause": 1.2 },
+      { "id": "place", "text": "That leaves an open bond. A second tool brings two carbon atoms, and the surface takes them.", "pause": 1.4 },
+      { "id": "rate", "text": "In principle, one mechanism could do this ten million times a second. Then a mill would make its own weight in product in about one second.", "pause": 0.7 },
+      { "id": "alone", "text": "But one tool, working alone, would need trillions of years to build a car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.2 }
+    ] },
+    { "id": "growth", "title": "Blocks from blocks", "lines": [
+      { "id": "snap", "text": "Small pieces join into bigger ones. Here are two blocks, two nanometres wide. Bring clean, matching faces together, and they pull each other in. No bonds needed.", "pause": 0.8 },
+      { "id": "cube", "text": "Twenty-seven blocks make one, three times as wide. Do it again. And again.", "pause": 0.8 },
+      { "id": "micro", "text": "Five times over, and we have a microblock. Billions of atoms, every one in its place.", "pause": 0.8 },
+      { "id": "rise", "text": "Fourteen times more, through the arms and the chambers, and you are back where you started.", "pause": 4.5 }
+    ] },
+    { "id": "energy", "title": "What it costs", "lines": [
+      { "id": "motion", "text": "Moving blocks costs almost nothing. Bonding atoms is where the energy goes: about thirty million joules a kilogram, much like the energy in the same weight of fuel.", "pause": 0.7 },
+      { "id": "once", "text": "But you only have to pay it once.", "pause": 1.0 }
+    ] },
+    { "id": "recycle", "title": "Run it backwards", "lines": [
+      { "id": "reverse", "text": "When you're done with the car, run the factory backwards. The arms take it apart, and the chambers take the pieces apart, all the way down to microblocks.", "pause": 0.8 },
+      { "id": "loop", "text": "Good blocks go back on the shelf. Damaged ones are broken down into molecules, sorted, and used again. Every atom is accounted for.", "pause": 1.0 }
+    ] },
+    { "id": "real", "title": "What's real?", "lines": [
+      { "id": "honest", "text": "Nobody has built this. The scaling laws are solid. The chemistry has begun to work in the laboratory, a few atoms at a time. The rest is still to be invented, and we've marked exactly where.", "pause": 0.8 },
+      { "id": "yours", "text": "Now it's your turn. Pick something else to build.", "pause": 1.5 }
+    ] }
+  ]
+}

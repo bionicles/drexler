@@ -1,0 +1,748 @@
+//! The factory, drawn by recursion: a chamber draws its machines, its half-built product, and then
+//! the nine smaller chambers that feed it.
+//!
+//! All stages share one [`Schedule`] and one set of meshes. A stage is a chamber's pose, scaled by ⅓,
+//! and its clock, sped up by 3; nothing else changes. That is the book's scaling law, used here as a
+//! data structure.
+
+use apm_core::{
+    Schedule, Task,
+    schedule::{CREW, EXIT},
+};
+use apm_geom::{
+    Paint,
+    machines::{DEPTH, HEIGHT, STAND, TABLE},
+    recipe::cell_paint,
+};
+use glam::{Affine3A, Mat3A, Vec2, Vec3};
+
+use crate::{
+    arm::{ARMS, Carry, Load, Mount},
+    ease::{linstep, ramp},
+    frame::{Frame, Instance, MeshId},
+    library::{BlockKit, Kits, Machinery, ProductKit},
+};
+
+/// Shrink ratio between stages.
+pub const RATIO: usize = 3;
+/// Where the infinitely nested feeder chambers converge: x = −½ − (⅓ + ⅑ + …), at the window. The
+/// path to it goes through the middle hatch next to the window at every stage.
+pub const LIMIT: Vec3 = Vec3::new(-1.0, 0.0, 0.5 * DEPTH);
+/// The hatch on the way to [`LIMIT`].
+pub const HERO: usize = 5;
+
+/// How far a finished product slides: from its stand to just outside the exit, chamber units.
+const SLIDE: f32 = 0.825 - STAND;
+/// Chambers narrower than this many pixels are left out; the wall's relief stands in for them.
+const SMALLEST: f32 = 32.0;
+/// Width at which a chamber's contents have fully emerged from the haze.
+const CLEAR: f32 = 90.0;
+
+/// Narrowest chamber, in pixels, drawn with each level of machinery detail.
+const DETAIL_WIDTHS: [f32; 4] = [700.0, 260.0, 120.0, 0.0];
+
+/// Chambers narrower than this show only the long links of their arms, and no waiting parts.
+const LINKS_ONLY: f32 = 72.0;
+/// Chambers narrower than this draw all placed blocks as one, relying on the shader for the joints.
+const LUMPED: f32 = 230.0;
+
+/// How many bays deep the shelves of microblocks are drawn.
+const STOCK_BAYS: usize = 5;
+
+/// Kinds of microblock on the reserve shelves.
+const STOCK: [Paint; 8] = [
+    Paint::Frame,
+    Paint::Motor,
+    Paint::Battery,
+    Paint::Block,
+    Paint::Computer,
+    Paint::Conductor,
+    Paint::Frame,
+    Paint::Solar,
+];
+
+/// Hoops in the exit sleeve.
+const HOOPS: usize = 7;
+
+/// What the eye can see, for skipping the rest.
+#[derive(Clone, Copy, Debug)]
+pub struct Eye {
+    /// Unit vectors of the view: right, up, forward.
+    pub axes: Mat3A,
+    /// Tangents of half the horizontal and vertical fields of view.
+    pub tan_half: Vec2,
+    /// Image height, pixels.
+    pub height: f32,
+}
+
+impl Eye {
+    /// Width in pixels of something `size` wide at `at` (relative to the eye).
+    pub fn pixels(&self, at: Vec3, size: f32) -> f32 {
+        let distance = (at.length() - 0.6 * size).max(0.25 * size);
+        size / distance * 0.5 * self.height / self.tan_half.y
+    }
+    /// Whether a ball might be in view.
+    pub fn sees(&self, center: Vec3, radius: f32) -> bool {
+        let p = Vec3::from(self.axes.transpose() * glam::Vec3A::from(center));
+        let inside = |across: f32, tan: f32| across.abs() - p.z * tan < radius * (1.0 + tan * tan).sqrt();
+        p.z > -radius && inside(p.x, self.tan_half.x) && inside(p.y, self.tan_half.y)
+    }
+}
+
+/// Position and size of a chamber relative to the eye. Chambers never rotate, but the recycler's are
+/// mirror images: their exits face left.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    /// Centre.
+    pub at: Vec3,
+    /// Length.
+    pub scale: f32,
+    /// Whether the flow runs towards −x.
+    pub mirrored: bool,
+}
+
+/// Reflection that swaps the direction of flow.
+const MIRROR: Vec3 = Vec3::new(-1.0, 1.0, 1.0);
+
+impl Place {
+    fn axes(&self) -> Vec3 {
+        if self.mirrored { MIRROR * self.scale } else { Vec3::splat(self.scale) }
+    }
+    /// A pose inside the chamber, seen from the eye.
+    fn put(&self, local: Affine3A) -> Affine3A {
+        Affine3A {
+            matrix3: Mat3A::from_diagonal(self.axes()) * local.matrix3,
+            translation: glam::Vec3A::from(self.point(local.translation.into())),
+        }
+    }
+    fn point(&self, local: Vec3) -> Vec3 {
+        self.at + local * self.axes()
+    }
+    /// The feeder chamber behind `hatch`.
+    pub fn feeder(&self, hatch: usize) -> Self {
+        Self { at: self.point(feeder_center(hatch)), scale: self.scale / RATIO as f32, ..*self }
+    }
+}
+
+/// Where a factory stands: its outermost chamber's centre, and which way it faces.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Site {
+    /// Centre of the outermost chamber.
+    pub origin: Vec3,
+    /// Whether the flow runs towards −x.
+    pub mirrored: bool,
+}
+
+impl Site {
+    /// The point its feeder chambers converge on.
+    pub fn limit(&self) -> Vec3 {
+        self.origin + if self.mirrored { LIMIT * MIRROR } else { LIMIT }
+    }
+}
+
+/// Centre of the feeder chamber behind `hatch`, in units of the chamber it feeds.
+pub(crate) fn feeder_center(hatch: usize) -> Vec3 {
+    let (row, column) = ((hatch / RATIO) as f32 - 1.0, (hatch % RATIO) as f32 - 1.0);
+    Vec3::new(-0.5 - 0.5 / RATIO as f32, row * HEIGHT / RATIO as f32, column * DEPTH / RATIO as f32)
+}
+
+/// What a chamber is building.
+#[derive(Clone, Copy)]
+enum Work<'a> {
+    Nothing,
+    /// The final product.
+    Product(&'a ProductKit),
+    /// One of the final product's blocks, from its own cut pieces.
+    Block(&'a BlockKit),
+    /// A piece of such a block, shown by revealing its mesh cell by cell.
+    Piece(&'a BlockKit),
+    /// A generic block. `half` is the half-size of its *parts* in chamber units, the same at every stage.
+    /// `plain`: all parts share its paint; otherwise they follow the recipe.
+    Cube {
+        half: Vec3,
+        paint: Paint,
+        plain: bool,
+    },
+}
+
+/// One of the 27 parts of a work, ready to place.
+struct Part {
+    mesh: MeshId,
+    /// Mesh placement when finished, relative to the stand.
+    home: Affine3A,
+    cells: u32,
+    paint: Option<Paint>,
+    /// Centre and half-height of the part, and where to grip it.
+    center: Vec3,
+    half: Vec3,
+    grip: Vec3,
+}
+
+impl Part {
+    fn painted(&self, instance: Instance) -> Instance {
+        self.paint.map_or(instance, |paint| instance.paint(paint))
+    }
+}
+
+impl<'a> Work<'a> {
+    /// The whole product as a single mesh, if it is a generic block.
+    fn lump(self, tools: &Machinery) -> Option<Part> {
+        let Self::Cube { half, paint, .. } = self else { return None };
+        let half = half * RATIO as f32;
+        let center = Vec3::Y * half.y;
+        Some(Part {
+            mesh: tools.cube,
+            home: Affine3A::from_scale_rotation_translation(2.0 * half, glam::Quat::IDENTITY, center),
+            cells: crate::frame::ALL_CELLS,
+            paint: Some(paint),
+            center,
+            half,
+            grip: Vec3::Y * half.y,
+        })
+    }
+
+    /// What the feeder that supplies `cell` has to make.
+    fn feeder(self, cell: usize, mirrored: bool) -> Self {
+        let [i, j, k] = split(cell);
+        let cell = if mirrored { (RATIO - 1 - i) + RATIO * (j + RATIO * k) } else { cell };
+        match self {
+            Self::Nothing => Self::Nothing,
+            Self::Product(kit) => kit.blocks[cell].as_ref().map_or(Self::Nothing, Self::Block),
+            Self::Block(kit) => kit.parts[cell].as_ref().map_or(Self::Nothing, Self::Piece),
+            // Where this piece has a gap, a planner would not let the feeder idle: it makes plain frame
+            // blocks for its neighbours instead.
+            Self::Piece(kit) => {
+                Self::Cube { half: kit.half, paint: kit.cells[cell].unwrap_or(Paint::Frame), plain: true }
+            }
+            Self::Cube { half, paint, plain } => Self::Cube {
+                half,
+                paint: if plain { paint } else { cell_paint(paint, split(cell)) },
+                plain: false,
+            },
+        }
+    }
+
+    /// The part for `cell`. In a mirrored chamber the *product* must still be the right way round, so
+    /// its pieces are reflected once more.
+    fn part(self, cell: usize, tools: &Machinery, mirrored: bool) -> Option<Part> {
+        if mirrored {
+            let [i, j, k] = split(cell);
+            let mut part = self.part((RATIO - 1 - i) + RATIO * (j + RATIO * k), tools, false)?;
+            part.center *= MIRROR;
+            part.grip *= MIRROR;
+            part.home = Affine3A::from_scale(MIRROR) * part.home;
+            return Some(part);
+        }
+        let offset = |half: Vec3| {
+            let at = split(cell).map(|index| index as f32 - 1.0);
+            Vec3::from(at) * half * (2.0 / RATIO as f32) + Vec3::Y * half.y
+        };
+        let from_kit = |kit: &BlockKit| Part {
+            mesh: kit.mesh,
+            home: Affine3A::from_translation(kit.center),
+            cells: crate::frame::ALL_CELLS,
+            paint: None,
+            center: kit.center,
+            half: kit.half,
+            grip: kit.grip,
+        };
+        match self {
+            Self::Nothing => None,
+            Self::Product(kit) => kit.blocks[cell].as_ref().map(from_kit),
+            Self::Block(kit) => kit.parts[cell].as_ref().map(from_kit),
+            Self::Piece(kit) => {
+                // The mesh is in its parent's units; here it is the whole product, three times the size.
+                let zoom = RATIO as f32;
+                let half = kit.half;
+                Some(Part {
+                    mesh: kit.mesh,
+                    home: Affine3A::from_scale_rotation_translation(
+                        Vec3::splat(zoom),
+                        glam::Quat::IDENTITY,
+                        Vec3::Y * zoom * half.y,
+                    ),
+                    cells: 1 << cell,
+                    paint: None,
+                    center: offset(half * zoom),
+                    half,
+                    grip: grip_of_block(cell, half),
+                })
+            }
+            Self::Cube { half, paint, plain } => {
+                let center = offset(half * RATIO as f32);
+                Some(Part {
+                    mesh: tools.cube,
+                    home: Affine3A::from_scale_rotation_translation(2.0 * half, glam::Quat::IDENTITY, center),
+                    cells: crate::frame::ALL_CELLS,
+                    paint: Some(if plain { paint } else { cell_paint(paint, split(cell)) }),
+                    center,
+                    half,
+                    grip: grip_of_block(cell, half),
+                })
+            }
+        }
+    }
+}
+
+/// Where to hold the block for `cell`: on top, and nearer to the side that the arm reaches in from, so that its
+/// forearm clears the edge.
+fn grip_of_block(cell: usize, half: Vec3) -> Vec3 {
+    let side = split(cell)[2] as f32 - 1.0;
+    Vec3::new(0.0, half.y, 0.022 * side)
+}
+
+fn is_real(work: Work<'_>) -> bool {
+    !matches!(work, Work::Nothing)
+}
+
+/// Whole cycles done, and the phase of the current one.
+fn split_cycles(cycles: f64) -> (i64, f32) {
+    let whole = cycles.floor();
+    (whole as i64, (cycles - whole) as f32)
+}
+
+/// Cell number to grid position.
+fn split(cell: usize) -> [usize; 3] {
+    [cell % RATIO, cell / RATIO % RATIO, cell / (RATIO * RATIO)]
+}
+
+/// The factory's fixed choreography.
+#[derive(Clone, Debug)]
+pub struct Factory {
+    schedule: Schedule,
+    mounts: [Mount; ARMS],
+    /// `[hatch][delivery]` → cell.
+    cell_of: Vec<[usize; RATIO]>,
+}
+
+impl Default for Factory {
+    fn default() -> Self {
+        let mounts = std::array::from_fn(Mount::of);
+        let schedule = Schedule::new(RATIO, &CREW, |arm| mounts[arm].pace());
+        let mut cell_of = vec![[0; RATIO]; RATIO * RATIO];
+        for task in &schedule.tasks {
+            cell_of[task.hatch][task.delivery] = task.cell;
+        }
+        Self { schedule, mounts, cell_of }
+    }
+}
+
+/// A moment in the factory's life, seen from somewhere.
+#[derive(Clone, Copy, Debug)]
+pub struct Moment {
+    /// Products started by the outermost chamber since the button was pressed, fraction included.
+    /// Negative while the pipeline is still filling. Running it backwards is recycling.
+    pub cycles: f64,
+    /// How many products to make in total.
+    pub orders: i64,
+    /// Number of arm-built stages. Behind the last one is the stockpile of microblocks.
+    pub stages: i32,
+    /// Magnification, in stages: 2.0 means the view is scaled to the second stage in.
+    pub zoom: f64,
+    /// Where the factory stands.
+    pub site: Site,
+    /// The eye, in units of the magnified chamber, as if that chamber were the outermost one.
+    pub eye: Vec3,
+}
+
+struct Painter<'a> {
+    factory: &'a Factory,
+    kits: &'a Kits,
+    eye: Eye,
+    out: &'a mut Frame,
+    /// Outermost stage worth drawing.
+    top: i32,
+    /// Number of arm-built stages.
+    stages: i32,
+}
+
+impl Factory {
+    /// Draws everything visible at `moment`.
+    pub fn draw(&self, kits: &Kits, product: usize, moment: &Moment, eye: Eye, out: &mut Frame) {
+        // Start one stage outside the current one; anything bigger is behind the viewer.
+        let top = (moment.zoom.floor() as i32 - 1).max(0);
+        let scale = (RATIO as f64).powf(moment.zoom - f64::from(top)) as f32;
+        // Magnifying about the limit point keeps every stage's view alike: that is the whole zoom.
+        let limit = moment.site.limit();
+        let place = Place {
+            at: (moment.site.origin - limit) * scale - (moment.eye - limit),
+            scale,
+            mirrored: moment.site.mirrored,
+        };
+        let product = &kits.products[product];
+        let orders = moment.orders;
+        let outermost = move |cycle: i64| {
+            if (0..orders).contains(&cycle) { Work::Product(product) } else { Work::Nothing }
+        };
+        let mut painter = Painter { factory: self, kits, eye, out, top, stages: moment.stages };
+        painter.descend(0, place, moment.cycles, &outermost);
+        if top == 0 {
+            painter.door(&place, moment.cycles, &outermost);
+            if !moment.site.mirrored {
+                painter.delivery(&place, moment.cycles, &outermost);
+            }
+        }
+    }
+
+    /// The clock of the stage-`depth` chamber on the way to [`LIMIT`].
+    pub fn hero_cycles(&self, cycles: f64, depth: u32) -> f64 {
+        (0..depth).fold(cycles, |cycles, _| self.schedule.feeder(HERO, cycles).0)
+    }
+
+    /// Whether the stage-`depth` chamber on the way to [`LIMIT`] has something to build at `cycles`.
+    pub fn hero_is_busy(&self, product: &ProductKit, cycles: f64, depth: u32) -> bool {
+        fn work<'a>(factory: &Factory, product: &'a ProductKit, depth: u32, cycle: i64) -> Work<'a> {
+            match depth {
+                0 => Work::Product(product),
+                _ => factory.feeder_work(HERO, &|cycle| work(factory, product, depth - 1, cycle), cycle, false),
+            }
+        }
+        is_real(work(self, product, depth, self.hero_cycles(cycles, depth).floor() as i64))
+    }
+
+    /// The choreography all chambers share.
+    pub fn schedule(&self) -> &Schedule {
+        &self.schedule
+    }
+
+    fn feeder_work<'w>(
+        &self,
+        hatch: usize,
+        parent: &dyn Fn(i64) -> Work<'w>,
+        cycle: i64,
+        mirrored: bool,
+    ) -> Work<'w> {
+        let ratio = RATIO as i64;
+        parent(cycle.div_euclid(ratio)).feeder(self.cell_of[hatch][cycle.rem_euclid(ratio) as usize], mirrored)
+    }
+}
+
+impl<'w> Painter<'w> {
+    /// Follows the hero path from `stage` down to the outermost stage worth drawing, at `place`.
+    fn descend(&mut self, stage: i32, place: Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        if stage == self.top {
+            return self.chamber(stage, place, cycles, work);
+        }
+        let factory = self.factory;
+        let inner = factory.schedule.feeder(HERO, cycles).0;
+        self.descend(stage + 1, place, inner, &|cycle| factory.feeder_work(HERO, work, cycle, place.mirrored));
+    }
+
+    fn chamber(&mut self, stage: i32, place: Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        let width = self.eye.pixels(place.at, place.scale);
+        let haze = if stage == self.top { 0.0 } else { 1.0 - ramp(SMALLEST, CLEAR, width) };
+        if self.eye.sees(place.at, 0.72 * place.scale) {
+            self.contents(stage, place, cycles, work, width, haze);
+        }
+        if width / (RATIO as f32) < SMALLEST {
+            let mosaic = self.kits.machinery[3].mosaic;
+            self.out.draw(mosaic, Instance::new(place.put(Affine3A::IDENTITY)));
+            return;
+        }
+        if stage + 1 == self.stages {
+            return self.stock(place, cycles, work);
+        }
+        let factory = self.factory;
+        for hatch in 0..RATIO * RATIO {
+            let feeder = place.feeder(hatch);
+            // A feeder and everything behind it fit in a ball around its left end.
+            if self.eye.sees(feeder.point(Vec3::X * -0.25), feeder.scale) {
+                let inner = factory.schedule.feeder(hatch, cycles).0;
+                self.chamber(stage + 1, feeder, inner, &|cycle| {
+                    factory.feeder_work(hatch, work, cycle, place.mirrored)
+                });
+            }
+        }
+    }
+
+    fn contents(
+        &mut self,
+        stage: i32,
+        place: Place,
+        cycles: f64,
+        work: &dyn Fn(i64) -> Work<'w>,
+        width: f32,
+        haze: f32,
+    ) {
+        let tools = *self
+            .kits
+            .machinery
+            .iter()
+            .zip(DETAIL_WIDTHS)
+            .find(|(_, smallest)| width >= *smallest)
+            .expect("the last level has no lower limit")
+            .0;
+        let here = Instance::new(place.put(Affine3A::IDENTITY));
+        // A hair smaller than its slot, so nested frames never share a plane.
+        let walls = Instance::new(place.put(Affine3A::from_scale(Vec3::splat(0.997))));
+        self.out.draw(tools.frame, walls);
+        self.out.draw(tools.shell, walls.haze(haze));
+        if haze >= 1.0 {
+            return;
+        }
+        self.out.draw(tools.table, here.haze(haze));
+        if stage > 0 {
+            let exit = place.put(Affine3A::from_translation(Vec3::new(0.5, TABLE, 0.0)));
+            self.out.draw(tools.ledge, Instance::new(exit).haze(haze));
+        }
+
+        let (cycle, phase) = split_cycles(cycles);
+        let now = work(cycle);
+        self.parts(stage, &place, now, phase, &tools, width, haze);
+        // Parts for the next product can already be waiting at the hatches.
+        if width > LINKS_ONLY {
+            self.parts(stage, &place, work(cycle + 1), phase - 1.0, &tools, width, haze);
+        }
+        self.arms(&place, now, phase, &tools, width, haze);
+    }
+
+    /// Behind the last stage there are no more machines, only shelves of ready-made microblocks that move
+    /// up as they are used.
+    fn stock(&mut self, place: Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        let factory = self.factory;
+        for hatch in 0..RATIO * RATIO {
+            let bay = place.feeder(hatch);
+            let width = self.eye.pixels(bay.at, bay.scale);
+            let tools = self.kits.machinery[if width > 260.0 { 1 } else { 3 }];
+            // Deeper bays come out of the haze one after another.
+            let haze = |depth: usize| 1.0 - ramp(SMALLEST, CLEAR, width / (1.0 + 0.6 * depth as f32));
+            for depth in (0..STOCK_BAYS).take_while(|&depth| depth == 0 || haze(depth) < 1.0) {
+                let bay = Place { at: bay.point(Vec3::NEG_X * depth as f32), ..bay };
+                let walls = Instance::new(bay.put(Affine3A::from_scale(Vec3::splat(0.997))));
+                let table = Instance::new(bay.put(Affine3A::IDENTITY));
+                // The first bay is behind a wall. Beyond the others there is nothing.
+                let [frame, shell, table] = match depth {
+                    0 => [walls, walls.haze(haze(0)), table.haze(haze(0))],
+                    _ => [walls, walls, table].map(|part| part.fade(haze(depth))),
+                };
+                self.out.draw(tools.frame, frame);
+                self.out.draw(tools.shell, shell);
+                self.out.draw(tools.table, table);
+            }
+            if haze(0) >= 1.0 {
+                continue;
+            }
+            let ledge = bay.put(Affine3A::from_translation(Vec3::new(0.5, TABLE, 0.0)));
+            self.out.draw(tools.ledge, Instance::new(ledge).haze(haze(0)));
+
+            let (delivered, phase) = split_cycles(factory.schedule.feeder(hatch, cycles).0);
+            let advance = ramp(0.6, 1.0, phase);
+            // The first bay queues up what is needed next. The others hold reserves of every kind.
+            for slot in 0..STOCK_BAYS * 2 {
+                let depth = slot / 2;
+                let next = factory.feeder_work(hatch, work, delivered + slot as i64, place.mirrored);
+                let Work::Cube { half, .. } = next else { continue };
+                let reserve = STOCK[(hatch * 5 + slot * 3) % STOCK.len()];
+                let block = if depth == 0 { next } else { Work::Cube { half, paint: reserve, plain: false } };
+                let Some(whole) = block.lump(&tools) else { continue };
+                let queue = slot as f32 + if depth == 0 { 1.0 - advance } else { 1.1 };
+                // The newest block in the queue is set down from above. (Where from is not modelled.)
+                let arrived = if slot == 1 { ramp(0.0, 0.3, phase) } else { 1.0 };
+                let shift = Vec3::new(SLIDE - queue * whole.half.x * 2.0 * 1.04, 0.10 * (1.0 - arrived), 0.0);
+                let pose = Affine3A::from_translation(ProductKit::STAND + shift)
+                    * whole.home
+                    * Affine3A::from_scale(Vec3::splat(arrived.max(1e-3)));
+                let instance = Instance::new(bay.put(pose));
+                let instance = if depth == 0 { instance.haze(haze(0)) } else { instance.fade(haze(depth)) };
+                self.out.draw(whole.mesh, whole.painted(instance));
+            }
+        }
+    }
+
+    /// The exit door of the outermost chamber: open only while the product passes.
+    fn door(&mut self, place: &Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        let (cycle, phase) = split_cycles(cycles);
+        let (leaving, left) = (is_real(work(cycle)), is_real(work(cycle - 1)));
+        let opening = if leaving { ramp(EXIT[0] - 0.05, EXIT[0], phase) } else { 0.0 };
+        let closing = if left { 1.0 - ramp(0.0, 0.05, phase) } else { 0.0 };
+        let aside = Vec3::new(0.509, 0.0, -0.97 * DEPTH * opening.max(closing));
+        self.out.draw(self.kits.door, Instance::new(place.put(Affine3A::from_translation(aside))));
+    }
+
+    /// The receiving area: the dock, the sleeve that keeps the clean side clean, and the product.
+    fn delivery(&mut self, place: &Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        let (cycle, phase) = split_cycles(cycles);
+        let (leaving, left) = (is_real(work(cycle)), is_real(work(cycle - 1)));
+        let at = |x: f32, y: f32| place.put(Affine3A::from_translation(Vec3::new(x, y, 0.0)));
+        self.out.draw(self.kits.dock, Instance::new(at(0.515, 0.0)));
+
+        // The sleeve unfolds around the product as it emerges and folds away once the door is shut.
+        let unfold = if leaving { ramp(EXIT[0], EXIT[1], phase) } else { 0.0 };
+        let fold = if left { 1.0 - ramp(0.07, 0.15, phase) } else { 0.0 };
+        let sleeve = unfold.max(fold);
+        for hoop in 0..HOOPS {
+            let x = 0.525 + (hoop as f32 / (HOOPS - 1) as f32) * (0.10 + 0.49 * sleeve);
+            self.out.draw(self.kits.hoop, Instance::new(at(x, TABLE + 0.125)));
+        }
+
+        // The last product rests on the dock until the next one needs the space.
+        if left && phase < EXIT[0] - 0.05 {
+            let tools = self.kits.machinery[0];
+            for part in (0..RATIO.pow(3)).filter_map(|cell| work(cycle - 1).part(cell, &tools, false)) {
+                let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::X * SLIDE) * part.home;
+                self.out.draw(part.mesh, Instance::new(place.put(pose)).seams(0.0));
+            }
+        }
+    }
+
+    /// The product so far, plus the parts on their way to it.
+    #[allow(clippy::too_many_arguments)]
+    fn parts(
+        &mut self,
+        stage: i32,
+        place: &Place,
+        work: Work<'_>,
+        phase: f32,
+        tools: &Machinery,
+        width: f32,
+        haze: f32,
+    ) {
+        if !is_real(work) {
+            return;
+        }
+        let factory = self.factory;
+        let slide = Vec3::X * SLIDE * ramp(EXIT[0], EXIT[1], phase);
+        let lump = if width < LUMPED { work.lump(tools) } else { None };
+        let mut placed_cells = 0;
+        for task in &factory.schedule.tasks {
+            if phase < factory.schedule.presented(task) {
+                continue;
+            }
+            let placed = phase >= task.place;
+            if placed && lump.is_some() {
+                placed_cells |= 1 << task.cell;
+                continue;
+            }
+            let Some(part) = work.part(task.cell, tools, place.mirrored) else { continue };
+            let shift = if placed {
+                slide
+            } else if let Some(carried) = factory.work(task, Some(&part), phase).part {
+                carried
+            } else if width > LINKS_ONLY {
+                waiting(task.hatch, &part) - home(&part)
+            } else {
+                continue;
+            };
+            let glow = if placed { 1.0 - linstep(0.0, 0.016, phase - task.place) } else { 0.0 };
+            // Once everything is bonded, the outermost product's joints are no longer visible.
+            let seams = if stage == 0 { 1.0 - ramp(EXIT[0] - 0.02, EXIT[1] - 0.02, phase) } else { 1.0 };
+            let pose = Affine3A::from_translation(ProductKit::STAND + shift) * part.home;
+            let instance = Instance::new(place.put(pose)).haze(haze).glow(0.55 * glow * glow).cells(part.cells);
+            self.out.draw(part.mesh, part.painted(instance.seams(seams)));
+        }
+        if let Some(whole) = lump.filter(|_| placed_cells != 0) {
+            let pose = Affine3A::from_translation(ProductKit::STAND + slide) * whole.home;
+            let instance = Instance::new(place.put(pose)).haze(haze).cells(placed_cells);
+            self.out.draw(whole.mesh, whole.painted(instance));
+        }
+    }
+
+    fn arms(&mut self, place: &Place, work: Work<'_>, phase: f32, tools: &Machinery, width: f32, haze: f32) {
+        let factory = self.factory;
+        // Between products, arms wait where the next one will need them.
+        let phase = if is_real(work) { phase } else { 0.0 };
+        for (arm, mount) in factory.mounts.iter().enumerate() {
+            let part = |cell: usize| work.part(cell, tools, place.mirrored);
+            let pose = mount.solve(factory.wrist(arm, part, phase));
+            let pieces = [
+                (tools.upper, pose.upper),
+                (tools.fore, pose.fore),
+                (tools.turret, pose.turret),
+                (tools.hand, pose.hand),
+                (tools.foot, pose.foot),
+            ];
+            // In the tiniest chambers only the long links are visible at all.
+            let count = if width < LINKS_ONLY { 2 } else { pieces.len() };
+            for (mesh, pose) in pieces.into_iter().take(count) {
+                self.out.draw(mesh, Instance::new(place.put(pose)).haze(haze));
+            }
+        }
+    }
+}
+
+impl Factory {
+    /// Where the wrist of `arm` is, given the parts there are to place.
+    fn wrist(&self, arm: usize, part: impl Fn(usize) -> Option<Part>, phase: f32) -> Vec3 {
+        let (task, phase) = self.schedule.latest(arm, phase).expect("every arm has something to do");
+        self.work(task, part(task.cell).as_ref(), phase).wrist
+    }
+
+    /// What the arm in charge of `task` is doing.
+    fn work(&self, task: &Task, part: Option<&Part>, phase: f32) -> Carry {
+        let load = |part: &Part| Load {
+            from: waiting(task.hatch, part),
+            to: home(part),
+            grip: part.grip,
+            height: 2.0 * part.half.y,
+        };
+        self.mounts[task.arm].work(task, part.map(load), phase)
+    }
+}
+
+/// Centre of a part in the finished product.
+fn home(part: &Part) -> Vec3 {
+    ProductKit::STAND + part.center
+}
+
+/// Centre of a part waiting on the ledge outside its hatch: exactly where its feeder left it.
+fn waiting(hatch: usize, part: &Part) -> Vec3 {
+    let shrink = 1.0 / RATIO as f32;
+    feeder_center(hatch) + Vec3::new((STAND + SLIDE) * shrink, TABLE * shrink + part.half.y, 0.0)
+}
+
+#[cfg(test)]
+mod clearance;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hero_path_converges_on_the_limit() {
+        let mut place = Place { at: Vec3::ZERO, scale: 1.0, mirrored: false };
+        for _ in 0..12 {
+            place = place.feeder(HERO);
+        }
+        assert!(place.at.distance(LIMIT) < 1e-4, "{:?}", place.at);
+    }
+
+    #[test]
+    fn every_hatch_and_seat_is_within_reach() {
+        let factory = Factory::default();
+        let half = Vec3::new(0.10, 0.05, 0.045);
+        for task in &factory.schedule.tasks {
+            let part = cube_part(half, task.cell);
+            let mount = &factory.mounts[task.arm];
+            for step in 0..=20 {
+                let phase = task.start + (task.end - task.start) * step as f32 / 20.001;
+                let wrist = factory.work(task, Some(&part), phase).wrist;
+                let solved = Vec3::from(mount.solve(wrist).hand.translation);
+                assert!(solved.distance(wrist) < 2e-3, "arm {} falls short at {phase}: {wrist}", task.arm);
+            }
+        }
+    }
+
+    /// A part of `work`, without real meshes.
+    pub(super) fn part_of(work: Work<'_>, cell: usize, mirrored: bool) -> Option<Part> {
+        let id = MeshId(0);
+        let [shell, frame, mosaic, table, ledge, foot, turret, upper, fore, hand, cube] = [id; 11];
+        let tools = Machinery { shell, frame, mosaic, table, ledge, foot, turret, upper, fore, hand, cube };
+        work.part(cell, &tools, mirrored)
+    }
+
+    fn cube_part(half: Vec3, cell: usize) -> Part {
+        part_of(Work::Cube { half, paint: Paint::Frame, plain: true }, cell, false).unwrap()
+    }
+
+    #[test]
+    fn a_part_leaves_its_feeder_exactly_where_its_parent_picks_it_up() {
+        let outer = Place { at: Vec3::ZERO, scale: 1.0, mirrored: false };
+        let half = Vec3::new(0.10, 0.05, 0.045);
+        for hatch in 0..9 {
+            let feeder = outer.feeder(hatch);
+            let product_center = ProductKit::STAND + Vec3::new(SLIDE, half.y * 3.0, 0.0);
+            let part = cube_part(half, 0);
+            assert!(feeder.point(product_center).distance(waiting(hatch, &part)) < 1e-6);
+        }
+    }
+}

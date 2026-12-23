@@ -1,0 +1,17 @@
+[package]
+name = "apm-geom"
+description = "Solids as signed-distance fields, realised as meshes, blocks or atoms"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+apm-core.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

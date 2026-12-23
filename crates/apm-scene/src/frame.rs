@@ -1,0 +1,251 @@
+//! The contract between scenes and the renderer: static [`Assets`] and a per-moment [`Frame`].
+
+use std::ops::Range;
+
+use apm_geom::{Atom, Mesh, Paint};
+use bytemuck::{Pod, Zeroable};
+use glam::{Affine3A, Mat4, Quat, Vec3};
+use serde::{Deserialize, Serialize};
+
+/// Handle to an uploaded mesh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MeshId(pub u32);
+
+/// Handle to an uploaded group of atoms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct AtomsId(pub u32);
+
+/// Whether a mesh shows that it is built from smaller blocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Structure {
+    /// Ordinary machinery.
+    None,
+    /// A block of blocks. The first `plain` subdivisions keep the mesh's own paint; below that, cells
+    /// follow [`apm_geom::recipe`].
+    Blocks {
+        /// Levels before recipes start.
+        plain: u8,
+    },
+}
+
+/// A mesh plus what the shader needs to know about it.
+#[derive(Clone, Debug)]
+pub struct MeshAsset {
+    /// The triangles.
+    pub mesh: Mesh,
+    /// Half-size of the block it represents; sub-block seams are drawn relative to this box.
+    pub half: Vec3,
+    /// Its visible subdivision.
+    pub structure: Structure,
+}
+
+/// Everything uploaded once.
+#[derive(Clone, Debug, Default)]
+pub struct Assets {
+    /// Meshes, indexed by [`MeshId`].
+    pub meshes: Vec<MeshAsset>,
+    /// Atom groups, indexed by [`AtomsId`].
+    pub atoms: Vec<Vec<Atom>>,
+}
+
+impl Assets {
+    /// Registers a mesh that has no internal block structure.
+    pub fn plain(&mut self, mesh: Mesh) -> MeshId {
+        assert!(!mesh.indices.is_empty(), "something is too thin for its grid and vanished");
+        self.mesh(MeshAsset { mesh, half: Vec3::ONE, structure: Structure::None })
+    }
+    /// Registers a mesh.
+    pub fn mesh(&mut self, asset: MeshAsset) -> MeshId {
+        self.meshes.push(asset);
+        MeshId(self.meshes.len() as u32 - 1)
+    }
+    /// Registers atoms.
+    pub fn atoms(&mut self, atoms: Vec<Atom>) -> AtomsId {
+        self.atoms.push(atoms);
+        AtomsId(self.atoms.len() as u32 - 1)
+    }
+}
+
+/// All 27 sub-cells of a block visible.
+pub const ALL_CELLS: u32 = (1 << 27) - 1;
+/// "Use the paint stored in the mesh."
+const OWN_PAINT: u32 = 0xff;
+
+/// One placed copy of a mesh or atom group, 64 bytes. Positions are relative to the camera.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct Instance {
+    /// First three rows of the model matrix.
+    pub rows: [[f32; 4]; 3],
+    /// 0: normal; 1: dissolved into the background. Hides level-of-detail changes.
+    pub haze: f32,
+    /// Extra light, for the instant a part snaps home.
+    pub glow: f32,
+    /// Bits 0–26: which of 3×3×3 sub-cells to draw (bit `i + 3j + 9k`); bits 27–31: how visible the
+    /// seams between blocks are, in 31sts of [`Instance::BOLD`]. For atoms: thermal amplitude (f32 bits).
+    pub cells: u32,
+    /// Bits 0–7: paint override; 8–31: seed that keeps thermal motion of copies independent.
+    pub paint: u32,
+}
+
+impl Instance {
+    /// A plain instance at `pose`.
+    pub fn new(pose: Affine3A) -> Self {
+        let m = pose.matrix3.transpose();
+        let row = |r: glam::Vec3A, t: f32| [r.x, r.y, r.z, t];
+        let t = pose.translation;
+        Self {
+            rows: [row(m.x_axis, t.x), row(m.y_axis, t.y), row(m.z_axis, t.z)],
+            haze: 0.0,
+            glow: 0.0,
+            cells: ALL_CELLS,
+            paint: OWN_PAINT,
+        }
+        .seams(1.0)
+    }
+    /// Atoms at `pose`, trembling by `rms` (root-mean-square displacement per axis, in the group's own
+    /// length unit). `seed` keeps copies from trembling in step.
+    pub fn of_atoms(pose: Affine3A, rms: f32, seed: u32) -> Self {
+        Self { cells: rms.to_bits(), paint: OWN_PAINT | seed << 8, ..Self::new(pose) }
+    }
+    /// Dissolved by `haze` into the shade of deep recesses: for things inside others.
+    pub fn haze(mut self, haze: f32) -> Self {
+        self.haze = haze;
+        self
+    }
+    /// Dissolved by `fade` into the backdrop: for things with nothing behind them.
+    pub fn fade(mut self, fade: f32) -> Self {
+        self.haze = -fade;
+        self
+    }
+    /// Lit up by `glow`.
+    pub fn glow(mut self, glow: f32) -> Self {
+        self.glow = glow;
+        self
+    }
+    /// Showing only some sub-cells.
+    pub fn cells(mut self, cells: u32) -> Self {
+        self.cells = (self.cells & !ALL_CELLS) | cells;
+        self
+    }
+    /// Seam strength that matches the gap between two separate blocks.
+    pub const BOLD: f32 = 2.0;
+
+    /// With seams between blocks drawn at a `strength` from 0 (none) through 1 (normal) to [`Self::BOLD`].
+    pub fn seams(mut self, strength: f32) -> Self {
+        self.cells = (self.cells & ALL_CELLS) | ((strength / Self::BOLD * 31.0).round() as u32) << 27;
+        self
+    }
+    /// In a single paint.
+    pub fn paint(mut self, paint: Paint) -> Self {
+        self.paint = (self.paint & !0xff) | paint as u32;
+        self
+    }
+}
+
+/// Where the eye is. The eye itself sits at the origin; instances are placed relative to it.
+#[derive(Clone, Copy, Debug)]
+pub struct Camera {
+    /// Rotation taking world directions to view directions (x right, y up, looking down −z).
+    pub rotation: Quat,
+    /// Vertical field of view, radians.
+    pub fov_y: f32,
+    /// Distance to what the viewer is looking at; sets shadow and clip ranges.
+    pub focus: f32,
+}
+
+impl Camera {
+    /// A camera looking along `forward`.
+    pub fn looking(forward: Vec3, fov_y: f32, focus: f32) -> Self {
+        let view = Mat4::look_to_rh(Vec3::ZERO, forward, Vec3::Y);
+        Self { rotation: Quat::from_mat4(&view), fov_y, focus }
+    }
+}
+
+/// How exactly to draw atoms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// As spheres, which cut into each other where atoms are bonded.
+    Ball,
+    /// As shaded discs, front to back, as Goodsell paints them. Much quicker where there are many, because
+    /// whatever is behind one is skipped at once.
+    Disc,
+}
+
+/// A batch of atoms: every atom of one range drawn once per instance.
+#[derive(Clone, Debug)]
+pub struct AtomDraw {
+    /// Which atoms.
+    pub atoms: AtomsId,
+    /// Which instances of [`Frame::atom_instances`].
+    pub instances: Range<u32>,
+    /// How exactly.
+    pub form: Form,
+}
+
+/// Everything to draw at one moment. Reused between frames to avoid allocation.
+#[derive(Clone, Debug)]
+pub struct Frame {
+    /// The eye.
+    pub camera: Camera,
+    /// Direction towards the light, world space.
+    pub sun: Vec3,
+    /// Seconds, for thermal motion only.
+    pub jiggle_clock: f32,
+    /// 0: clear; 1: nothing but background. For cuts between scenes.
+    pub veil: f32,
+    /// Instances grouped by mesh.
+    pub meshes: Vec<Vec<Instance>>,
+    /// Atom batches.
+    pub atom_draws: Vec<AtomDraw>,
+    /// Instances for atom batches.
+    pub atom_instances: Vec<Instance>,
+    /// Atom groups whose positions changed since the last frame.
+    pub atom_updates: Vec<(AtomsId, Vec<Atom>)>,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Self {
+            camera: Camera::looking(Vec3::NEG_Z, 0.7, 1.0),
+            sun: Vec3::new(0.35, 0.85, 0.55).normalize(),
+            jiggle_clock: 0.0,
+            veil: 0.0,
+            meshes: Vec::new(),
+            atom_draws: Vec::new(),
+            atom_instances: Vec::new(),
+            atom_updates: Vec::new(),
+        }
+    }
+}
+
+impl Frame {
+    /// Empties the lists but keeps their memory.
+    pub fn clear(&mut self) {
+        self.meshes.iter_mut().for_each(Vec::clear);
+        self.atom_draws.clear();
+        self.atom_instances.clear();
+        self.atom_updates.clear();
+    }
+    /// Draws a mesh.
+    pub fn draw(&mut self, mesh: MeshId, instance: Instance) {
+        let slot = mesh.0 as usize;
+        if self.meshes.len() <= slot {
+            self.meshes.resize_with(slot + 1, Vec::new);
+        }
+        self.meshes[slot].push(instance);
+    }
+    /// Draws copies of an atom group.
+    pub fn draw_atoms(&mut self, atoms: AtomsId, form: Form, instances: impl IntoIterator<Item = Instance>) {
+        let start = self.atom_instances.len() as u32;
+        self.atom_instances.extend(instances);
+        let end = self.atom_instances.len() as u32;
+        if end > start {
+            self.atom_draws.push(AtomDraw { atoms, instances: start..end, form });
+        }
+    }
+    /// Total mesh instances.
+    pub fn instance_count(&self) -> usize {
+        self.meshes.iter().map(Vec::len).sum()
+    }
+}

@@ -1,0 +1,442 @@
+//! Triangle meshes from shapes, by dual contouring: flat faces stay flat and edges stay sharp.
+
+use std::collections::HashMap;
+
+use bytemuck::{Pod, Zeroable};
+use glam::{Mat3, UVec3, Vec3};
+
+use crate::shape::{Aabb, Shape, Solid};
+
+/// How much steeper than a true distance a field may be before pruning would miss surface.
+const STEEPNESS: f32 = 1.6;
+/// Cosine between a face and a crossing's normal above which they count as the same smooth surface.
+const SAME_SIDE: f32 = 0.72;
+
+/// One vertex, 20 bytes.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable, PartialEq)]
+pub struct Vertex {
+    /// Position.
+    pub position: [f32; 3],
+    /// Unit normal, signed-normalised; `w` is unused.
+    pub normal: [i8; 4],
+    /// Paint index, then three spare bytes.
+    pub paint: [u8; 4],
+}
+
+impl Vertex {
+    fn lerp(&self, other: &Self, t: f32) -> Self {
+        let position = Vec3::from(self.position).lerp(other.position.into(), t).into();
+        let unpack = |n: [i8; 4]| Vec3::new(n[0].into(), n[1].into(), n[2].into());
+        let normal = unpack(self.normal).lerp(unpack(other.normal), t).normalize_or(Vec3::Y);
+        Self { position, normal: quantize(normal), paint: self.paint }
+    }
+}
+
+/// How finely to mesh.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Detail {
+    /// Grid spacing of the contouring step.
+    pub cell: f32,
+    /// How far simplification may move the surface; 0 keeps every triangle.
+    pub tolerance: f32,
+}
+
+impl Detail {
+    /// Every triangle the grid produces.
+    pub const fn full(cell: f32) -> Self {
+        Self { cell, tolerance: 0.0 }
+    }
+    /// Simplified to within a small fraction of the grid spacing.
+    pub const fn light(cell: f32) -> Self {
+        Self { cell, tolerance: 0.12 * cell }
+    }
+}
+
+/// Indexed triangles.
+#[derive(Clone, Debug, Default)]
+pub struct Mesh {
+    /// Vertices.
+    pub vertices: Vec<Vertex>,
+    /// Three per triangle, counter-clockwise seen from outside.
+    pub indices: Vec<u32>,
+}
+
+impl Mesh {
+    /// Meshes disjoint solids (see [`crate::shape::layered`]).
+    pub fn of(solids: &[Solid], detail: Detail) -> Self {
+        let mut mesh = Self::default();
+        for solid in solids {
+            let mut part = contour(&solid.shape, detail.cell, solid.paint as u8);
+            for (region, paint) in &solid.decals {
+                part = part.repainted(region, *paint as u8);
+            }
+            // Solid by solid: where two solids touch, their coincident faces would block collapses.
+            mesh.append(&if detail.tolerance > 0.0 { part.simplified(detail.tolerance) } else { part });
+        }
+        mesh
+    }
+
+    /// Paints the part of the surface inside `region`, cutting triangles along its boundary so the
+    /// edge between two paints is a clean curve.
+    fn repainted(self, region: &Shape, paint: u8) -> Self {
+        let depth: Vec<f32> = self.vertices.iter().map(|v| region.distance(Vec3::from(v.position))).collect();
+        let mut out = Self { vertices: self.vertices.clone(), indices: Vec::with_capacity(self.indices.len()) };
+        let mut inner: HashMap<u32, u32> = HashMap::new();
+        let mut seam: HashMap<(u32, u32), [u32; 2]> = HashMap::new();
+        for triangle in self.indices.chunks_exact(3) {
+            // Start from the corner that is alone on its side of the boundary, if there is one.
+            let inside = [0, 1, 2].map(|i| depth[triangle[i] as usize] < 0.0);
+            let count = inside.iter().filter(|&&i| i).count();
+            if count == 0 {
+                out.indices.extend_from_slice(triangle);
+                continue;
+            }
+            let mut into = |out: &mut Self, index: u32| {
+                *inner.entry(index).or_insert_with(|| {
+                    out.push(Vertex { paint: [paint, 0, 0, 0], ..self.vertices[index as usize] })
+                })
+            };
+            if count == 3 {
+                let corners = [0, 1, 2].map(|i| into(&mut out, triangle[i]));
+                out.indices.extend_from_slice(&corners);
+                continue;
+            }
+            let lone = (0..3).find(|&i| inside[i] == (count == 1)).expect("one corner differs");
+            let [a, b, c] = [0, 1, 2].map(|i| triangle[(lone + i) % 3]);
+            // Each cut makes two coincident vertices: [outside paint, inside paint].
+            let mut cut = |out: &mut Self, from: u32, to: u32| {
+                *seam.entry((from.min(to), from.max(to))).or_insert_with(|| {
+                    let (va, vb) = (self.vertices[from as usize], self.vertices[to as usize]);
+                    let (da, db) = (depth[from as usize], depth[to as usize]);
+                    let middle = va.lerp(&vb, da / (da - db));
+                    [out.push(middle), out.push(Vertex { paint: [paint, 0, 0, 0], ..middle })]
+                })
+            };
+            let (ab, ac) = (cut(&mut out, a, b), cut(&mut out, a, c));
+            let (tip, rest) = if inside[lone] { (1, 0) } else { (0, 1) };
+            let mut own =
+                |out: &mut Self, index: u32, side: usize| if side == 1 { into(out, index) } else { index };
+            let (a, b, c) = (own(&mut out, a, tip), own(&mut out, b, rest), own(&mut out, c, rest));
+            out.indices.extend_from_slice(&[a, ab[tip], ac[tip], ab[rest], b, c, ab[rest], c, ac[rest]]);
+        }
+        out
+    }
+
+    fn push(&mut self, vertex: Vertex) -> u32 {
+        self.vertices.push(vertex);
+        self.vertices.len() as u32 - 1
+    }
+
+    /// Adds another mesh.
+    pub fn append(&mut self, other: &Self) {
+        let base = self.vertices.len() as u32;
+        self.vertices.extend_from_slice(&other.vertices);
+        self.indices.extend(other.indices.iter().map(|index| index + base));
+    }
+
+    /// Whether there is nothing to draw.
+    pub fn is_empty(&self) -> bool {
+        self.indices.is_empty()
+    }
+
+    /// Moves every vertex.
+    pub fn translate(&mut self, offset: Vec3) {
+        for vertex in &mut self.vertices {
+            vertex.position = (Vec3::from(vertex.position) + offset).into();
+        }
+    }
+
+    /// Box around the vertices.
+    pub fn bounds(&self) -> Aabb {
+        self.vertices
+            .iter()
+            .map(|vertex| Vec3::from(vertex.position))
+            .fold(Aabb::EMPTY, |all, p| Aabb { min: all.min.min(p), max: all.max.max(p) })
+    }
+}
+
+/// Extracts the surface of one shape.
+pub fn contour(shape: &Shape, cell: f32, paint: u8) -> Mesh {
+    let bounds = shape.bounds();
+    if bounds.is_empty() {
+        return Mesh::default();
+    }
+    // Shift the grid by an irrational-ish fraction so flat faces never coincide with grid planes.
+    let origin = bounds.min - cell * Vec3::new(1.37, 1.41, 1.43);
+    let cells = ((bounds.max - origin) / cell + 1.5).ceil().as_uvec3();
+    Contour { shape, cell, origin, cells, corners: cells + 1 }.run(paint)
+}
+
+struct Contour<'a> {
+    shape: &'a Shape,
+    cell: f32,
+    origin: Vec3,
+    cells: UVec3,
+    corners: UVec3,
+}
+
+/// Where a grid edge meets the surface, and the surface's direction there.
+#[derive(Clone, Copy)]
+struct Crossing {
+    point: Vec3,
+    normal: Vec3,
+}
+
+/// A cell the surface passes through.
+struct Active {
+    at: UVec3,
+    /// Its vertex: the point closest to all tangent planes of its crossings.
+    point: Vec3,
+    /// Its crossings, as indices.
+    crossings: ([u32; 12], usize),
+    /// Vertices already emitted here, one per distinct normal.
+    emitted: Vec<([i8; 4], u32)>,
+}
+
+impl Contour<'_> {
+    fn run(&self, paint: u8) -> Mesh {
+        let mut values = vec![f32::NAN; self.corners.element_product() as usize];
+        let mut found = Vec::new();
+        const COARSE: u32 = 8;
+        for z in (0..self.cells.z).step_by(COARSE as usize) {
+            for y in (0..self.cells.y).step_by(COARSE as usize) {
+                for x in (0..self.cells.x).step_by(COARSE as usize) {
+                    self.descend(UVec3::new(x, y, z), COARSE, &mut values, &mut found);
+                }
+            }
+        }
+
+        let mut crossings = Vec::with_capacity(found.len() * 2);
+        let mut on_edge: HashMap<(u32, u8), u32> = HashMap::with_capacity(found.len() * 2);
+        let mut active: Vec<Active> = Vec::with_capacity(found.len());
+        let mut active_at: HashMap<u32, u32> = HashMap::with_capacity(found.len());
+        for at in found {
+            let (mut own, mut count) = ([0; 12], 0);
+            for (corner, axis) in EDGES {
+                let a = at + offset(corner);
+                let b = a + AXES[axis as usize];
+                let (ia, ib) = (self.corner_index(a), self.corner_index(b));
+                let (da, db) = (values[ia], values[ib]);
+                if (da < 0.0) != (db < 0.0) {
+                    own[count] = *on_edge.entry((ia as u32, axis)).or_insert_with(|| {
+                        let point = self.crossing(self.position(a), self.position(b), da, db);
+                        crossings.push(Crossing { point, normal: self.shape.normal(point, 0.02 * self.cell) });
+                        crossings.len() as u32 - 1
+                    });
+                    count += 1;
+                }
+            }
+            active_at.insert(self.cell_index(at) as u32, active.len() as u32);
+            let point = self.settle(at, own[..count].iter().map(|&i| crossings[i as usize]));
+            active.push(Active { at, point, crossings: (own, count), emitted: Vec::new() });
+        }
+        self.stitch(&mut active, &active_at, &crossings, &values, paint)
+    }
+
+    /// Octree descent that skips regions the surface cannot reach.
+    fn descend(&self, at: UVec3, size: u32, values: &mut [f32], found: &mut Vec<UVec3>) {
+        if at.cmpge(self.cells).any() {
+            return;
+        }
+        if size == 1 {
+            let mut inside = 0;
+            for corner in 0..8 {
+                let c = at + offset(corner);
+                let slot = &mut values[self.corner_index(c)];
+                if slot.is_nan() {
+                    *slot = self.shape.distance(self.position(c));
+                }
+                inside += u32::from(*slot < 0.0);
+            }
+            if inside % 8 != 0 {
+                found.push(at);
+            }
+            return;
+        }
+        let half = 0.5 * size as f32;
+        let center = self.origin + (at.as_vec3() + half) * self.cell;
+        if self.shape.distance(center).abs() > STEEPNESS * half * self.cell * 3f32.sqrt() {
+            return;
+        }
+        for corner in 0..8 {
+            self.descend(at + offset(corner) * (size / 2), size / 2, values, found);
+        }
+    }
+
+    /// Minimises squared distance to the crossings' tangent planes.
+    fn settle(&self, at: UVec3, planes: impl ExactSizeIterator<Item = Crossing> + Clone) -> Vec3 {
+        const PULL: f32 = 0.02;
+        let count = planes.len() as f32;
+        let mean = planes.clone().map(|plane| plane.point).sum::<Vec3>() / count;
+        let (mut ata, mut atb) = (Mat3::from_diagonal(Vec3::splat(PULL)), Vec3::ZERO);
+        for Crossing { point, normal } in planes {
+            ata += Mat3::from_cols(normal * normal.x, normal * normal.y, normal * normal.z);
+            atb += normal * normal.dot(point - mean);
+        }
+        let low = self.position(at);
+        (mean + ata.inverse() * atb).clamp(low, low + self.cell)
+    }
+
+    /// Zero crossing on a segment: false position, refined twice.
+    fn crossing(&self, mut a: Vec3, mut b: Vec3, mut da: f32, mut db: f32) -> Vec3 {
+        for _ in 0..2 {
+            let point = a.lerp(b, da / (da - db));
+            let d = self.shape.distance(point);
+            if d.abs() < 1e-3 * self.cell {
+                return point;
+            }
+            if (d < 0.0) == (da < 0.0) { (a, da) = (point, d) } else { (b, db) = (point, d) }
+        }
+        a.lerp(b, da / (da - db))
+    }
+
+    /// One quad per grid edge that crosses the surface, joining the four cells around it.
+    fn stitch(
+        &self,
+        active: &mut [Active],
+        active_at: &HashMap<u32, u32>,
+        crossings: &[Crossing],
+        values: &[f32],
+        paint: u8,
+    ) -> Mesh {
+        let mut mesh = Mesh::default();
+        for index in 0..active.len() {
+            let at = active[index].at;
+            for axis in 0..3 {
+                let (u, v) = (AXES[(axis + 1) % 3], AXES[(axis + 2) % 3]);
+                if at.dot(u) == 0 || at.dot(v) == 0 {
+                    continue;
+                }
+                let near = values[self.corner_index(at)] < 0.0;
+                let far = values[self.corner_index(at + AXES[axis])] < 0.0;
+                if near == far {
+                    continue;
+                }
+                let cells = [at - u - v, at - v, at, at - u].map(|cell| self.cell_index(cell) as u32);
+                // Pruning can only miss a neighbour if a field is steeper than allowed.
+                let Some(mut quad) = lookup(active_at, cells) else { continue };
+                if !near {
+                    quad.reverse();
+                }
+                self.emit(quad, active, crossings, paint, &mut mesh);
+            }
+        }
+        mesh
+    }
+
+    fn emit(&self, quad: [usize; 4], active: &mut [Active], crossings: &[Crossing], paint: u8, mesh: &mut Mesh) {
+        let p = quad.map(|index| active[index].point);
+        // Split along the shorter diagonal: it follows creases better.
+        let flip = p[0].distance_squared(p[2]) > p[1].distance_squared(p[3]);
+        let triangles = if flip { [[1, 2, 3], [1, 3, 0]] } else { [[0, 1, 2], [0, 2, 3]] };
+        for triangle in triangles {
+            let [a, b, c] = triangle.map(|corner| p[corner]);
+            let face = (b - a).cross(c - a);
+            if face.length_squared() < 1e-12 * self.cell.powi(4) {
+                continue;
+            }
+            let face = face.normalize();
+            for corner in triangle {
+                let cell = &mut active[quad[corner]];
+                // Average the crossings on this face's side of any crease.
+                let (own, count) = cell.crossings;
+                let smooth: Vec3 = own[..count]
+                    .iter()
+                    .map(|&i| crossings[i as usize].normal)
+                    .filter(|normal| normal.dot(face) > SAME_SIDE)
+                    .sum();
+                let normal = quantize(smooth.try_normalize().unwrap_or(face));
+                let known = cell.emitted.iter().find(|(n, _)| similar(*n, normal)).map(|(_, index)| *index);
+                let index = known.unwrap_or_else(|| {
+                    let index = mesh.push(Vertex { position: cell.point.into(), normal, paint: [paint, 0, 0, 0] });
+                    cell.emitted.push((normal, index));
+                    index
+                });
+                mesh.indices.push(index);
+            }
+        }
+    }
+
+    fn position(&self, corner: UVec3) -> Vec3 {
+        self.origin + corner.as_vec3() * self.cell
+    }
+    fn corner_index(&self, c: UVec3) -> usize {
+        (c.x + self.corners.x * (c.y + self.corners.y * c.z)) as usize
+    }
+    fn cell_index(&self, c: UVec3) -> usize {
+        (c.x + self.cells.x * (c.y + self.cells.y * c.z)) as usize
+    }
+}
+
+const AXES: [UVec3; 3] = [UVec3::X, UVec3::Y, UVec3::Z];
+/// The twelve edges of a cell: starting corner and axis.
+const EDGES: [(u32, u8); 12] =
+    [(0, 0), (2, 0), (4, 0), (6, 0), (0, 1), (1, 1), (4, 1), (5, 1), (0, 2), (1, 2), (2, 2), (3, 2)];
+
+fn lookup(active_at: &HashMap<u32, u32>, cells: [u32; 4]) -> Option<[usize; 4]> {
+    let mut quad = [0; 4];
+    for (slot, cell) in quad.iter_mut().zip(cells) {
+        *slot = *active_at.get(&cell)? as usize;
+    }
+    Some(quad)
+}
+
+fn offset(corner: u32) -> UVec3 {
+    UVec3::new(corner & 1, corner >> 1 & 1, corner >> 2 & 1)
+}
+
+fn quantize(normal: Vec3) -> [i8; 4] {
+    let q = (normal * 127.0).round();
+    [q.x as i8, q.y as i8, q.z as i8, 0]
+}
+
+fn similar(a: [i8; 4], b: [i8; 4]) -> bool {
+    a.iter().zip(b).map(|(&x, y)| i32::from(x) * i32::from(y)).sum::<i32>() > 15_700 // within ~13°
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    /// Signed volume by the divergence theorem; also proves consistent outward winding.
+    fn volume(mesh: &Mesh) -> f32 {
+        let point = |i: u32| Vec3::from(mesh.vertices[i as usize].position);
+        mesh.indices.chunks(3).map(|t| point(t[0]).dot(point(t[1]).cross(point(t[2]))) / 6.0).sum()
+    }
+
+    fn is_closed(mesh: &Mesh) -> bool {
+        let key = |i: u32| mesh.vertices[i as usize].position.map(f32::to_bits);
+        let mut balance: HashMap<_, i32> = HashMap::new();
+        for t in mesh.indices.chunks(3) {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                *balance.entry((key(a), key(b))).or_default() += 1;
+                *balance.entry((key(b), key(a))).or_default() -= 1;
+            }
+        }
+        balance.values().all(|&count| count == 0)
+    }
+
+    #[test]
+    fn a_sphere_is_closed_with_the_right_volume() {
+        let mesh = contour(&Shape::ball(1.0), 0.1, 0);
+        let exact = 4.0 / 3.0 * std::f32::consts::PI;
+        assert!((volume(&mesh) / exact - 1.0).abs() < 0.01, "{}", volume(&mesh));
+        assert!(is_closed(&mesh));
+    }
+
+    #[test]
+    fn a_box_keeps_its_sharp_corners() {
+        let half = Vec3::new(0.5, 0.31, 0.77);
+        let mesh = contour(&Shape::block(half, 0.0), 0.1, 0);
+        assert!((volume(&mesh) / (8.0 * half.element_product()) - 1.0).abs() < 0.002, "{}", volume(&mesh));
+        for corner in Aabb::centered(Vec3::ZERO, half).corners() {
+            let nearest =
+                mesh.vertices.iter().map(|v| Vec3::from(v.position).distance(corner)).fold(9.0, f32::min);
+            assert!(nearest < 0.01, "corner {corner} missed by {nearest}");
+        }
+        // Every normal is axis-aligned: no smeared shading at the edges.
+        assert!(mesh.vertices.iter().all(|v| v.normal.iter().any(|n| n.abs() > 125)));
+    }
+}

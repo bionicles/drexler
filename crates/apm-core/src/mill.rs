@@ -1,0 +1,143 @@
+//! The molecular end: purification, binding, bonding, and why the numbers work out.
+
+use std::f64::consts::PI;
+
+use serde::Serialize;
+
+use crate::units::{T_ROOM, thermal_energy, thermal_rms};
+
+/// Molecular encounters per second that one mechanism can guide (C35).
+pub const ENCOUNTERS_PER_SECOND: f64 = 1e7;
+/// Atoms in a machine that includes everything the job needs (C35).
+pub const MACHINE_ATOMS: f64 = 1e7;
+/// Atoms added per encounter: a carbon dimer.
+pub const ATOMS_PER_MONOMER: f64 = 2.0;
+/// Atoms in the nanoscale components a microblock is made of (C39).
+pub const COMPONENT_ATOMS: f64 = 1000.0;
+/// Hamaker constant of diamond across vacuum, J (typical literature value ≈ 3 × 10⁻¹⁹).
+pub const HAMAKER_DIAMOND: f64 = 3.0e-19;
+
+/// A cascade that cuts the impurity fraction by a constant factor per stage (C30).
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Purifier {
+    /// Impurity mole fraction of the commercial feedstock.
+    pub inlet: f64,
+    /// Fraction of impurities that slip through each stage.
+    pub leak: f64,
+}
+
+impl Default for Purifier {
+    fn default() -> Self {
+        Self { inlet: 1e-2, leak: 1e-3 }
+    }
+}
+
+impl Purifier {
+    /// Impurity fraction after `stages` stages.
+    pub fn after(&self, stages: u32) -> f64 {
+        self.inlet * self.leak.powi(stages as i32)
+    }
+    /// Stages needed to reach `target` impurity fraction.
+    pub fn stages_for(&self, target: f64) -> u32 {
+        ((target / self.inlet).ln() / self.leak.ln()).ceil().max(0.0) as u32
+    }
+}
+
+/// Seconds for a molecular mill to put out its own mass (C35).
+pub fn self_mass_time() -> f64 {
+    MACHINE_ATOMS / (ENCOUNTERS_PER_SECOND * ATOMS_PER_MONOMER)
+}
+
+/// Depth of the build tree to `atoms`: `monomer_steps` additions, then pairwise joining (C38).
+pub fn build_depth(atoms: f64, monomer_steps: f64) -> f64 {
+    monomer_steps + (atoms / (monomer_steps * ATOMS_PER_MONOMER)).log2()
+}
+
+/// Van der Waals energy holding two flat square faces of `side` metres at `gap` metres, J:
+/// Hamaker's half-space result A·S/(12πD²). An estimate; the MD trajectory computes it by atoms.
+pub fn adhesion_energy(side: f64, gap: f64) -> f64 {
+    HAMAKER_DIAMOND * side * side / (12.0 * PI * gap * gap)
+}
+
+/// Chance that a reaction with this much driving energy (J) is found undone at equilibrium (C43).
+pub fn reversal_probability(drive: f64, temperature: f64) -> f64 {
+    (-drive / thermal_energy(temperature)).exp()
+}
+
+/// Chance that thermal motion carries a tool tip of `stiffness` N/m past `reach` metres, far enough
+/// to meet the wrong site: the two-dimensional Gaussian tail exp(−d²/2σ²).
+pub fn misplacement_probability(stiffness: f64, reach: f64, temperature: f64) -> f64 {
+    let sigma = thermal_rms(stiffness, temperature);
+    (-reach * reach / (2.0 * sigma * sigma)).exp()
+}
+
+/// Chance that `steps` consecutive steps all succeed (C32).
+pub fn yield_after(steps: f64, error: f64) -> f64 {
+    (steps * (-error).ln_1p()).exp()
+}
+
+/// Per-step error rate that still gives `target` yield over `steps` steps.
+pub fn error_budget(steps: f64, target: f64) -> f64 {
+    -(target.ln() / steps).exp_m1()
+}
+
+/// Stiffness (N/m) a tool needs so that misplacement stays below `error` at room temperature.
+pub fn stiffness_for(error: f64, reach: f64) -> f64 {
+    2.0 * thermal_energy(T_ROOM) * (1.0 / error).ln() / (reach * reach)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::units::EV;
+
+    #[test]
+    fn c30_nine_nines_take_only_a_few_stages() {
+        let purifier = Purifier::default();
+        assert_eq!(purifier.stages_for(1e-15), 5);
+        assert!((purifier.after(5) / 1e-17 - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn c35_a_mill_makes_its_own_mass_in_about_a_second() {
+        assert!((0.1..=2.0).contains(&self_mass_time()));
+    }
+
+    #[test]
+    fn c37_a_few_nanometres_is_enough_for_adhesion_without_bonds() {
+        let in_kt = |side| adhesion_energy(side, 0.3e-9) / thermal_energy(T_ROOM);
+        assert!(in_kt(1.8e-9) > 40.0, "{}", in_kt(1.8e-9));
+        assert!(in_kt(5.0e-9) > 400.0, "{}", in_kt(5.0e-9));
+        assert!(in_kt(0.2e-9) < 1.0, "a single molecule is not held: {}", in_kt(0.2e-9));
+    }
+
+    #[test]
+    fn c38_about_fifty_steps_reach_a_microblock() {
+        let depth = build_depth(1e10, 25.0);
+        assert!((45.0..60.0).contains(&depth), "{depth}");
+    }
+
+    #[test]
+    fn c39_half_micron_block_holds_ten_billion_atoms_in_ten_million_parts() {
+        let solid = 176.2e27 * 0.5e-6_f64.powi(3);
+        let fill = 1e10 / solid;
+        assert!((0.3..0.7).contains(&fill), "10¹⁰ atoms means {fill} filled");
+        assert!((1e10 / COMPONENT_ATOMS - 1e7).abs() < 1.0);
+    }
+
+    #[test]
+    fn c43_one_electronvolt_of_drive_makes_a_step_irreversible() {
+        assert!(reversal_probability(1.0 * EV, T_ROOM) < 1e-16);
+    }
+
+    #[test]
+    fn c32_error_budget_inverts_yield() {
+        let error = error_budget(1e10, 0.9);
+        assert!((yield_after(1e10, error) - 0.9).abs() < 1e-6);
+        assert!(error < 1.1e-11);
+        // And a tool around 60 N/m keeps thermal misplacement below it (half a C–C spacing).
+        let stiffness = stiffness_for(error, 0.77e-10);
+        assert!((20.0..60.0).contains(&stiffness), "{stiffness}");
+        assert!((misplacement_probability(stiffness, 0.77e-10, T_ROOM) / error - 1.0).abs() < 1e-6);
+    }
+}

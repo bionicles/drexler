@@ -1,0 +1,133 @@
+# What's real?
+
+<!-- Generated from crates/apm-core/src/gaps.rs by `just gaps`. Edit that file, not this one. -->
+
+Everything the simulation shows, how well supported it is, and what would settle it. The app has the same
+list under “What's real?”. C-numbers refer to the [claims table](source/radical-abundance-ch10-paraphrase.md#claims-table).
+
+- **Demonstrated** (1): done in a laboratory or in industry.
+- **Calculated** (4): follows from established physics, and a test in this repository reproduces it.
+- **Simulated** (2): simulated here with a published model that has known limits.
+- **Assumed** (5): a design choice of ours: plausible, but nobody has built it.
+- **Open** (3): unknown: it needs research before anyone could build it.
+
+## Factory
+
+### Smaller machines run faster
+
+**Calculated.** Every stage moves parts at the same 1.1 m/s, so each cycles three times as fast as the one it feeds.
+
+- **Missing:** Nothing in principle: this is geometry plus constant speed.
+- **Closes with:** Already checked: tests in our code reproduce these numbers.
+
+### Fourteen nested stages
+
+**Assumed.** Chambers shrink by ⅓ each time, down to machines a few microns across.
+
+- **Missing:** The book does not fix a ratio (it uses ½ and ⅓ as examples), and nobody has built micron-scale robot arms that do this.
+- **Closes with:** Building and testing one middle stage: a millimetre chamber fed by tenth-millimetre parts.
+
+### Arm motion
+
+**Assumed.** Four arms on rails share the work without touching each other, for the car and for every block it is made of. Tests check 2,400 moments of each cycle.
+
+- **Missing:** Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch.
+- **Closes with:** Tuning the paths for every product, then a dynamics model of one chamber with flexible links.
+
+## Car
+
+### What the car is made of
+
+**Assumed.** A car whose shape is computed, cut into blocks, and weighed from each material's density and fill.
+
+- **Missing:** It is not crash-tested, and the energy-cell and motor blocks are stand-ins without a designed interior.
+- **Closes with:** Structural analysis of the block lattice; real designs for each functional block.
+
+## Microblocks
+
+### Blocks that snap together
+
+**Simulated.** Two diamond nanoblocks, released half a nanometre apart, pull each other in. It worked in 8 of 8 simulated runs, and no chemical bond changed.
+
+- **Missing:** Our model overestimates the pull, by up to three times, and its blocks are six-sided, not cubes. Real faces must be clean, flat and aligned: one stray particle spoils a joint.
+- **Closes with:** Adhesion measurements between atomically flat, passivated micron-scale faces.
+
+## Recycling
+
+### Taking blocks apart again
+
+**Open.** Recycling runs the assembly schedule in reverse, block by block.
+
+- **Missing:** A joint strong enough for a car must also release on command. We draw this step but have not designed the latch.
+- **Closes with:** A switchable joint: for example, mechanical latches inside the block faces.
+
+### Reuse without wear
+
+**Assumed.** 98 % of blocks pass inspection and are used again.
+
+- **Missing:** The number is a guess. Radiation, impact and oxidation damage are not modelled.
+- **Closes with:** Ageing data for sealed, atomically precise parts.
+
+## Molecules
+
+### Purifying the feedstock
+
+**Calculated.** Impurities fall by a constant factor at every sorting stage.
+
+- **Missing:** The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed.
+- **Closes with:** Computed binding energies for real pocket designs. Zeolite and membrane separations are today's analogue.
+
+### Molecular machine parts
+
+**Assumed.** Wheels and belts carved from a true diamond lattice, with hydrogen on every surface.
+
+- **Missing:** The carved shapes are not energy-minimised, and curved surfaces would relax or rearrange.
+- **Closes with:** Relaxing each part with a quantum-derived force field.
+
+## Bonding
+
+### Adding atoms with a tool
+
+**Simulated.** One tool pulls a hydrogen off diamond, and another leaves two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature.
+
+- **Missing:** The force field approximates quantum mechanics. The tools are aligned perfectly and move at 50 m/s, far faster than real ones, and one carbon atom stands in for germanium. With 24 runs, a failure rate of up to about 12 % could go unseen.
+- **Closes with:** Quantum-chemistry checks of each step, then experiments on diamond.
+
+### Carbon placed by a tool, in a laboratory
+
+**Demonstrated.** The second tool copies a real idea. In 2026 a laboratory reported moving pairs of carbon atoms, one pair at a time, with a molecular tool that holds them by a germanium atom. Each step worked 84 to 97 % of the time (Cowie et al., arXiv:2605.27250).
+
+- **Missing:** That was on silicon, not diamond, at 4 kelvin, with structures of up to eight carbon atoms. It is a preprint from one company, not yet confirmed by others.
+- **Closes with:** The same on diamond, at room temperature, with many tools at once.
+
+### Doing it ten million times a second
+
+**Open.** The book's rate, used in all throughput figures.
+
+- **Missing:** Nothing in a laboratory comes near this rate. Today's scanning probes work one tip at a time.
+- **Closes with:** Stiff, parallel molecular mechanisms in place of single scanning-probe tips.
+
+### Almost never making a mistake
+
+**Calculated.** Stiff tools and one-way reactions keep the error rate low enough to build billions of atoms.
+
+- **Missing:** Calculated for thermal misplacement only. Side reactions and radiation damage add to it.
+- **Closes with:** Measured error rates over long sequences, plus testing and rejecting bad blocks.
+
+## Energy
+
+### Energy per kilogram
+
+**Calculated.** About 30 MJ per kilogram, nearly all of it for bonding atoms.
+
+- **Missing:** The book calls energy use the hardest parameter to estimate. Real reaction paths could cost several times more.
+- **Closes with:** A complete, step-by-step reaction sequence with computed energies.
+
+## Beyond
+
+### Building the first one
+
+**Open.** A finished factory. A factory is itself one of the products you can choose.
+
+- **Missing:** The path from today's chemistry, biomolecules and scanning probes to the first mill.
+- **Closes with:** The research programme itself, starting from small systems that can make slightly better ones.

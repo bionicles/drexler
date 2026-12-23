@@ -1,0 +1,22 @@
+[package]
+name = "apm-tools"
+description = "Native tools: headless screenshots, defect hunting, plans on the command line"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+apm-core.workspace = true
+apm-geom.workspace = true
+apm-md.workspace = true
+apm-render.workspace = true
+apm-scene.workspace = true
+glam.workspace = true
+png = "0.18"
+pollster = "1"
+serde_json.workspace = true
+
+[lints]
+workspace = true
