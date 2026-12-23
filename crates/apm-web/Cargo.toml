@@ -10,7 +10,8 @@ repository.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
-[dependencies]
+# There is nothing here for other targets.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 apm-core.workspace = true
 apm-geom.workspace = true
 apm-render.workspace = true

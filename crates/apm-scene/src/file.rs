@@ -84,7 +84,8 @@ impl Library {
         for count in header.atoms {
             let bytes = take(&mut rest, count as usize * size_of::<Atom>())?;
             // The file gives no alignment guarantee, so copy atom by atom.
-            assets.atoms(bytes.chunks_exact(size_of::<Atom>()).map(bytemuck::pod_read_unaligned).collect());
+            let atoms = bytes.as_chunks::<{ size_of::<Atom>() }>().0.iter();
+            assets.atoms(atoms.map(|atom| bytemuck::pod_read_unaligned(atom)).collect());
         }
         for (recording, length) in header.kits.lab.iter_mut().zip(header.recordings) {
             let run =

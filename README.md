@@ -30,6 +30,19 @@ Nobody has built this factory. Every part of the simulation says how sure we are
 The numbers in the app (times, rates, energy, atoms, error limits) come from `apm-core`, whose tests refer to the
 book's claims by number: C1 to C46 in [our paraphrase of the chapter](docs/source/radical-abundance-ch10-paraphrase.md).
 
+## How fast it is
+
+Measured in Chrome 159 on Windows, at ten moments of the tour that cover every kind of scene:
+
+| | Slowest scene | Fastest scene |
+|---|---|---|
+| RTX 4090, 3840 × 2160, uncapped | 316 frames a second | 2,087 |
+| RTX 4090, 2560 × 1440, uncapped | 259 | 1,772 |
+| Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz | 45 to 52, in the warehouse | 57 |
+
+The page draws less finely on slow devices, and leaves out the smallest things. It has not been measured on a real
+phone, or in Safari or Firefox, yet. Repeat it with `cd web && bun run e2e speed`.
+
 ## Run it
 
 You need [Rust](https://rustup.rs), [Bun](https://bun.sh) and [just](https://just.systems).

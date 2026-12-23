@@ -84,7 +84,7 @@ impl Mesh {
         let mut out = Self { vertices: self.vertices.clone(), indices: Vec::with_capacity(self.indices.len()) };
         let mut inner: HashMap<u32, u32> = HashMap::new();
         let mut seam: HashMap<(u32, u32), [u32; 2]> = HashMap::new();
-        for triangle in self.indices.chunks_exact(3) {
+        for triangle in self.indices.as_chunks::<3>().0 {
             // Start from the corner that is alone on its side of the boundary, if there is one.
             let inside = [0, 1, 2].map(|i| depth[triangle[i] as usize] < 0.0);
             let count = inside.iter().filter(|&&i| i).count();

@@ -260,7 +260,9 @@ impl Trajectory {
                 *last = last.wrapping_add(unzigzag(u16::from_le_bytes([l, h])));
             }
             positions.extend(
-                last.chunks_exact(3)
+                last.as_chunks::<3>()
+                    .0
+                    .iter()
                     .map(|q| std::array::from_fn::<_, 3, _>(|k| min[k] + f32::from(q[k]) * quantum[k])),
             );
         }

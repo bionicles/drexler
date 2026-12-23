@@ -111,8 +111,10 @@ impl Simplifier {
             .collect();
         let triangles: Vec<[u32; 3]> = mesh
             .indices
-            .chunks_exact(3)
-            .map(|t| [t[0], t[1], t[2]])
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .copied()
             .filter(|t| {
                 let [a, b, c] = t.map(|v| point_of[v as usize]);
                 a != b && b != c && c != a
