@@ -49,8 +49,8 @@ impl FactoryTour {
         let model = Model::demo();
         let deepest = f64::from(model.stages - 1);
         let zooms = vec![
-            (cues.start("follow"), cues.start("third") + 0.8, 0.0, 1.0),
-            (cues.end("third") - 1.2, cues.end("length") + 0.5, 1.0, deepest),
+            (cues.start("follow") - 0.8, cues.start("third"), 0.0, 1.0),
+            (cues.end("third") - 4.2, cues.end("length") + 0.5, 1.0, deepest),
             (cues.start("rise") - 0.5, cues.start("energy") - 0.5, deepest, 0.0),
         ];
         let mut tour = Self {
@@ -255,7 +255,7 @@ mod tests {
     #[test]
     fn the_dive_ends_at_the_last_stage_and_returns() {
         let (tour, cues) = tour();
-        assert_eq!(tour.zoom(cues.start("follow")), 0.0);
+        assert_eq!(tour.zoom(cues.end("exit")), 0.0);
         assert!((tour.zoom(cues.start("smallest") + 1.0) - 13.0).abs() < 1e-6);
         assert!(tour.zoom(cues.start("energy")).abs() < 1e-6);
     }
@@ -284,7 +284,8 @@ mod tests {
         }
     }
 
-    /// Needs no geometry, only which of the car's cells are empty: the three above the bonnet.
+    /// What a chamber makes depends on when we get there. Where the car is hollow, it has nothing to do, and nor has
+    /// anything behind it. If this fails, the dive has to begin a little sooner or later.
     #[test]
     fn every_stage_we_visit_on_the_dive_is_at_work() {
         let (tour, cues) = tour();
@@ -293,7 +294,10 @@ mod tests {
             let t = cues.start("third") + (cues.start("molecules") - cues.start("third")) * tick as f32 / 200.0;
             let (cycles, zoom) = (tour.cycles_at(t), tour.zoom(t));
             for depth in [zoom.floor() as u32, zoom.ceil() as u32] {
-                assert!(tour.factory.hero_is_busy(&car, cycles, depth), "idle at {t}: stage {depth}, {cycles}");
+                assert!(
+                    tour.factory.hero_is_busy(&car, i64::MAX, cycles, depth),
+                    "idle at {t}: stage {depth}, {cycles}"
+                );
             }
         }
     }

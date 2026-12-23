@@ -12,8 +12,8 @@
     { "id": "build", "title": "Thirty seconds", "lines": [
       { "id": "arrive", "text": "Here they come. Four arms lift the parts from the wall, and snap them together. No welds, no bolts, no glue.", "pause": 0.8 },
       { "id": "inside", "text": "Watch the cut faces as they go in: battery, motors, seats, frame. Every part arrives finished, inside and out.", "pause": 0.8 },
-      { "id": "thirty", "text": "Each arm places a part every few seconds. Thirty seconds, and there it is: one car.", "pause": 2.6 },
-      { "id": "exit", "text": "The door opens, and the car slides out in a sleeve that keeps dust from getting in. Then the sleeve folds away, to be used again.", "pause": 2.4 }
+      { "id": "thirty", "text": "Each arm places a part every few seconds. Thirty seconds, and there it is: one car.", "pause": 1.1 },
+      { "id": "exit", "text": "The door opens, and the car slides out in a sleeve that keeps dust from getting in. Then the sleeve folds away, to be used again.", "pause": 0.9 }
     ] },
     { "id": "dive", "title": "Smaller is faster", "lines": [
       { "id": "follow", "text": "Where did those parts come from? Let's follow them back.", "pause": 0.8 },

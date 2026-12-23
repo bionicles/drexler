@@ -8,7 +8,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 - **Demonstrated** (1): done in a laboratory or in industry.
 - **Calculated** (4): follows from established physics, and a test in this repository reproduces it.
 - **Simulated** (2): simulated here with a published model that has known limits.
-- **Assumed** (6): a design choice of ours: plausible, but nobody has built it.
+- **Assumed** (7): a design choice of ours: plausible, but nobody has built it.
 - **Open** (4): unknown: it needs research before anyone could build it.
 
 ## Factory
@@ -27,11 +27,18 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 - **Missing:** The book does not fix a ratio (it uses ½ and ⅓ as examples), and nobody has built micron-scale robot arms that do this.
 - **Closes with:** Building and testing one middle stage: a millimetre chamber fed by tenth-millimetre parts.
 
+### Chambers with nothing to do
+
+**Assumed.** Every chamber that the tour passes is at work, because we chose the moment. Free play skips ahead when the chamber in view has nothing to do.
+
+- **Missing:** A car is mostly hollow. If each small chamber only makes what belongs in its own place, most have nothing to do most of the time. Only 29 % of the time are all fourteen on our way in at work. The schedule has room for a solid block, so the factory is no slower for it. But a real one would share out the work better, and need fewer chambers.
+- **Closes with:** A planner that gives idle chambers work from elsewhere, and the transport for it.
+
 ### Arm motion
 
 **Assumed.** Four arms on rails share the work without touching each other, for the car and for every block it is made of. Tests check 2,400 moments of each cycle.
 
-- **Missing:** Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch. From the fourth stage inwards, chambers make only full blocks; where the car's shape cuts across one, we simply let the rest shrink away.
+- **Missing:** Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch. From the third stage inwards, each block follows the car's surface as a flat cut, not a curved one.
 - **Closes with:** Tuning the paths for every product, then a dynamics model of one chamber with flexible links.
 
 ### Joining all parts at once

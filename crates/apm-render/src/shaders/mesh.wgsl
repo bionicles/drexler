@@ -48,10 +48,14 @@ fn vertex(
   return out;
 }
 
-@vertex
-fn shadow_vertex(@builtin(instance_index) index: u32, @location(0) position: vec3f) -> @builtin(position) vec4f {
+fn in_light(index: u32, position: vec3f) -> vec4f {
   let world = place(instances[index], position);
   return G.shadow_from_view * G.view_from_world * vec4f(world, 1.0);
+}
+
+@vertex
+fn shadow_vertex(@builtin(instance_index) index: u32, @location(0) position: vec3f) -> @builtin(position) vec4f {
+  return in_light(index, position);
 }
 
 // Blocks are made of blocks. At 1/3, 1/9, 1/27… of the box, draw seams between cells and give each
@@ -111,5 +115,70 @@ fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
     normal = normalize(-v.view);
     albedo = 0.72 * G.palette[v.paint].rgb;
   }
-  return surface(albedo, i.glow, normal, v.paint, identity(i), i.haze);
+  return surface(albedo, glow_of(i), normal, v.paint, identity(i), haze_of(i));
+}
+
+// Blocks that a surface runs through are drawn as unit cubes, of which only one layer is there: what lies between two
+// parallel planes.
+struct Layer { across: vec3f, extent: vec2f };
+
+fn layer_of(i: Instance) -> Layer {
+  let flat = vec2f(f32(i.cells & 0x1fffu), f32((i.cells >> 13u) & 0x1fffu)) / 8191.0 * 2.0 - 1.0;
+  return Layer(unpack_normal(flat), unpack2x16unorm(i.extent) * 4.0 - 2.0);
+}
+
+struct CutSurface {
+  @location(0) albedo: vec4f,
+  @location(1) detail: vec4f,
+  @builtin(frag_depth) depth: f32,
+};
+
+@fragment
+fn cut(v: Varying, @builtin(front_facing) front: bool) -> CutSurface {
+  let i = instances[v.instance];
+  let layer = layer_of(i);
+  // The model matrix by columns. They are at right angles, so this is easy to undo.
+  let m = transpose(mat3x3f(i.row0.xyz, i.row1.xyz, i.row2.xyz));
+  let stretch = vec3f(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]));
+  let eye = -2.0 * (vec3f(i.row0.w, i.row1.w, i.row2.w) * m) / stretch;
+
+  let outer = front == (v.mirrored == 0u);
+  let near = dot(layer.across, eye);
+  let far = dot(layer.across, v.local);
+  // Where the line of sight enters the layer, if the eye is not between its planes.
+  let below = near < layer.extent.x;
+  let border = select(layer.extent.y, layer.extent.x, below);
+  let entry = eye + (v.local - eye) * (border - near) / (far - near);
+
+  // On the outside of the cube, show the cube. Behind a part that is missing, show where the layer begins instead.
+  let p = select(entry, v.local, outer);
+  let facing = select(layer.across, -layer.across, below);
+  let flat = select(facing, v.local_normal, outer);
+  let worked = blockwork(G.palette[v.paint].rgb, v.paint, p, normalize(flat), v.structure, seam_strength(i));
+
+  if (outer) {
+    if (far < layer.extent.x || far > layer.extent.y) { discard; }
+  } else {
+    let between = near >= layer.extent.x && near <= layer.extent.y;
+    let reached = (border - near) / (far - near);
+    if (between || reached <= 0.0 || reached > 1.0 || any(abs(entry) > vec3f(1.0))) { discard; }
+  }
+  let turned = (G.view_from_world * vec4f(m * (facing / stretch), 0.0)).xyz;
+  let normal = normalize(select(turned, v.normal, outer));
+  let clip = G.clip_from_view * G.view_from_world * vec4f(place(i, 0.5 * p), 1.0);
+  let seen = surface(worked, glow_of(i), normal, v.paint, identity(i), haze_of(i));
+  return CutSurface(seen.albedo, seen.detail, clip.z / clip.w);
+}
+
+struct CutShadow { @builtin(position) clip: vec4f, @location(0) along: f32, @location(1) @interpolate(flat) extent: vec2f };
+
+@vertex
+fn cut_shadow_vertex(@builtin(instance_index) index: u32, @location(0) position: vec3f) -> CutShadow {
+  let layer = layer_of(instances[index]);
+  return CutShadow(in_light(index, position), 2.0 * dot(layer.across, position), layer.extent);
+}
+
+@fragment
+fn cut_shadow(v: CutShadow) {
+  if (v.along < v.extent.x || v.along > v.extent.y) { discard; }
 }

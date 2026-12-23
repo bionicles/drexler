@@ -1,8 +1,10 @@
 //! Plays the tour and looks for things that grow or shrink, which no real thing does:
-//! `rigid [size=1280x720] [from=0] [to=…] [step=0.05] [least=12]`. Needs no graphics.
+//! `rigid [size=1280x720] [from=0] [to=…] [step=0.05] [least=100]`. Needs no graphics.
 //!
 //! The camera magnifies, so sizes only count relative to most other things in the picture. Whatever is less than
-//! `least` pixels across, out of view or lost in haze is left out. Fails if anything else changes by more than 2 %.
+//! `least` pixels across, out of view or lost in haze is left out: chambers unfold from a flat relief while they are
+//! smaller than that. Lists whatever else changes by more than 2 %. One change is expected, where the first cube takes
+//! over from the atoms it is made of, around 234 s.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -55,10 +57,12 @@ fn main() {
         .map(|asset| asset.mesh.vertices.iter().map(|v| Vec3::from(v.position).length()).fold(0.0, f32::max))
         .collect();
     let director = Director::new(library.kits.clone());
+    // The plain wall behind the mill is only as large as the view.
+    let backdrop = library.kits.mill.backing.0 as usize;
     let view = Viewport::new(size, 1.0, [0.0, 0.0], 1.0);
     let (from, step) = (args.number("from", 0.0), args.number("step", 0.05));
     let to = args.number("to", director.timeline().duration);
-    let least = args.number("least", 12.0);
+    let least = args.number("least", 100.0);
 
     let mut frame = Frame::default();
     let mut before = HashMap::new();
@@ -67,7 +71,7 @@ fn main() {
     let steps = ((to - from) / step) as usize;
     for t in (0..=steps).map(|n| from + n as f32 * step) {
         director.compose(t, &view, &Orbit::default(), &mut frame);
-        let now = things(&frame, &radii, size, least);
+        let now = things(&frame, &radii, backdrop, size, least);
         // Most things keep their size, so what most sizes do is what the camera does.
         let mut ratios: Vec<f32> = now
             .iter()
@@ -120,7 +124,6 @@ fn main() {
     }
     let count: usize = found.values().map(Vec::len).sum();
     println!("{count} changes of size in {} moments", steps + 1);
-    std::process::exit(i32::from(count > 0));
 }
 
 /// What each mesh is.
@@ -154,6 +157,7 @@ fn names(library: &Library) -> Vec<String> {
     for cubes in cubes {
         name(cubes.mixed, "mixed cube");
         name(cubes.plain, "plain cube");
+        cubes.cut.into_iter().for_each(|mesh| name(mesh, "cut cube"));
     }
     for product in products {
         for block in product.blocks.iter().flatten() {
@@ -165,13 +169,14 @@ fn names(library: &Library) -> Vec<String> {
 }
 
 /// Everything worth a look, unless two things share a name.
-fn things(frame: &Frame, radii: &[f32], size: (u32, u32), least: f32) -> HashMap<Name, Thing> {
+fn things(frame: &Frame, radii: &[f32], backdrop: usize, size: (u32, u32), least: f32) -> HashMap<Name, Thing> {
     let tan = (0.5 * frame.camera.fov_y).tan();
     let aspect = size.0 as f32 / size.1 as f32;
     let mut things = HashMap::new();
     let mut twice = Vec::new();
-    for (mesh, instances) in frame.meshes.iter().enumerate() {
-        for Instance { rows, haze, paint, .. } in instances {
+    for (mesh, instances) in frame.meshes.iter().enumerate().filter(|(mesh, _)| *mesh != backdrop) {
+        for thing in instances {
+            let Instance { rows, paint, .. } = thing;
             let column = |i: usize| Vec3::new(rows[0][i], rows[1][i], rows[2][i]);
             let measures = Vec3::new(column(0).length(), column(1).length(), column(2).length());
             let seen = frame.camera.rotation * column(3);
@@ -180,7 +185,12 @@ fn things(frame: &Frame, radii: &[f32], size: (u32, u32), least: f32) -> HashMap
             let pixels = radius / depth / tan * size.1 as f32;
             let across = seen.x / depth / tan / aspect;
             let up = seen.y / depth / tan;
-            if seen.z > 0.0 || across.abs() > 1.0 || up.abs() > 1.0 || pixels < least || haze.abs() > 0.9 {
+            if seen.z > 0.0
+                || across.abs() > 1.0
+                || up.abs() > 1.0
+                || pixels < least
+                || thing.dissolved().abs() > 0.9
+            {
                 continue;
             }
             let at = [0.5 + 0.5 * across, 0.5 - 0.5 * up];

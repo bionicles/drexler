@@ -1,5 +1,6 @@
 // Films the tour, with its voice and captions: `bun film.ts [size=1280x720] [from=0] [to=305] [dark=0] [share=1]
-// [out=../out/tour.mp4]`, or free play with `workshop=2`. Needs `ffmpeg`. Everything but `out` is passed on to the `film` tool.
+// [fit=29] [out=../out/tour.mp4]`, or free play with `workshop=2`. `fit` squeezes the film into so many megabytes.
+// Needs `ffmpeg`. Whatever the `film` tool does not know, it ignores.
 
 import { $ } from "bun";
 import timeline from "../narration/timeline.json";
@@ -68,4 +69,18 @@ const hd = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "
 const video = ["-c:v", "libx264", "-crf", args.get("crf") ?? "22", "-pix_fmt", "yuv420p", "-threads", "4", ...hd];
 const sound = ["-c:a", "aac", "-b:a", "128k"];
 await $`${root}/target/release/film ${passed} below=${below} 2> /dev/null | ffmpeg -v error -y ${picture} ${voice} -vf ${`scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,${silent ? "" : `ass=${captions},`}${clock}`} ${video} ${sound} -movflags +faststart -shortest ${out}`.cwd(root);
+
+const fit = Number(args.get("fit") ?? Infinity);
+if (Bun.file(out).size > fit * 1e6) {
+  // In two passes, so that still moments leave room for busy ones.
+  const master = out.replace(/\.mp4$/, "-master.mp4");
+  await $`mv ${out} ${master}`;
+  const voices = silent ? 0 : 64;
+  const rate = Math.floor((fit * 0.97 * 8000) / (to - from) - voices);
+  const again = ["-v", "error", "-y", "-i", master, "-c:v", "libx264", "-preset", "slow", "-tune", "animation"];
+  const small = [...again, "-b:v", `${rate}k`, "-pix_fmt", "yuv420p", "-threads", "4", "-passlogfile", `${out}.log`, ...hd];
+  await $`nice -n 19 ffmpeg ${small} -pass 1 -an -f null /dev/null`;
+  await $`nice -n 19 ffmpeg ${small} -pass 2 -c:a aac -b:a ${voices || 64}k -movflags +faststart ${out}`;
+  await $`rm -f ${out}.log-0.log ${out}.log-0.log.mbtree`;
+}
 console.log(`wrote ${out}, ${(Bun.file(out).size / 1e6).toFixed(1)} MB`);

@@ -55,6 +55,9 @@ pub struct Renderer {
 struct Pipelines {
     shadow: wgpu::RenderPipeline,
     meshes: wgpu::RenderPipeline,
+    /// The same two for layers of blocks.
+    cut_shadow: wgpu::RenderPipeline,
+    cut: wgpu::RenderPipeline,
     balls: wgpu::RenderPipeline,
     discs: wgpu::RenderPipeline,
     light: ImagePass,
@@ -206,14 +209,18 @@ impl Renderer {
         {
             let mut pass = begin(&mut encoder, "shadow", &[], Some((&self.shadow, 1.0)));
             pass.set_bind_group(0, &self.globals_group, &[]);
-            pass.set_pipeline(&self.pipelines.shadow);
-            self.geometry.draw_meshes(&mut pass);
+            for (pipeline, cut) in [(&self.pipelines.shadow, false), (&self.pipelines.cut_shadow, true)] {
+                pass.set_pipeline(pipeline);
+                self.geometry.draw_meshes(&mut pass, cut);
+            }
         }
         {
             let mut pass = begin(&mut encoder, "surface", &[&t.albedo, &t.detail], Some((&t.depth, 0.0)));
             pass.set_bind_group(0, &self.globals_group, &[]);
-            pass.set_pipeline(&self.pipelines.meshes);
-            self.geometry.draw_meshes(&mut pass);
+            for (pipeline, cut) in [(&self.pipelines.meshes, false), (&self.pipelines.cut, true)] {
+                pass.set_pipeline(pipeline);
+                self.geometry.draw_meshes(&mut pass, cut);
+            }
             for (form, pipeline) in [(Form::Ball, &self.pipelines.balls), (Form::Disc, &self.pipelines.discs)] {
                 pass.set_pipeline(pipeline);
                 self.geometry.draw_atoms(&mut pass, form);
@@ -377,18 +384,22 @@ impl Pipelines {
         let atom_code = module(device, "atoms", &[style::ATOMS]);
         let surface = [ALBEDO, DETAIL];
 
-        let shadow = Builder {
-            depth: Some((wgpu::CompareFunction::LessEqual, 2)),
-            ..Builder::new(device, "shadow", &mesh_code)
-        }
-        .layouts(&[&globals_layout, geometry.mesh_layout()])
-        .vertex("shadow_vertex", &[Some(vertex.clone())])
-        .build(None, &[]);
-        let depth = Some((wgpu::CompareFunction::GreaterEqual, 0));
-        let meshes = Builder { depth, ..Builder::new(device, "meshes", &mesh_code) }
+        let shadow = |vertex_entry, fragment| {
+            Builder {
+                depth: Some((wgpu::CompareFunction::LessEqual, 2)),
+                ..Builder::new(device, "shadow", &mesh_code)
+            }
             .layouts(&[&globals_layout, geometry.mesh_layout()])
-            .vertex("vertex", &[Some(vertex)])
-            .build(Some("fragment"), &surface);
+            .vertex(vertex_entry, &[Some(vertex.clone())])
+            .build(fragment, &[])
+        };
+        let depth = Some((wgpu::CompareFunction::GreaterEqual, 0));
+        let meshes = |fragment| {
+            Builder { depth, ..Builder::new(device, "meshes", &mesh_code) }
+                .layouts(&[&globals_layout, geometry.mesh_layout()])
+                .vertex("vertex", &[Some(vertex.clone())])
+                .build(Some(fragment), &surface)
+        };
         let [balls, discs] = ["ball", "disc"].map(|form| {
             Builder { depth, strip: true, ..Builder::new(device, form, &atom_code) }
                 .layouts(&[&globals_layout, geometry.atom_layout()])
@@ -406,8 +417,10 @@ impl Pipelines {
             ImagePass { pipeline, layout }
         };
         Self {
-            shadow,
-            meshes,
+            shadow: shadow("shadow_vertex", None),
+            cut_shadow: shadow("cut_shadow_vertex", Some("cut_shadow")),
+            meshes: meshes("fragment"),
+            cut: meshes("cut"),
             balls,
             discs,
             light: image("light", style::LIGHT, LIGHT_INPUTS, LIGHT),

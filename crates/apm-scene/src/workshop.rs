@@ -6,7 +6,7 @@ use glam::Vec3;
 use crate::{
     factory::{Factory, Moment, RATIO, Site},
     frame::Frame,
-    library::Kits,
+    library::{Kits, ProductKit},
     shot::{Orbit, Shot, Viewport},
     story::Status,
 };
@@ -26,6 +26,9 @@ const PLENTY: f64 = 4.0;
 
 /// The choices of what to show: the book's factory, our own, or both.
 pub const DESIGNS: [&[Method]; 3] = [&[Method::Arms], &[Method::Line], &[Method::Arms, Method::Line]];
+
+/// How long the picture takes to fade out or in, s.
+const FADE: f64 = 0.3;
 
 /// How far below the first factory the second one stands, where both are shown.
 const BELOW: f32 = 0.66;
@@ -66,17 +69,46 @@ impl Bench {
         }
         self.cycles += products;
     }
+
+    /// How many products have been ordered.
+    fn orders(&self, backwards: bool) -> i64 {
+        if backwards && self.method == Method::Arms { 1 } else { i64::MAX }
+    }
+
+    /// Whether the stage-`depth` chamber that we look into has anything to do.
+    fn is_busy(&self, product: &ProductKit, backwards: bool, depth: u32) -> bool {
+        self.factory.hero_is_busy(product, self.orders(backwards), self.cycles, depth)
+    }
+
+    /// Goes on, or back, to when that chamber and all `stages` on the way in have something to do.
+    fn skip(&mut self, product: &ProductKit, backwards: bool, stages: u32) {
+        const TRIES: usize = 2000;
+        let before = self.cycles;
+        for _ in 0..TRIES {
+            let Some(idle) = (1..stages).find(|&depth| !self.is_busy(product, backwards, depth)) else { return };
+            // To the beginning of its next product, or to the end of the last.
+            let now = self.factory.hero_cycles(self.cycles, idle).floor();
+            let next = if backwards { now - 1e-3 } else { now + 1.0 + 1e-3 };
+            self.cycles = self.factory.outermost_cycles(next, idle);
+            if backwards && self.cycles < NOTHING_LEFT {
+                self.cycles += if self.method == Method::Arms { DRIVING_IN - NOTHING_LEFT } else { PLENTY };
+            }
+        }
+        self.cycles = before;
+    }
 }
 
 /// The state of free play.
 #[derive(Clone, Debug)]
 pub struct Workshop {
     benches: [Bench; 2],
+    /// How far the picture has faded, to skip a time in which the chamber in view has nothing to do.
+    veil: f64,
 }
 
 impl Default for Workshop {
     fn default() -> Self {
-        Self { benches: [Method::Arms, Method::Line].map(Bench::new) }
+        Self { benches: [Method::Arms, Method::Line].map(Bench::new), veil: 0.0 }
     }
 }
 
@@ -84,6 +116,10 @@ impl Workshop {
     /// Starts over with an empty bench.
     pub fn restart(&mut self) {
         *self = Self::default();
+    }
+
+    fn bench(&mut self, method: Method) -> &mut Bench {
+        self.benches.iter_mut().find(|bench| bench.method == method).expect("one for each")
     }
 
     /// The factory that would make a product by `method`.
@@ -128,13 +164,24 @@ impl Workshop {
         let (eye, camera, seen) = shot.frame(view, orbit);
         out.clear();
         out.camera = camera;
-        out.veil = 0.0;
+        // Where the product is hollow, chambers have nothing to do, some for a long time. Nobody wants to watch that.
+        let (depth, backwards) = (zoom.round() as u32, seconds < 0.0);
+        let idle = methods.len() == 1 && {
+            let bench = self.bench(methods[0]);
+            let idle = !bench.is_busy(&kits.products[product], backwards, depth);
+            if idle && self.veil >= 1.0 {
+                self.bench(methods[0]).skip(&kits.products[product], backwards, model.stages);
+            }
+            idle && self.veil < 1.0
+        };
+        self.veil = (self.veil + seconds.abs() / if idle { FADE } else { -FADE }).clamp(0.0, 1.0);
+        out.veil = self.veil as f32;
         for (place, (method, model)) in methods.iter().zip(&models).enumerate() {
-            let bench = self.benches.iter_mut().find(|bench| bench.method == *method).expect("one for each");
+            let bench = self.bench(*method);
             bench.turn(seconds * pace / model.stage(0).period);
             let moment = Moment {
                 cycles: bench.cycles,
-                orders: if seconds < 0.0 && *method == Method::Arms { 1 } else { i64::MAX },
+                orders: bench.orders(backwards),
                 stages: model.stages as i32,
                 zoom,
                 site: Site { origin: Vec3::NEG_Y * BELOW * place as f32, ..Site::default() },
@@ -146,6 +193,7 @@ impl Workshop {
         let stage = model.stage(zoom.round() as u32);
         let width = 2.0 * (0.5 * camera.fov_y).tan() * view.aspect * camera.focus;
         let place = match methods {
+            [_] if self.veil > 0.0 => "Skipping an idle spell".into(),
             [_] => format!("Stage {} of {}", stage.index + 1, model.stages),
             _ => "Arms above, line below".into(),
         };
@@ -157,6 +205,32 @@ impl Workshop {
             clock: seconds.signum() * pace,
             style: None,
             legend: Vec::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::tests::outline_of_car;
+
+    #[test]
+    fn there_is_always_a_time_when_all_stages_are_busy() {
+        let car = outline_of_car();
+        for (method, backwards) in [(Method::Arms, false), (Method::Arms, true), (Method::Line, false)] {
+            for start in 0..20 {
+                let mut bench = Bench::new(method);
+                bench.cycles = if backwards { 0.05 * f64::from(start) } else { 1.0 + 0.13 * f64::from(start) };
+                let before = bench.cycles;
+                bench.skip(&car, backwards, 14);
+                let busy = (1..14).all(|depth| bench.is_busy(&car, backwards, depth));
+                assert!(busy, "{method:?} {backwards} from {before}: {}", bench.cycles);
+                assert!(
+                    backwards || (0.0..1.5).contains(&(bench.cycles - before)),
+                    "{before} to {}",
+                    bench.cycles
+                );
+            }
         }
     }
 }

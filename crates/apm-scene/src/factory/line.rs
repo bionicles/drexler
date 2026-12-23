@@ -200,7 +200,7 @@ impl Painter<'_> {
             let glow = joined(phase).map(light).into_iter().fold(0.0, f32::max);
             // Once everything is bonded, the outermost product's joints are no longer visible.
             let bonded = if stage == 0 { ramp(0.25, 0.60, center(phase)) } else { 0.0 };
-            let handling = Handling { shift, size: 1.0, waited: waited * HASTE, glow, bonded };
+            let handling = Handling { shift, size: 1.0, waited: waited * HASTE, settled: x >= BARS, glow, bonded };
             self.part(stage, place, work, (cell, kit), handling, width, haze);
         }
     }
@@ -270,8 +270,8 @@ impl Painter<'_> {
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(product).part(cell, self.kits.cubes[0], place.mirrored) else { continue };
                 let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::X * (x - STAND)) * part.home;
-                let instance = place.instance(slot::PARTS + cell as u32, pose).seams(0.0).cells(part.cells);
-                self.out.draw(part.mesh, part.painted(instance).fade(ramp(GONE[0], GONE[1], x)));
+                let instance = place.instance(slot::PARTS + cell as u32, pose).seams(0.0);
+                part.draw(self.out, instance.fade(ramp(GONE[0], GONE[1], x)));
             }
         }
     }

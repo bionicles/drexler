@@ -73,6 +73,8 @@ pub(crate) struct Geometry {
     infos: wgpu::Buffer,
     atoms: wgpu::Buffer,
     mesh_ranges: Vec<MeshRange>,
+    /// Whether each copy of a mesh is only a layer of it, which takes another pipeline.
+    cut: Vec<bool>,
     atom_ranges: Vec<Range<u32>>,
     mesh_instances: Growing,
     atom_instances: Growing,
@@ -89,6 +91,7 @@ pub(crate) struct Geometry {
 impl Geometry {
     pub fn new(device: &wgpu::Device, assets: &Assets) -> Self {
         let (mut vertices, mut indices, mut infos, mut mesh_ranges) = (vec![], vec![], vec![], vec![]);
+        let mut cut = vec![];
         for (number, asset) in assets.meshes.iter().enumerate() {
             let (first, base) = (indices.len() as u32, vertices.len() as i32);
             let [low, middle, high, _] = (number as u32).to_le_bytes();
@@ -104,9 +107,10 @@ impl Geometry {
             let structure = match asset.structure {
                 Structure::None => 0.0,
                 Structure::Blocks { plain, bevelled: false } => 1.0 + f32::from(plain),
-                Structure::Blocks { plain, bevelled: true } => -1.0 - f32::from(plain),
+                Structure::Blocks { plain, bevelled: true } | Structure::Cut { plain } => -1.0 - f32::from(plain),
             };
             infos.push(MeshInfo { half: asset.half.into(), structure });
+            cut.push(matches!(asset.structure, Structure::Cut { .. }));
         }
         let (mut atoms, mut atom_ranges) = (Vec::<Atom>::new(), vec![]);
         for group in &assets.atoms {
@@ -156,6 +160,7 @@ impl Geometry {
             infos,
             atoms,
             mesh_ranges,
+            cut,
             atom_ranges,
             mesh_instances,
             atom_instances,
@@ -214,14 +219,15 @@ impl Geometry {
         }
     }
 
-    pub fn draw_meshes(&self, pass: &mut wgpu::RenderPass<'_>) {
+    /// Draws all meshes that are `cut`, or all that are not.
+    pub fn draw_meshes(&self, pass: &mut wgpu::RenderPass<'_>, cut: bool) {
         if self.mesh_draws.is_empty() {
             return;
         }
         pass.set_bind_group(1, &self.mesh_group, &[]);
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-        for (mesh, instances) in &self.mesh_draws {
+        for (mesh, instances) in self.mesh_draws.iter().filter(|(mesh, _)| self.cut[*mesh] == cut) {
             let range = &self.mesh_ranges[*mesh];
             pass.draw_indexed(range.indices.clone(), range.base_vertex, instances.clone());
         }

@@ -55,11 +55,19 @@ pub const GAPS: &[Gap] = &[
         closes_with: "Building and testing one middle stage: a millimetre chamber fed by tenth-millimetre parts.",
     },
     Gap {
+        title: "Chambers with nothing to do",
+        chapter: "Factory",
+        evidence: Evidence::Assumed,
+        shown: "Every chamber that the tour passes is at work, because we chose the moment. Free play skips ahead when the chamber in view has nothing to do.",
+        missing: "A car is mostly hollow. If each small chamber only makes what belongs in its own place, most have nothing to do most of the time. Only 29 % of the time are all fourteen on our way in at work. The schedule has room for a solid block, so the factory is no slower for it. But a real one would share out the work better, and need fewer chambers.",
+        closes_with: "A planner that gives idle chambers work from elsewhere, and the transport for it.",
+    },
+    Gap {
         title: "Arm motion",
         chapter: "Factory",
         evidence: Evidence::Assumed,
         shown: "Four arms on rails share the work without touching each other, for the car and for every block it is made of. Tests check 2,400 moments of each cycle.",
-        missing: "Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch. From the fourth stage inwards, chambers make only full blocks; where the car's shape cuts across one, we simply let the rest shrink away.",
+        missing: "Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch. From the third stage inwards, each block follows the car's surface as a flat cut, not a curved one.",
         closes_with: "Tuning the paths for every product, then a dynamics model of one chamber with flexible links.",
     },
     Gap {

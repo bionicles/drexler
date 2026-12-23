@@ -29,6 +29,11 @@ pub enum Structure {
         /// block that has just been put together still has the finer bevels of its pieces.
         bevelled: bool,
     },
+    /// The same bevelled block, a unit wide, of which each copy shows one of its [`Layers`](crate::cut::Layers).
+    Cut {
+        /// Levels before recipes start.
+        plain: u8,
+    },
 }
 
 /// A mesh plus what the shader needs to know about it.
@@ -71,6 +76,13 @@ impl Assets {
 
 /// All 27 sub-cells of a block visible.
 pub const ALL_CELLS: u32 = (1 << 27) - 1;
+/// What 1 is in the light of an [`Instance`].
+const SHARES: f32 = 32767.0;
+
+fn share(x: f32) -> i16 {
+    (x.clamp(-1.0, 1.0) * SHARES).round() as i16
+}
+
 /// "Use the paint stored in the mesh."
 const OWN_PAINT: u32 = 0xff;
 
@@ -80,12 +92,14 @@ const OWN_PAINT: u32 = 0xff;
 pub struct Instance {
     /// First three rows of the model matrix.
     pub rows: [[f32; 4]; 3],
-    /// 0: normal; 1: dissolved into the background. Hides level-of-detail changes.
-    pub haze: f32,
-    /// Extra light, for the instant a part snaps home; or, if negative, heat.
-    pub glow: f32,
-    /// Bits 0–26: which of 3×3×3 sub-cells to draw (bit `i + 3j + 9k`); bits 27–31: how visible the
-    /// seams between blocks are, in 31sts of [`Instance::BOLD`]. For atoms: thermal amplitude (f32 bits).
+    /// How far it has dissolved into the shade, or if negative into the backdrop; and extra light, or if negative
+    /// heat. Both in [`SHARES`].
+    light: [i16; 2],
+    /// For meshes of [`Structure::Cut`]: from where to where the layer to draw reaches.
+    pub extent: [u16; 2],
+    /// Bits 0–26: which of 3×3×3 sub-cells to draw (bit `i + 3j + 9k`), or for [`Structure::Cut`] the direction
+    /// across the layers; bits 27–31: how visible the seams between blocks are, in 31sts of [`Instance::BOLD`].
+    /// For atoms: thermal amplitude (f32 bits).
     pub cells: u32,
     /// Bits 0–7: paint override; 8–31: the object's tag, see [`Instance::tag`].
     pub paint: u32,
@@ -99,8 +113,8 @@ impl Instance {
         let t = pose.translation;
         Self {
             rows: [row(m.x_axis, t.x), row(m.y_axis, t.y), row(m.z_axis, t.z)],
-            haze: 0.0,
-            glow: 0.0,
+            light: [0; 2],
+            extent: [0; 2],
             cells: ALL_CELLS,
             paint: OWN_PAINT,
         }
@@ -121,22 +135,45 @@ impl Instance {
     }
     /// Dissolved by `haze` into the shade of deep recesses: for things inside others.
     pub fn haze(mut self, haze: f32) -> Self {
-        self.haze = haze;
+        self.light[0] = share(haze);
         self
     }
     /// Dissolved by `fade` into the backdrop: for things with nothing behind them.
     pub fn fade(mut self, fade: f32) -> Self {
-        self.haze = -fade;
+        self.light[0] = share(-fade);
         self
     }
     /// Lit up by `glow`.
     pub fn glow(mut self, glow: f32) -> Self {
-        self.glow = glow;
+        self.light[1] = share(glow);
         self
     }
     /// Red with `heat`, from 0 to 1.
     pub fn heat(self, heat: f32) -> Self {
         self.glow(-heat)
+    }
+    /// How far it has dissolved into the shade, or if negative into the backdrop.
+    pub fn dissolved(&self) -> f32 {
+        f32::from(self.light[0]) / SHARES
+    }
+    /// How brightly it glows, or if negative how hot it is.
+    pub fn glowing(&self) -> f32 {
+        f32::from(self.light[1]) / SHARES
+    }
+    /// Of a mesh of [`Structure::Cut`], only the layer that reaches `from` so far `to` so far along the direction
+    /// `across`, in which the block reaches from −1 to 1 along its own axes.
+    pub fn layer(mut self, across: Vec3, [from, to]: [f32; 2]) -> Self {
+        // The octahedron unfolded into a square, as the shader folds it.
+        let flat = across / across.abs().element_sum();
+        let (x, y) = if flat.z >= 0.0 {
+            (flat.x, flat.y)
+        } else {
+            ((1.0 - flat.y.abs()).copysign(flat.x), (1.0 - flat.x.abs()).copysign(flat.y))
+        };
+        let pack = |x: f32| ((x * 0.5 + 0.5) * 8191.0).round() as u32;
+        let place = |x: f32| ((x.clamp(-2.0, 2.0) + 2.0) / 4.0 * f32::from(u16::MAX)).round() as u16;
+        self.extent = [place(from), place(to)];
+        self.cells(pack(x) | pack(y) << 13)
     }
     /// Showing only some sub-cells.
     pub fn cells(mut self, cells: u32) -> Self {

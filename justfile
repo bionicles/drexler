@@ -57,6 +57,14 @@ check:
 defects *args:
     cargo run -q --release -p apm-tools --bin defects -- {{args}}
 
+# Play the tour and look for things that grow or shrink, which no real thing does. Takes seconds.
+rigid *args:
+    cargo run -q --release -p apm-tools --bin rigid -- {{args}}
+
+# Film the tour with voice and captions, e.g. `just film fit=29`. Needs ffmpeg.
+film *args:
+    cd web && bun film.ts {{args}}
+
 # Pictures of the story at chosen times, e.g. `just story t=30,60 size=390x844`.
 story *args:
     cargo run -q --release -p apm-tools --bin story -- {{args}}

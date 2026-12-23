@@ -90,7 +90,7 @@ fn sphere(vertex_index: u32, index: u32) -> Varying {
     color = mix(G.palette[part].rgb, vec3f(1.0), 0.30);
   }
   v.albedo = color * openness;
-  v.misc = vec4f(i.glow, f32(main_paint), identity(i), i.haze);
+  v.misc = vec4f(glow_of(i), f32(main_paint), identity(i), haze_of(i));
   return v;
 }
 

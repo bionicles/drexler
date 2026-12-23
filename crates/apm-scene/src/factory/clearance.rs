@@ -212,8 +212,7 @@ fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
     let parts: Vec<Option<(Part, Aabb)>> = (0..RATIO.pow(3))
         .map(|cell| {
             let part = part_of(work, cell, mirrored)?;
-            let [i, j, k] = split(cell);
-            let source = if mirrored { (RATIO - 1 - i) + RATIO * (j + RATIO * k) } else { cell };
+            let source = work.cell_at(cell, mirrored)?;
             let kit = match work {
                 Work::Product(kit) => kit.blocks[source].as_ref(),
                 Work::Block(kit) => kit.parts[source].as_ref(),

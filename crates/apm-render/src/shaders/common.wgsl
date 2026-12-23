@@ -23,14 +23,17 @@ struct Instance {
   row0: vec4f,
   row1: vec4f,
   row2: vec4f,
-  haze: f32,
-  glow: f32,
+  light: u32,  // haze and glow
+  extent: u32, // for layers of blocks: from where, to where
   cells: u32,
   paint: u32,
 };
 
 // What tells the object from its neighbours, 0–1. It stays the same from frame to frame.
 fn identity(i: Instance) -> f32 { return f32(i.paint >> 8u) / 16777216.0; }
+
+fn haze_of(i: Instance) -> f32 { return unpack2x16snorm(i.light).x; }
+fn glow_of(i: Instance) -> f32 { return unpack2x16snorm(i.light).y; }
 
 fn place(i: Instance, p: vec3f) -> vec3f {
   let q = vec4f(p, 1.0);

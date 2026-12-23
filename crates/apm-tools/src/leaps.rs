@@ -224,9 +224,9 @@ fn pose(thing: &Instance) -> (Mat3, Vec3) {
 fn strayed(a: &Instance, b: &Instance, radius: f32) -> bool {
     let ((turn_a, at_a), (turn_b, at_b)) = (pose(a), pose(b));
     let turned = (turn_a - turn_b).to_cols_array().iter().map(|x| x * x).sum::<f32>().sqrt();
-    a.cells != b.cells
-        || (a.haze - b.haze).abs() > SHADE
-        || (a.glow - b.glow).abs() > SHADE
+    (a.cells, a.extent) != (b.cells, b.extent)
+        || (a.dissolved() - b.dissolved()).abs() > SHADE
+        || (a.glowing() - b.glowing()).abs() > SHADE
         || at_a.distance(at_b) + turned * radius > LEAP * at_a.length()
 }
 

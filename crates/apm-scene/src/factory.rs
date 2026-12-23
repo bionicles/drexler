@@ -20,9 +20,10 @@ use glam::{Affine3A, Mat3A, Vec2, Vec3};
 
 use crate::{
     arm::{ARMS, Carry, Load, Mount},
+    cut::{Fill, Layers},
     ease::{linstep, ramp},
-    frame::{Camera, Frame, Instance, MeshId},
-    library::{BlockKit, Cubes, Kits, ProductKit},
+    frame::{ALL_CELLS, Camera, Frame, Instance, MeshId},
+    library::{BlockKit, Cubes, Kits, ProductKit, within_reach},
 };
 
 /// Shrink ratio between stages.
@@ -45,9 +46,6 @@ const LINKS_ONLY: f32 = 72.0;
 
 /// How long the light of new bonds lasts, in periods.
 const GLOW: f32 = 0.016;
-
-/// How long it takes to trim a full block to the shape that is needed, in periods.
-const TRIM: f32 = 0.08;
 
 /// How far a chamber `width` pixels wide has dissolved into haze.
 fn dissolution(width: f32) -> f32 {
@@ -281,6 +279,14 @@ enum Work<'a> {
         paint: Paint,
         plain: bool,
     },
+    /// The same where the surface of the product runs through it. `whole`: it is made of whole blocks only, like
+    /// everything at the last stage.
+    Cut {
+        half: Vec3,
+        layers: Layers,
+        plain: bool,
+        whole: bool,
+    },
 }
 
 /// One of the 27 parts of a work, ready to place.
@@ -290,125 +296,195 @@ struct Part {
     home: Affine3A,
     cells: u32,
     paint: Option<Paint>,
+    /// What there is of it, if not all.
+    layers: Option<Layers>,
     /// Centre and half-height of the part, and where to grip it.
     center: Vec3,
     half: Vec3,
     grip: Vec3,
+    /// How far from the middle its feeder made it, in units of this chamber. See [`Work::stance`].
+    aside: Vec3,
 }
 
 impl Part {
-    fn painted(&self, instance: Instance) -> Instance {
-        self.paint.map_or(instance, |paint| instance.paint(paint))
+    /// Draws it with the pose and the look of `instance`.
+    fn draw(&self, out: &mut Frame, instance: Instance) {
+        let Some(layers) = self.layers else {
+            let instance = self.paint.map_or(instance, |paint| instance.paint(paint));
+            return out.draw(self.mesh, instance.cells(self.cells));
+        };
+        for (paint, extent) in layers.solid() {
+            out.draw(self.mesh, instance.paint(paint).layer(layers.across, extent));
+        }
+    }
+}
+
+impl Part {
+    /// The same seen from the other end.
+    fn reflected(mut self) -> Self {
+        self.center *= MIRROR;
+        self.grip *= MIRROR;
+        self.aside *= MIRROR;
+        self.home = Affine3A::from_scale(MIRROR) * self.home;
+        self
     }
 }
 
 impl<'a> Work<'a> {
-    /// The whole product as a single mesh, if it is a generic block.
-    fn lump(self, cubes: Cubes) -> Option<Part> {
-        let Self::Cube { half, paint, plain } = self else { return None };
-        let half = half * RATIO as f32;
-        let center = Vec3::Y * half.y;
-        Some(Part {
-            mesh: if plain { cubes.plain } else { cubes.mixed },
-            home: Affine3A::from_scale_rotation_translation(2.0 * half, glam::Quat::IDENTITY, center),
-            cells: crate::frame::ALL_CELLS,
-            paint: Some(paint),
-            center,
-            half,
-            grip: Vec3::Y * half.y,
-        })
+    /// A generic block with what is in `fill`.
+    fn generic(fill: Fill, half: Vec3, plain: bool) -> Self {
+        match fill {
+            Fill::Empty => Self::Nothing,
+            Fill::Full(paint) => Self::Cube { half, paint, plain },
+            Fill::Cut(layers) => Self::Cut { half, layers, plain, whole: false },
+        }
     }
 
-    /// What the feeder that supplies `cell` has to make.
+    /// The same, made of whole blocks only.
+    fn of_whole_blocks(self) -> Self {
+        match self {
+            Self::Cut { half, layers, plain, .. } => Self::Cut { half, layers, plain, whole: true },
+            other => other,
+        }
+    }
+
+    /// The whole product as a single mesh, if it is a generic block: `half` as large, with its middle at `center`.
+    fn block(self, half: Vec3, center: Vec3, grip: Vec3, cubes: Cubes) -> Option<Part> {
+        let (mesh, paint, layers) = match self {
+            Self::Cube { paint, plain, .. } => (if plain { cubes.plain } else { cubes.mixed }, Some(paint), None),
+            Self::Cut { layers, plain, .. } => (cubes.cut[usize::from(plain)], None, Some(layers)),
+            _ => return None,
+        };
+        let home = Affine3A::from_scale_rotation_translation(2.0 * half, glam::Quat::IDENTITY, center);
+        Some(Part { mesh, home, cells: ALL_CELLS, paint, layers, center, half, grip, aside: Vec3::ZERO })
+    }
+
+    /// The whole product where it is made, if it is a full block.
+    fn lump(self, cubes: Cubes) -> Option<Part> {
+        let Self::Cube { half, .. } = self else { return None };
+        let half = half * RATIO as f32;
+        self.block(half, Vec3::Y * half.y, Vec3::Y * half.y, cubes)
+    }
+
+    /// By how many cells the work is moved from the middle of the chamber. If it does not fill all of its 27 cells, it
+    /// still has to stand on the table; and there it stands next to the window, and to the exit, which is at the other
+    /// end if the chamber is `mirrored`.
+    fn stance(self, mirrored: bool) -> Vec3 {
+        let span = match self {
+            Self::Nothing | Self::Product(_) | Self::Cube { .. } => return Vec3::ZERO,
+            Self::Block(kit) | Self::Piece(kit) => kit.span,
+            Self::Cut { layers, .. } => layers.span(),
+        };
+        let last = (RATIO - 1) as f32;
+        let [[rear, front], [bottom, _], [_, window]] = span.map(|ends| ends.map(f32::from));
+        Vec3::new(if mirrored { -rear } else { last - front }, -bottom, last - window)
+    }
+
+    /// Which of its cells is made at the place `cell` of a chamber.
+    fn cell_at(self, cell: usize, mirrored: bool) -> Option<usize> {
+        let cell = if mirrored { opposite(cell) } else { cell };
+        let at = Vec3::from(split(cell).map(|index| index as f32)) - self.stance(mirrored);
+        let inside = at.min_element() >= 0.0 && at.max_element() < RATIO as f32;
+        inside.then(|| at.x as usize + RATIO * (at.y as usize + RATIO * at.z as usize))
+    }
+
+    /// What the feeder that supplies the place `cell` has to make.
     fn feeder(self, cell: usize, mirrored: bool) -> Self {
-        let [i, j, k] = split(cell);
-        let cell = if mirrored { (RATIO - 1 - i) + RATIO * (j + RATIO * k) } else { cell };
+        self.cell_at(cell, mirrored).map_or(Self::Nothing, |cell| self.contents(cell))
+    }
+
+    /// What there is in one of its cells.
+    fn contents(self, cell: usize) -> Self {
         match self {
             Self::Nothing => Self::Nothing,
             Self::Product(kit) => kit.blocks[cell].as_ref().map_or(Self::Nothing, Self::Block),
             Self::Block(kit) => kit.parts[cell].as_ref().map_or(Self::Nothing, Self::Piece),
-            // Where this piece has a gap, a planner would not let the feeder idle: it makes plain frame
-            // blocks for its neighbours instead.
-            Self::Piece(kit) => {
-                Self::Cube { half: kit.half, paint: kit.cells[cell].unwrap_or(Paint::Frame), plain: true }
-            }
-            Self::Cube { half, paint, plain } => Self::Cube {
-                half,
-                paint: if plain { paint } else { cell_paint(paint, split(cell)) },
-                plain: false,
-            },
-        }
-    }
-
-    /// The full block that the feeder has made, if the part for `cell` is not one: cut at a slope, or of several
-    /// materials, or not there at all.
-    fn untrimmed(self, cell: usize, cubes: Cubes, mirrored: bool) -> Option<Part> {
-        let Self::Piece(kit) = self else { return None };
-        let [i, j, k] = split(cell);
-        let seat = if mirrored { (RATIO - 1 - i) + RATIO * (j + RATIO * k) } else { cell };
-        (kit.whole >> seat & 1 == 0).then(|| self.feeder(cell, mirrored).lump(cubes))?
-    }
-
-    /// The part for `cell`. In a mirrored chamber the *product* must still be the right way round, so
-    /// its pieces are reflected once more.
-    fn part(self, cell: usize, cubes: Cubes, mirrored: bool) -> Option<Part> {
-        if mirrored {
-            let [i, j, k] = split(cell);
-            let mut part = self.part((RATIO - 1 - i) + RATIO * (j + RATIO * k), cubes, false)?;
-            part.center *= MIRROR;
-            part.grip *= MIRROR;
-            part.home = Affine3A::from_scale(MIRROR) * part.home;
-            return Some(part);
-        }
-        let offset = |half: Vec3| {
-            let at = split(cell).map(|index| index as f32 - 1.0);
-            Vec3::from(at) * half * (2.0 / RATIO as f32) + Vec3::Y * half.y
-        };
-        let from_kit = |kit: &BlockKit| Part {
-            mesh: kit.mesh,
-            home: Affine3A::from_translation(kit.center),
-            cells: crate::frame::ALL_CELLS,
-            paint: None,
-            center: kit.center,
-            half: kit.half,
-            grip: kit.grip,
-        };
-        match self {
-            Self::Nothing => None,
-            Self::Product(kit) => kit.blocks[cell].as_ref().map(from_kit),
-            Self::Block(kit) => kit.parts[cell].as_ref().map(from_kit),
-            Self::Piece(kit) => {
-                // The mesh is in its parent's units; here it is the whole product, three times the size.
-                let zoom = RATIO as f32;
-                let half = kit.half;
-                Some(Part {
-                    mesh: kit.mesh,
-                    home: Affine3A::from_scale_rotation_translation(
-                        Vec3::splat(zoom),
-                        glam::Quat::IDENTITY,
-                        Vec3::Y * zoom * half.y,
-                    ),
-                    cells: 1 << cell,
-                    paint: None,
-                    center: offset(half * zoom),
-                    half,
-                    grip: grip_of_block(cell, half),
-                })
-            }
+            Self::Piece(kit) => Self::generic(kit.fill(cell), kit.half, true),
             Self::Cube { half, paint, plain } => {
-                let center = offset(half * RATIO as f32);
-                Some(Part {
-                    mesh: cubes.mixed,
-                    home: Affine3A::from_scale_rotation_translation(2.0 * half, glam::Quat::IDENTITY, center),
-                    cells: crate::frame::ALL_CELLS,
-                    paint: Some(if plain { paint } else { cell_paint(paint, split(cell)) }),
-                    center,
-                    half,
-                    grip: grip_of_block(cell, half),
-                })
+                let paint = if plain { paint } else { cell_paint(paint, split(cell)) };
+                Self::Cube { half, paint, plain: false }
+            }
+            Self::Cut { half, layers, plain, whole } => {
+                let layers = if plain { layers } else { layers.repainted(|paint| cell_paint(paint, split(cell))) };
+                let fill = match layers.cell(split(cell)) {
+                    Fill::Cut(inside) if whole => inside.at(Vec3::ZERO).map_or(Fill::Empty, Fill::Full),
+                    fill => fill,
+                };
+                Self::generic(fill, half, false)
             }
         }
     }
+
+    /// The part for the place `cell`, as it comes from its feeder. In a mirrored chamber the *product* must still be the
+    /// right way round, so its pieces are reflected once more.
+    fn part(self, cell: usize, cubes: Cubes, mirrored: bool) -> Option<Part> {
+        let place = Vec3::from(split(cell).map(|index| index as f32 - 1.0));
+        // Everything from here on is the right way round; if need be, the result is reflected in the end.
+        let place = if mirrored { place * MIRROR } else { place };
+        let upright = |part: Part| if mirrored { part.reflected() } else { part };
+        let cell = self.cell_at(cell, mirrored)?;
+        let made = self.contents(cell);
+        let from_kit = |kit: &BlockKit| {
+            let moved = self.stance(mirrored) * 2.0 * kit.half;
+            upright(Part {
+                mesh: kit.mesh,
+                home: Affine3A::from_translation(kit.center + moved),
+                cells: ALL_CELLS,
+                paint: None,
+                layers: None,
+                center: kit.center + moved,
+                half: kit.half,
+                grip: kit.grip,
+                aside: made.stance(mirrored) * 2.0 * kit.half / RATIO as f32,
+            })
+        };
+        let half = match self {
+            Self::Nothing => return None,
+            Self::Product(kit) => return kit.blocks[cell].as_ref().map(from_kit),
+            Self::Block(kit) => return kit.parts[cell].as_ref().map(from_kit),
+            Self::Piece(kit) => kit.half,
+            Self::Cube { half, .. } | Self::Cut { half, .. } => half,
+        };
+        let grip = match made {
+            Self::Cut { layers, .. } => {
+                within_reach(layers.grip(grip_of_block(cell, half).with_y(0.0) / half) * half, half)
+            }
+            _ => grip_of_block(cell, half),
+        };
+        let center = 2.0 * place * half + Vec3::Y * RATIO as f32 * half.y;
+        let aside = made.stance(mirrored) * 2.0 * half / RATIO as f32;
+        Some(upright(Part { aside, ..made.block(half, center, grip, cubes)? }))
+    }
+
+    /// The part for the place `cell` as it looks in the finished product, if that is different: the smooth surface of a
+    /// piece instead of the flat ones of its blocks.
+    fn settled(self, cell: usize, mirrored: bool) -> Option<Part> {
+        let Self::Piece(kit) = self else { return None };
+        // The mesh is in its parent's units; here it is the whole product, three times the size.
+        let zoom = RATIO as f32;
+        let center = Vec3::Y * zoom * kit.half.y + self.stance(mirrored) * 2.0 * kit.half;
+        let home = Affine3A::from_scale_rotation_translation(Vec3::splat(zoom), glam::Quat::IDENTITY, center);
+        let (half, cells) = (kit.half, 1 << self.cell_at(cell, mirrored)?);
+        let still = Vec3::ZERO;
+        let part = Part {
+            mesh: kit.mesh,
+            home,
+            cells,
+            paint: None,
+            layers: None,
+            center,
+            half,
+            grip: still,
+            aside: still,
+        };
+        Some(if mirrored { part.reflected() } else { part })
+    }
+}
+
+/// The cell in the place of `cell` when seen from the other end.
+fn opposite(cell: usize) -> usize {
+    let [i, j, k] = split(cell);
+    (RATIO - 1 - i) + RATIO * (j + RATIO * k)
 }
 
 /// Where to hold the block for `cell`: on top, and nearer to the side that the arm reaches in from, so that its
@@ -543,6 +619,8 @@ struct Handling {
     size: f32,
     /// How long ago its feeder presented it, in periods of a chamber with arms.
     waited: f32,
+    /// Whether it is in its place, where it is shown as it will look in the finished block.
+    settled: bool,
     /// Light of new bonds.
     glow: f32,
     /// How far its joints have disappeared.
@@ -585,15 +663,26 @@ impl Factory {
         (0..depth).fold(cycles, |cycles, _| self.feeder(HERO, cycles))
     }
 
-    /// Whether the stage-`depth` chamber on the way to [`LIMIT`] has something to build at `cycles`.
-    pub fn hero_is_busy(&self, product: &ProductKit, cycles: f64, depth: u32) -> bool {
-        fn work<'a>(factory: &Factory, product: &'a ProductKit, depth: u32, cycle: i64) -> Work<'a> {
+    /// Whether the stage-`depth` chamber on the way to [`LIMIT`] has something to build at `cycles`, if so many
+    /// products have been ordered.
+    pub fn hero_is_busy(&self, product: &ProductKit, orders: i64, cycles: f64, depth: u32) -> bool {
+        fn work<'a>(factory: &Factory, outermost: &dyn Fn(i64) -> Work<'a>, depth: u32, cycle: i64) -> Work<'a> {
             match depth {
-                0 => Work::Product(product),
-                _ => factory.feeder_work(HERO, &|cycle| work(factory, product, depth - 1, cycle), cycle, false),
+                0 => outermost(cycle),
+                _ => factory.feeder_work(HERO, &|cycle| work(factory, outermost, depth - 1, cycle), cycle, false),
             }
         }
-        is_real(work(self, product, depth, self.hero_cycles(cycles, depth).floor() as i64))
+        let outermost = |cycle: i64| {
+            if (0..orders).contains(&cycle) { Work::Product(product) } else { Work::Nothing }
+        };
+        is_real(work(self, &outermost, depth, self.hero_cycles(cycles, depth).floor() as i64))
+    }
+
+    /// The outermost chamber's clock when that of the stage-`depth` chamber on the way to [`LIMIT`] shows `cycles`:
+    /// the inverse of [`Self::hero_cycles`].
+    pub fn outermost_cycles(&self, cycles: f64, depth: u32) -> f64 {
+        let first = self.feeder(HERO, 0.0);
+        (0..depth).fold(cycles, |cycles, _| (cycles - first) / RATIO as f64)
     }
 
     /// The choreography all chambers share.
@@ -626,6 +715,10 @@ impl<'w> Painter<'w> {
 
     /// Draws a chamber and all behind it. It has dissolved into `haze`, which it comes out of as it gets nearer.
     fn chamber(&mut self, stage: i32, place: Place, haze: f32, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        // The last stage gets its blocks from the stockroom, and those are whole.
+        let last = stage + 1 == self.stages;
+        let whole = |cycle| if last { work(cycle).of_whole_blocks() } else { work(cycle) };
+        let work: &dyn Fn(i64) -> Work<'w> = &whole;
         let width = self.eye.pixels(place.at, place.scale);
         let (center, half) = place.bounds(-0.5);
         if self.eye.sees_box(center, half) {
@@ -644,7 +737,7 @@ impl<'w> Painter<'w> {
         }
         let haze = dissolution(feeders);
         let stretch = FLAT + (1.0 - FLAT) * ramp(SMALLEST, 1.6 * SMALLEST, feeders);
-        if stage + 1 == self.stages {
+        if last {
             return self.stock(place, stretch, feeders, cycles, work);
         }
         let factory = self.factory;
@@ -711,9 +804,9 @@ impl<'w> Painter<'w> {
 
     /// Where the rear end of a product is while it stands on the table.
     fn rear(&self, work: Work<'_>, place: &Place, width: f32) -> f32 {
-        let last =
-            (0..RATIO * RATIO).find_map(|row| work.part(RATIO * row, self.kits.cubes(width), place.mirrored));
-        last.map_or(STAND - 0.5 * PRODUCT_FILL as f32, |part| home(&part).x - part.half.x)
+        let parts = (0..RATIO.pow(3)).filter_map(|cell| work.part(cell, self.kits.cubes(width), place.mirrored));
+        let rears = parts.map(|part| home(&part).x - part.half.x);
+        rears.reduce(f32::min).unwrap_or(STAND - 0.5 * PRODUCT_FILL as f32)
     }
 
     /// What moves a product whose rear end is at `rear`, along the flow and across it. It is `up` on the table, or below it.
@@ -807,8 +900,7 @@ impl<'w> Painter<'w> {
                 let shift = Vec3::new(along, 0.0, -LANE * aside);
                 let count = (delivered + turn).rem_euclid(RATIO.pow(3) as i64) as u32;
                 let pose = Affine3A::from_translation(ProductKit::STAND + shift) * whole.home;
-                let instance = whole.painted(bay.instance(slot::PARTS + count, pose));
-                self.out.draw(whole.mesh, veil(instance, depth));
+                whole.draw(self.out, veil(bay.instance(slot::PARTS + count, pose), depth));
                 // Behind each goes a pusher, which sinks into the table when its block has been handed on.
                 let up = if turn == 0 { 1.0 - ramp(0.95, 1.0, phase) } else { 1.0 };
                 let rear = home(&whole) - Vec3::X * whole.half.x + shift;
@@ -826,8 +918,7 @@ impl<'w> Painter<'w> {
                 let Some(whole) = (Work::Cube { half, paint, plain: false }).lump(cubes) else { continue };
                 let pose =
                     Affine3A::from_translation(ProductKit::STAND + Vec3::new(along, 0.0, LANE)) * whole.home;
-                let instance = whole.painted(bay.instance(slot::ARMS + turn as u32, pose));
-                self.out.draw(whole.mesh, veil(instance, depth));
+                whole.draw(self.out, veil(bay.instance(slot::ARMS + turn as u32, pose), depth));
             }
         }
     }
@@ -878,7 +969,7 @@ impl<'w> Painter<'w> {
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], false) else { continue };
                 let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::X * SLIDE) * part.home;
-                self.out.draw(part.mesh, place.instance(slot::PARTS + cell as u32, pose).seams(0.0));
+                part.draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0));
             }
         }
     }
@@ -910,7 +1001,7 @@ impl<'w> Painter<'w> {
             };
             // Bonds light up as the surfaces meet.
             let glow = linstep(-0.004, 0.0, placed) * (1.0 - linstep(0.0, GLOW, placed));
-            let handling = Handling { shift, size, waited, glow, bonded };
+            let handling = Handling { shift, size, waited, settled: placed >= 0.0, glow, bonded };
             self.part(stage, place, work, (task.cell, part), handling, width, haze);
         }
     }
@@ -923,42 +1014,28 @@ impl<'w> Painter<'w> {
         place: &Place,
         work: Work<'_>,
         (cell, part): (usize, Part),
-        Handling { shift, size, waited, glow, bonded }: Handling,
+        Handling { shift, size, waited, settled, glow, bonded }: Handling,
         width: f32,
         haze: f32,
     ) {
-        let cubes = self.kits.cubes(width);
+        let part = work.settled(cell, place.mirrored).filter(|_| settled).unwrap_or(part);
         // A part fresh from its feeder still looks the way it did there.
         let fresh = 1.0 - ramp(0.0, 0.03, waited);
         let feeders = width / RATIO as f32;
         let joints = if stage + 1 == self.stages { 1.0 } else { Instance::BOLD };
         let size = if feeders < SMALLEST { size * (1.0 - fresh) } else { size };
-        // Things grow and shrink where they are held.
+        // In chambers too small for that to be seen, things grow and shrink where they are held.
         let hold = part.center + part.grip;
-        let sized = |size: f32| {
-            Affine3A::from_translation(ProductKit::STAND + shift + hold)
-                * Affine3A::from_scale(Vec3::splat(size.max(1e-3)))
-        };
-        let look = |pose: Affine3A| {
-            place
-                .instance(slot::PARTS + cell as u32, pose)
-                .haze(haze.max(fresh * dissolution(feeders)))
-                .glow(0.55 * glow * glow)
-                .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh))
-        };
-        // The feeder only makes full blocks. Where the shape calls for less, the rest shrinks away.
-        let excess = 1.0 - ramp(0.0, TRIM, waited);
-        let block = work.untrimmed(cell, cubes, place.mirrored).filter(|_| excess > 0.0);
-        let grown = if block.is_some() { 1.0 - excess } else { 1.0 };
-        if let Some(block) = block.filter(|_| feeders >= SMALLEST) {
-            // Its measures are those of the feeder that made it.
-            let shrunk = Affine3A::from_scale(Vec3::splat(1.0 / RATIO as f32));
-            let centred = Affine3A::from_translation(-block.center) * block.home;
-            let pose = sized(size * excess) * Affine3A::from_translation(-part.grip) * shrunk * centred;
-            self.out.draw(block.mesh, block.painted(look(pose)));
-        }
-        let pose = sized(size * grown) * Affine3A::from_translation(-hold) * part.home;
-        self.out.draw(part.mesh, part.painted(look(pose).cells(part.cells)));
+        let pose = Affine3A::from_translation(ProductKit::STAND + shift + hold)
+            * Affine3A::from_scale(Vec3::splat(size.max(1e-3)))
+            * Affine3A::from_translation(-hold)
+            * part.home;
+        let look = place
+            .instance(slot::PARTS + cell as u32, pose)
+            .haze(haze.max(fresh * dissolution(feeders)))
+            .glow(0.55 * glow * glow)
+            .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh));
+        part.draw(self.out, look);
     }
 
     fn arms(&mut self, place: &Place, work: Work<'_>, phase: f32, width: f32, haze: f32) {
@@ -1015,7 +1092,8 @@ fn home(part: &Part) -> Vec3 {
 /// Centre of a part waiting on the ledge outside its hatch: exactly where its feeder left it.
 fn waiting(hatch: usize, part: &Part) -> Vec3 {
     let shrink = 1.0 / RATIO as f32;
-    feeder_center(hatch) + Vec3::new((STAND + SLIDE) * shrink, TABLE * shrink + part.half.y, 0.0)
+    let standing = Vec3::new((STAND + SLIDE) * shrink, TABLE * shrink + part.half.y, 0.0);
+    feeder_center(hatch) + standing + part.aside
 }
 
 #[cfg(test)]
@@ -1098,7 +1176,7 @@ mod tests {
 
     /// A part of `work`, without real meshes.
     pub(super) fn part_of(work: Work<'_>, cell: usize, mirrored: bool) -> Option<Part> {
-        work.part(cell, Cubes { mixed: MeshId(0), plain: MeshId(0) }, mirrored)
+        work.part(cell, Cubes { mixed: MeshId(0), plain: MeshId(0), cut: [MeshId(0); 2] }, mirrored)
     }
 
     fn cube_part(half: Vec3, cell: usize) -> Part {

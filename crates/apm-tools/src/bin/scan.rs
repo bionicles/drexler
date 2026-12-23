@@ -1,17 +1,38 @@
-//! Lists when the hero path is idle: `scan from to`, in cycles of the outermost chamber.
+//! Lists when the chambers on the way in have something to do: `scan [from=1] [to=2] [steps=240] [product=0]
+//! [method=line]`, in cycles of the outermost chamber. Without `product`, only says for each how often that is.
 
+use apm_core::Method;
 use apm_scene::factory::Factory;
-use apm_tools::load_library;
+use apm_tools::{Args, load_library};
+
+const STAGES: u32 = 14;
 
 fn main() {
-    let bounds: Vec<f64> = std::env::args().skip(1).map(|arg| arg.parse().expect("a number")).collect();
-    let (factory, library) = (Factory::default(), load_library());
-    for step in 0..=240 {
-        let cycles = bounds[0] + (bounds[1] - bounds[0]) * f64::from(step) / 240.0;
-        let row: String = (0..14)
-            .map(|depth| if factory.hero_is_busy(&library.kits.products[0], cycles, depth) { '#' } else { '.' })
-            .collect();
-        let phase = factory.hero_cycles(cycles, 1);
-        println!("{cycles:.4} {row} stage 2 at {phase:.3}, stage 3 at {:.3}", factory.hero_cycles(cycles, 2));
+    let args = Args::read();
+    let (from, to) = (f64::from(args.number("from", 1.0)), f64::from(args.number("to", 2.0)));
+    let steps = args.number("steps", 240.0) as u32;
+    let factory = Factory::new(if args.get("method") == Some("line") { Method::Line } else { Method::Arms });
+    let library = load_library();
+    for (number, product) in library.kits.products.iter().enumerate() {
+        let listed = args.get("product").map(|text| text.parse() == Ok(number));
+        if listed == Some(false) {
+            continue;
+        }
+        let mut busy = 0;
+        for step in 0..=steps {
+            let cycles = from + (to - from) * f64::from(step) / f64::from(steps);
+            let stages: String = (0..STAGES)
+                .map(|depth| if factory.hero_is_busy(product, i64::MAX, cycles, depth) { '#' } else { '.' })
+                .collect();
+            busy += u32::from(!stages.contains('.'));
+            if listed.is_some() {
+                println!("{cycles:.4} {stages}");
+            }
+        }
+        println!(
+            "{}: all stages busy {:.0} % of the time",
+            product.name,
+            100.0 * f64::from(busy) / f64::from(steps + 1)
+        );
     }
 }

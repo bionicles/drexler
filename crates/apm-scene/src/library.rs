@@ -15,6 +15,7 @@ use apm_md::{element::Element, structure::Role, traj::Trajectory};
 use glam::{UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::cut::{Fill, Layers};
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
 
 /// Largest product footprint in chamber units.
@@ -71,6 +72,8 @@ pub struct Cubes {
     pub mixed: MeshId,
     /// One whose parts all have its paint, and follow the recipe themselves.
     pub plain: MeshId,
+    /// The same two, for blocks of which there are only [`Layers`].
+    pub cut: [MeshId; 2],
 }
 
 /// A part the last stage places, in chamber units relative to the product's stand.
@@ -86,8 +89,10 @@ pub struct BlockKit {
     pub grip: Vec3,
     /// Most common paint in each of its 27 cells; `None` where there is nothing.
     pub cells: Vec<Option<Paint>>,
-    /// Which of the 27 cells hold nothing but that paint, from face to face, as bits.
-    pub whole: u32,
+    /// What the cells hold that are not one paint from face to face. Only for parts of blocks.
+    pub cuts: Vec<(u8, Layers)>,
+    /// The first and the last slice of cells along each axis that hold anything.
+    pub span: [[u8; 2]; 3],
     /// For a block of the outermost product: its own 27 parts, in units of the feeder chamber.
     pub parts: Vec<Option<BlockKit>>,
 }
@@ -351,7 +356,11 @@ impl Cubes {
             let structure = Structure::Blocks { plain, bevelled: true };
             assets.mesh(MeshAsset { mesh: mesh.clone(), half: Vec3::splat(0.5), structure })
         });
-        Self { mixed, plain }
+        let cut = [0, 1].map(|plain| {
+            let structure = Structure::Cut { plain };
+            assets.mesh(MeshAsset { mesh: mesh.clone(), half: Vec3::splat(0.5), structure })
+        });
+        Self { mixed, plain, cut }
     }
 }
 
@@ -362,12 +371,14 @@ impl ProductKit {
         let length = size.max_element() * scale;
         let cutter = Cutter { solids: &solids, gap: GAP * length };
 
-        let whole = |at: UVec3| cutter.cut(&grid, at, Detail::light(BLOCK_DETAIL * length));
+        let whole = |at: UVec3| cutter.cut(&grid, at, Detail::light(BLOCK_DETAIL * length), false);
         let blocks: Vec<_> = parallel(grid.cells().collect(), |at| {
             let piece = whole(at)?;
             let inner = BlockGrid::even(piece.cell, 3);
-            let parts: Vec<_> =
-                inner.cells().map(|sub| cutter.cut(&inner, sub, Detail::light(SUB_DETAIL * length))).collect();
+            let parts: Vec<_> = inner
+                .cells()
+                .map(|sub| cutter.cut(&inner, sub, Detail::light(SUB_DETAIL * length), true))
+                .collect();
             Some((piece, parts))
         });
         let blocks = blocks
@@ -423,15 +434,41 @@ struct Piece {
     cell: Aabb,
     grip: Vec3,
     cells: Vec<Option<Paint>>,
-    whole: u32,
+    cuts: Vec<(u8, Layers)>,
+}
+
+/// The first and the last slice of cells along each axis in which any of the 27 cells is `occupied`.
+fn span(occupied: impl Fn(usize) -> bool) -> [[u8; 2]; 3] {
+    [1, 3, 9].map(|stride| {
+        let slices = || (0..27).filter(|&cell| occupied(cell)).map(|cell| (cell / stride % 3) as u8);
+        [slices().min().unwrap_or(0), slices().max().unwrap_or(2)]
+    })
+}
+
+impl BlockKit {
+    /// Fills in its [`Self::span`].
+    fn spanned(mut self) -> Self {
+        self.span = match self.parts.is_empty() {
+            true => span(|cell| self.fill(cell) != Fill::Empty),
+            false => span(|cell| self.parts[cell].is_some()),
+        };
+        self
+    }
+
+    /// What there is in one of its 27 cells.
+    pub fn fill(&self, cell: usize) -> Fill {
+        let cut = self.cuts.iter().find(|(number, _)| usize::from(*number) == cell);
+        cut.map_or(self.cells[cell].map_or(Fill::Empty, Fill::Full), |(_, layers)| Fill::Cut(*layers))
+    }
 }
 
 impl Cutter<'_> {
-    fn cut(&self, grid: &BlockGrid, at: UVec3, detail: Detail) -> Option<Piece> {
+    /// Cuts out one cell of `grid`. With `layers`, finds out how the surface runs through its own cells.
+    fn cut(&self, grid: &BlockGrid, at: UVec3, detail: Detail, layers: bool) -> Option<Piece> {
         let block = grid.block(self.solids, at, detail, self.gap)?;
         let grip = self.grip(block.cell);
-        let (cells, whole) = self.contents(block.cell);
-        Some(Piece { mesh: block.mesh, cell: block.cell, grip, cells, whole })
+        let (cells, cuts) = self.contents(block.cell, layers);
+        Some(Piece { mesh: block.mesh, cell: block.cell, grip, cells, cuts })
     }
 
     /// Finds a good place to hold the piece: high up, near the middle.
@@ -448,22 +485,26 @@ impl Cutter<'_> {
             .map_or(Vec3::Y * half.y, |p| p + Vec3::Y * half.y / N as f32)
     }
 
-    /// The main paint in each of a block's 27 cells, and which of them hold nothing else.
-    fn contents(&self, block: Aabb) -> (Vec<Option<Paint>>, u32) {
+    /// The main paint in each of a block's 27 cells. With `layers`, also what is in those that hold more than one.
+    fn contents(&self, block: Aabb, layers: bool) -> (Vec<Option<Paint>>, Vec<(u8, Layers)>) {
         let grid = BlockGrid::even(block, 3);
-        let cells: Vec<_> = grid.cells().map(|at| self.main_paint(grid.cell(at))).collect();
-        let whole = (0..).zip(grid.cells().zip(&cells)).filter(|(_, (at, paint))| {
-            paint.is_some_and(|paint| {
-                // Stretched, so that the outer samples lie on the faces, less a hair.
-                let cell = grid.cell(*at);
-                let mut points = samples(Aabb::centered(cell.center(), 0.5 * cell.size() * 1.24), 5);
-                points.all(|p| {
-                    self.solids.iter().find(|s| s.shape.distance(p) < 0.0).is_some_and(|s| s.paint_at(p) == paint)
-                })
-            })
-        });
-        let whole = whole.fold(0, |bits, (cell, _)| bits | 1 << cell);
-        (cells, whole)
+        let mut cells: Vec<_> = grid.cells().map(|at| self.main_paint(grid.cell(at))).collect();
+        let mut cuts = Vec::new();
+        for (cell, at) in grid.cells().enumerate().filter(|_| layers) {
+            let bounds = grid.cell(at);
+            let paint = |p: Vec3| self.solids.iter().find(|s| s.shape.distance(p) < 0.0).map(|s| s.paint_at(p));
+            // Stretched, so that the outer samples lie on the faces, less a hair.
+            let mut points = samples(Aabb::centered(bounds.center(), 0.5 * bounds.size() * 1.24), 5);
+            if points.all(|p| paint(p) == cells[cell]) {
+                continue;
+            }
+            match Layers::fit(|p| paint(bounds.center() + 0.5 * bounds.size() * p)).0 {
+                Fill::Empty => cells[cell] = None,
+                Fill::Full(paint) => cells[cell] = Some(paint),
+                Fill::Cut(layers) => cuts.push((cell as u8, layers)),
+            }
+        }
+        (cells, cuts)
     }
 
     /// The paint that fills most of a cell, unless the cell is nearly empty.
@@ -510,14 +551,16 @@ impl Piece {
             half,
             grip: within_reach(self.grip * zoom, half),
             cells: self.cells,
-            whole: self.whole,
+            cuts: self.cuts,
+            span: Default::default(),
             parts,
         }
+        .spanned()
     }
 }
 
 /// Moves a grip inwards until the whole hand is above the part, so that it cannot touch a neighbour.
-fn within_reach(grip: Vec3, half: Vec3) -> Vec3 {
+pub(crate) fn within_reach(grip: Vec3, half: Vec3) -> Vec3 {
     let room = (half - GRIPPER).max(Vec3::ZERO);
     Vec3::new(grip.x.clamp(-room.x, room.x), grip.y, grip.z.clamp(-room.z, room.z))
 }
@@ -567,15 +610,19 @@ pub(crate) mod tests {
         let cutter = Cutter { solids: &solids, gap: 0.0 };
         let kit = |cell: Aabb, origin: Vec3, zoom: f32| {
             let half = 0.5 * cell.size() * zoom;
-            let (cells, whole) = cutter.contents(cell);
-            cells.iter().any(Option::is_some).then(|| BlockKit {
-                mesh: MeshId(0),
-                center: (cell.center() - origin) * zoom,
-                half,
-                grip: within_reach(cutter.grip(cell) * zoom, half),
-                cells,
-                whole,
-                parts: vec![],
+            let (cells, cuts) = cutter.contents(cell, zoom > 1.0);
+            cells.iter().any(Option::is_some).then(|| {
+                BlockKit {
+                    mesh: MeshId(0),
+                    center: (cell.center() - origin) * zoom,
+                    half,
+                    grip: within_reach(cutter.grip(cell) * zoom, half),
+                    cells,
+                    cuts,
+                    span: Default::default(),
+                    parts: vec![],
+                }
+                .spanned()
             })
         };
         let block = |at: UVec3| {
@@ -583,7 +630,7 @@ pub(crate) mod tests {
             let origin = cell.center().with_y(cell.min.y);
             let inner = BlockGrid::even(cell, 3);
             let parts = inner.cells().map(|at| kit(inner.cell(at), origin, 3.0)).collect();
-            Some(BlockKit { parts, ..kit(cell, Vec3::ZERO, 1.0)? })
+            Some(BlockKit { parts, ..kit(cell, Vec3::ZERO, 1.0)? }.spanned())
         };
         ProductKit {
             id: car.id.into(),
@@ -621,7 +668,7 @@ pub(crate) mod tests {
                 pusher: id,
             },
             sticks: [id; 2],
-            cubes: [Cubes { mixed: id, plain: id }; 2],
+            cubes: [Cubes { mixed: id, plain: id, cut: [id; 2] }; 2],
             mill,
             reach: vec![],
             lab: vec![],
