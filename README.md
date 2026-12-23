@@ -1,0 +1,70 @@
+# A factory that makes a car in thirty seconds
+
+An interactive, narrated simulation of the factory in chapter 10 of K. Eric Drexler's *Radical Abundance*
+(2013): a machine the size of a one-car garage that builds a car from blocks, made of blocks, made of blocks,
+all the way down to single atoms. It runs in a browser, on a phone, with WebGPU.
+
+![The factory, the dive, the molecular mill and a carbon dimer being placed on diamond](docs/images/tour.webp)
+
+Nobody has built this factory. Every part of the simulation says how sure we are of it: see
+[What's real?](docs/GAPS.md), which the app shows too.
+
+## What you can do
+
+- **Take the tour.** Five minutes, with a voice, captions that follow it word by word, and a timeline you can drag.
+- **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
+  fourteen or so nested stages. Run it backwards to recycle what you made.
+- **Change what it is made of.** Blocks are mostly empty lattice. How much is solid sets weight, stiffness and
+  strength, and the plan shows what that does to time, energy and raw material.
+- **See it drawn differently.** Gouache, studio, electron microscope or blueprint. Light or dark follows your system.
+
+## What is simulated, and how
+
+| Scale | What happens | Where it comes from |
+|---|---|---|
+| 6 m to 3 µm | 14 nested stages of chambers, each a third the size of the one before | One schedule for 27 parts and four arms, solved once and used at every scale (`apm-core`) |
+| 440 nm to 2 nm | 27 blocks make one, five times over | Geometry |
+| 20 nm | Sorting rotors, conveyor, activation wheels | Drawn to scale, carved from a real diamond lattice; not a simulation |
+| 2 nm | A hydrogen pulled off diamond, two carbons put in its place, two blocks snapping together | Reactive molecular dynamics at 300 K, in this repository (`apm-md`), checked against LAMMPS and published tables |
+
+The numbers in the app (times, rates, energy, atoms, error limits) come from `apm-core`, whose tests refer to the
+book's claims by number: C1 to C46 in [our paraphrase of the chapter](docs/source/radical-abundance-ch10-paraphrase.md).
+
+## Run it
+
+You need [Rust](https://rustup.rs), [Bun](https://bun.sh) and [just](https://just.systems).
+
+```sh
+just setup    # once: helper tools
+just build    # mesh and carve everything, compile to WebAssembly, bundle the page
+just serve    # http://localhost:8080
+```
+
+`just` lists the rest. `just check` runs every test and lint, and `just defects` plays the whole tour and
+looks for sudden jumps in the picture.
+
+## How the code is laid out
+
+| Crate | Job |
+|---|---|
+| `apm-core` | The arithmetic: scaling, schedule, materials, energy, recycling, build plans, the gap ledger |
+| `apm-md` | Reactive molecular dynamics, and the compact format its recordings are stored in |
+| `apm-geom` | Shapes, meshes, atoms carved from diamond, machine parts, products |
+| `apm-scene` | What to draw at any moment. Everything is a function of time, so the timeline can be dragged |
+| `apm-render` | Drawing it with WebGPU |
+| `apm-web` | The browser's way in |
+| `apm-tools` | Baking, headless pictures, the defect hunter |
+
+`web/` is the page, in plain TypeScript. `narration/script.json` is the script; `tools/narrate.py` has it spoken.
+
+**To add a drawing style**, write one WGSL file in `crates/apm-render/src/shaders/styles/` with four small functions
+and list it in `style.rs`. **To add a product**, describe its solids in `crates/apm-geom/src/products/` and add it to the
+catalogue: it is then cut into blocks, scheduled, weighed and recycled like the others. **To add a scene**, implement
+the `Act` trait in `crates/apm-scene/src/acts/`.
+
+## Credits
+
+After K. Eric Drexler, *Radical Abundance* (PublicAffairs, 2013), chapter 10. The page scans are not in this
+repository; the paraphrase is ours. The look owes much to David Goodsell's paintings of molecules and David Macaulay's
+cutaway drawings. The voice is synthetic (ElevenLabs). Sources for the chemistry are listed in the
+[recordings' notes](web/assets/md) and in `apm-md`.

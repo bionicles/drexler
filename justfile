@@ -1,0 +1,62 @@
+# Everything there is to do with this project. `just` lists the recipes.
+
+tools := justfile_directory() / "target/tools"
+export PATH := tools / "bin:" + env("PATH")
+
+_default:
+    @just --list
+
+# Install the pinned helper tools into target/tools.
+setup:
+    rustup target add wasm32-unknown-unknown
+    cargo install wasm-bindgen-cli --version 0.2.130 --root {{tools}}
+    cd web && bun install
+
+# Mesh, cut and carve everything into web/public/library.apm.
+bake:
+    cargo run -q --release -p apm-tools --bin bake
+
+# Simulate the chemistry again. Takes about half an hour on a fast machine.
+md:
+    cargo run --release -p apm-md --bin bake-md -- --out web/assets/md
+
+# Rewrite docs/GAPS.md from the ledger.
+gaps:
+    cargo run -q -p apm-tools --bin gaps
+
+# Speak the script (only changed lines) and rebuild the timeline. Needs ELEVENLABS_API_KEY.
+narrate *args:
+    python3 tools/narrate.py {{args}}
+
+# Compile the simulation to WebAssembly.
+wasm:
+    cargo build -q -p apm-web --profile wasm --target wasm32-unknown-unknown
+    wasm-bindgen target/wasm32-unknown-unknown/wasm/apm_web.wasm --target web --out-dir web/pkg
+    cd web && bunx wasm-opt pkg/apm_web_bg.wasm -O3 --enable-bulk-memory --enable-nontrapping-float-to-int \
+        --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue -o pkg/apm_web_bg.wasm
+    @ls -l web/pkg/apm_web_bg.wasm | awk '{printf "%.2f MB of wasm\n", $5 / 1e6}'
+
+# Bundle the page into web/dist.
+web:
+    cd web && bun run build
+
+# Everything the site needs, from scratch.
+build: bake wasm web
+
+# Serve the built site.
+serve port="8080":
+    cd web && bun run serve {{port}}
+
+# Tests, lints and formatting.
+check:
+    cargo fmt --check
+    cargo clippy -q --workspace --all-targets -- -D warnings
+    cargo test -q --workspace
+
+# Play the tour and look for sudden jumps in the picture.
+defects *args:
+    cargo run -q --release -p apm-tools --bin defects -- {{args}}
+
+# Pictures of the story at chosen times, e.g. `just story t=30,60 size=390x844`.
+story *args:
+    cargo run -q --release -p apm-tools --bin story -- {{args}}
