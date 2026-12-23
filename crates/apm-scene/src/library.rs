@@ -59,7 +59,9 @@ pub struct Fixtures {
     /// Receiving area.
     pub dock: MeshId,
     /// Clean-room sleeve segment.
-    pub hoop: MeshId,
+    pub sleeve: [MeshId; 2],
+    /// What moves finished products out of a chamber.
+    pub pusher: MeshId,
 }
 
 /// Mesh handles for blocks that are made of blocks.
@@ -337,7 +339,8 @@ impl Fixtures {
             ledge: plain(machines::ledge(), 0.006),
             door: plain(machines::door(), 0.006),
             dock: plain(machines::dock(), 0.006),
-            hoop: plain(machines::hoop(), 0.003),
+            sleeve: machines::sleeve().map(|solids| plain(solids, 0.003)),
+            pusher: plain(machines::pusher(), 0.006),
         }
     }
 }
@@ -614,7 +617,8 @@ pub(crate) mod tests {
                 ledge: id,
                 door: id,
                 dock: id,
-                hoop: id,
+                sleeve: [id; 2],
+                pusher: id,
             },
             sticks: [id; 2],
             cubes: [Cubes { mixed: id, plain: id }; 2],

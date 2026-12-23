@@ -12,7 +12,7 @@ use glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
 
 use super::Act;
 use crate::{
-    ease::{ramp, smoother},
+    ease::{linstep, ramp, smoother},
     factory::Eye,
     frame::{AtomsId, Form, Frame, Instance},
     library::Kits,
@@ -68,7 +68,9 @@ const LEAVING: f32 = 3.0;
 /// Plays the "Sorting molecules" chapter, and the part of "Placing atoms" about doing it in bulk.
 pub struct MillTour {
     /// When the act begins and when it returns.
-    entrances: [f32; 2],
+    entrances: [f32; 3],
+    /// When the heat of new bonds is shown.
+    heat: f32,
     reel: Reel,
 }
 
@@ -92,8 +94,12 @@ impl MillTour {
             .at(cues.end("held") + 0.5, station)
             .at(cues.start("rate"), Shot { half: station.half * 0.9, ..station })
             .at(cues.start("alone") + 1.0, station)
-            .at(cues.end("alone") - 1.0, wall);
-        Self { entrances: [cues.start("molecules"), cues.start("rate") - 0.5], reel }
+            .at(cues.end("alone") - 1.0, wall)
+            .at(cues.start("motion") - 1.0, station)
+            .at(cues.start("motion") + 4.0, station)
+            .at(cues.end("motion") - 1.0, wall);
+        let heat = cues.start("motion");
+        Self { entrances: [cues.start("molecules"), cues.start("rate") - 0.5, heat - 0.4], heat, reel }
     }
 }
 
@@ -105,7 +111,8 @@ impl Act for MillTour {
     fn compose(&self, t: f32, kits: &Kits, view: &Viewport, orbit: &Orbit, out: &mut Frame) -> Status {
         let (eye, camera, seen) = self.reel.view(t).frame(view, orbit);
         out.camera = camera;
-        let mut stage = Stage { kits, eye, seen, beats: (t - self.entrances[0]) / BEAT, out };
+        let hot = ramp(self.heat, self.heat + 1.5, t);
+        let mut stage = Stage { kits, eye, seen, beats: (t - self.entrances[0]) / BEAT, hot, out };
         let tall = (0.5 * camera.fov_y).tan() * (camera.focus + HOUSING);
         stage.machinery();
         stage.fluid();
@@ -120,12 +127,19 @@ impl Act for MillTour {
             parallel: None,
             clock: 1.0 / (f64::from(BEAT) * ENCOUNTERS_PER_SECOND),
             style: None,
-            legend: vec![
-                ("Carbon", "carbon"),
-                ("Hydrogen", "hydrogen"),
-                ("Oxygen", "impurity: carbon dioxide or water"),
-                ("Nitrogen", "impurity: nitrogen"),
-            ],
+            legend: if t >= self.heat - 0.4 {
+                vec![
+                    ("Coral", "heat of new bonds: 30 million joules a kilogram"),
+                    ("Slate", "moving blocks: less than a hundred"),
+                ]
+            } else {
+                vec![
+                    ("Carbon", "carbon"),
+                    ("Hydrogen", "hydrogen"),
+                    ("Oxygen", "impurity: carbon dioxide or water"),
+                    ("Nitrogen", "impurity: nitrogen"),
+                ]
+            },
         }
     }
 }
@@ -136,6 +150,8 @@ struct Stage<'a> {
     eye: Vec3,
     seen: Eye,
     beats: f32,
+    /// How clearly the heat of new bonds shows.
+    hot: f32,
     out: &'a mut Frame,
 }
 
@@ -147,13 +163,20 @@ impl Stage<'_> {
 
     /// The same for copies that come and go: each keeps its number, so that it goes on trembling as it did.
     fn draw_numbered(&mut self, atoms: AtomsId, poses: impl IntoIterator<Item = (u32, Affine3A)>, jiggle: f32) {
+        self.draw_warm(atoms, poses.into_iter().map(|(number, pose)| (number, pose, 0.0)), jiggle);
+    }
+
+    /// The same for things as hot as the third number says. Heat is jiggling, so they also tremble more.
+    fn draw_warm(&mut self, atoms: AtomsId, poses: impl IntoIterator<Item = (u32, Affine3A, f32)>, jiggle: f32) {
         let (eye, seen, radius) = (self.eye, self.seen, self.kits.reach[atoms.0 as usize]);
-        let instances = poses.into_iter().flat_map(|(number, pose)| {
+        let instances = poses.into_iter().flat_map(|(number, pose, heat)| {
             (-NEIGHBOURS..=NEIGHBOURS).filter_map(move |storey| {
                 let shift = Vec3::Y * (storey as f32 * STOREY) - eye;
                 let number = number.wrapping_add(1009 * atoms.0 + 4001 * (storey + NEIGHBOURS) as u32);
-                seen.sees(shift + Vec3::from(pose.translation), radius)
-                    .then(|| Instance::of_atoms(Affine3A::from_translation(shift) * pose, jiggle, number))
+                let pose = seen
+                    .sees(shift + Vec3::from(pose.translation), radius)
+                    .then(|| Affine3A::from_translation(shift) * pose)?;
+                Some(Instance::of_atoms(pose, jiggle * (1.0 + 2.0 * heat), number).heat(heat))
             })
         });
         self.out.draw_atoms(atoms, Form::Disc, instances);
@@ -198,8 +221,12 @@ impl Stage<'_> {
 
         let beats = self.beats;
         let first = beats.fract() - CUPS_BELOW as f32;
-        let cups = (0..CUPS_BELOW + CUPS).map(|n| (started(beats, n as f32), belt(first + n as f32)));
-        self.draw_numbered(mill.cup, cups, SOLID);
+        let hot = self.hot;
+        let cups = (0..CUPS_BELOW + CUPS).map(|n| {
+            let along = first + n as f32;
+            (started(beats, n as f32), belt(along), hot * warmth(along))
+        });
+        self.draw_warm(mill.cup, cups, SOLID);
         let rail = (0..CUPS).map(|n| still(Vec3::new(PULLEY_X + 1.0 + n as f32 * PITCH, BELT, 0.0)));
         self.draw(mill.rail, rail, SOLID);
         let roll = Quat::from_rotation_z(-self.beats * PITCH / PULLEY);
@@ -265,7 +292,10 @@ impl Stage<'_> {
             molecules.into_iter().map(move |(age, seed)| (seed, journey(age, seed, beats)))
         };
         self.draw_numbered(mill.acetylene, poses(fresh), LOOSE);
-        self.draw_numbered(mill.dimer, poses(active.clone()), SOLID);
+        let hot = self.hot;
+        let warm =
+            |&(age, seed): &(f32, u32)| (seed, journey(age, seed, beats), hot * warmth(age - arrival_at_belt()));
+        self.draw_warm(mill.dimer, active.iter().map(warm), SOLID);
 
         let carried = active.into_iter().map(|(age, seed)| (seed, age - activated));
         let poses = carried
@@ -352,6 +382,14 @@ fn pulled_off(since: f32, beats: f32) -> Affine3A {
     let along = rim.cross(Vec3::NEG_Z).normalize() * PITCH * free * (1.0 - 0.5 * free / LEAVING);
     let away = Vec3::NEG_Z * (HOUSING + 0.6) * ramp(0.0, LEAVING, free);
     Affine3A::from_translation(along + away) * held
+}
+
+/// How hot a cup is, `n` cups past the top of the pulley. Under every activation wheel new bonds form, and what
+/// they let go of is heat, which then spreads.
+fn warmth(n: f32) -> f32 {
+    let station = (STATION - PULLEY_X) / PITCH;
+    let past = (0..WHEELS).map(|wheel| n - station - wheel as f32 * STATIONS / PITCH);
+    past.map(|past| linstep(-0.1, 0.2, past) * (-past.max(0.0) / 2.5).exp()).fold(0.0, f32::max)
 }
 
 /// Pose of the conveyor `n` cups past the top of the pulley. Negative: still on its way up.

@@ -7,7 +7,7 @@ use glam::Vec3;
 use crate::{
     mesh::{Mesh, Vertex},
     palette::Paint,
-    shape::{Shape, Solid, layered},
+    shape::{Aabb, Shape, Solid, layered},
 };
 
 /// Chamber height and depth relative to its length.
@@ -36,6 +36,11 @@ pub const HAND: f32 = 0.020;
 /// Half-size of the gripper, seen from above.
 pub const GRIPPER: Vec3 = Vec3::new(0.030, 0.0, 0.014);
 
+/// How thick, how high, and half how wide a pusher is.
+pub const PUSHER: Vec3 = Vec3::new(0.012, 0.027, 0.115);
+/// Half the size of the pads that hold the bars on a line.
+pub const PAD: Vec3 = Vec3::new(0.006, 0.024, 0.036);
+
 const HALF: Vec3 = Vec3::new(0.5, 0.5 * HEIGHT, 0.5 * DEPTH);
 
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -44,7 +49,7 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 
 /// Floor, ceiling and back wall, with what is fixed to them. The left, right and front are open; next to its
 /// neighbours, one chamber's back wall is the other's front. All of it is boxes, which take few triangles; they
-/// may run into each other where nobody can see it. With `with_rails`, arms can move in it.
+/// may run into each other where nobody can see it. With `with_rails`, arms can move in it; without, a line can run.
 pub fn shell(with_rails: bool) -> Vec<Solid> {
     let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
     // Set back a little behind the frame on every side, so that the two never share a plane.
@@ -75,8 +80,32 @@ pub fn shell(with_rails: bool) -> Vec<Solid> {
     solids.push(board(end, out.x, Paint::Wall));
     if with_rails {
         solids.extend(rails().map(|rail| rail.painted(Paint::Slate)));
+    } else {
+        solids.extend(runway().map(|plate| plate.painted(Paint::Slate)));
     }
     solids
+}
+
+/// Where parts from the bottom hatches of a line begin to rise to the height of the table, and where they are there:
+/// their centres along the flow.
+pub const RISE: [f32; 2] = [-0.390, -0.285];
+
+/// How far a surface has risen that starts `ahead` of the centre of a part and lifts it as [`RISE`] says.
+fn risen(ahead: f32, x: f32) -> f32 {
+    let t = ((x - ahead - RISE[0]) / (RISE[1] - RISE[0])).clamp(0.0, 1.0);
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+/// The ramp that lifts parts from the bottom hatches of a line to the table by their front edges, and a plate on
+/// either side of the table for the outer bars.
+fn runway() -> [Shape; 3] {
+    let front = 0.1;
+    let (low, end) = (TABLE - 0.031, -0.172);
+    let bounds = Aabb { min: v(RISE[0], low - 0.01, -0.25), max: v(end, TABLE, 0.25) };
+    let ramp = Shape::new(bounds.grow(0.01), move |p| p.y - low - (TABLE - 0.0005 - low) * risen(front, p.x))
+        .and(Shape::span(bounds.min, bounds.max, 0.0));
+    let plate = |z: f32| Shape::span(v(end, TABLE - 0.012, z - 0.04), v(0.42, TABLE - 0.0005, z + 0.04), 0.0);
+    [ramp, plate(-0.213), plate(0.213)]
 }
 
 /// The rails that the feet of the arms slide along. On the floor they start beyond the parts from the lowest
@@ -113,11 +142,20 @@ pub const FLAT: f32 = 0.18;
 pub fn press() -> [Vec<Solid>; 2] {
     let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
     let back = -HALF.z + WALL;
-    let rod = slab(v(-0.0045, -0.007, back), v(0.0045, 0.007, 0.236)).painted(Paint::Ivory);
-    let tip = slab(v(-0.0055, -0.009, 0.236), v(0.0055, 0.009, 0.246)).painted(Paint::Coral);
-    let carriage = slab(v(-0.016, -0.030, back - 0.002), v(0.016, 0.030, back + 0.022)).painted(Paint::Slate);
-    let pad = slab(v(-0.006, -0.018, -0.022), v(0.006, 0.018, 0.022)).painted(Paint::Mustard);
+    let rod = slab(v(-0.0045, -0.011, back), v(0.0045, 0.011, 0.246)).painted(Paint::Ivory);
+    let tip = slab(v(-0.0055, -0.013, 0.246), v(0.0055, 0.013, 0.256)).painted(Paint::Coral);
+    let carriage = slab(v(-0.016, -0.034, back - 0.002), v(0.016, 0.034, back + 0.022)).painted(Paint::Slate);
+    let pad = slab(-PAD, PAD).painted(Paint::Mustard);
     [vec![rod, tip, carriage], vec![pad]]
+}
+
+/// The shuttle that pushes a finished product out of the chamber, or pulls it in when the factory runs backwards: a
+/// plate that stands on the table, with feet in its grooves. Origin: where it touches the product, at table height.
+pub fn pusher() -> Vec<Solid> {
+    let plate =
+        Shape::span(v(-PUSHER.x, 0.001, -PUSHER.z), v(0.0, PUSHER.y, PUSHER.z), 0.0).painted(Paint::Mustard);
+    let foot = |z: f32| Shape::span(v(-0.018, -0.005, z - 0.005), v(-0.002, 0.004, z + 0.005), 0.0);
+    vec![plate, foot(-0.10).painted(Paint::Slate), foot(0.10).painted(Paint::Slate)]
 }
 
 /// Closes a chamber off from what is behind it.
@@ -275,19 +313,22 @@ pub fn dock() -> Vec<Solid> {
     layered(vec![apron.painted(Paint::Floor), legs.painted(Paint::Slate), deck.painted(Paint::Ivory)])
 }
 
-/// One hoop of the clean-room sleeve that surrounds the product on its way out.
-pub fn hoop() -> Vec<Solid> {
+/// One hoop of the clean-room sleeve that surrounds the product on its way out, and the cloth from one hoop to the
+/// next: a unit long, with the front cut away to see the product.
+pub fn sleeve() -> [Vec<Solid>; 2] {
     let (h, d) = (0.125, 0.165);
-    let outer = Shape::block(v(0.0045, h, d), 0.0);
     let round = |half_y: f32, half_z: f32, r: f32| {
-        let bounds = outer.bounds().grow(0.01);
+        let bounds = Aabb::centered(Vec3::ZERO, v(1.1, half_y + 0.01, half_z + 0.01));
         Shape::new(bounds, move |p| {
             let q = glam::Vec2::new(p.y.abs() - half_y + r, p.z.abs() - half_z + r);
             q.max(glam::Vec2::ZERO).length() + q.max_element().min(0.0) - r
         })
     };
     let ring = round(h, d, 0.05).minus(round(h - 0.007, d - 0.007, 0.043));
-    vec![ring.and(outer).painted(Paint::Hydrogen)]
+    let hoop = ring.and(Shape::block(v(0.0045, h, d), 0.0));
+    let cloth = round(h - 0.002, d - 0.002, 0.048).minus(round(h - 0.005, d - 0.005, 0.045));
+    let back = Shape::span(v(-0.5, -h, -d), v(0.5, h, 0.03), 0.0);
+    [vec![hoop.painted(Paint::Hydrogen)], vec![cloth.and(back).painted(Paint::Hydrogen)]]
 }
 
 /// A generic block: the unit cube with softly rounded edges.
@@ -356,7 +397,7 @@ mod tests {
             ("hand", hand()),
             ("door", door()),
             ("dock", dock()),
-            ("hoop", hoop()),
+            ("sleeve", sleeve()[0].clone()),
         ] {
             let mesh = Mesh::of(&solids, Detail::light(0.004));
             assert!(mesh.indices.len() > 60, "{name}: {}", mesh.indices.len());

@@ -82,7 +82,7 @@ pub struct Instance {
     pub rows: [[f32; 4]; 3],
     /// 0: normal; 1: dissolved into the background. Hides level-of-detail changes.
     pub haze: f32,
-    /// Extra light, for the instant a part snaps home.
+    /// Extra light, for the instant a part snaps home; or, if negative, heat.
     pub glow: f32,
     /// Bits 0–26: which of 3×3×3 sub-cells to draw (bit `i + 3j + 9k`); bits 27–31: how visible the
     /// seams between blocks are, in 31sts of [`Instance::BOLD`]. For atoms: thermal amplitude (f32 bits).
@@ -133,6 +133,10 @@ impl Instance {
     pub fn glow(mut self, glow: f32) -> Self {
         self.glow = glow;
         self
+    }
+    /// Red with `heat`, from 0 to 1.
+    pub fn heat(self, heat: f32) -> Self {
+        self.glow(-heat)
     }
     /// Showing only some sub-cells.
     pub fn cells(mut self, cells: u32) -> Self {

@@ -28,7 +28,7 @@
       { "id": "kinds", "text": "Some blocks are plain structure. Others are motors, computers, batteries, or wires. They are made somewhere else, and kept here in stock.", "pause": 1.6 }
     ] },
     { "id": "molecules", "title": "Sorting molecules", "lines": [
-      { "id": "acetylene", "text": "So how do you make a block? You start with molecules. This is acetylene: two carbon atoms, two hydrogens. Everything jiggles, because at room temperature, everything always does.", "pause": 0.8 },
+      { "id": "acetylene", "text": "So how do you make a block? You start with molecules. This is acetylene: two carbon atoms, two hydrogens. The jiggling is heat. That is what warmth is: atoms in motion. The warmer they are, the harder they shake.", "pause": 0.8 },
       { "id": "sort", "text": "These wheels have pockets shaped to fit acetylene, and very little else. Each one cuts the impurities by a constant factor. A few in a row, and the stream is as good as perfect.", "pause": 0.8 },
       { "id": "held", "text": "From here on, every molecule is held, and pointed the right way. Chance has been left outside.", "pause": 1.2 }
     ] },
@@ -45,11 +45,13 @@
       { "id": "rise", "text": "Fourteen times more, through the arms and the chambers, and you are back where you started.", "pause": 4.5 }
     ] },
     { "id": "energy", "title": "What it costs", "lines": [
-      { "id": "motion", "text": "Moving blocks costs almost nothing. Bonding atoms is where the energy goes: about thirty million joules a kilogram, much like the energy in the same weight of fuel.", "pause": 0.7 },
-      { "id": "once", "text": "But you only have to pay it once.", "pause": 1.0 }
+      { "id": "spent", "text": "So where does the energy go? Hardly any goes into moving blocks: less than a hundred joules a kilogram.", "pause": 0.8 },
+      { "id": "motion", "text": "Nearly all of it goes in at the very start, where atoms are bonded: about thirty million joules a kilogram, much like burning the same weight of coal. It leaves the mill as heat.", "pause": 0.9 },
+      { "id": "once", "text": "Those bonds are inside the blocks. Taking a car apart only parts block from block, so you pay for them just once.", "pause": 1.0 }
     ] },
     { "id": "recycle", "title": "Run it backwards", "lines": [
-      { "id": "reverse", "text": "When you're done with the car, run the factory backwards. The arms take it apart, and the chambers take the pieces apart, all the way down to microblocks.", "pause": 0.8 },
+      { "id": "reverse", "text": "When you're done with the car, run the factory backwards. A shuttle pulls it in, the arms take it apart, and smaller chambers do the same with the pieces, all the way down to microblocks.", "pause": 0.8 },
+      { "id": "joints", "text": "You could not do that by hand. Pulled straight, these joints hold like steel. How to make them let go on command is still an open question.", "pause": 0.8 },
       { "id": "loop", "text": "Good blocks go back on the shelf. Damaged ones are broken down into molecules, sorted, and used again. Every atom is accounted for.", "pause": 1.0 }
     ] },
     { "id": "real", "title": "What's real?", "lines": [

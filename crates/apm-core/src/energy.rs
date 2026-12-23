@@ -73,6 +73,7 @@ mod tests {
         let ledger = EnergyLedger::from_feedstock(&Factory::demo(), &Purifier::default());
         assert!(ledger.bonding > 0.8 * ledger.total(), "{ledger:?}");
         assert!(ledger.motion < 1e-4 * ledger.total(), "{ledger:?}");
+        assert!(ledger.motion < 100.0, "the narrator says less than a hundred joules a kilogram");
     }
 
     #[test]

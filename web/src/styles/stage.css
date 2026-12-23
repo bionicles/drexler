@@ -42,7 +42,7 @@
 #label { width: 206px; min-width: 0; padding: 9px 13px 10px; font-size: 13px; line-height: 1.42; font-variant-numeric: tabular-nums; }
 #label p:empty { display: none; }
 #place { font: 500 18px/1.25 var(--serif); }
-#scale { display: flex; align-items: center; gap: 9px; margin: 5px 0 4px; white-space: nowrap; }
+#scale { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; margin: 5px 0 4px; white-space: nowrap; }
 #bar { flex: none; height: 7px; border: solid var(--ink); border-width: 0 1.5px 1.5px; }
 #rate, #parallel, #pace { color: var(--quiet); }
 

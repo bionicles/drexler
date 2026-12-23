@@ -38,7 +38,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** Our own second design, in the workshop: no arms, but presses that close 27 parts up while they move. At the same part speed it finishes a car every 3.8 seconds instead of 30. Tests check that nothing collides and that parts change hands without stopping.
 
-- **Missing:** The presses hold bars by their rear ends only, with a grip that must let go on command: not designed. One bad joint stops the line. It can only make things that close up from the sides, and the mills would have to run, and be cooled, eight times as hard.
+- **Missing:** Tongues carry the parts out of the hatches, presses close them up, and pushers bring the product out. But the presses hold bars by their rear ends only, with a grip that must let go on command: not designed. One bad joint stops the line. It can only make things that close up from the sides, and the mills would have to run, and be cooled, eight times as hard.
 - **Closes with:** A model of one press with real stiffness and grip, then a way to swap out a bad part without stopping.
 
 ## Car
@@ -63,9 +63,9 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Taking blocks apart again
 
-**Open.** Recycling runs the assembly schedule in reverse, block by block.
+**Open.** Recycling runs the assembly schedule in reverse, block by block. A shuttle pulls each product in, and arms take the parts to the hatches.
 
-- **Missing:** A joint strong enough for a car must also release on command. We draw this step but have not designed the latch.
+- **Missing:** The energy is no problem: we estimate a few hundred joules a kilogram, against thirty million for making the blocks. The force is. Pulled straight, clean faces hold with about 600 megapascals, like good steel, so nobody takes such a car apart by hand, and our arms could not just lift the blocks off either. A joint has to be opened from an edge, or release on command. We draw this step but have not designed the release, nor the shuttle's grip.
 - **Closes with:** A switchable joint: for example, mechanical latches inside the block faces.
 
 ### Reuse without wear

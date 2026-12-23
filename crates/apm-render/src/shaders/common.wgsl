@@ -66,7 +66,7 @@ struct Surface {
   @location(1) detail: vec4f, // packed normal, paint + object id, haze
 };
 fn surface(albedo: vec3f, glow: f32, normal: vec3f, paint: u32, id: f32, haze: f32) -> Surface {
-  return Surface(vec4f(albedo, glow), vec4f(pack_normal(normal), f32(paint) + 0.05 + 0.9 * id, haze));
+  return Surface(vec4f(albedo, 0.5 + 0.5 * clamp(glow, -1.0, 1.0)), vec4f(pack_normal(normal), f32(paint) + 0.05 + 0.9 * id, haze));
 }
 
 // Depth is reversed with an infinite far plane: near/z. It is linear in screen space on any plane.

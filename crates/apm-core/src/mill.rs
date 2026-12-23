@@ -59,6 +59,17 @@ pub fn adhesion_energy(side: f64, gap: f64) -> f64 {
     HAMAKER_DIAMOND * side * side / (12.0 * PI * gap * gap)
 }
 
+/// The pull it takes to part the same faces straight, all at once, Pa: A/(6πD³).
+pub fn adhesion_strength(gap: f64) -> f64 {
+    HAMAKER_DIAMOND / (6.0 * PI * gap.powi(3))
+}
+
+/// Energy to take a solid of `density` kg/m³ apart into cubes `side` metres wide, J/kg. Each cube has six faces and
+/// shares them all.
+pub fn parting_energy(side: f64, gap: f64, density: f64) -> f64 {
+    3.0 * adhesion_energy(side, gap) / (side.powi(3) * density)
+}
+
 /// Chance that a reaction with this much driving energy (J) is found undone at equilibrium (C43).
 pub fn reversal_probability(drive: f64, temperature: f64) -> f64 {
     (-drive / thermal_energy(temperature)).exp()
@@ -109,6 +120,16 @@ mod tests {
         assert!(in_kt(1.8e-9) > 40.0, "{}", in_kt(1.8e-9));
         assert!(in_kt(5.0e-9) > 400.0, "{}", in_kt(5.0e-9));
         assert!(in_kt(0.2e-9) < 1.0, "a single molecule is not held: {}", in_kt(0.2e-9));
+    }
+
+    #[test]
+    fn joints_hold_like_steel_yet_parting_them_costs_next_to_nothing() {
+        // Structural steel yields at 250 to 700 MPa.
+        assert!((400e6..800e6).contains(&adhesion_strength(0.3e-9)), "{}", adhesion_strength(0.3e-9));
+        // Down to microblocks, with a density between that of water and of diamond.
+        let parting = parting_energy(0.5e-6, 0.3e-9, 2000.0);
+        assert!((100.0..1000.0).contains(&parting), "{parting}");
+        assert!(crate::energy::BONDING_PER_KG / parting > 3e4);
     }
 
     #[test]

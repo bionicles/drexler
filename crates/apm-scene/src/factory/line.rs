@@ -1,5 +1,6 @@
 //! Where everything is in a chamber of [`Method::Line`]: parts that close up while they flow through, and the
-//! three presses that make them.
+//! three presses that make them. A part slides out of its hatch on a tongue, or, from a bottom hatch, up a ramp. The
+//! presses take the bars from there, and push them together. A pusher on the table brings the product out.
 //!
 //! What happens depends only on how far the product has come, so times are given as places: the position `x` of
 //! the product's centre along the flow, in chamber units.
@@ -7,34 +8,44 @@
 //! [`Method::Line`]: apm_core::Method::Line
 
 use apm_core::line;
-use apm_geom::machines::{DEPTH, HEIGHT, STAND};
-use glam::{Affine3A, Vec3};
+use apm_geom::machines::{DEPTH, HEIGHT, PAD, RISE, STAND, TABLE};
+use glam::{Affine3A, Vec2, Vec3};
 
 use super::{
-    Handling, LINKS_ONLY, Painter, Place, RATIO, Work, emergence, feeder_center, home, slot, split, waiting,
+    Handling, LINKS_ONLY, Painter, Place, RATIO, Work, emergence, feeder_center, home, is_real, slot, split,
+    waiting,
 };
 use crate::{
-    ease::{linstep, ramp},
+    ease::{linstep, ramp, window},
+    frame::Instance,
     library::ProductKit,
 };
 
 /// Where the last parts have come out of the hatches.
 const OUT: f32 = -0.155;
 /// The parts of each bar have closed up by here.
-const BARS: f32 = -0.08;
+const BARS: f32 = -0.105;
 /// The presses have taken hold of the bars' rear ends by here.
 const HELD: f32 = -0.06;
 /// Over this stretch, bars close sideways into slabs.
 const SLABS: [f32; 2] = [HELD, 0.09];
 /// Over this stretch, slabs close downwards into the product.
-const PRODUCT: [f32; 2] = [-0.06, 0.13];
+const PRODUCT: [f32; 2] = [-0.03, 0.14];
 /// The presses follow the finished product until here, on their way out between the rows, and then turn back.
 const BACK: f32 = 0.20;
-/// Over this stretch, a part from the bottom hatches rises to the height of the table: its own position.
-const RISE: [f32; 2] = [-0.390, -0.285];
+
+/// How far a part comes along before it has caught up with the one ahead.
+const CATCH: f32 = BARS - OUT;
+/// Over this stretch the pusher comes up behind the product, and over this one it goes down again.
+const PUSHED: [[f32; 2]; 2] = [[0.15, 0.20], [0.77, 0.82]];
+/// The tongues under the parts from the upper hatches reach out along the first of these stretches, with the foremost
+/// part. They draw back along the second: when the last part has joined the others, and before the bars move down.
+const REACH: [[f32; 2]; 2] = [[-0.595, -0.325], [BARS, -0.015]];
+/// How far the tongues reach out.
+const TONGUE: f32 = 0.18;
 
 /// Half the thickness of a press along the flow.
-pub const PRESS: f32 = 0.006;
+pub const PRESS: f32 = PAD.x;
 /// Where the presses wait for a bar's rear end to pass.
 const WAITING: f32 = -0.478;
 
@@ -66,9 +77,21 @@ pub fn part(from: Vec3, home: Vec3, [column, row]: [usize; 2], phase: f32) -> Ve
     let seat = home + Vec3::X * (x - STAND);
     // How far from its seat it starts. That shrinks to nothing, along each axis in its own time.
     let gap = from - (home + Vec3::X * (center(taken) - STAND));
-    let along = seat.x + gap.x * (1.0 - ramp(center(taken), BARS, x));
+    let along = seat.x + gap.x * (1.0 - ramp(center(taken), center(taken) + CATCH, x));
     let settled = if row == 0 { ramp(RISE[0], RISE[1], along) } else { ramp(PRODUCT[0], PRODUCT[1], x) };
     Vec3::new(along, seat.y + gap.y * (1.0 - settled), seat.z + gap.z * (1.0 - ramp(SLABS[0], SLABS[1], x)))
+}
+
+/// How far the tongues under the upper hatches have been put out.
+pub fn tongue(x: f32) -> f32 {
+    let [[a, b], [c, d]] = REACH;
+    TONGUE * window(a, b, c, d, x)
+}
+
+/// How far the pusher behind a product is up.
+fn pushed(x: f32) -> f32 {
+    let [[a, b], [c, d]] = PUSHED;
+    window(a, b, c, d, x)
 }
 
 /// Where the three pads of a press are, for the bars in one row.
@@ -118,6 +141,11 @@ const GLOW: f32 = 0.10;
 /// Where a finished product has gone from view: it leaves over the dock.
 const GONE: [f32; 2] = [0.87, 1.22];
 
+/// Pushers go round: down at the exit, back under the table, and up behind the next product but a few.
+fn pusher_number(product: i64) -> u32 {
+    product.rem_euclid(4) as u32
+}
+
 impl Painter<'_> {
     /// The parts and the presses of a chamber.
     pub(super) fn line<'w>(
@@ -132,17 +160,33 @@ impl Painter<'_> {
         // Every product that has parts in the chamber and has not been handed on.
         let first = (cycles - 1.0).floor() as i64 + 1;
         for product in first..=(cycles - line::FIRST_PART).floor() as i64 {
-            self.flowing(stage, place, work(product), (cycles - product as f64) as f32, width, haze);
+            let phase = (cycles - product as f64) as f32;
+            self.flowing(stage, place, (work(product), pusher_number(product)), phase, width, haze);
         }
         if width > LINKS_ONLY {
             let product = (cycles - grasp()).floor();
             self.presses(place, work(product as i64), (cycles - product) as f32, width, haze);
+            self.tongues(place, cycles, width, haze);
         }
     }
 
     /// The parts of one product.
-    fn flowing(&mut self, stage: i32, place: &Place, work: Work<'_>, phase: f32, width: f32, haze: f32) {
+    fn flowing(
+        &mut self,
+        stage: i32,
+        place: &Place,
+        (work, number): (Work<'_>, u32),
+        phase: f32,
+        width: f32,
+        haze: f32,
+    ) {
         let cubes = self.kits.cubes(width);
+        let x = center(phase);
+        if width > LINKS_ONLY && is_real(work) {
+            let up = if stage == 0 { ramp(PUSHED[0][0], PUSHED[0][1], x) } else { pushed(x) };
+            let rear = self.rear(work, place, width) + x - STAND;
+            self.pusher(place, number, Vec2::X * rear, up, width, |part| part.haze(haze));
+        }
         for cell in 0..RATIO.pow(3) {
             let [i, j, k] = split(cell);
             let waited = waited(i, phase);
@@ -158,6 +202,22 @@ impl Painter<'_> {
             let bonded = if stage == 0 { ramp(0.25, 0.60, center(phase)) } else { 0.0 };
             let handling = Handling { shift, size: 1.0, waited: waited * HASTE, glow, bonded };
             self.part(stage, place, work, (cell, kit), handling, width, haze);
+        }
+    }
+
+    /// What the parts from the upper hatches slide out on: a longer tongue inside each feeder's ledge.
+    fn tongues(&mut self, place: &Place, cycles: f64, width: f32, haze: f32) {
+        let start = line::phase_at(f64::from(REACH[0][0]));
+        let out = tongue(center((start + (cycles - start).rem_euclid(1.0)) as f32));
+        let shrink = 1.0 / RATIO as f32;
+        for hatch in RATIO..RATIO * RATIO {
+            // A little narrower than the ledge, and a hair lower.
+            let size = Vec3::new(1.0, 0.8, 0.8) * shrink * emergence(width).max(1e-3);
+            let at =
+                feeder_center(hatch) + Vec3::new(0.5, TABLE, 0.0) * shrink + Vec3::new(out - 0.002, -4e-4, 0.0);
+            let pose = Affine3A::from_scale_rotation_translation(size, glam::Quat::IDENTITY, at);
+            let slot = slot::TONGUES + (hatch - RATIO) as u32;
+            self.out.draw(self.kits.fixtures.ledge, place.instance(slot, pose).haze(haze));
         }
     }
 
@@ -202,6 +262,11 @@ impl Painter<'_> {
         let oldest = (cycles - line::phase_at(f64::from(GONE[1]))).floor() as i64 + 1;
         for product in oldest..=(cycles - 1.0).floor() as i64 {
             let x = center((cycles - product as f64) as f32);
+            if is_real(work(product)) {
+                let rear = self.rear(work(product), place, f32::INFINITY) + x - STAND;
+                let veil = |part: Instance| part.fade(ramp(GONE[0], GONE[1], x));
+                self.pusher(place, pusher_number(product), Vec2::X * rear, 1.0, f32::INFINITY, veil);
+            }
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(product).part(cell, self.kits.cubes[0], place.mirrored) else { continue };
                 let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::X * (x - STAND)) * part.home;
@@ -214,7 +279,7 @@ impl Painter<'_> {
 
 #[cfg(test)]
 mod tests {
-    use apm_geom::machines::TABLE;
+    use apm_geom::machines::PUSHER;
 
     use super::*;
 
@@ -255,7 +320,7 @@ mod tests {
             let steps = ((1.0 - taken) / step) as usize;
             for phase in (0..steps).map(|i| taken + i as f32 * step) {
                 let speed = at(cell, phase).distance(at(cell, phase + step)) / step / line::PITCH as f32;
-                assert!(speed < 2.3, "{cell:?} goes {speed} times as fast at {phase}");
+                assert!(speed < 2.6, "{cell:?} goes {speed} times as fast at {phase}");
             }
         }
         for (row, step_at) in (0..3).flat_map(|row| (0..1000).map(move |i| (row, i as f32 * step))) {
@@ -287,11 +352,17 @@ mod tests {
                         .map(|cell| (format!("{product}: {cell:?}"), at(cell, phase), HALF)),
                 );
             }
+            for product in -1..=2 {
+                let x = center(phase + product as f32);
+                if pushed(x) > 0.0 {
+                    boxes.push((format!("pusher of {product}"), pusher(x).0, pusher(x).1));
+                }
+            }
             for row in 0..3 {
                 let press = press(at([0, row, 0], phase).x - HALF.x, heights(row, phase), phase);
                 for k in 0..3 {
                     let pad = Vec3::new(press.at[0], press.at[1], lane(k, 2.0 * HALF.z, press.closed));
-                    boxes.push((format!("pad {row} {k}"), pad, Vec3::new(PRESS, 0.018, 0.022)));
+                    boxes.push((format!("pad {row} {k}"), pad, PAD));
                 }
             }
             for (i, (a, at_a, half_a)) in boxes.iter().enumerate() {
@@ -300,6 +371,59 @@ mod tests {
                     assert!(depth < 1e-4, "{a} and {b} overlap by {depth} at {phase}");
                 }
             }
+        }
+    }
+
+    /// The pusher behind the product at `x`: centre and half size.
+    fn pusher(x: f32) -> (Vec3, Vec3) {
+        let height = PUSHER.y * pushed(x);
+        let rear = x - 3.0 * HALF.x;
+        let half = Vec3::new(0.5 * PUSHER.x, 0.5 * height, PUSHER.z);
+        (Vec3::new(rear - half.x - 5e-4, TABLE + half.y, 0.0), half)
+    }
+
+    /// No part floats: each lies on something, is held by a press, or sticks to one that does or is.
+    #[test]
+    fn something_holds_every_part() {
+        let touch =
+            |a: Vec3, half_a: Vec3, b: Vec3, half_b: Vec3| ((a - b).abs() - half_a - half_b).max_element() < 2e-3;
+        let ends = |min: Vec3, max: Vec3| (0.5 * (min + max), 0.5 * (max - min));
+        let taken = line::taken_over(0) as f32;
+        for step in 0..=1000 {
+            let phase = taken + (1.0 - taken) * step as f32 / 1000.0;
+            let x = center(phase);
+            // The table with the plates beside it, and the ramp that leads up to it.
+            let mut holds = vec![ends(Vec3::new(-0.17, TABLE - 0.01, -0.26), Vec3::new(0.88, TABLE, 0.26))];
+            holds.push(ends(Vec3::new(-0.5, TABLE - 0.031, -0.26), Vec3::new(-0.17, TABLE, 0.26)));
+            for hatch in 3..9 {
+                let middle = feeder_center(hatch) + Vec3::Y * TABLE / 3.0;
+                let tip = -0.5 + 0.38 / 3.0 + tongue(x);
+                let (from, to) = (Vec3::new(-0.5, middle.y - 0.003, middle.z - 0.02), middle + Vec3::Z * 0.02);
+                holds.push(ends(from, Vec3::new(tip, to.y, to.z)));
+            }
+            if (HELD - 0.02..=PRODUCT[1]).contains(&x) {
+                for row in 0..3 {
+                    let press = press(at([0, row, 0], phase).x - HALF.x, heights(row, phase), phase);
+                    let pad = |k| Vec3::new(press.at[0], press.at[1], lane(k, 2.0 * HALF.z, press.closed));
+                    holds.extend((0..3).map(|k| (pad(k), PAD)));
+                }
+            }
+            let parts: Vec<_> = cells().filter(|cell| waited(cell[0], phase) >= 0.0).collect();
+            let place = |cell: &[usize; 3]| at(*cell, phase);
+            let mut held: Vec<bool> = parts
+                .iter()
+                .map(|cell| holds.iter().any(|&(b, half)| touch(place(cell), HALF, b, half)))
+                .collect();
+            for _ in 0..parts.len() {
+                for (n, cell) in parts.iter().enumerate() {
+                    let sticks = |(other, held): (&[usize; 3], &bool)| {
+                        *held && touch(place(cell), HALF, place(other), HALF)
+                    };
+                    held[n] = held[n] || parts.iter().zip(&held).any(sticks);
+                }
+            }
+            let floating: Vec<_> = parts.iter().zip(&held).filter(|(_, held)| !**held).collect();
+            assert!(floating.is_empty(), "at {x}: {floating:?}");
         }
     }
 }

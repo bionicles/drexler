@@ -167,7 +167,7 @@ fn reel(cues: &Cues) -> Reel {
 
 impl Act for FactoryTour {
     fn entrances(&self, cues: &Cues) -> Vec<f32> {
-        vec![0.0, cues.start("rise") - 0.4]
+        vec![0.0, cues.start("rise") - 0.4, cues.start("once") - 0.4]
     }
 
     fn compose(&self, t: f32, kits: &Kits, view: &Viewport, orbit: &Orbit, out: &mut Frame) -> Status {

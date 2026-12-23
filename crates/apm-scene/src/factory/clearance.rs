@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use apm_geom::{
     Aabb,
-    machines::{GIRTH, GRIPPER, HAND, RAILS, SHOULDER, WALL},
+    machines::{GIRTH, GRIPPER, HAND, PUSHER, RAILS, SHOULDER, WALL},
 };
 
 use super::{tests::part_of, *};
@@ -243,6 +243,18 @@ fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
             if there.contains(&phase) || there.contains(&(phase - 1.0)) {
                 things.push(("waiting part", Owner::Turn(turn), moved(filled, waiting(task.hatch, part))));
             }
+        }
+        // The shuttle behind the product, which it touches.
+        if let Some((gone, up)) = shuttle(true, true, phase) {
+            let rear = parts.iter().step_by(RATIO).flatten().map(|(part, _)| home(part).x - part.half.x);
+            let rear = rear.reduce(f32::min).unwrap_or(STAND) + SLIDE * gone;
+            let (min, max) = (Vec3::new(rear - 0.018, 0.0, -PUSHER.z), Vec3::new(rear, PUSHER.y * up, PUSHER.z));
+            let shuttle = Aabb { min: min + Vec3::Y * TABLE, max: max + Vec3::Y * TABLE };
+            let still = |(name, ..): &&Thing| *name == "waiting part" || *name == "placed part" && gone == 0.0;
+            for (_, _, thing) in things.iter().filter(still) {
+                note(&mut gaps, ["shuttle", "part"], gap_between_boxes(&shuttle, thing), phase, 0);
+            }
+            things.push(("shuttle", Owner::Nobody, shuttle));
         }
         // Any part may be missing, and then its arm just goes to its next hatch: try both.
         let arms: Vec<Vec<(usize, Body, Option<Aabb>)>> = (0..ARMS)

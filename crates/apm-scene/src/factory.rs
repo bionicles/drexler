@@ -6,12 +6,14 @@
 //! data structure.
 
 use apm_core::{
-    Method, Schedule, Task, line as flow,
+    Method, Schedule, Task,
+    factory::PRODUCT_FILL,
+    line as flow,
     schedule::{CREW, EXIT},
 };
 use apm_geom::{
     Paint,
-    machines::{DEPTH, FLAT, HEIGHT, STAND, TABLE},
+    machines::{DEPTH, FLAT, HEIGHT, PUSHER, STAND, TABLE},
     recipe::cell_paint,
 };
 use glam::{Affine3A, Mat3A, Vec2, Vec3};
@@ -57,10 +59,14 @@ fn emergence(width: f32) -> f32 {
     ramp(LINKS_ONLY, 1.3 * LINKS_ONLY, width)
 }
 
-/// How many bays deep the shelves of microblocks are drawn.
-const STOCK_BAYS: usize = 5;
-
-/// Kinds of microblock on the reserve shelves.
+/// How many bays deep the rows of ready-made microblocks are drawn. By the last one, they are lost in haze.
+const STOCK_BAYS: usize = 6;
+/// From one microblock in a row to the next.
+const QUEUE: f32 = 1.04 * PRODUCT_FILL as f32;
+/// Behind the first bay there are two lanes this far from the middle: at the back the moving row, and next to the
+/// window the reserves.
+const LANE: f32 = 0.14;
+/// Kinds of microblock in reserve.
 const STOCK: [Paint; 8] = [
     Paint::Frame,
     Paint::Motor,
@@ -74,6 +80,8 @@ const STOCK: [Paint; 8] = [
 
 /// Hoops in the exit sleeve.
 const HOOPS: usize = 7;
+/// How long the shuttle takes to rise from the table, or to sink into it, in periods.
+const LIFT: f32 = 0.02;
 
 /// How the things in a chamber are numbered, for [`Instance::tag`].
 mod slot {
@@ -90,7 +98,11 @@ mod slot {
     pub const EXIT: u32 = 24;
     /// One for each cell.
     pub const PARTS: u32 = 37;
-    pub const COUNT: u32 = 64;
+    /// One behind each product on its way through.
+    pub const PUSHERS: u32 = 64;
+    /// One for each upper hatch.
+    pub const TONGUES: u32 = 68;
+    pub const COUNT: u32 = 74;
 }
 
 /// What the eye can see, for skipping the rest.
@@ -510,6 +522,19 @@ impl Moment {
     }
 }
 
+/// The shuttle that takes products out of a chamber with arms: how far it has gone, from 0 at the stand to 1 outside,
+/// and how far it is up. It rises behind the finished product, goes out with it, and returns below the table, where it
+/// is in nobody's way.
+fn shuttle(leaving: bool, left: bool, phase: f32) -> Option<(f32, f32)> {
+    let rising = ramp(EXIT[0] - LIFT, EXIT[0], phase);
+    let sinking = 1.0 - ramp(0.0, LIFT, phase);
+    if leaving && rising > 0.0 {
+        Some((ramp(EXIT[0], EXIT[1], phase), rising))
+    } else {
+        (left && sinking > 0.0).then_some((1.0, sinking))
+    }
+}
+
 /// What is happening to a part.
 struct Handling {
     /// How far it is from its place in the finished product, on its stand.
@@ -674,12 +699,48 @@ impl<'w> Painter<'w> {
         // Parts for the next product can already be waiting at the hatches.
         if width > LINKS_ONLY {
             self.parts(stage, &place, work(cycle + 1), phase - 1.0, width, haze);
+            let last = work(cycle - 1);
+            if let Some((gone, up)) = shuttle(is_real(now), is_real(last), phase) {
+                let rear = self.rear(if gone < 1.0 { now } else { last }, &place, width);
+                let at = Vec2::X * (rear + SLIDE * gone);
+                self.pusher(&place, 0, at, up, width, |part| part.haze(haze));
+            }
         }
         self.arms(&place, now, phase, width, haze);
     }
 
-    /// Behind the last stage there are no more machines, only shelves of ready-made microblocks that move
-    /// up as they are used.
+    /// Where the rear end of a product is while it stands on the table.
+    fn rear(&self, work: Work<'_>, place: &Place, width: f32) -> f32 {
+        let last =
+            (0..RATIO * RATIO).find_map(|row| work.part(RATIO * row, self.kits.cubes(width), place.mirrored));
+        last.map_or(STAND - 0.5 * PRODUCT_FILL as f32, |part| home(&part).x - part.half.x)
+    }
+
+    /// What moves a product whose rear end is at `rear`, along the flow and across it. It is `up` on the table, or below it.
+    #[allow(clippy::too_many_arguments)]
+    fn pusher(
+        &mut self,
+        place: &Place,
+        number: u32,
+        rear: Vec2,
+        up: f32,
+        width: f32,
+        veil: impl Fn(Instance) -> Instance,
+    ) {
+        if up <= 0.0 {
+            return;
+        }
+        let sunk = Vec3::NEG_Y * (PUSHER.y + 0.001) * (1.0 - up);
+        let pose = Affine3A::from_scale_rotation_translation(
+            Vec3::splat(emergence(width).max(1e-3)),
+            glam::Quat::IDENTITY,
+            Vec3::new(rear.x, TABLE, rear.y) + sunk,
+        );
+        self.out.draw(self.kits.fixtures.pusher, veil(place.instance(slot::PUSHERS + number, pose)));
+    }
+
+    /// Behind the last stage there are no more machines, only rows of ready-made microblocks that move up as they are
+    /// used.
     fn stock(&mut self, place: Place, stretch: f32, feeders: f32, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let factory = self.factory;
         for hatch in 0..RATIO * RATIO {
@@ -696,48 +757,77 @@ impl<'w> Painter<'w> {
                 );
                 self.out.draw(fixtures.shutter, bay.instance(slot::SHUTTER, rolled).haze(1.0));
             }
-            // Deeper bays come out of the haze one after another.
-            let haze = |depth: usize| dissolution(feeders / (1.0 + 0.6 * depth as f32));
-            for depth in (0..STOCK_BAYS).take_while(|&depth| depth == 0 || haze(depth) < 1.0) {
+            // Farther bays come out of the haze later, and the farthest never do.
+            let near = dissolution(feeders);
+            let far = |depth: f32| {
+                let last = (STOCK_BAYS - 1) as f32;
+                let haze = dissolution(feeders / (1.0 + 0.6 * depth)).max(ramp(last - 1.5, last, depth));
+                haze * ramp(0.0, 1.0, depth)
+            };
+            for depth in (0..STOCK_BAYS).take_while(|&depth| far(depth as f32) < 1.0) {
                 let number = bay.number.wrapping_add(10 * depth as u32);
                 let bay = Place { at: bay.point(Vec3::NEG_X * depth as f32), number, ..bay };
-                let [shell, table] = [slot::SHELL, slot::TABLE].map(|slot| bay.instance(slot, Affine3A::IDENTITY));
-                // The first bay is behind a wall. Beyond the others there is nothing.
-                let [frame, shell, table] = match depth {
-                    0 => [bay.frame(), shell.haze(haze(0)), table.haze(haze(0))],
-                    _ => [bay.frame(), shell, table].map(|part| part.fade(haze(depth))),
-                };
-                self.out.draw(fixtures.frame, frame);
-                self.out.draw(fixtures.shell[1], shell);
-                self.out.draw(fixtures.table, table);
+                let veil =
+                    |part: Instance| if depth == 0 { part.haze(near) } else { part.fade(far(depth as f32)) };
+                // The rows run through from bay to bay, so the tables do too, and they are wide enough for two.
+                let size = Vec3::new(1.0 / 0.67, 1.0, 1.62);
+                let table =
+                    Affine3A::from_translation(Vec3::X * 0.5 * (1.0 - size.x)) * Affine3A::from_scale(size);
+                self.out.draw(fixtures.frame, bay.frame().fade(far(depth as f32)));
+                self.out.draw(fixtures.shell[1], veil(bay.instance(slot::SHELL, Affine3A::IDENTITY)));
+                self.out.draw(fixtures.table, veil(bay.instance(slot::TABLE, table)));
             }
-            if haze(0) >= 1.0 {
+            if near >= 1.0 {
                 continue;
             }
             let ledge = Affine3A::from_translation(Vec3::new(0.5, TABLE, 0.0));
-            self.out.draw(fixtures.ledge, bay.instance(slot::LEDGE, ledge).haze(haze(0)));
+            self.out.draw(fixtures.ledge, bay.instance(slot::LEDGE, ledge).haze(near));
 
+            let cubes = self.kits.cubes(width);
+            let depth_of = |x: f32| (-STAND - x).max(0.0);
+            let veil = |part: Instance, depth: f32| {
+                if depth == 0.0 { part.haze(near) } else { part.fade(near.max(far(depth))) }
+            };
+            // The moving row: blocks stand in the order in which they will be needed, and all of it moves up at once.
             let (delivered, phase) = split_cycles(factory.feeder(hatch, cycles));
             let advance = ramp(0.6, 1.0, phase);
-            // The first bay queues up what is needed next. The others hold reserves of every kind.
-            for slot in 0..STOCK_BAYS * 2 {
-                let depth = slot / 2;
-                let next = factory.feeder_work(hatch, work, delivered + slot as i64, place.mirrored);
-                let Work::Cube { half, .. } = next else { continue };
-                let reserve = STOCK[(hatch * 5 + slot * 3) % STOCK.len()];
-                let block = if depth == 0 { next } else { Work::Cube { half, paint: reserve, plain: false } };
-                let Some(whole) = block.lump(self.kits.cubes(width)) else { continue };
-                let queue = slot as f32 + if depth == 0 { 1.0 - advance } else { 1.1 };
-                // The newest block in the queue is set down from above. (Where from is not modelled.)
-                let arrived = if slot == 1 { ramp(0.0, 0.3, phase) } else { 1.0 };
-                let shift = Vec3::new(SLIDE - queue * whole.half.x * 2.0 * 1.04, 0.10 * (1.0 - arrived), 0.0);
-                let pose = Affine3A::from_translation(ProductKit::STAND + shift)
-                    * whole.home
-                    * Affine3A::from_scale(Vec3::splat(arrived.max(1e-3)));
-                let count = (delivered + slot as i64).rem_euclid(RATIO.pow(3) as i64) as u32;
-                let instance = bay.instance(slot::PARTS + count, pose);
-                let instance = if depth == 0 { instance.haze(haze(0)) } else { instance.fade(haze(depth)) };
-                self.out.draw(whole.mesh, whole.painted(instance));
+            let mut kind = None;
+            for turn in 0.. {
+                let along = SLIDE - (turn as f32 + 1.0 - advance) * QUEUE;
+                let depth = depth_of(along);
+                if far(depth) >= 1.0 {
+                    break;
+                }
+                let block = factory.feeder_work(hatch, work, delivered + turn, place.mirrored);
+                let Some(whole) = block.lump(cubes) else { continue };
+                kind = Some(block);
+                // Once clear of the reserves, a block moves over to the middle of the hatch.
+                let half = 0.5 * PRODUCT_FILL as f32;
+                let aside = 1.0 - ramp(half - 0.5, 0.5 - half, STAND + along);
+                let shift = Vec3::new(along, 0.0, -LANE * aside);
+                let count = (delivered + turn).rem_euclid(RATIO.pow(3) as i64) as u32;
+                let pose = Affine3A::from_translation(ProductKit::STAND + shift) * whole.home;
+                let instance = whole.painted(bay.instance(slot::PARTS + count, pose));
+                self.out.draw(whole.mesh, veil(instance, depth));
+                // Behind each goes a pusher, which sinks into the table when its block has been handed on.
+                let up = if turn == 0 { 1.0 - ramp(0.95, 1.0, phase) } else { 1.0 };
+                let rear = home(&whole) - Vec3::X * whole.half.x + shift;
+                let bay = Place { number: bay.number.wrapping_add(10 * (1 + count / 4)), ..bay };
+                self.pusher(&bay, count % 4, Vec2::new(rear.x, rear.z), up, width, |part| veil(part, depth));
+            }
+            // The reserves: some of every kind.
+            let Some(Work::Cube { half, .. }) = kind else { continue };
+            for (turn, along) in (0..).map(|turn| (turn, -0.5 - STAND - (turn as f32 + 0.5) * QUEUE)) {
+                let depth = depth_of(along);
+                if far(depth) >= 1.0 {
+                    break;
+                }
+                let paint = STOCK[(hatch * 5 + turn * 3) % STOCK.len()];
+                let Some(whole) = (Work::Cube { half, paint, plain: false }).lump(cubes) else { continue };
+                let pose =
+                    Affine3A::from_translation(ProductKit::STAND + Vec3::new(along, 0.0, LANE)) * whole.home;
+                let instance = whole.painted(bay.instance(slot::ARMS + turn as u32, pose));
+                self.out.draw(whole.mesh, veil(instance, depth));
             }
         }
     }
@@ -769,8 +859,15 @@ impl<'w> Painter<'w> {
         let on_line = self.factory.method == Method::Line;
         let sleeve = if on_line { 1.0 } else { unfold.max(fold) };
         for hoop in 0..HOOPS {
-            let x = 0.525 + (hoop as f32 / (HOOPS - 1) as f32) * (0.10 + 0.49 * sleeve);
-            self.out.draw(self.kits.fixtures.hoop, at(1 + hoop, x, TABLE + 0.125));
+            let spacing = (0.10 + 0.49 * sleeve) / (HOOPS - 1) as f32;
+            let x = 0.525 + hoop as f32 * spacing;
+            let [ring, cloth] = self.kits.fixtures.sleeve;
+            self.out.draw(ring, at(1 + hoop, x, TABLE + 0.125));
+            if hoop > 0 {
+                let middle = Vec3::new(x - 0.5 * spacing, TABLE + 0.125, 0.0);
+                let pose = Affine3A::from_translation(middle) * Affine3A::from_scale(Vec3::new(spacing, 1.0, 1.0));
+                self.out.draw(cloth, place.instance(slot::EXIT + 2 + HOOPS as u32, pose));
+            }
         }
 
         if on_line {

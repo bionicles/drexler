@@ -9,6 +9,7 @@ Outputs: web/public/narration.mp3 and narration/timeline.json, which both the ap
 simulation's choreography read, so picture and voice cannot drift apart.
 """
 import argparse
+import array
 import base64
 import hashlib
 import json
@@ -73,6 +74,28 @@ def guess_words(text: str) -> list[tuple[str, float, float]]:
     return words
 
 
+def last_sound(clip: Path, last_word: float) -> float:
+    """When the last word, which begins at `last_word`, has been said.
+
+    The service knows the next line, for the sake of intonation, and sometimes starts to say it. That comes after a
+    pause; so whatever follows the first pause longer than any inside a word is not ours.
+    """
+    rate, step, pause, quiet = 16000, 320, 8, 0.0032  # 20 ms at a time; 160 ms below -50 dB
+    raw = subprocess.check_output(
+        ["ffmpeg", "-v", "error", "-i", str(clip), "-f", "s16le", "-ac", "1", "-ar", str(rate), "-"]
+    )
+    samples = array.array("h", raw)
+    loud = [
+        (sum(s * s for s in samples[i : i + step]) / step) ** 0.5 / 32768 > quiet
+        for i in range(int(last_word * rate), len(samples) - step + 1, step)
+    ]
+    first = loud.index(True) if True in loud else 0
+    for i in range(first, len(loud)):
+        if not any(loud[i : i + pause]):
+            return last_word + i * step / rate
+    return last_word + len(loud) * step / rate
+
+
 def seconds(path: Path) -> float:
     probe = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)]
     return float(subprocess.check_output(probe))
@@ -97,7 +120,7 @@ def main() -> None:
                 clip = Path(folder) / f"{index:03}.mp3"
                 clip.write_bytes(base64.b64decode(reply["audio_base64"]))
                 words, length = words_from(reply["alignment"]), seconds(clip)
-                clips.append((clip, clock))
+                clips.append((clip, clock, last_sound(clip, words[-1][1])))
             spoken[line["id"]] = {
                 "id": line["id"],
                 "start": round(clock, 3),
@@ -122,10 +145,13 @@ def main() -> None:
     print(f"{clock:.1f} s, {len(lines)} lines, {sum(len(line['words']) for line in spoken.values())} words")
 
 
-def mix(clips: list[tuple[Path, float]], duration: float) -> None:
-    """Places every clip at its start time and evens out the loudness."""
-    inputs = [part for clip, _ in clips for part in ("-i", str(clip))]
-    delays = [f"[{n}]adelay={round(start * 1000)}:all=1[c{n}]" for n, (_, start) in enumerate(clips)]
+def mix(clips: list[tuple[Path, float, float]], duration: float) -> None:
+    """Places every clip at its start time, silences it after its last word, and evens out the loudness."""
+    inputs = [part for clip, *_ in clips for part in ("-i", str(clip))]
+    delays = [
+        f"[{n}]afade=t=out:st={end:.3f}:d=0.08,adelay={round(start * 1000)}:all=1[c{n}]"
+        for n, (_, start, end) in enumerate(clips)
+    ]
     joined = "".join(f"[c{n}]" for n in range(len(clips)))
     graph = ";".join(delays) + f";{joined}amix=inputs={len(clips)}:normalize=0,loudnorm=I=-17:TP=-1.5,apad[out]"
     AUDIO.parent.mkdir(parents=True, exist_ok=True)

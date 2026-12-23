@@ -89,12 +89,17 @@ fn shade(s: Screen) -> @location(0) vec4f {
   let paint = u32(detail.z);
   let haze = clamp(detail.w, 0.0, 1.0);
   let fade = clamp(-detail.w, 0.0, 1.0); // the same towards the backdrop, for things in front of nothing
+  // Light of its own if positive, heat if negative.
+  let glow = albedo.a * 2.0 - 1.0;
+  let heat = smoothstep(0.01, 1.0, -glow);
   let look = Look(
-    albedo.rgb, albedo.a, G.palette[min(paint, 23u)].a, paint,
+    albedo.rgb, max(glow - 0.01, 0.0), G.palette[min(paint, 23u)].a, paint,
     unpack_normal(detail.xy), normalize(-position), position,
     mix(1.0, light.x, G.look.y), light.y,
     edge.x * (1.0 - haze) * (1.0 - fade), edge.y * (1.0 - haze) * (1.0 - fade), s.uv, s.pixel.xy,
   );
-  let surface = mix(style(look), style_haze(), haze);
+  let cold = style(look);
+  let warm = mix(cold, cold * vec3f(1.0, 0.42, 0.22) + vec3f(0.42, 0.07, 0.0), 0.85 * heat);
+  let surface = mix(warm, style_haze(), haze);
   return vec4f(mix(surface, style_backdrop(s.uv), max(G.haze.w, fade)), 1.0);
 }
