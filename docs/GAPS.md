@@ -165,9 +165,9 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Carbon placed by a tool, in a laboratory
 
-**Demonstrated.** The second tool copies a real idea. In 2026 a laboratory reported moving pairs of carbon atoms, one pair at a time, with a molecular tool that holds them by a germanium atom. On sites made ready for it, each step worked 84 to 97 % of the time (Cowie et al., arXiv:2605.27250). The same laboratory reports pulling off chosen hydrogen atoms.
+**Demonstrated.** The second tool copies a real idea. In 2026 a laboratory reported moving pairs of carbon atoms, one pair at a time, with a molecular tool that holds them by a germanium atom. On sites made ready for it, each step worked 84 to 97 % of the time (Cowie et al., arXiv:2605.27250). The same laboratory pulled single hydrogen atoms off silicon, and hit the intended one 41 of 52 times (arXiv:2512.24431).
 
-- **Missing:** That was on silicon, not diamond, at 4 kelvin. On other sites it worked about half the time. It is a preprint from one company, not yet confirmed by others. As far as we know, nobody has yet placed carbon on diamond with a tool.
+- **Missing:** That was on silicon, not diamond, at 4 kelvin. On bare silicon it worked about half the time (107 of 197, arXiv:2606.13876). It is a preprint from one company, not yet confirmed by others. As far as we know, nobody has yet placed carbon on diamond with a tool.
 - **Closes with:** The same in a second laboratory, and then on diamond.
 
 ### Doing it ten million times a second

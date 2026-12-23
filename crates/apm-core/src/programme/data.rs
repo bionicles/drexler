@@ -30,7 +30,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: Limit::Yes,
         stake: Everything,
         otherwise: "Diamond is then the wrong material to build with.",
-        basis: "Done on silicon at 4 K. A British group gave up on diamond in 2009, before any chemistry: it could not get good images of the surface.",
+        basis: "Done on silicon at 4 K. A British group spent ten months on diamond, got no more than a few poor images, and went on with silicon.",
     },
     Question {
         id: "carbon-on",
@@ -595,8 +595,8 @@ pub const PRECEDENTS: &[Precedent] = &[
         name: "Digital Matter, University of Nottingham",
         years: "2008 to 2014",
         money: "£1.7 million",
-        outcome: "The one public attempt on diamond. It gave up on diamond after about ten months: surfaces and tips were never good enough to begin with chemistry.",
-        source: "https://ref2014impact.azurewebsites.net/casestudies2/refservice.svc/GetCaseStudyPDF/32739",
+        outcome: "The one public attempt on diamond that we know of. After ten months it had no more than a few poor images, and went on with silicon. Much good probe physics came of that.",
+        source: "https://www.theseedsofscience.pub/p/diamondoid-bacteria-nanobots-deadly",
     },
     Precedent {
         name: "DARPA Atoms to Product",
