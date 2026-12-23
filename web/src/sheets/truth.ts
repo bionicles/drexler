@@ -19,8 +19,9 @@ export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
     make(
       "p.lead",
       {},
-      "Nobody has built this factory. The laws of motion and scaling behind it are solid, the chemistry has only begun to work, and some steps are still open questions. Here is each one.",
+      "Nobody has built this factory. The laws of motion and scaling behind it are solid. The chemistry has begun to work on silicon, not yet on diamond. Many steps are still open questions. Here is each one.",
     ),
+    make("p", {}, make("button.plain", { type: "button", "data-roadmap": "" }, "What would it take to find out?")),
     make(
       "dl.levels",
       {},

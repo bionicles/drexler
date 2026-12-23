@@ -14,6 +14,8 @@ pub const MACHINE_ATOMS: f64 = 1e7;
 pub const ATOMS_PER_MONOMER: f64 = 2.0;
 /// Atoms in the nanoscale components a microblock is made of (C39).
 pub const COMPONENT_ATOMS: f64 = 1000.0;
+/// Pairs of carbon atoms in a block as it leaves a mill: 30.2 by 13.5 by 11.1 nm of diamond.
+pub const BLOCK_PAIRS: f64 = 0.5 * 176.2 * 30.2 * 13.5 * 11.1;
 /// Hamaker constant of diamond across vacuum, J (typical literature value ≈ 3 × 10⁻¹⁹).
 pub const HAMAKER_DIAMOND: f64 = 3.0e-19;
 

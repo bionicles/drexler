@@ -81,6 +81,19 @@ i.motion { background: var(--teal); }
 .page .versus th[scope="col"] { padding-right: 0; text-align: right; white-space: nowrap; }
 .page .amount { padding-right: 0; text-align: right; color: var(--ink); white-space: nowrap; }
 
+/* What would it take? */
+.belief { margin: 12px 0; padding-left: 14px; border-left: 3px solid var(--line); }
+.belief small { margin-top: 3px; }
+.range { position: relative; height: 18px; margin: 6px 4px 2px; }
+.range i { position: absolute; }
+.range .good, .range .bad { top: 6px; height: 6px; border: 1.5px solid var(--teal); }
+.range .good { background: var(--teal); }
+.range .middle { top: 4px; width: 10px; height: 10px; margin-left: -5px; border: 2px solid var(--paper); border-radius: 50%; background: var(--ink); }
+.range .limit { top: 0; width: 2px; height: 18px; margin-left: -1px; background: var(--ink); }
+.what-if { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 6px 0 10px; }
+.what-if small { flex: 1 0 100%; }
+.supposed li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 0; border-top: 1px solid var(--line); }
+
 @media (min-aspect-ratio: 1/1) {
   :root { --side: clamp(330px, 34vw, 430px); }
   .sheet { inset: 0 0 0 auto; width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }

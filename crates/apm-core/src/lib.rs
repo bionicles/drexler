@@ -6,14 +6,17 @@
 //!
 //! Claim numbers such as `C16` refer to `docs/source/radical-abundance-ch10-paraphrase.md`.
 
+pub mod beam;
 pub mod energy;
 pub mod factory;
 pub mod gaps;
 pub mod heat;
+pub mod joint;
 pub mod line;
 pub mod material;
 pub mod mill;
 pub mod plan;
+pub mod programme;
 pub mod recycle;
 pub mod schedule;
 pub mod units;

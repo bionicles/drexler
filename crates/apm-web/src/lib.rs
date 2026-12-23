@@ -8,7 +8,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIALS};
+use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIALS, programme};
 use apm_render::{Quality, Renderer, STYLES, theme, wgpu};
 use apm_scene::{
     Frame, Library,
@@ -241,7 +241,19 @@ impl App {
     }
 }
 
-/// Things the page shows that never change: styles, products, materials, the gap ledger, the timeline.
+/// What to find out next with `budget` dollars, as JSON, supposing some results: a list of pairs, each the name of an
+/// experiment and "good", "bad" or "nothing".
+#[wasm_bindgen]
+pub fn programme(budget: f64, news: &str) -> Result<String, JsError> {
+    let news: Vec<(String, programme::News)> = serde_json::from_str(news)?;
+    let mut programme = programme::Programme::default();
+    for (experiment, news) in &news {
+        programme.suppose(experiment, *news);
+    }
+    Ok(serde_json::to_string(&programme.plan(budget))?)
+}
+
+/// Things the page shows that never change: styles, products, materials, what is open, the timeline.
 #[wasm_bindgen]
 pub fn facts() -> Result<String, JsError> {
     #[derive(Serialize)]
@@ -262,6 +274,8 @@ pub fn facts() -> Result<String, JsError> {
         styles: Vec<Choice>,
         materials: &'static [apm_core::Material],
         gaps: &'static [apm_core::gaps::Gap],
+        questions: &'static [programme::Question],
+        experiments: &'static [programme::Experiment],
         timeline: apm_scene::timeline::Timeline,
     }
     let swatch = |(paint, light, dark)| Swatch {
@@ -274,6 +288,8 @@ pub fn facts() -> Result<String, JsError> {
         styles: STYLES.iter().map(|style| Choice { id: style.id, name: style.name }).collect(),
         materials: &MATERIALS,
         gaps: GAPS,
+        questions: programme::QUESTIONS,
+        experiments: programme::EXPERIMENTS,
         timeline: apm_scene::timeline::Timeline::load(),
     })?)
 }

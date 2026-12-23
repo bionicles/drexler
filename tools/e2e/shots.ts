@@ -94,6 +94,28 @@ export const SCENES: Record<string, Scene> = {
     await visit.tab.run(`{ const gap = document.querySelectorAll("#truth details")[5]; gap.open = true; gap.scrollIntoView(); }`);
     await visit.settle();
   },
+  roadmap: async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.click("#truth [data-roadmap]");
+    await visit.settle();
+  },
+  experiment: async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.click("#truth [data-roadmap]");
+    await visit.tab.run(
+      `{ const all = document.querySelectorAll("#roadmap details"); all[0].querySelectorAll(".what-if button")[1].click();
+         const next = document.querySelectorAll("#roadmap details")[1]; next.open = true; next.scrollIntoView(); }`,
+    );
+    await visit.settle();
+  },
+  supposed: async (visit) => {
+    await visit.tab.run(`document.querySelector("#open-truth").click()`);
+    await visit.click("#truth [data-roadmap]");
+    await visit.tab.run(`document.querySelector(".supposed").scrollIntoView()`);
+    await visit.settle();
+  },
 };
 
 /** Takes the chosen scenes on the chosen screens, in both colour schemes unless one is named. */

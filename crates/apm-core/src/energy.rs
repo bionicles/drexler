@@ -3,18 +3,43 @@
 use serde::Serialize;
 
 use crate::{
-    factory::Factory,
+    factory::{Factory, REFERENCE_SPEED},
     mill::Purifier,
-    units::{DALTON, KWH, T_ROOM, thermal_energy},
+    units::{DALTON, EV, KWH, N_A, T_ROOM, thermal_energy},
 };
 
-/// Chemical energy to turn feedstock into bonded product, per kilogram of carbon-rich solid (C44).
+/// Chemical energy to turn feedstock into bonded product, per kilogram of carbon-rich solid (C44). This is the book's
+/// figure: a comparison with burning fuel, not a calculation. It lies between [`least_bonding`] and [`published_steps`].
 pub const BONDING_PER_KG: f64 = 30e6;
 /// Heat of combustion of carbon to CO₂, J/kg (393.5 kJ/mol): the page's yardstick.
 pub const CARBON_COMBUSTION: f64 = 393.5e3 / 12.011e-3;
-/// Drive losses as a multiple of the kinetic energy a part has in transit. Conservative: nothing is
-/// recovered when it stops.
-const DRIVE_LOSS: f64 = 10.0;
+/// Fastest that the hands of the arms move, m/s, at every stage alike. On average it is a little more than half of that.
+pub const HAND_SPEED: f64 = 6.2;
+/// Mass that is swung about for each kilogram of part: the part, and its share of the arm, there and back.
+const SWUNG: f64 = 2.1;
+/// How hard surfaces that slide on each other resist, Pa. Measured: 0.02 million for flakes of graphite, at up to 2.5 m/s.
+/// Nobody has measured it for diamond on diamond at this speed.
+const SLIDING: f64 = 0.1e6;
+/// How much surface slides how far in rails and joints, at each stage, for each kilogram of product: m³.
+const SLID: f64 = 0.036;
+
+/// The least that bonding can give off, J/kg: what is left over when acetylene becomes diamond and hydrogen, from their
+/// heats of formation.
+pub fn least_bonding() -> f64 {
+    const ACETYLENE: f64 = 226.7e3;
+    const DIAMOND: f64 = 1.9e3;
+    (ACETYLENE - 2.0 * DIAMOND) / (2.0 * 12.011e-3)
+}
+
+/// What published reaction steps give off if none of the mechanical work is recovered, J/kg. For each pair of carbon
+/// atoms, one tool sets it down and three are made ready again, and each of these four ends with a bond to germanium
+/// that is pulled apart. Then two hydrogens have to leave, and acetylene itself brings some energy in.
+pub fn published_steps() -> f64 {
+    const PULLED_APART: f64 = 4.8 * EV;
+    const HYDROGEN_FREED: f64 = 2.5 * EV;
+    const FROM_FEEDSTOCK: f64 = 2.3 * EV;
+    (4.0 * PULLED_APART + HYDROGEN_FREED + FROM_FEEDSTOCK) * N_A / (2.0 * 12.011e-3)
+}
 
 /// Energy per kilogram of product, by where it is spent. All J/kg.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -46,9 +71,11 @@ impl EnergyLedger {
     }
 }
 
-/// Every stage lifts every gram once, at the same speed: ½v² per stage, times the loss factor.
+/// At every stage, every gram is lifted once, with the arm that does it, and everything slides in rails and joints. We
+/// assume that nothing is recovered when things stop.
 fn motion(factory: &Factory) -> f64 {
-    f64::from(factory.stages) * DRIVE_LOSS * 0.5 * factory.speed * factory.speed
+    let swinging = SWUNG * 0.5 * (HAND_SPEED * factory.speed / REFERENCE_SPEED).powi(2);
+    f64::from(factory.stages) * (swinging + SLIDING * SLID)
 }
 
 /// Upper bound for sorting: telling target from impurity to within `leak` takes a binding free-energy
@@ -68,12 +95,19 @@ mod tests {
         assert!((BONDING_PER_KG / KWH - 8.33).abs() < 0.01);
     }
 
+    /// What the narrator says: up to three times as much as the book reckons with.
+    #[test]
+    fn c44_the_books_figure_lies_between_chemistry_and_published_steps() {
+        assert!((least_bonding() / 9.3e6 - 1.0).abs() < 0.01, "{}", least_bonding());
+        assert!((published_steps() / 96e6 - 1.0).abs() < 0.01, "{}", published_steps());
+        assert!((3.0..3.5).contains(&(published_steps() / BONDING_PER_KG)));
+    }
+
     #[test]
     fn c42_bonding_dominates_and_motion_is_negligible() {
         let ledger = EnergyLedger::from_feedstock(&Factory::demo(), &Purifier::default());
         assert!(ledger.bonding > 0.8 * ledger.total(), "{ledger:?}");
-        assert!(ledger.motion < 1e-4 * ledger.total(), "{ledger:?}");
-        assert!(ledger.motion < 100.0, "the narrator says less than a hundred joules a kilogram");
+        assert!(ledger.motion < 3e-3 * ledger.total(), "the narrator says hardly any: {ledger:?}");
     }
 
     #[test]
@@ -81,6 +115,6 @@ mod tests {
         let factory = Factory::demo();
         let from_blocks = EnergyLedger::from_blocks(&factory).total();
         let from_scratch = EnergyLedger::from_feedstock(&factory, &Purifier::default()).total();
-        assert!(from_scratch / from_blocks > 1e5);
+        assert!(from_scratch / from_blocks > 300.0);
     }
 }

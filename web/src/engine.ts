@@ -1,6 +1,6 @@
 // The simulation, with its JSON answers given types. Everything drawn or calculated happens there.
 
-import init, { App, facts as factsJson } from "../pkg/apm_web.js";
+import init, { App, facts as factsJson, programme as programmeJson } from "../pkg/apm_web.js";
 
 /** Written into the script by build.ts. */
 declare const ASSETS: Record<"wasm" | "library" | "narration", { url: string; size: number }>;
@@ -52,6 +52,45 @@ export interface Gap {
   closes_with: string;
 }
 
+/** Something that has to be known first (`programme::Question` in apm-core). */
+export interface Question {
+  id: string;
+  ask: string;
+  unit: string;
+  /** Lowest, middle and highest plausible answer, or the chance of a yes. */
+  prior: { Decades: [number, number, number] } | { Plain: [number, number, number] } | { Yes: number };
+  limit: { AtMost: number } | { AtLeast: number } | "Yes";
+  stake: "Everything" | "Redesign" | "Slower";
+  otherwise: string;
+  basis: string;
+}
+
+/** Something one could pay for. */
+export interface Experiment {
+  id: string;
+  name: string;
+  how: string;
+  readings: { question: string }[];
+  /** Lowest and highest price, dollars. */
+  cost: [number, number];
+}
+
+/** How an experiment might turn out. */
+export type News = "good" | "bad" | "nothing";
+
+/** What to do with a sum of money (`programme::Plan`). */
+export interface Programme {
+  steps: { experiment: string; price: number; when: [number, number]; bad: number }[];
+  spent: number;
+  months: number;
+  cleared: number;
+  bad: number;
+  fatal: number;
+  /** Chance that the design can live with the answer, for each question. */
+  chances: number[];
+  dropped: string[];
+}
+
 export interface Material {
   id: string;
   name: string;
@@ -65,6 +104,8 @@ export interface Facts {
   styles: { id: string; name: string }[];
   materials: Material[];
   gaps: Gap[];
+  questions: Question[];
+  experiments: Experiment[];
   timeline: Timeline;
   /** Colours of the paints in the picture, for legends. */
   paints: { name: string; light: string; dark: string }[];
@@ -133,6 +174,11 @@ export async function loadFacts(): Promise<Facts> {
   await init({ module_or_path: new Response(wasm, { headers: { "Content-Type": "application/wasm" } }) });
   // Apostrophes in the engine's texts are typewriter ones; print them properly.
   return JSON.parse(factsJson().replaceAll("'", "’")) as Facts;
+}
+
+/** Plans what to find out next with so many dollars, supposing that some experiments have turned out like this. */
+export function programme(budget: number, news: [string, News][]): Programme {
+  return JSON.parse(programmeJson(budget, JSON.stringify(news))) as Programme;
 }
 
 /** The drawing half, which needs WebGPU. */

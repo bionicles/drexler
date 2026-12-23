@@ -207,6 +207,7 @@ function energy(plan: Plan): HTMLElement[] {
       ),
       bar,
       list,
+      make("p", {}, "Bonding is the book’s figure. The reactions published so far would take about three times as much."),
     ),
   ];
 }

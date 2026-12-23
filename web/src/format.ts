@@ -77,6 +77,19 @@ export function mass(kilograms: number): string {
   return kilograms >= 1e-3 ? `${rounded(kilograms * 1e3)} g` : `${rounded(kilograms * 1e6)} mg`;
 }
 
+/** A sum of money that nobody knows exactly: "$8,000", "$1.6 million". */
+export function dollars(sum: number): string {
+  return `$${count(Number(sum.toPrecision(2)))}`;
+}
+
+/** Any quantity with its unit: "0.4 eV", "1.7 × 10⁻⁷ per step". Very small and very large ones are powers of ten. */
+export function quantity(value: number, unit: string): string {
+  const power = Math.floor(Math.log10(value));
+  if (power >= -3 && power < 7) return `${rounded(value)} ${unit}`;
+  const raised = [...String(power)].map((digit) => (digit === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)])).join("");
+  return `${rounded(value / 10 ** power)} × 10${raised} ${unit}`;
+}
+
 export function percent(share: number): string {
   return `${rounded(share * 100)} %`;
 }

@@ -24,6 +24,10 @@ md:
 gaps:
     cargo run -q -p apm-tools --bin gaps
 
+# Rewrite docs/ROADMAP.md from the programme in apm-core.
+roadmap:
+    cargo run -q -p apm-tools --bin roadmap
+
 # Speak the script (only changed lines) and rebuild the timeline. Needs ELEVENLABS_API_KEY.
 narrate *args:
     python3 tools/narrate.py {{args}}

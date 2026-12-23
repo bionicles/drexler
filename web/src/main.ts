@@ -9,6 +9,7 @@ import { Engine, loadFacts, NARRATION, type Facts, type Status } from "./engine"
 import { Gestures } from "./gestures";
 import { Readouts } from "./readouts";
 import { Scrubber } from "./scrubber";
+import { RoadmapSheet } from "./sheets/roadmap";
 import { Sheet } from "./sheets/sheet";
 import { fillTruth } from "./sheets/truth";
 import { Sound } from "./sound";
@@ -69,6 +70,9 @@ class Page {
     const truth = new Sheet("truth");
     fillTruth(truth, this.facts.gaps);
     find("#open-truth").addEventListener("click", () => truth.toggle());
+    const roadmap = new Sheet("roadmap");
+    new RoadmapSheet(roadmap, this.facts);
+    for (const link of document.querySelectorAll("[data-roadmap]")) link.addEventListener("click", () => roadmap.show());
     find("#start").addEventListener("click", () => {
       this.go("tour");
       this.clock.play();

@@ -300,6 +300,18 @@ mod tests {
         }
     }
 
+    /// A part of the usual size, for a task.
+    fn typical(task: &Task) -> Load {
+        let [i, j, k] = [task.cell % 3, task.cell / 3 % 3, task.cell / 9].map(|index| index as f32 - 1.0);
+        let half = Vec3::new(0.10, 0.05, 0.045);
+        Load {
+            from: Vec3::new(-0.392, ledge(task.hatch) + half.y, feeder_center(task.hatch).z),
+            to: Vec3::new(STAND, TABLE + 3.0 * half.y, 0.0) + 2.0 * half * Vec3::new(i, j, k),
+            grip: Vec3::Y * half.y,
+            height: 2.0 * half.y,
+        }
+    }
+
     #[test]
     fn arms_never_whip_round() {
         // A thousand steps for every task, with and without a part: no joint may move farther than the hand
@@ -307,14 +319,7 @@ mod tests {
         let schedule = Schedule::new(RATIO, &CREW, |arm| Mount::of(arm).pace());
         for task in &schedule.tasks {
             let mount = Mount::of(task.arm);
-            let [i, j, k] = [task.cell % 3, task.cell / 3 % 3, task.cell / 9].map(|index| index as f32 - 1.0);
-            let half = Vec3::new(0.10, 0.05, 0.045);
-            let load = Load {
-                from: Vec3::new(-0.392, ledge(task.hatch) + half.y, feeder_center(task.hatch).z),
-                to: Vec3::new(STAND, TABLE + 3.0 * half.y, 0.0) + 2.0 * half * Vec3::new(i, j, k),
-                grip: Vec3::Y * half.y,
-                height: 2.0 * half.y,
-            };
+            let load = typical(task);
             for part in [Some(load), None] {
                 let pose = |step: i32| {
                     let phase = task.start + (task.end - task.start) * step as f32 / 1000.0;
@@ -329,6 +334,38 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What the list of gaps says about the arms, and what the energy ledger reckons with.
+    #[test]
+    fn hands_move_as_fast_as_the_ledger_says() {
+        const STEPS: i32 = 2000;
+        let stage = apm_core::Factory::demo().stage(0);
+        let (size, period) = (stage.chamber[0], stage.period);
+        let schedule = Schedule::new(RATIO, &CREW, |arm| Mount::of(arm).pace());
+        let (mut way, mut time, mut peaks, mut hardest) = (0.0, 0.0, Vec::new(), 0.0_f64);
+        for task in &schedule.tasks {
+            let mount = Mount::of(task.arm);
+            let part = Some(typical(task));
+            let step = f64::from(task.place - task.pick) / f64::from(STEPS) * period;
+            let at = |i: i32| {
+                // Not quite to the ends, where there is no part in the hand.
+                let phase = task.pick + (task.place - task.pick) * (i as f32 + 0.5) / (STEPS + 1) as f32;
+                mount.work(task, part, phase).wrist.as_dvec3() * size
+            };
+            let places: Vec<_> = (0..=STEPS).map(at).collect();
+            let speeds: Vec<_> = places.windows(2).map(|ends| (ends[1] - ends[0]) / step).collect();
+            way += speeds.iter().map(|speed| speed.length() * step).sum::<f64>();
+            time += step * f64::from(STEPS);
+            peaks.push(speeds.iter().map(|speed| speed.length()).fold(0.0, f64::max));
+            // Over a hundredth of the way, so that rounding does not count.
+            let pushes = speeds.windows(21).map(|some| (some[20] - some[0]).length() / (20.0 * step));
+            hardest = pushes.fold(hardest, f64::max);
+        }
+        peaks.sort_by(f64::total_cmp);
+        let (mean, typical, most) = (way / time, peaks[peaks.len() / 2], peaks[peaks.len() - 1]);
+        println!("mean {mean:.2} m/s, typical peak {typical:.2}, highest {most:.2}, {:.0} g", hardest / 9.81);
+        assert!((typical / apm_core::energy::HAND_SPEED - 1.0).abs() < 0.1);
     }
 
     #[test]
