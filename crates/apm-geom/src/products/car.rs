@@ -55,7 +55,7 @@ fn solids() -> Vec<Solid> {
         battery().painted(Paint::Battery),
         cables().painted(Paint::Conductor),
         both_axles(|x| Shape::rod(Vec3::Z, 0.15, 0.17, 0.03).at(v(x, WHEEL, 0.19))).painted(Paint::Motor),
-        Shape::span(v(0.78, 0.50, -0.30), v(1.02, 0.64, 0.30), 0.03).painted(Paint::Computer),
+        Shape::span(v(0.78, 0.50, -0.27), v(1.02, 0.64, 0.27), 0.03).painted(Paint::Computer),
         seats().painted(Paint::Cushion),
         dashboard().painted(Paint::Slate),
         both_axles(|x| rim().at(v(x, WHEEL, TRACK))).painted(Paint::Ivory),

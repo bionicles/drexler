@@ -125,7 +125,8 @@ fn block(kits: &Kits, out: &mut Frame, cell: &Cell) {
             let at = [number % 3, number / 3 % 3, number / 9];
             let third = Affine3A::from_scale(Vec3::splat(1.0 / 3.0)) * Affine3A::from_translation(cell_offset(at));
             let paint = cell_paint(cell.paint, at);
-            piece(kits, out, cell.level - 1, cell.place * third, paint, number as u32, 1.0 - 0.06 * swap);
+            // In the end they are small enough for the cube's bevelled edges to cover them.
+            piece(kits, out, cell.level - 1, cell.place * third, paint, number as u32, 1.0 - 0.08 * swap);
         }
     }
     // Atoms stick out, so the first cube has to start from deeper inside.

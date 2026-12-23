@@ -136,20 +136,14 @@ struct Stage<'a> {
 }
 
 impl Stage<'_> {
-    /// Draws a group of atoms no larger than `radius` in each of `poses`, in every mill, where in view.
-    fn draw(&mut self, atoms: AtomsId, radius: f32, poses: impl IntoIterator<Item = Affine3A>, jiggle: f32) {
-        self.draw_numbered(atoms, radius, (0..).zip(poses), jiggle);
+    /// Draws a group of atoms in each of `poses`, in every mill, where in view.
+    fn draw(&mut self, atoms: AtomsId, poses: impl IntoIterator<Item = Affine3A>, jiggle: f32) {
+        self.draw_numbered(atoms, (0..).zip(poses), jiggle);
     }
 
     /// The same for copies that come and go: each keeps its number, so that it goes on trembling as it did.
-    fn draw_numbered(
-        &mut self,
-        atoms: AtomsId,
-        radius: f32,
-        poses: impl IntoIterator<Item = (u32, Affine3A)>,
-        jiggle: f32,
-    ) {
-        let (eye, seen) = (self.eye, self.seen);
+    fn draw_numbered(&mut self, atoms: AtomsId, poses: impl IntoIterator<Item = (u32, Affine3A)>, jiggle: f32) {
+        let (eye, seen, radius) = (self.eye, self.seen, self.kits.reach[atoms.0 as usize]);
         let instances = poses.into_iter().flat_map(|(number, pose)| {
             (-NEIGHBOURS..=NEIGHBOURS).filter_map(move |storey| {
                 let shift = Vec3::Y * (storey as f32 * STOREY) - eye;
@@ -195,21 +189,21 @@ impl Stage<'_> {
         let still = Affine3A::from_translation;
         let rotors = || (0..ROTORS).map(|n| Vec3::X * (n as f32 * SPACING));
         let turn = Quat::from_rotation_z(-TAU * self.beats / POCKETS as f32);
-        self.draw(mill.rotor, ROTOR, rotors().map(|at| Affine3A::from_rotation_translation(turn, at)), SOLID);
-        self.draw(mill.wall, 0.6 * STOREY, rotors().map(still), SOLID);
+        self.draw(mill.rotor, rotors().map(|at| Affine3A::from_rotation_translation(turn, at)), SOLID);
+        self.draw(mill.wall, rotors().map(still), SOLID);
 
         let beats = self.beats;
         let first = beats.fract() - CUPS_BELOW as f32;
         let cups = (0..CUPS_BELOW + CUPS).map(|n| (started(beats, n as f32), belt(first + n as f32)));
-        self.draw_numbered(mill.cup, PITCH, cups, SOLID);
+        self.draw_numbered(mill.cup, cups, SOLID);
         let rail = (0..CUPS).map(|n| still(Vec3::new(PULLEY_X + 1.0 + n as f32 * PITCH, BELT, 0.0)));
-        self.draw(mill.rail, PITCH, rail, SOLID);
+        self.draw(mill.rail, rail, SOLID);
         let roll = Quat::from_rotation_z(-self.beats * PITCH / PULLEY);
         let hub = Vec3::new(PULLEY_X, BELT - PULLEY, 0.0);
-        self.draw(mill.pulley, PULLEY, [Affine3A::from_rotation_translation(roll, hub)], SOLID);
-        self.draw(mill.wheel, tip_radius(), (0..WHEELS).map(|n| wheel(n, beats)), SOLID);
+        self.draw(mill.pulley, [Affine3A::from_rotation_translation(roll, hub)], SOLID);
+        self.draw(mill.wheel, (0..WHEELS).map(|n| wheel(n, beats)), SOLID);
         let axles = rotors().chain([hub]).chain((0..WHEELS).map(wheel_center));
-        self.draw(mill.axle, PITCH, axles.map(still), SOLID);
+        self.draw(mill.axle, axles.map(still), SOLID);
     }
 
     /// Molecules that are just wandering about, each in its own small region so that none overlap.
@@ -250,9 +244,9 @@ impl Stage<'_> {
             }
         }
         let [acetylene, others @ ..] = crowd;
-        self.draw(mill.acetylene, SITE, acetylene, LOOSE);
+        self.draw(mill.acetylene, acetylene, LOOSE);
         for (kind, poses) in mill.impurities.into_iter().zip(others) {
-            self.draw(kind, SITE, poses, LOOSE);
+            self.draw(kind, poses, LOOSE);
         }
     }
 
@@ -266,8 +260,8 @@ impl Stage<'_> {
         let poses = |molecules: Vec<(f32, u32)>| {
             molecules.into_iter().map(move |(age, seed)| (seed, journey(age, seed, beats)))
         };
-        self.draw_numbered(mill.acetylene, SITE, poses(fresh), LOOSE);
-        self.draw_numbered(mill.dimer, SITE, poses(active.clone()), SOLID);
+        self.draw_numbered(mill.acetylene, poses(fresh), LOOSE);
+        self.draw_numbered(mill.dimer, poses(active.clone()), SOLID);
 
         // What was pulled off rides up on the tool tips.
         let wheel = wheel(0, beats);
@@ -283,7 +277,7 @@ impl Stage<'_> {
                 (seed, pose)
             })
             .collect();
-        self.draw_numbered(mill.hydrogens, SITE, poses, LOOSE);
+        self.draw_numbered(mill.hydrogens, poses, LOOSE);
     }
 }
 

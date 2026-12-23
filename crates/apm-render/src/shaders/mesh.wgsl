@@ -64,8 +64,9 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
     let q = p * n;
     let width = slope * n;
     let coarse = 1.0 - smoothstep(0.05, 0.14, max(width.x, max(width.y, width.z)));
-    // Bold seams stand for real gaps, which never fade out.
-    let real = select(0.0, clamp(strength - 1.0, 0.0, 1.0), level == 0);
+    // Bold seams stand for real gaps, which never fade out. How strong they look from afar was measured: like this,
+    // the picture changes least when 27 blocks become one.
+    let real = select(0.0, 0.75 * clamp(strength - 1.0, 0.0, 1.0), level == 0);
     let visible = min(strength, 1.0) * max(coarse, real);
     if (visible <= 0.0 || structure == 0.0) { break; }
 
@@ -79,7 +80,9 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
     color *= 1.0 + (hash31(cell) - 0.5) * visible * 0.09 / f32(level + 1);
 
     let px = abs(fract(q - 0.5) - 0.5) / max(width, vec3f(1e-6));
-    let on = (1.0 - smoothstep(vec3f(0.4), vec3f(1.3), px / max(G.look.w, 1.0))) * facing;
+    // Joints are between cells, not at the rim of the block.
+    let between = step(vec3f(0.5), q) * step(q, vec3f(n - 0.5));
+    let on = (1.0 - smoothstep(vec3f(0.4), vec3f(1.3), px / max(G.look.w, 1.0))) * facing * between;
     let bold = select(1.0, max(strength, 1.0), level == 0);
     line = max(line, max(on.x, max(on.y, on.z)) * visible * bold * (1.0 - 0.16 * f32(level)));
     n *= 3.0;

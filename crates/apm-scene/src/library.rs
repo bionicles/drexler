@@ -229,6 +229,8 @@ pub struct Kits {
     pub cubes: [Cubes; 2],
     /// The molecular mill.
     pub mill: MillKit,
+    /// Distance from the origin to the farthest point of each atom group, by [`AtomsId`].
+    pub reach: Vec<f32>,
     /// Recorded molecular dynamics.
     pub lab: Vec<Recording>,
     /// Products, the car first.
@@ -298,8 +300,14 @@ impl Library {
         let lab = footage.into_iter().map(&mut record).collect();
         let products =
             Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make())).collect();
-        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, lab, products } }
+        let reach = assets.atoms.iter().map(|group| reach(group)).collect();
+        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, reach, lab, products } }
     }
+}
+
+/// Distance from the origin to the farthest point of a group of atoms, none of which is wider than half a nanometre.
+fn reach(group: &[Atom]) -> f32 {
+    group.iter().map(|atom| Vec3::from(atom.position).length()).fold(0.0, f32::max) + 0.25
 }
 
 impl ArmKit {
@@ -585,6 +593,7 @@ pub(crate) mod tests {
             sticks: [id; 2],
             cubes: [Cubes { mixed: id, plain: id }; 2],
             mill,
+            reach: vec![],
             lab: vec![],
             products: vec![outline_of_car()],
         };
