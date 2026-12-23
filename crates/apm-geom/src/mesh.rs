@@ -71,8 +71,14 @@ pub struct Mesh {
 impl Mesh {
     /// Meshes disjoint solids (see [`crate::shape::layered`]).
     pub fn of(solids: &[Solid], detail: Detail) -> Self {
+        let is_box = |solid: &Solid| solid.shape.is_cuboid() && solid.decals.is_empty();
+        let boxes: Vec<Aabb> = solids.iter().filter(|s| is_box(s)).map(|s| s.shape.bounds()).collect();
         let mut mesh = Self::default();
         for solid in solids {
+            if is_box(solid) && detail.tolerance > 0.0 {
+                mesh.append(&Self::cuboid(solid.shape.bounds(), solid.paint, &boxes));
+                continue;
+            }
             let mut part = contour(&solid.shape, detail.cell, solid.paint as u8);
             for (region, paint) in &solid.decals {
                 part = part.repainted(region, *paint as u8);
@@ -80,6 +86,29 @@ impl Mesh {
             // Solid by solid: where two solids touch, their coincident faces would block collapses.
             mesh.append(&if detail.tolerance > 0.0 { part.simplified(detail.tolerance) } else { part });
         }
+        mesh
+    }
+
+    /// An upright box with sharp edges, in twelve triangles or fewer: faces pressed against one of the `others`, or
+    /// inside it, cannot be seen and are left out.
+    pub fn cuboid(bounds: Aabb, paint: Paint, others: &[Aabb]) -> Self {
+        let half = 0.5 * bounds.size();
+        let mut mesh = Self::default();
+        for (axis, side) in (0..3).flat_map(|axis| [-1.0, 1.0].map(|side| (axis, side))) {
+            let [out, u, v] = [axis, (axis + 1) % 3, (axis + 2) % 3].map(|axis| Vec3::AXES[axis]);
+            // Whether the face is still inside when it is moved out a little.
+            let hair = 1e-3 * half.min_element();
+            let face = Aabb::centered(bounds.center() + out * side * (half + hair), half * (Vec3::ONE - out));
+            if others.iter().any(|other| other.grow(0.1 * hair).contains(&face)) {
+                continue;
+            }
+            let first = mesh.vertices.len() as u32;
+            for (i, j) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                mesh.vertices.push(Vertex::new((out * side + u * i + v * j) * half, out * side, paint));
+            }
+            mesh.facet(&[first, first + 1, first + 2, first + 3]);
+        }
+        mesh.translate(bounds.center());
         mesh
     }
 
@@ -431,6 +460,18 @@ mod tests {
             }
         }
         balance.values().all(|&count| count == 0)
+    }
+
+    #[test]
+    fn faces_pressed_together_are_left_out() {
+        let beside = |x: f32, high: f32| {
+            Shape::span(Vec3::new(x, 0.0, 0.0), Vec3::new(x + 1.0, high, 1.0), 0.0).painted(Paint::Wall)
+        };
+        let triangles = |solids: &[Solid]| Mesh::of(solids, Detail::light(0.1)).indices.len() / 3;
+        assert_eq!(triangles(&[beside(0.0, 1.0)]), 12);
+        assert_eq!(triangles(&[beside(0.0, 1.0), beside(1.0, 1.0)]), 20, "both hide a face");
+        assert_eq!(triangles(&[beside(0.0, 1.0), beside(1.0, 0.5)]), 22, "only the smaller one does");
+        assert_eq!(triangles(&[beside(0.0, 1.0), beside(2.0, 1.0)]), 24, "apart");
     }
 
     #[test]

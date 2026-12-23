@@ -133,7 +133,7 @@ fn block(kits: &Kits, out: &mut Frame, cell: &Cell) {
     // Its joints begin as bold as the gaps were, then settle.
     let seams = Instance::BOLD - (Instance::BOLD - 1.0) * ramp(0.3, 0.8, cell.within);
     let pose = cell.place * Affine3A::from_scale(Vec3::splat(start + (1.0 - start) * swap));
-    out.draw(kits.machinery[1].cube, Instance::new(pose).paint(cell.paint).seams(seams));
+    out.draw(kits.cubes[0].mixed, Instance::new(pose).paint(cell.paint).seams(seams).tag(cell.number));
 }
 
 /// Draws one block, `size` times a unit across, as what it is made of at its level.
@@ -143,7 +143,7 @@ fn piece(kits: &Kits, out: &mut Frame, level: usize, place: Affine3A, paint: Pai
         out.draw_atoms(kits.mill.nanoblock, Form::Ball, [Instance::of_atoms(pose, JIGGLE, number).paint(paint)]);
     } else {
         let pose = place * Affine3A::from_scale(Vec3::splat(size));
-        out.draw(kits.machinery[1].cube, Instance::new(pose).paint(paint));
+        out.draw(kits.cubes[0].mixed, Instance::new(pose).paint(paint).tag(number));
     }
 }
 

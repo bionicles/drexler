@@ -25,21 +25,45 @@ const SUB_DETAIL: f32 = 1.0 / 330.0;
 /// Shaved off every cut face, relative to product length, so neighbours never share a plane.
 const GAP: f32 = 0.0004;
 
-/// Mesh handles for one chamber's machinery at one level of detail.
+/// Mesh handles for the pieces of an arm at one level of detail.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[allow(missing_docs)]
-pub struct Machinery {
-    pub shell: MeshId,
-    pub frame: MeshId,
-    pub mosaic: MeshId,
-    pub table: MeshId,
-    pub ledge: MeshId,
+pub struct ArmKit {
     pub foot: MeshId,
     pub turret: MeshId,
     pub upper: MeshId,
     pub fore: MeshId,
     pub hand: MeshId,
-    pub cube: MeshId,
+}
+
+/// Mesh handles for what is simple enough to look the same from near and far.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Fixtures {
+    /// Floor, ceiling and back wall of a chamber.
+    pub shell: MeshId,
+    /// Its posts and beams.
+    pub frame: MeshId,
+    /// Stand-in for a wall of chambers too small to draw: their frames, and what is dark between them.
+    pub mosaic: [MeshId; 2],
+    /// Where the product grows.
+    pub table: MeshId,
+    /// Where a finished part waits.
+    pub ledge: MeshId,
+    /// Exit door of the outermost chamber.
+    pub door: MeshId,
+    /// Receiving area.
+    pub dock: MeshId,
+    /// Clean-room sleeve segment.
+    pub hoop: MeshId,
+}
+
+/// Mesh handles for blocks that are made of blocks.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Cubes {
+    /// One whose parts follow the recipe for its paint.
+    pub mixed: MeshId,
+    /// One whose parts all have its paint, and follow the recipe themselves.
+    pub plain: MeshId,
 }
 
 /// A part the last stage places, in chamber units relative to the product's stand.
@@ -193,14 +217,14 @@ fn paint_of(element: Element, role: Role) -> Paint {
 /// Handles for everything in [`Assets`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Kits {
-    /// Machinery from finest to coarsest.
-    pub machinery: Vec<Machinery>,
-    /// Exit door of the outermost chamber.
-    pub door: MeshId,
-    /// Receiving area.
-    pub dock: MeshId,
-    /// Clean-room sleeve segment.
-    pub hoop: MeshId,
+    /// Robot arms from finest to coarsest.
+    pub arms: Vec<ArmKit>,
+    /// Everything else in a chamber.
+    pub fixtures: Fixtures,
+    /// Upper arm and forearm for chambers too small for anything more.
+    pub sticks: [MeshId; 2],
+    /// Generic blocks: with rounded edges, and with sharp ones for where nobody can tell.
+    pub cubes: [Cubes; 2],
     /// The molecular mill.
     pub mill: MillKit,
     /// Recorded molecular dynamics.
@@ -209,7 +233,23 @@ pub struct Kits {
     pub products: Vec<ProductKit>,
 }
 
+/// Narrowest chamber, in pixels, for each level of [`Kits::arms`].
+const DETAIL_WIDTHS: [f32; 4] = [700.0, 260.0, 120.0, 0.0];
+/// Narrowest chamber, in pixels, whose blocks have visibly rounded edges.
+const ROUNDED: f32 = 100.0;
+
 impl Kits {
+    /// The arms for a chamber that appears `width` pixels wide.
+    pub fn arm(&self, width: f32) -> &ArmKit {
+        let level = DETAIL_WIDTHS.iter().position(|smallest| width >= *smallest);
+        &self.arms[level.expect("the last level has no lower limit")]
+    }
+
+    /// The blocks for a chamber that appears `width` pixels wide.
+    pub fn cubes(&self, width: f32) -> Cubes {
+        self.cubes[usize::from(width < ROUNDED)]
+    }
+
     /// The recording called `name`.
     pub fn recording(&self, name: &str) -> &Recording {
         self.lab
@@ -233,21 +273,18 @@ impl Library {
     /// threads.
     pub fn build(footage: Vec<Footage>) -> Self {
         let mut assets = Assets::default();
-        let cube = assets.mesh(MeshAsset {
-            mesh: machines::block(),
-            half: Vec3::splat(0.5),
-            structure: Structure::Blocks { plain: 0 },
-        });
-        let machinery = vec![
-            Machinery::build(&mut assets, cube, Detail::light(0.0030), false),
-            Machinery::build(&mut assets, cube, Detail::light(0.0060), false),
-            Machinery::build(&mut assets, cube, Detail { cell: 0.0085, tolerance: 0.0020 }, false),
-            Machinery::build(&mut assets, cube, Detail { cell: 0.0110, tolerance: 0.0070 }, true),
-        ];
-        let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
-        let door = plain(machines::door(), 0.006);
-        let dock = plain(machines::dock(), 0.006);
-        let hoop = plain(machines::hoop(), 0.003);
+        let arms = [
+            Detail::light(0.0030),
+            Detail::light(0.0060),
+            Detail { cell: 0.0085, tolerance: 0.0020 },
+            Detail { cell: 0.0085, tolerance: 0.0040 },
+        ]
+        .map(|detail| ArmKit::build(&mut assets, detail))
+        .to_vec();
+        let fixtures = Fixtures::build(&mut assets);
+        let sticks = machines::sticks().map(|stick| assets.plain(Mesh::of(&[stick], Detail::light(0.01))));
+        let sharp = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Block, &[]);
+        let cubes = [machines::block(), sharp].map(|mesh| Cubes::build(&mut assets, &mesh));
         let mill = MillKit::build(&mut assets);
         let mut record = |Footage { name, run, events }: Footage| {
             let whole = (run.frame_count() - 1) as f32;
@@ -259,35 +296,43 @@ impl Library {
         let lab = footage.into_iter().map(&mut record).collect();
         let products =
             Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make())).collect();
-        Self { assets, kits: Kits { machinery, door, dock, hoop, mill, lab, products } }
+        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, lab, products } }
     }
 }
 
-impl Machinery {
-    /// `crude` replaces the solids of tables and arms by boxes, and leaves out painted stripes.
-    fn build(assets: &mut Assets, cube: MeshId, detail: Detail, crude: bool) -> Self {
-        let mut plain = |solids: Vec<Solid>| assets.plain(Mesh::of(&solids, detail));
-        let [shell, frame, mosaic] =
-            [machines::shell(!crude), machines::frame(), machines::mosaic()].map(&mut plain);
-        let mut plain = |solids: Vec<Solid>| {
-            let solids = if crude { boxed(&solids) } else { solids };
-            assets.plain(Mesh::of(&solids, detail))
-        };
-        let [table, ledge] = [machines::table(), machines::ledge()].map(&mut plain);
-        let [foot, turret, upper, fore, hand] =
-            [machines::foot(), machines::turret(), machines::upper_arm(), machines::forearm(), machines::hand()]
-                .map(&mut plain);
-        Self { shell, frame, mosaic, table, ledge, foot, turret, upper, fore, hand, cube }
+impl ArmKit {
+    fn build(assets: &mut Assets, detail: Detail) -> Self {
+        let pieces: [fn() -> Vec<Solid>; 5] =
+            [machines::foot, machines::turret, machines::upper_arm, machines::forearm, machines::hand];
+        let [foot, turret, upper, fore, hand] = pieces.map(|piece| assets.plain(Mesh::of(&piece(), detail)));
+        Self { foot, turret, upper, fore, hand }
     }
 }
 
-/// Each solid's bounding box: enough when a whole arm is a dozen pixels long.
-fn boxed(solids: &[Solid]) -> Vec<Solid> {
-    let block = |solid: &Solid| {
-        let bounds = solid.shape.bounds();
-        Shape::span(bounds.min, bounds.max, 0.0).painted(solid.paint)
-    };
-    layered(solids.iter().map(block).collect())
+impl Fixtures {
+    fn build(assets: &mut Assets) -> Self {
+        let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
+        Self {
+            shell: plain(machines::shell(), 0.006),
+            frame: plain(machines::frame(), 0.006),
+            mosaic: machines::mosaic().map(|solids| plain(solids, 0.006)),
+            table: plain(machines::table(), 0.006),
+            ledge: plain(machines::ledge(), 0.006),
+            door: plain(machines::door(), 0.006),
+            dock: plain(machines::dock(), 0.006),
+            hoop: plain(machines::hoop(), 0.003),
+        }
+    }
+}
+
+impl Cubes {
+    fn build(assets: &mut Assets, mesh: &Mesh) -> Self {
+        let [mixed, plain] = [0, 1].map(|plain| {
+            let structure = Structure::Blocks { plain };
+            assets.mesh(MeshAsset { mesh: mesh.clone(), half: Vec3::splat(0.5), structure })
+        });
+        Self { mixed, plain }
+    }
 }
 
 impl ProductKit {
@@ -521,24 +566,20 @@ pub(crate) mod tests {
             structure: Structure::Blocks { plain: 1 },
         });
         let mill = MillKit::build(&mut assets);
-        let tools = Machinery {
-            shell: id,
-            frame: id,
-            mosaic: id,
-            table: id,
-            ledge: id,
-            foot: id,
-            turret: id,
-            upper: id,
-            fore: id,
-            hand: id,
-            cube: id,
-        };
         let kits = Kits {
-            machinery: vec![tools],
-            door: id,
-            dock: id,
-            hoop: id,
+            arms: vec![ArmKit { foot: id, turret: id, upper: id, fore: id, hand: id }],
+            fixtures: Fixtures {
+                shell: id,
+                frame: id,
+                mosaic: [id; 2],
+                table: id,
+                ledge: id,
+                door: id,
+                dock: id,
+                hoop: id,
+            },
+            sticks: [id; 2],
+            cubes: [Cubes { mixed: id, plain: id }; 2],
             mill,
             lab: vec![],
             products: vec![outline_of_car()],

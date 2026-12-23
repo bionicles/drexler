@@ -5,6 +5,10 @@ use std::{fs::File, io::BufWriter, path::Path};
 use apm_render::{Quality, Renderer, wgpu};
 use apm_scene::{Assets, Frame};
 
+pub mod leaps;
+
+/// Side of the tiles by which pictures are compared, pixels.
+pub const TILE: u32 = 32;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// An RGB picture.
@@ -50,7 +54,6 @@ impl Picture {
 
     /// The most changed 32×32 tile between two pictures: its mean absolute difference (0–255) and position.
     pub fn largest_tile_change(&self, other: &Self) -> (f32, (u32, u32)) {
-        const TILE: u32 = 32;
         let (columns, rows) = (self.width.div_ceil(TILE), self.height.div_ceil(TILE));
         let mut sums = vec![0u32; (columns * rows) as usize];
         for (index, (a, b)) in self.rgb.iter().zip(&other.rgb).enumerate() {

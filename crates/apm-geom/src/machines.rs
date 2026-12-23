@@ -42,42 +42,51 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-/// Floor, ceiling and back wall. The left, right and front are open; next to its neighbours, one
-/// chamber's back wall is the other's front. `striped` decorates the back wall.
-pub fn shell(striped: bool) -> Vec<Solid> {
+/// Floor, ceiling and back wall, with what is fixed to them. The left, right and front are open; next to its
+/// neighbours, one chamber's back wall is the other's front. All of it is boxes, which take few triangles; they
+/// may run into each other where nobody can see it.
+pub fn shell() -> Vec<Solid> {
     let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
-    let floor = slab(v(-0.5, -HALF.y, -HALF.z), v(0.5, -HALF.y + WALL, HALF.z));
-    let ceiling = slab(v(-0.5, HALF.y - WALL, -HALF.z), v(0.5, HALF.y, HALF.z));
-    let back = slab(v(-0.5, -HALF.y, -HALF.z), v(0.5, HALF.y, -HALF.z + WALL));
-    // Painted stripes give the back wall some scale.
-    let stripes = Shape::union((0..7).map(|i| {
-        let x = -0.42 + 0.14 * i as f32;
-        slab(v(x - 0.005, -HALF.y, -HALF.z), v(x + 0.005, HALF.y, -HALF.z + 0.1))
-    }));
-    let light = |x: f32| {
-        Shape::span(v(x - 0.13, HALF.y - WALL - 0.003, -0.055), v(x + 0.13, HALF.y - WALL + 0.004, 0.055), 0.003)
+    // Set back a little behind the frame on every side, so that the two never share a plane.
+    let out = HALF - 0.002;
+    // Painted stripes give the back wall some scale. It is made of upright boards, so that wall and stripes are one
+    // flat surface.
+    let board = |from: f32, to: f32, paint: Paint| {
+        slab(v(from, -HALF.y + WALL, -out.z), v(to, HALF.y - WALL, -HALF.z + WALL)).painted(paint)
     };
-    let base = Shape::span(v(-0.5, -HALF.y, HALF.z - 0.02), v(0.5, -HALF.y + 0.024, HALF.z), 0.0);
-    let back = back.painted(Paint::Wall);
-    layered(vec![
-        if striped { back.decal(stripes, Paint::Frame) } else { back },
-        floor.painted(Paint::Floor),
-        ceiling.painted(Paint::Slate),
-        rails().painted(Paint::Slate),
-        base.painted(Paint::Ivory),
-        Shape::union([light(-0.2), light(0.2)]).painted(Paint::Glow),
-    ])
+    let stripe = |i: i32| [-0.005, 0.005].map(|half| -0.42 + 0.14 * i as f32 + half);
+    let light = |x: f32| {
+        slab(v(x - 0.13, HALF.y - WALL - 0.003, -0.055), v(x + 0.13, HALF.y - WALL + 0.004, 0.055))
+            .painted(Paint::Glow)
+    };
+    let mut solids = vec![
+        slab(-out, v(out.x, -HALF.y + WALL, out.z)).painted(Paint::Floor),
+        slab(v(-out.x, HALF.y - WALL, -out.z), out).painted(Paint::Slate),
+        // A sill between the posts.
+        slab(v(-0.48, -HALF.y, HALF.z - 0.02), v(0.48, -HALF.y + 0.024, HALF.z)).painted(Paint::Ivory),
+        light(-0.2),
+        light(0.2),
+    ];
+    let mut end = -out.x;
+    for [from, to] in (0..7).map(stripe) {
+        solids.extend([board(end, from, Paint::Wall), board(from, to, Paint::Frame)]);
+        end = to;
+    }
+    solids.push(board(end, out.x, Paint::Wall));
+    solids.extend(rails().map(|rail| rail.painted(Paint::Slate)));
+    solids
 }
 
 /// The rails that the feet of the arms slide along. On the floor they start beyond the parts from the lowest
 /// hatches.
-fn rails() -> Shape {
+fn rails() -> [Shape; 4] {
     let beam = |from: f32, y: f32, z: f32| {
         Shape::span(v(from, y - 0.007, z - 0.012), v(0.475, y + 0.007, z + 0.012), 0.0)
     };
     let [floor, ceiling] = RAILS;
-    let rails = Shape::union([beam(-0.26, WALL - HALF.y, floor), beam(-0.475, HALF.y - WALL, ceiling)]);
-    rails.mirrored(Vec3::Z)
+    let pair = |from: f32, y: f32, z: f32| [beam(from, y, z), beam(from, y, -z)];
+    let ([a, b], [c, d]) = (pair(-0.26, WALL - HALF.y, floor), pair(-0.475, HALF.y - WALL, ceiling));
+    [a, b, c, d]
 }
 
 /// Portal frames at both ends, joined along the front.
@@ -94,49 +103,71 @@ pub fn frame() -> Vec<Solid> {
     vec![Shape::union([portal(-0.5 + 0.5 * t), portal(0.5 - 0.5 * t), rail]).painted(Paint::Ivory)]
 }
 
-/// Stand-in for a feeder wall whose chambers are too small to draw one by one.
-pub fn mosaic() -> Vec<Solid> {
-    let wall = Shape::span(v(-0.56, -HALF.y, -HALF.z), v(-0.5, HALF.y, HALF.z), 0.0);
-    let pocket = |j: i32, k: i32| {
-        Shape::block(v(0.05, HEIGHT / 6.0 - 0.009, DEPTH / 6.0 - 0.009), 0.0).at(v(
-            -0.5,
-            j as f32 * HEIGHT / 3.0,
-            k as f32 * DEPTH / 3.0,
-        ))
+/// How deep the stand-in for a wall of feeder chambers is, as a fraction of their real depth.
+pub const FLAT: f32 = 0.18;
+
+/// Stand-in for a feeder wall whose chambers are too small to draw one by one: their frames, and what is dark
+/// between them. It looks just like the chambers do when they are flattened to [`FLAT`] and lost in haze.
+pub fn mosaic() -> [Vec<Solid>; 2] {
+    let slab = |min: Vec3, max: Vec3, paint: Paint| Shape::span(min, max, 0.0).painted(paint);
+    // Thickness of the beams, and of the floors and walls between them.
+    let [beam, wall] = [0.020 / 3.0, WALL / 3.0];
+    let (left, right) = (-0.5 - FLAT / 3.0, -0.5);
+    // Where one chamber ends and the next begins, `thick` on either side.
+    let seam = |size: f32, i: i32, thick: f32| {
+        let at = (i as f32 / 3.0 - 0.5) * size;
+        [(at - thick).max(-0.5 * size), (at + thick).min(0.5 * size)]
     };
-    let pockets = Shape::union((-1..=1).flat_map(|j| (-1..=1).map(move |k| pocket(j, k))));
-    vec![wall.minus(pockets).painted(Paint::Ivory)]
+    let mut frames = vec![slab(v(left, -HALF.y, HALF.z - beam), v(left + beam, HALF.y, HALF.z), Paint::Ivory)];
+    let mut dark = vec![slab(v(left, -HALF.y, -HALF.z), v(left + 0.001, HALF.y, HALF.z - 0.001), Paint::Wall)];
+    for i in 0..=3 {
+        let ([y, top], [z, front]) = (seam(HEIGHT, i, beam), seam(DEPTH, i, beam));
+        frames.push(slab(v(right - beam, y, -HALF.z), v(right, top, HALF.z), Paint::Ivory));
+        frames.push(slab(v(right - beam, -HALF.y, z), v(right, HALF.y, front), Paint::Ivory));
+        frames.push(slab(v(left, y, HALF.z - beam), v(right, top, HALF.z), Paint::Ivory));
+        let [y, top] = seam(HEIGHT, i, wall);
+        dark.push(slab(v(left, y, -HALF.z), v(right - 0.001, top, HALF.z - 0.001), Paint::Floor));
+    }
+    [frames, dark]
 }
 
-/// The table where the product grows, on its lift, with rails to the exit.
+/// The table where the product grows, on its lift, with two grooves that lead to the exit.
 pub fn table() -> Vec<Solid> {
-    let top = Shape::span(v(-0.17, TABLE - 0.016, -0.17), v(0.5, TABLE, 0.17), 0.004);
-    let slots = Shape::union(
-        [-0.10, 0.10]
-            .map(|z| Shape::span(v(-0.15, TABLE - 0.006, z - 0.006), v(0.6, TABLE + 0.01, z + 0.006), 0.0)),
-    );
-    let lift =
-        Shape::union([-0.02, 0.33].map(|x| Shape::rod(Vec3::Y, 0.034, 0.012, 0.002).at(v(x, TABLE - 0.022, 0.0))));
-    let collar = Shape::union(
-        [-0.02, 0.33].map(|x| Shape::rod(Vec3::Y, 0.050, 0.005, 0.002).at(v(x, -HALF.y + WALL + 0.004, 0.0))),
-    );
-    layered(vec![
-        top.minus(slots).painted(Paint::Ivory),
-        lift.painted(Paint::Slate),
-        collar.painted(Paint::Mustard),
-    ])
+    let [edge, groove, half_groove] = [0.17, 0.10, 0.006];
+    let strip = |from: f32, to: f32, top: f32| Shape::span(v(-0.17, TABLE - 0.016, from), v(0.5, top, to), 0.0);
+    let (left, right) = (groove - half_groove, groove + half_groove);
+    let top = [
+        strip(-edge, -right, TABLE),
+        strip(-right, -left, TABLE - 0.006),
+        strip(-left, left, TABLE),
+        strip(left, right, TABLE - 0.006),
+        strip(right, edge, TABLE),
+    ];
+    // Under each end, a pillar on a base.
+    let square =
+        |x: f32, half: f32, from: f32, to: f32| Shape::span(v(x - half, from, -half), v(x + half, to, half), 0.0);
+    let pillar = |x: f32| square(x, 0.030, -HALF.y + WALL, TABLE - 0.010).painted(Paint::Slate);
+    let base = |x: f32| square(x, 0.045, -HALF.y + WALL - 0.002, -HALF.y + WALL + 0.009).painted(Paint::Mustard);
+    let mut solids = top.map(|strip| strip.painted(Paint::Ivory)).to_vec();
+    solids.extend([-0.02, 0.33].into_iter().flat_map(|x| [pillar(x), base(x)]));
+    solids
 }
 
 /// The ledge under a hatch, where a finished part waits. Shorter and narrower than the part, so that arms can
 /// get at the hatches around it. Origin: middle of the chamber's right face, at table height, in the feeder's
 /// own units.
 pub fn ledge() -> Vec<Solid> {
-    let tongue = |z: f32| Shape::span(v(-0.02, -0.010, z - 0.015), v(0.36, 0.0, z + 0.015), 0.003);
-    let tip = |z: f32| Shape::span(v(0.36, -0.010, z - 0.015), v(0.38, 0.0, z + 0.015), 0.003);
-    vec![
-        Shape::union([tongue(-0.05), tongue(0.05)]).painted(Paint::Slate),
-        Shape::union([tip(-0.05), tip(0.05)]).painted(Paint::Mustard),
-    ]
+    let bar = |z: f32, from: f32, to: f32| Shape::span(v(from, -0.010, z - 0.015), v(to, 0.0, z + 0.015), 0.0);
+    let tongue = |z: f32| [bar(z, -0.02, 0.36).painted(Paint::Slate), bar(z, 0.36, 0.38).painted(Paint::Mustard)];
+    [tongue(-0.05), tongue(0.05)].concat()
+}
+
+/// Upper arm and forearm as plain sticks: enough when a whole arm is a dozen pixels long.
+pub fn sticks() -> [Solid; 2] {
+    [0, 1].map(|i| {
+        let half = 0.46 * (GIRTH[i][0] + GIRTH[i][1]);
+        Shape::span(v(-half, 0.0, -half), v(half, LINKS[i], half), 0.0).painted(Paint::Ivory)
+    })
 }
 
 /// Foot of an arm: a sled that slides along its rail in x. Origin: middle of its underside, y pointing away
@@ -294,7 +325,7 @@ mod tests {
     #[test]
     fn every_machine_part_meshes() {
         for (name, solids) in [
-            ("shell", shell(true)),
+            ("shell", shell()),
             ("frame", frame()),
             ("table", table()),
             ("ledge", ledge()),

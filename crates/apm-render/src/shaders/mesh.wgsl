@@ -100,5 +100,5 @@ fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
     normal = normalize(-v.view);
     albedo = 0.72 * G.palette[v.paint].rgb;
   }
-  return surface(albedo, i.glow, normal, v.paint, hash11(v.instance), i.haze);
+  return surface(albedo, i.glow, normal, v.paint, identity(i), i.haze);
 }

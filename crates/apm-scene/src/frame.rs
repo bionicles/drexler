@@ -84,7 +84,7 @@ pub struct Instance {
     /// Bits 0–26: which of 3×3×3 sub-cells to draw (bit `i + 3j + 9k`); bits 27–31: how visible the
     /// seams between blocks are, in 31sts of [`Instance::BOLD`]. For atoms: thermal amplitude (f32 bits).
     pub cells: u32,
-    /// Bits 0–7: paint override; 8–31: seed that keeps thermal motion of copies independent.
+    /// Bits 0–7: paint override; 8–31: the object's tag, see [`Instance::tag`].
     pub paint: u32,
 }
 
@@ -104,9 +104,17 @@ impl Instance {
         .seams(1.0)
     }
     /// Atoms at `pose`, trembling by `rms` (root-mean-square displacement per axis, in the group's own
-    /// length unit). `seed` keeps copies from trembling in step.
-    pub fn of_atoms(pose: Affine3A, rms: f32, seed: u32) -> Self {
-        Self { cells: rms.to_bits(), paint: OWN_PAINT | seed << 8, ..Self::new(pose) }
+    /// length unit). Copies with different numbers do not tremble in step.
+    pub fn of_atoms(pose: Affine3A, rms: f32, number: u32) -> Self {
+        Self { cells: rms.to_bits(), ..Self::new(pose) }.tag(number)
+    }
+    /// Tagged with a number that must stay with the object from one frame to the next. Outlines are drawn where
+    /// tags differ, so things that touch need different ones, best less than 34 apart: the golden ratio then
+    /// spreads them well.
+    pub fn tag(mut self, number: u32) -> Self {
+        const GOLDEN: u32 = 2_654_435_769; // 2³² ÷ 1.618…
+        self.paint = (number.wrapping_mul(GOLDEN) & !0xff) | (self.paint & 0xff);
+        self
     }
     /// Dissolved by `haze` into the shade of deep recesses: for things inside others.
     pub fn haze(mut self, haze: f32) -> Self {
@@ -163,7 +171,7 @@ impl Camera {
 }
 
 /// How exactly to draw atoms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Form {
     /// As spheres, which cut into each other where atoms are bonded.
     Ball,

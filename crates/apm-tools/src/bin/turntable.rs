@@ -63,9 +63,9 @@ fn main() {
             let eye = turn * Vec3::Z * distance;
             let mut frame =
                 Frame { camera: Camera::looking(turn * Vec3::NEG_Z, 0.5, distance), ..Default::default() };
-            for piece in pieces.iter().filter(|piece| piece.part.cmplt(hidden).all()) {
+            for (number, piece) in (0..).zip(&pieces).filter(|(_, piece)| piece.part.cmplt(hidden).all()) {
                 let at = piece.center * (1.0 + spread) - eye;
-                frame.draw(piece.mesh, Instance::new(Affine3A::from_translation(at)));
+                frame.draw(piece.mesh, Instance::new(Affine3A::from_translation(at)).tag(number));
             }
             studio.draw(&frame)
         })

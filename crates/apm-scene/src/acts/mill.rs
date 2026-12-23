@@ -140,9 +140,9 @@ impl Stage<'_> {
         let instances = poses.into_iter().enumerate().flat_map(|(number, pose)| {
             (-NEIGHBOURS..=NEIGHBOURS).filter_map(move |storey| {
                 let shift = Vec3::Y * (storey as f32 * STOREY) - eye;
-                let seed = number as u32 * 17 + atoms.0 * 1009 + storey.unsigned_abs() * 4001;
+                let number = number as u32 + 1009 * atoms.0 + 4001 * (storey + NEIGHBOURS) as u32;
                 seen.sees(shift + Vec3::from(pose.translation), radius)
-                    .then(|| Instance::of_atoms(Affine3A::from_translation(shift) * pose, jiggle, seed))
+                    .then(|| Instance::of_atoms(Affine3A::from_translation(shift) * pose, jiggle, number))
             })
         });
         self.out.draw_atoms(atoms, Form::Disc, instances);

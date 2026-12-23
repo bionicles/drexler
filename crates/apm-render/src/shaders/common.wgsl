@@ -29,6 +29,9 @@ struct Instance {
   paint: u32,
 };
 
+// What tells the object from its neighbours, 0–1. It stays the same from frame to frame.
+fn identity(i: Instance) -> f32 { return f32(i.paint >> 8u) / 16777216.0; }
+
 fn place(i: Instance, p: vec3f) -> vec3f {
   let q = vec4f(p, 1.0);
   return vec3f(dot(i.row0, q), dot(i.row1, q), dot(i.row2, q));

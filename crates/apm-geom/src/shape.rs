@@ -46,6 +46,10 @@ impl Aabb {
     pub fn intersect(self, other: Self) -> Self {
         Self { min: self.min.max(other.min), max: self.max.min(other.max) }
     }
+    /// Whether all of `other` is inside.
+    pub fn contains(&self, other: &Self) -> bool {
+        self.min.cmple(other.min).all() && self.max.cmpge(other.max).all()
+    }
     /// Grown by `margin` on every side.
     pub fn grow(self, margin: f32) -> Self {
         Self { min: self.min - margin, max: self.max + margin }
@@ -69,6 +73,8 @@ impl Aabb {
 pub struct Shape {
     field: Arc<dyn Fn(Vec3) -> f32 + Send + Sync>,
     bounds: Aabb,
+    /// Whether it fills its bounds: an upright box with sharp edges.
+    cuboid: bool,
 }
 
 /// A shape with something to paint it with.
@@ -102,7 +108,12 @@ impl Solid {
 impl Shape {
     /// A shape from any field, with a box known to contain it.
     pub fn new(bounds: Aabb, field: impl Fn(Vec3) -> f32 + Send + Sync + 'static) -> Self {
-        Self { field: Arc::new(field), bounds }
+        Self { field: Arc::new(field), bounds, cuboid: false }
+    }
+
+    /// Whether it is an upright box with sharp edges, the same as its bounds.
+    pub fn is_cuboid(&self) -> bool {
+        self.cuboid
     }
 
     /// Signed distance (possibly underestimated) from `p`.
@@ -136,7 +147,8 @@ impl Shape {
     /// Box of half-size `half` with edges rounded to `radius`, centred on the origin.
     pub fn block(half: Vec3, radius: f32) -> Self {
         let inner = Aabb::centered(Vec3::ZERO, half - radius);
-        Self::new(Aabb::centered(Vec3::ZERO, half), move |p| inner.distance(p) - radius)
+        let shape = Self::new(Aabb::centered(Vec3::ZERO, half), move |p| inner.distance(p) - radius);
+        Self { cuboid: radius == 0.0, ..shape }
     }
 
     /// Box spanning two corners, with rounded edges.
@@ -186,7 +198,7 @@ impl Shape {
     /// Moved by `offset`.
     pub fn at(self, offset: Vec3) -> Self {
         let bounds = Aabb { min: self.bounds.min + offset, max: self.bounds.max + offset };
-        Self::new(bounds, move |p| self.distance(p - offset))
+        Self { cuboid: self.cuboid, ..Self::new(bounds, move |p| self.distance(p - offset)) }
     }
 
     /// Rotated about the origin.
