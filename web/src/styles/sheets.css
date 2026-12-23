@@ -78,6 +78,7 @@ i.motion { background: var(--teal); }
 .page th { font-weight: 500; text-align: left; }
 .page th, .page td { padding: 6px 12px 6px 0; vertical-align: baseline; }
 .page td { color: var(--quiet); }
+.page .versus th[scope="col"] { padding-right: 0; text-align: right; white-space: nowrap; }
 .page .amount { padding-right: 0; text-align: right; color: var(--ink); white-space: nowrap; }
 
 @media (min-aspect-ratio: 1/1) {

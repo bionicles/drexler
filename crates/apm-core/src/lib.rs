@@ -9,6 +9,7 @@
 pub mod energy;
 pub mod factory;
 pub mod gaps;
+pub mod line;
 pub mod material;
 pub mod mill;
 pub mod plan;
@@ -16,7 +17,7 @@ pub mod recycle;
 pub mod schedule;
 pub mod units;
 
-pub use factory::{Factory, Stage};
+pub use factory::{Factory, Method, Stage};
 pub use material::{Element, Lattice, Material, MaterialId};
 pub use plan::{BuildPlan, Design};
 pub use schedule::{Schedule, Task};

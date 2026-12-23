@@ -61,6 +61,10 @@ const NEIGHBOURS: i32 = 4;
 const STATIONS: f32 = PITCH * 12.0;
 const WHEELS: usize = 3;
 
+/// Beats for which a tool tip carries the hydrogens it has pulled off, and which they take to leave.
+const CARRIED: f32 = 0.42 * TIPS as f32;
+const LEAVING: f32 = 3.0;
+
 /// Plays the "Sorting molecules" chapter, and the part of "Placing atoms" about doing it in bulk.
 pub struct MillTour {
     /// When the act begins and when it returns.
@@ -263,20 +267,10 @@ impl Stage<'_> {
         self.draw_numbered(mill.acetylene, poses(fresh), LOOSE);
         self.draw_numbered(mill.dimer, poses(active.clone()), SOLID);
 
-        // What was pulled off rides up on the tool tips.
-        let wheel = wheel(0, beats);
         let carried = active.into_iter().map(|(age, seed)| (seed, age - activated));
-        let poses: Vec<_> = carried
-            .filter(|(_, since)| *since < 0.42 * TIPS as f32)
-            .map(|(seed, since)| {
-                let tip = (since - (beats - (STATION - PULLEY_X) / PITCH)).round().rem_euclid(TIPS as f32);
-                let spoke = Quat::from_rotation_z(-tip * -TAU / TIPS as f32);
-                let hold = Quat::from_rotation_z(0.5 * PI);
-                let lifted = Vec3::X * (tip_radius() - 0.14);
-                let pose = wheel * Affine3A::from_quat(spoke) * Affine3A::from_rotation_translation(hold, lifted);
-                (seed, pose)
-            })
-            .collect();
+        let poses = carried
+            .filter(|(_, since)| *since < CARRIED + LEAVING)
+            .map(|(seed, since)| (seed, pulled_off(since, beats)));
         self.draw_numbered(mill.hydrogens, poses, LOOSE);
     }
 }
@@ -344,6 +338,22 @@ fn journey(age: f32, seed: u32, beats: f32) -> Affine3A {
     Affine3A::from_rotation_translation(along_axis.slerp(turn, t), leaving.lerp(spot, t) + arc)
 }
 
+/// Where two hydrogens are, `since` beats after a tool tip pulled them off: they ride up on the tip, are let go near
+/// the top, and leave through the housing.
+fn pulled_off(since: f32, beats: f32) -> Affine3A {
+    let tip = (since - (beats - (STATION - PULLEY_X) / PITCH)).round().rem_euclid(TIPS as f32);
+    let spoke = Quat::from_rotation_z(tip * TAU / TIPS as f32);
+    let on_tip =
+        Affine3A::from_rotation_translation(Quat::from_rotation_z(0.5 * PI), Vec3::X * (tip_radius() - 0.14));
+    let free = (since - CARRIED).max(0.0);
+    let held = wheel(0, beats - free) * Affine3A::from_quat(spoke) * on_tip;
+    // They keep the speed they had, one pitch per beat along the rim, until they slow down.
+    let rim = Vec3::from(held.translation) - wheel_center(0);
+    let along = rim.cross(Vec3::NEG_Z).normalize() * PITCH * free * (1.0 - 0.5 * free / LEAVING);
+    let away = Vec3::NEG_Z * (HOUSING + 0.6) * ramp(0.0, LEAVING, free);
+    Affine3A::from_translation(along + away) * held
+}
+
 /// Pose of the conveyor `n` cups past the top of the pulley. Negative: still on its way up.
 fn belt(n: f32) -> Affine3A {
     let distance = n * PITCH;
@@ -402,6 +412,20 @@ mod tests {
             let moved = place(age).distance(place(age + 0.005));
             assert!(moved < 0.05, "jumped {moved} nm at age {age}");
         }
+    }
+
+    #[test]
+    fn hydrogens_leave_smoothly_and_end_up_behind_the_housing() {
+        let pulled = |since: f32| Vec3::from(pulled_off(since, 40.0 + since).translation);
+        let end = CARRIED + LEAVING;
+        let steps = 2_000;
+        let step = end / steps as f32;
+        let speeds: Vec<Vec3> =
+            (0..steps).map(|i| (pulled((i + 1) as f32 * step) - pulled(i as f32 * step)) / step).collect();
+        for pair in speeds.windows(2) {
+            assert!(pair[0].distance(pair[1]) < 0.1, "speed jumps from {} to {}", pair[0], pair[1]);
+        }
+        assert!(pulled(end).z < -HOUSING - 0.5);
     }
 
     #[test]

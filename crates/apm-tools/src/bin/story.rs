@@ -1,7 +1,7 @@
 //! Draws the guided tour: `story t=30,60,90 [size=1280x720] [dark=1] [style=…] [columns=3] [out=…]`.
 //! `t` also takes ranges: `t=60..100/8` is eight moments between 60 s and 100 s.
 
-use std::{collections::HashMap, path::Path, time::Instant};
+use std::{path::Path, time::Instant};
 
 use apm_render::{Quality, STYLES};
 use apm_scene::{
@@ -9,35 +9,31 @@ use apm_scene::{
     shot::{Orbit, Viewport},
     story::Director,
 };
-use apm_tools::{Picture, Studio, load_library};
+use apm_tools::{Args, Picture, Studio, load_library};
 
 fn main() {
-    let args: HashMap<String, String> = std::env::args()
-        .skip(1)
-        .filter_map(|arg| arg.split_once('=').map(|(key, value)| (key.to_owned(), value.to_owned())))
-        .collect();
-    let text = |key: &str, default: &str| args.get(key).map_or(default, String::as_str).to_owned();
-    let number = |key: &str, default: f32| args.get(key).map_or(default, |n| n.parse().expect("a number"));
-
-    let size = text("size", "1280x720");
-    let (width, height) = size.split_once('x').expect("size=WxH");
-    let size: (u32, u32) = (width.parse().expect("width"), height.parse().expect("height"));
+    let args = Args::read();
+    let size = args.size("1280x720");
     let view = Viewport::new(
         size,
-        number("density", 1.0),
-        [number("above", 0.0), number("below", 0.0)],
-        number("effort", 1.0),
+        args.number("density", 1.0),
+        [args.number("above", 0.0), args.number("below", 0.0)],
+        args.number("effort", 1.0),
     );
-    let orbit = Orbit { yaw: number("yaw", 0.0), pitch: number("pitch", 0.0), distance: number("distance", 1.0) };
+    let orbit = Orbit {
+        yaw: args.number("yaw", 0.0),
+        pitch: args.number("pitch", 0.0),
+        distance: args.number("distance", 1.0),
+    };
 
     let library = load_library();
     let mut studio =
-        Studio::new(&library.assets, size, Quality { scale: number("scale", 2.0), ..Default::default() });
-    studio.renderer.darkness = number("dark", 0.0);
-    studio.renderer.density = number("density", 1.0);
+        Studio::new(&library.assets, size, Quality { scale: args.number("scale", 2.0), ..Default::default() });
+    studio.renderer.darkness = args.number("dark", 0.0);
+    studio.renderer.density = args.number("density", 1.0);
     let director = Director::new(library.kits.clone());
     let mut frame = Frame::default();
-    let pictures: Vec<Picture> = moments(&text("t", "30"))
+    let pictures: Vec<Picture> = moments(args.get("t").unwrap_or("30"))
         .into_iter()
         .map(|t| {
             let clock = Instant::now();
@@ -53,13 +49,13 @@ fn main() {
                 "{t:6.1} s  {:<16} {:9.2e} m  clock {:8.1e}  {:6} instances {triangles:8} triangles  {composed:.2?}",
                 status.place, status.view_width, status.clock, frame.instance_count()
             );
-            let style = args.get("style").map(String::as_str).or(status.style).unwrap_or("gouache");
+            let style = args.get("style").or(status.style).unwrap_or("gouache");
             studio.renderer.set_style(STYLES.iter().position(|s| s.id == style).expect("style"));
             studio.draw(&frame)
         })
         .collect();
-    let path = text("out", "out/story.png");
-    Picture::sheet(&pictures, number("columns", 3.0) as usize).save(Path::new(&path)).expect("write");
+    let path = args.get("out").unwrap_or("out/story.png");
+    Picture::sheet(&pictures, args.number("columns", 3.0) as usize).save(Path::new(path)).expect("write");
     println!("wrote {path}");
 }
 

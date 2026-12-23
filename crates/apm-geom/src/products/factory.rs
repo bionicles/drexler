@@ -51,7 +51,7 @@ fn solids() -> Vec<Solid> {
 
     let mut solids = vec![case(), feeder_block()];
     solids.extend([mills(), logic(), batteries(), lift_motors(), feet()]);
-    solids.extend(machines::shell());
+    solids.extend(machines::shell(true));
     solids.extend(machines::frame());
     solids.extend(machines::table());
     solids.extend(feeder_contents());

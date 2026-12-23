@@ -27,6 +27,7 @@ const slide = (selector: string, value: number) =>
   `{ const slider = document.querySelector(${JSON.stringify(selector)}); slider.value = ${value}; slider.dispatchEvent(new Event("input", { bubbles: true })); }`;
 
 const product = (index: number) => `document.querySelectorAll("#products input")[${index}].click()`;
+const design = (index: number) => `document.querySelectorAll("#design input")[${index}].click()`;
 const style = (index: number) =>
   `{ const styles = document.querySelector("#style"); styles.selectedIndex = ${index}; styles.dispatchEvent(new Event("change")); }`;
 
@@ -53,7 +54,10 @@ export const SCENES: Record<string, Scene> = {
     await visit.settle();
   },
   workshop: workshop(),
-  deep: workshop(slide("#zoom", 5)),
+  line: workshop(design(1)),
+  compare: workshop(design(2)),
+  deepline: workshop(design(1), slide("#zoom", 3)),
+  deep: workshop(design(0), slide("#zoom", 5)),
   recycle: workshop(`document.querySelectorAll("#direction input")[1].click()`),
   drone: workshop(product(1)),
   cabin: workshop(product(2)),

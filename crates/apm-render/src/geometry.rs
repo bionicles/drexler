@@ -103,7 +103,8 @@ impl Geometry {
             mesh_ranges.push(MeshRange { indices: first..indices.len() as u32, base_vertex: base });
             let structure = match asset.structure {
                 Structure::None => 0.0,
-                Structure::Blocks { plain } => 1.0 + f32::from(plain),
+                Structure::Blocks { plain, bevelled: false } => 1.0 + f32::from(plain),
+                Structure::Blocks { plain, bevelled: true } => -1.0 - f32::from(plain),
             };
             infos.push(MeshInfo { half: asset.half.into(), structure });
         }

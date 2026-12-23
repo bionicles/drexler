@@ -252,6 +252,14 @@ export async function checks(browser: Browser, url: string): Promise<number> {
     await Bun.sleep(2500);
     const place = await visit.tab.run<string>(`document.querySelector("#place").textContent`);
     expect(place.startsWith("Stage 7 of"), `looking closer shows ${place}`);
+    await visit.tab.run(`document.querySelectorAll("#design input")[2].click()`);
+    await visit.settle();
+    const [both, still] = await visit.tab.run<[string, boolean]>(`[document.querySelector("#place").textContent, document.querySelector("#zoom").disabled]`);
+    expect(both.startsWith("Arms above") && still, `comparing shows ${both}, and the magnifier is ${still ? "off" : "on"}`);
+    await visit.tab.run(`document.querySelectorAll("#design input")[1].click()`);
+    await visit.settle();
+    const time = await visit.tab.run<string>(`document.querySelector("#plan .figures dd").firstChild.textContent`);
+    expect(time === "12 seconds", `on a line, a car takes ${time}`);
     await visit.tab.run(`document.querySelectorAll("#direction input")[1].click()`);
     await visit.settle();
     const pace = await visit.tab.run<string>(`document.querySelector("#pace").textContent`);

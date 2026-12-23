@@ -44,8 +44,8 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 
 /// Floor, ceiling and back wall, with what is fixed to them. The left, right and front are open; next to its
 /// neighbours, one chamber's back wall is the other's front. All of it is boxes, which take few triangles; they
-/// may run into each other where nobody can see it.
-pub fn shell() -> Vec<Solid> {
+/// may run into each other where nobody can see it. With `with_rails`, arms can move in it.
+pub fn shell(with_rails: bool) -> Vec<Solid> {
     let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
     // Set back a little behind the frame on every side, so that the two never share a plane.
     let out = HALF - 0.002;
@@ -73,7 +73,9 @@ pub fn shell() -> Vec<Solid> {
         end = to;
     }
     solids.push(board(end, out.x, Paint::Wall));
-    solids.extend(rails().map(|rail| rail.painted(Paint::Slate)));
+    if with_rails {
+        solids.extend(rails().map(|rail| rail.painted(Paint::Slate)));
+    }
     solids
 }
 
@@ -105,6 +107,18 @@ pub fn frame() -> Vec<Solid> {
 
 /// How deep the stand-in for a wall of feeder chambers is, as a fraction of their real depth.
 pub const FLAT: f32 = 0.18;
+
+/// A press: a rod that reaches across the chamber from a carriage on the back wall, and one of the pads that slide
+/// along it and hold bars by their rear ends. Origin: on the rod, halfway between front and back.
+pub fn press() -> [Vec<Solid>; 2] {
+    let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
+    let back = -HALF.z + WALL;
+    let rod = slab(v(-0.0045, -0.007, back), v(0.0045, 0.007, 0.236)).painted(Paint::Ivory);
+    let tip = slab(v(-0.0055, -0.009, 0.236), v(0.0055, 0.009, 0.246)).painted(Paint::Coral);
+    let carriage = slab(v(-0.016, -0.030, back - 0.002), v(0.016, 0.030, back + 0.022)).painted(Paint::Slate);
+    let pad = slab(v(-0.006, -0.018, -0.022), v(0.006, 0.018, 0.022)).painted(Paint::Mustard);
+    [vec![rod, tip, carriage], vec![pad]]
+}
 
 /// Closes a chamber off from what is behind it.
 pub fn shutter() -> Vec<Solid> {
@@ -331,7 +345,7 @@ mod tests {
     #[test]
     fn every_machine_part_meshes() {
         for (name, solids) in [
-            ("shell", shell()),
+            ("shell", shell(true)),
             ("frame", frame()),
             ("table", table()),
             ("ledge", ledge()),

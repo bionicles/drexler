@@ -8,8 +8,8 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 - **Demonstrated** (1): done in a laboratory or in industry.
 - **Calculated** (4): follows from established physics, and a test in this repository reproduces it.
 - **Simulated** (2): simulated here with a published model that has known limits.
-- **Assumed** (5): a design choice of ours: plausible, but nobody has built it.
-- **Open** (3): unknown: it needs research before anyone could build it.
+- **Assumed** (6): a design choice of ours: plausible, but nobody has built it.
+- **Open** (4): unknown: it needs research before anyone could build it.
 
 ## Factory
 
@@ -31,8 +31,15 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** Four arms on rails share the work without touching each other, for the car and for every block it is made of. Tests check 2,400 moments of each cycle.
 
-- **Missing:** Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch.
+- **Missing:** Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch. From the fourth stage inwards, chambers make only full blocks; where the car's shape cuts across one, we simply let the rest shrink away.
 - **Closes with:** Tuning the paths for every product, then a dynamics model of one chamber with flexible links.
+
+### Joining all parts at once
+
+**Assumed.** Our own second design, in the workshop: no arms, but presses that close 27 parts up while they move. At the same part speed it finishes a car every 3.8 seconds instead of 30. Tests check that nothing collides and that parts change hands without stopping.
+
+- **Missing:** The presses hold bars by their rear ends only, with a grip that must let go on command: not designed. One bad joint stops the line. It can only make things that close up from the sides, and the mills would have to run, and be cooled, eight times as hard.
+- **Closes with:** A model of one press with real stiffness and grip, then a way to swap out a bad part without stopping.
 
 ## Car
 
@@ -90,7 +97,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Simulated.** One tool pulls a hydrogen off diamond, and another leaves two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature.
 
-- **Missing:** The force field approximates quantum mechanics. The tools are aligned perfectly and move at 50 m/s, far faster than real ones, and one carbon atom stands in for germanium. With 24 runs, a failure rate of up to about 12 % could go unseen.
+- **Missing:** The force field approximates quantum mechanics. The tools are aligned perfectly and move at 50 m/s, far faster than real ones, and one carbon atom stands in for germanium. How a used tool gets rid of its hydrogen is drawn, not designed. With 24 runs, a failure rate of up to about 12 % could go unseen.
 - **Closes with:** Quantum-chemistry checks of each step, then experiments on diamond.
 
 ### Carbon placed by a tool, in a laboratory
@@ -106,6 +113,13 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 - **Missing:** Nothing in a laboratory comes near this rate. Today's scanning probes work one tip at a time.
 - **Closes with:** Stiff, parallel molecular mechanisms in place of single scanning-probe tips.
+
+### The first step on the way there
+
+**Open.** A mature factory, as the book imagines it, with nothing about how to get there.
+
+- **Missing:** The most detailed plan for a first nanofactory that we know of aims far lower: about 100 milligrams a day, for 325 kilowatts, from blocks of up to 1,000 atoms (Merkle, arXiv:2612.32718, December 2026). It is itself a design on paper.
+- **Closes with:** Building that first one. It is meant to make better ones.
 
 ### Almost never making a mistake
 

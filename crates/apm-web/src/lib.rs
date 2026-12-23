@@ -8,7 +8,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use apm_core::{BuildPlan, Design, Factory, gaps::GAPS, material::MATERIALS};
+use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIALS};
 use apm_render::{Quality, Renderer, STYLES, theme, wgpu};
 use apm_scene::{
     Frame, Library,
@@ -133,10 +133,20 @@ impl App {
     }
 
     /// Free play: moves time on by `seconds` of watching (negative: run backwards, i.e. recycle) and
-    /// draws `product` being made, magnified by `zoom` stages. Returns the read-outs as JSON.
-    pub fn draw_workshop(&mut self, product: usize, seconds: f64, zoom: f64, now: f64) -> Result<String, JsError> {
+    /// draws `product` being made, magnified by `zoom` stages, in the factory (or both) that `design` stands for in
+    /// [`workshop::DESIGNS`]. Returns the read-outs as JSON.
+    pub fn draw_workshop(
+        &mut self,
+        product: usize,
+        design: usize,
+        seconds: f64,
+        zoom: f64,
+        now: f64,
+    ) -> Result<String, JsError> {
+        let methods = *workshop::DESIGNS.get(design).ok_or_else(|| JsError::new("no such design"))?;
         let (view, kits) = (self.view(), self.director.kits());
-        let status = self.workshop.compose(kits, product, seconds, zoom, &view, &self.orbit, &mut self.frame);
+        let status =
+            self.workshop.compose(kits, product, methods, seconds, zoom, &view, &self.orbit, &mut self.frame);
         self.present(&status, now)
     }
 
@@ -163,15 +173,22 @@ impl App {
                 id: &kit.id,
                 name: &kit.name,
                 length: kit.length,
-                stages: Workshop::model(kits, index).stages,
+                stages: Workshop::model(kits, index, Method::Arms).stages,
             })
             .collect();
         Ok(serde_json::to_string(&items)?)
     }
 
-    /// A build plan as JSON. `fills` overrides the fill of each material by index. NaN anywhere means
-    /// "the usual value".
-    pub fn plan(&self, product: usize, speed: f64, microblock: f64, fills: &[f64]) -> Result<String, JsError> {
+    /// A build plan as JSON, for a factory with arms or for a `line`. `fills` overrides the fill of each material by
+    /// index. NaN anywhere means "the usual value".
+    pub fn plan(
+        &self,
+        product: usize,
+        line: bool,
+        speed: f64,
+        microblock: f64,
+        fills: &[f64],
+    ) -> Result<String, JsError> {
         let kit = self.director.kits().products.get(product).ok_or_else(|| JsError::new("no such product"))?;
         let design = Design {
             name: kit.name.clone(),
@@ -185,14 +202,16 @@ impl App {
                 })
                 .collect(),
         };
-        let usual = Workshop::model(self.director.kits(), product);
+        let method = if line { Method::Line } else { Method::Arms };
+        let usual = Workshop::model(self.director.kits(), product, method);
         let or = |value: f64, usual: f64| if value.is_finite() { value } else { usual };
         let factory = Factory::for_product(
             design.length,
             or(microblock, workshop::MICROBLOCK),
             usual.ratio,
             or(speed, usual.speed),
-        );
+        )
+        .with(method);
         Ok(serde_json::to_string(&BuildPlan::new(&design, factory))?)
     }
 

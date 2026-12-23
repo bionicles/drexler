@@ -18,12 +18,7 @@
 //! The one jump that belongs in the story is a change of drawing style. Those are listed, and are no defects.
 //! With any other, the program fails, and saves before, after and difference.
 
-use std::{
-    collections::{HashMap, VecDeque},
-    path::Path,
-    process::ExitCode,
-    time::Instant,
-};
+use std::{collections::HashMap, path::Path, process::ExitCode};
 
 use apm_render::{Quality, STYLES};
 use apm_scene::{
@@ -32,7 +27,7 @@ use apm_scene::{
     story::Director,
 };
 use apm_tools::{
-    Picture, Studio, TILE,
+    Args, Pace, Picture, Studio, TILE,
     leaps::{Judge, Leap, Moment},
     load_library,
 };
@@ -66,13 +61,8 @@ struct Jump {
 }
 
 fn main() -> ExitCode {
-    let args: HashMap<String, String> = std::env::args()
-        .skip(1)
-        .filter_map(|arg| arg.split_once('=').map(|(key, value)| (key.to_owned(), value.to_owned())))
-        .collect();
-    let number = |key: &str, default: f32| args.get(key).map_or(default, |n| n.parse().expect("a number"));
-    let (width, height) = args.get("size").map_or("640x360", String::as_str).split_once('x').expect("size=WxH");
-    let size: (u32, u32) = (width.parse().expect("width"), height.parse().expect("height"));
+    let args = Args::read();
+    let size = args.size("640x360");
 
     let library = load_library();
     let mut studio = Studio::new(&library.assets, size, Quality { scale: 2.0, ..Default::default() });
@@ -83,29 +73,20 @@ fn main() -> ExitCode {
         let style = director.compose(t, &view, &Orbit::default(), &mut frame).style.unwrap_or("gouache");
         Moment::new(t, style, frame)
     };
-    let rest = 1.0 / number("share", 1.0) - 1.0;
-    let mut costs = VecDeque::new();
+    let mut pace = Pace::new(args.number("share", 1.0));
     let mut draw = |style: &str, frame: &Frame| {
-        let clock = Instant::now();
         studio.renderer.set_style(STYLES.iter().position(|s| s.id == style).expect("style"));
-        let picture = studio.draw(frame);
-        // The quickest of the last few is what a picture costs; the others had to wait for someone else's work.
-        costs.push_back(clock.elapsed());
-        if costs.len() > 24 {
-            costs.pop_front();
-        }
-        std::thread::sleep(costs.iter().min().expect("not empty").mul_f32(rest));
-        picture
+        pace.work(|| studio.draw(frame))
     };
 
-    let (from, to) = (number("from", 0.0), number("to", director.timeline().duration));
-    let step = 1.0 / number("fps", 30.0);
+    let (from, to) = (args.number("from", 0.0), args.number("to", director.timeline().duration));
+    let step = 1.0 / args.number("fps", 30.0);
     let steps = ((to - from) / step) as usize;
-    let least = number("least", 12.0);
+    let least = args.number("least", 12.0);
     // Even from black to white, fewer pixels than this do not change a tile that much.
     let judge = Judge::new(&library.assets, size, least / 255.0 * (TILE * TILE) as f32);
-    let alike = number("alike", 12.0) as usize;
-    let mut unseen: HashMap<(usize, i32), usize> = HashMap::new();
+    let alike = args.number("alike", 12.0) as usize;
+    let mut unseen: HashMap<(usize, usize, i32), usize> = HashMap::new();
     let (mut leapt, mut drawn) = (0, 0);
     let mut jumps = Vec::new();
     let mut last = compose(from);
@@ -142,7 +123,7 @@ fn main() -> ExitCode {
         let difference = a.contrast(&b);
         [a, b, difference]
     });
-    let path = args.get("out").map_or("out/defects.png", String::as_str);
+    let path = args.get("out").unwrap_or("out/defects.png");
     Picture::sheet(&rows.collect::<Vec<_>>(), 3).save(Path::new(path)).expect("write");
     println!("wrote {path}");
     ExitCode::FAILURE

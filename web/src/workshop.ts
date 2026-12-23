@@ -2,7 +2,7 @@
 
 import { find, make, write } from "./dom";
 import { settle } from "./ease";
-import type { Engine, Facts, Plan, Status } from "./engine";
+import { DESIGN, type Design, type Engine, type Facts, type Plan, type Status } from "./engine";
 import { length } from "./format";
 import { PlanSheet } from "./sheets/plan";
 import type { Sheet } from "./sheets/sheet";
@@ -19,6 +19,7 @@ export class Workshop {
   style: number | undefined;
   running = true;
   private product = 0;
+  private design: Design = DESIGN.arms;
   private direction = 1;
   /** Present speed: 1 forwards, -1 backwards, passing through 0. */
   private speed = 1;
@@ -50,6 +51,13 @@ export class Workshop {
     styles.append(...facts.styles.map(({ name }, index) => make("option", { value: String(index) }, name)));
     styles.addEventListener("change", () => (this.style = styles.selectedIndex));
 
+    find("#design").addEventListener("change", (event) => {
+      this.design = Number((event.target as HTMLInputElement).value) as Design;
+      this.zoom.disabled = this.design === DESIGN.both;
+      this.planSheet.build(this.design);
+      this.describeZoom();
+      this.recentre();
+    });
     find("#direction").addEventListener("change", (event) => {
       this.direction = Number((event.target as HTMLInputElement).value);
       if (!this.running) this.toggle();
@@ -65,8 +73,9 @@ export class Workshop {
   draw(dt: number): Status {
     const speed = this.direction * (this.running ? 1 : CREEP);
     this.speed += (speed - this.speed) * settle(dt, TURNAROUND);
-    this.magnification += (this.zoom.valueAsNumber - this.magnification) * settle(dt, APPROACH);
-    return this.engine.workshop(this.product, this.speed * dt, this.magnification);
+    const wanted = this.zoom.disabled ? 0 : this.zoom.valueAsNumber;
+    this.magnification += (wanted - this.magnification) * settle(dt, APPROACH);
+    return this.engine.workshop(this.product, this.design, this.speed * dt, this.magnification);
   }
 
   toggle(): void {
@@ -85,7 +94,7 @@ export class Workshop {
   }
 
   private describeZoom(): void {
-    const { chamber } = this.plan.stages[Math.round(this.zoom.valueAsNumber)]!;
+    const { chamber } = this.plan.stages[this.zoom.disabled ? 0 : Math.round(this.zoom.valueAsNumber)]!;
     const text = `Chambers ${length(chamber[0])} long`;
     write(this.chamber, text);
     this.zoom.setAttribute("aria-valuetext", text);

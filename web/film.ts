@@ -1,0 +1,71 @@
+// Films the tour, with its voice and captions: `bun film.ts [size=1280x720] [from=0] [to=305] [dark=0] [share=1]
+// [out=../out/tour.mp4]`, or free play with `workshop=2`. Needs `ffmpeg`. Everything but `out` is passed on to the `film` tool.
+
+import { $ } from "bun";
+import timeline from "../narration/timeline.json";
+import { type Page, pages } from "./src/captions";
+import type { Line } from "./src/engine";
+
+const root = `${import.meta.dir}/..`;
+const args = new Map(process.argv.slice(2).map((arg) => arg.split("=", 2) as [string, string]));
+const [width, height] = (args.get("size") ?? "1280x720").split("x").map(Number) as [number, number];
+const [from, to] = [Number(args.get("from") ?? 0), Number(args.get("to") ?? timeline.duration)];
+const fps = Number(args.get("fps") ?? 30);
+const out = args.get("out") ?? `${root}/out/tour.mp4`;
+const tall = height > width;
+const below = args.has("workshop") ? 0 : tall ? 0.2 : 0.14;
+
+/** Captions in the Advanced SubStation format. Words are pale until they are spoken. */
+function subtitles(): string {
+  const letter = Math.round(tall ? width * 0.052 : height * 0.04);
+  const [ink, pale, paper] = args.get("dark") === "1" ? ["ECE5D9", "8C8A88", "1D2024"] : ["2B2F36", "9A978F", "F1EADC"];
+  // Colours are written blue first.
+  const colour = (rgb: string) => `&H00${rgb.slice(4)}${rgb.slice(2, 4)}${rgb.slice(0, 2)}`;
+  const time = (t: number) => new Date(Math.max(0, t) * 1000).toISOString().slice(12, 22);
+  const shown = (timeline.chapters.flatMap((chapter) => chapter.lines) as unknown as Line[]).flatMap(pages);
+  const event = (page: Page, index: number) => {
+    const start = page[0]![1] - 0.25;
+    const end = Math.min(page.at(-1)![2] + 1.2, (shown[index + 1]?.[0]?.[1] ?? Infinity) - 0.25);
+    const words = page.map(([text, begins], i) => {
+      const next = page[i + 1]?.[1] ?? begins;
+      const wait = i ? "" : `{\\k${Math.round((begins - start) * 100)}}`;
+      return `${wait}{\\k${Math.max(1, Math.round((next - begins) * 100))}}${text}`;
+    });
+    return `Dialogue: 0,${time(start - from)},${time(end - from)},Said,,0,0,0,,${words.join(" ")}`;
+  };
+  const visible = shown.filter((page) => page.at(-1)![2] > from && page[0]![1] < to);
+  return `[Script Info]
+ScriptType: v4.00+
+PlayResX: ${width}
+PlayResY: ${height}
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
+Style: Said,DejaVu Serif,${letter},${colour(ink)},${colour(pale)},${colour(paper)},${colour(paper)},0,1,${letter * 0.14},0,2,${width * 0.08},${width * 0.08},${Math.round(height * below * 0.3)}
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+${visible.map((page) => event(page, shown.indexOf(page))).join("\n")}
+`;
+}
+
+const captions = `${root}/out/captions.ass`;
+await Bun.write(captions, subtitles());
+await $`cargo build -q --release -p apm-tools --bin film`.cwd(root);
+
+const passed = [...args].filter(([key]) => key !== "out").map(([key, value]) => `${key}=${value}`);
+// The clock in the corner makes it easy to say which moment one means.
+const clock =
+  `drawtext=font=DejaVu Sans Mono:text='%{pts\\:gmtime\\:${Math.round(from)}\\:%M\\\\\\:%S}'` +
+  ":x=h*0.02:y=h*0.02:fontsize=h*0.022:fontcolor=0x7A7F88";
+const picture = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-r", `${fps}`, "-i", "-"];
+// Free play has nothing to say.
+const silent = args.has("workshop");
+const voice = silent ? [] : ["-ss", `${from}`, "-t", `${to - from}`, "-i", `${import.meta.dir}/public/narration.mp3`];
+// Without these, players guess how colours are stored, and guess wrong.
+const hd = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"];
+const video = ["-c:v", "libx264", "-crf", args.get("crf") ?? "22", "-pix_fmt", "yuv420p", "-threads", "4", ...hd];
+const sound = ["-c:a", "aac", "-b:a", "128k"];
+await $`${root}/target/release/film ${passed} below=${below} 2> /dev/null | ffmpeg -v error -y ${picture} ${voice} -vf ${`scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,${silent ? "" : `ass=${captions},`}${clock}`} ${video} ${sound} -movflags +faststart -shortest ${out}`.cwd(root);
+console.log(`wrote ${out}, ${(Bun.file(out).size / 1e6).toFixed(1)} MB`);

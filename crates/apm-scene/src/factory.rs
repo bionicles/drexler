@@ -6,7 +6,7 @@
 //! data structure.
 
 use apm_core::{
-    Schedule, Task,
+    Method, Schedule, Task, line as flow,
     schedule::{CREW, EXIT},
 };
 use apm_geom::{
@@ -43,6 +43,9 @@ const LINKS_ONLY: f32 = 72.0;
 
 /// How long the light of new bonds lasts, in periods.
 const GLOW: f32 = 0.016;
+
+/// How long it takes to trim a full block to the shape that is needed, in periods.
+const TRIM: f32 = 0.08;
 
 /// How far a chamber `width` pixels wide has dissolved into haze.
 fn dissolution(width: f32) -> f32 {
@@ -325,6 +328,15 @@ impl<'a> Work<'a> {
         }
     }
 
+    /// The full block that the feeder has made, if the part for `cell` is not one: cut at a slope, or of several
+    /// materials, or not there at all.
+    fn untrimmed(self, cell: usize, cubes: Cubes, mirrored: bool) -> Option<Part> {
+        let Self::Piece(kit) = self else { return None };
+        let [i, j, k] = split(cell);
+        let seat = if mirrored { (RATIO - 1 - i) + RATIO * (j + RATIO * k) } else { cell };
+        (kit.whole >> seat & 1 == 0).then(|| self.feeder(cell, mirrored).lump(cubes))?
+    }
+
     /// The part for `cell`. In a mirrored chamber the *product* must still be the right way round, so
     /// its pieces are reflected once more.
     fn part(self, cell: usize, cubes: Cubes, mirrored: bool) -> Option<Part> {
@@ -412,6 +424,8 @@ fn split(cell: usize) -> [usize; 3] {
 /// The factory's fixed choreography.
 #[derive(Clone, Debug)]
 pub struct Factory {
+    /// How its chambers work. The next two fields are for arms only.
+    method: Method,
     schedule: Schedule,
     mounts: [Mount; ARMS],
     /// `[hatch][delivery]` → cell.
@@ -420,13 +434,35 @@ pub struct Factory {
 
 impl Default for Factory {
     fn default() -> Self {
+        Self::new(Method::default())
+    }
+}
+
+impl Factory {
+    /// A factory whose chambers work by `method`.
+    pub fn new(method: Method) -> Self {
         let mounts = std::array::from_fn(Mount::of);
         let schedule = Schedule::new(RATIO, &CREW, |arm| mounts[arm].pace());
         let mut cell_of = vec![[0; RATIO]; RATIO * RATIO];
         for task in &schedule.tasks {
             cell_of[task.hatch][task.delivery] = task.cell;
         }
-        Self { schedule, mounts, cell_of }
+        if method == Method::Line {
+            // Each hatch faces the bar that it makes, and pushes out the foremost part first.
+            for (hatch, delivery) in (0..RATIO * RATIO).flat_map(|hatch| (0..RATIO).map(move |d| (hatch, d))) {
+                cell_of[hatch][delivery] =
+                    (RATIO - 1 - delivery) + RATIO * (hatch / RATIO + RATIO * (hatch % RATIO));
+            }
+        }
+        Self { method, schedule, mounts, cell_of }
+    }
+
+    /// How many products the feeder behind `hatch` has made when its parent has made `cycles`, fractions included.
+    fn feeder(&self, hatch: usize, cycles: f64) -> f64 {
+        match self.method {
+            Method::Arms => self.schedule.feeder(hatch, cycles).0,
+            Method::Line => flow::feeder(cycles),
+        }
     }
 }
 
@@ -474,6 +510,20 @@ impl Moment {
     }
 }
 
+/// What is happening to a part.
+struct Handling {
+    /// How far it is from its place in the finished product, on its stand.
+    shift: Vec3,
+    /// How far it has grown, where it cannot be seen coming.
+    size: f32,
+    /// How long ago its feeder presented it, in periods of a chamber with arms.
+    waited: f32,
+    /// Light of new bonds.
+    glow: f32,
+    /// How far its joints have disappeared.
+    bonded: f32,
+}
+
 struct Painter<'a> {
     factory: &'a Factory,
     kits: &'a Kits,
@@ -507,7 +557,7 @@ impl Factory {
 
     /// The clock of the stage-`depth` chamber on the way to [`LIMIT`].
     pub fn hero_cycles(&self, cycles: f64, depth: u32) -> f64 {
-        (0..depth).fold(cycles, |cycles, _| self.schedule.feeder(HERO, cycles).0)
+        (0..depth).fold(cycles, |cycles, _| self.feeder(HERO, cycles))
     }
 
     /// Whether the stage-`depth` chamber on the way to [`LIMIT`] has something to build at `cycles`.
@@ -545,7 +595,7 @@ impl<'w> Painter<'w> {
             return self.chamber(stage, place, 0.0, cycles, work);
         }
         let factory = self.factory;
-        let inner = factory.schedule.feeder(HERO, cycles).0;
+        let inner = factory.feeder(HERO, cycles);
         self.descend(stage + 1, place, inner, &|cycle| factory.feeder_work(HERO, work, cycle, place.mirrored));
     }
 
@@ -577,7 +627,7 @@ impl<'w> Painter<'w> {
             let feeder = place.feeder(hatch).flattened(stretch);
             let (center, half) = feeder.bounds(LIMIT.x);
             if self.eye.sees_box(center, half) {
-                let inner = factory.schedule.feeder(hatch, cycles).0;
+                let inner = factory.feeder(hatch, cycles);
                 self.chamber(stage + 1, feeder, haze, inner, &|cycle| {
                     factory.feeder_work(hatch, work, cycle, place.mirrored)
                 });
@@ -589,7 +639,10 @@ impl<'w> Painter<'w> {
     fn hull(&mut self, place: Place, haze: f32) {
         let fixtures = &self.kits.fixtures;
         self.out.draw(fixtures.frame, place.frame());
-        self.out.draw(fixtures.shell, place.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze));
+        self.out.draw(
+            fixtures.shell[usize::from(self.factory.method == Method::Arms)],
+            place.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze),
+        );
     }
 
     fn contents(
@@ -612,6 +665,9 @@ impl<'w> Painter<'w> {
             self.out.draw(fixtures.ledge, place.instance(slot::LEDGE, exit).haze(haze));
         }
 
+        if self.factory.method == Method::Line {
+            return self.line(stage, &place, cycles, work, width, haze);
+        }
         let (cycle, phase) = split_cycles(cycles);
         let now = work(cycle);
         self.parts(stage, &place, now, phase, width, haze);
@@ -652,7 +708,7 @@ impl<'w> Painter<'w> {
                     _ => [bay.frame(), shell, table].map(|part| part.fade(haze(depth))),
                 };
                 self.out.draw(fixtures.frame, frame);
-                self.out.draw(fixtures.shell, shell);
+                self.out.draw(fixtures.shell[1], shell);
                 self.out.draw(fixtures.table, table);
             }
             if haze(0) >= 1.0 {
@@ -661,7 +717,7 @@ impl<'w> Painter<'w> {
             let ledge = Affine3A::from_translation(Vec3::new(0.5, TABLE, 0.0));
             self.out.draw(fixtures.ledge, bay.instance(slot::LEDGE, ledge).haze(haze(0)));
 
-            let (delivered, phase) = split_cycles(factory.schedule.feeder(hatch, cycles).0);
+            let (delivered, phase) = split_cycles(factory.feeder(hatch, cycles));
             let advance = ramp(0.6, 1.0, phase);
             // The first bay queues up what is needed next. The others hold reserves of every kind.
             for slot in 0..STOCK_BAYS * 2 {
@@ -692,7 +748,9 @@ impl<'w> Painter<'w> {
         let (leaving, left) = (is_real(work(cycle)), is_real(work(cycle - 1)));
         let opening = if leaving { ramp(EXIT[0] - 0.05, EXIT[0], phase) } else { 0.0 };
         let closing = if left { 1.0 - ramp(0.0, 0.05, phase) } else { 0.0 };
-        let aside = Vec3::new(0.509, 0.0, -0.97 * DEPTH * opening.max(closing));
+        // On a line there is always something passing.
+        let open = if self.factory.method == Method::Line { 1.0 } else { opening.max(closing) };
+        let aside = Vec3::new(0.509, 0.0, -0.97 * DEPTH * open);
         self.out.draw(self.kits.fixtures.door, place.instance(slot::EXIT, Affine3A::from_translation(aside)));
     }
 
@@ -708,12 +766,16 @@ impl<'w> Painter<'w> {
         // The sleeve unfolds around the product as it emerges and folds away once the door is shut.
         let unfold = if leaving { ramp(EXIT[0], EXIT[1], phase) } else { 0.0 };
         let fold = if left { 1.0 - ramp(0.07, 0.15, phase) } else { 0.0 };
-        let sleeve = unfold.max(fold);
+        let on_line = self.factory.method == Method::Line;
+        let sleeve = if on_line { 1.0 } else { unfold.max(fold) };
         for hoop in 0..HOOPS {
             let x = 0.525 + (hoop as f32 / (HOOPS - 1) as f32) * (0.10 + 0.49 * sleeve);
             self.out.draw(self.kits.fixtures.hoop, at(1 + hoop, x, TABLE + 0.125));
         }
 
+        if on_line {
+            return self.leaving(place, cycles, work);
+        }
         // The last product rests on the dock until the next one needs the space.
         if left && phase < EXIT[0] - 0.05 {
             for cell in 0..RATIO.pow(3) {
@@ -751,22 +813,55 @@ impl<'w> Painter<'w> {
             };
             // Bonds light up as the surfaces meet.
             let glow = linstep(-0.004, 0.0, placed) * (1.0 - linstep(0.0, GLOW, placed));
-            // A part fresh from its feeder still looks the way it did there.
-            let fresh = 1.0 - ramp(0.0, 0.03, waited);
-            let feeders = width / RATIO as f32;
-            let joints = if stage + 1 == self.stages { 1.0 } else { Instance::BOLD };
-            let size = if feeders < SMALLEST { size * (1.0 - fresh) } else { size };
-            let pose = Affine3A::from_translation(ProductKit::STAND + shift)
-                * part.home
-                * Affine3A::from_scale(Vec3::splat(size.max(1e-3)));
-            let instance = place
-                .instance(slot::PARTS + task.cell as u32, pose)
+            let handling = Handling { shift, size, waited, glow, bonded };
+            self.part(stage, place, work, (task.cell, part), handling, width, haze);
+        }
+    }
+
+    /// Draws a part that a chamber is working on.
+    #[allow(clippy::too_many_arguments)]
+    fn part(
+        &mut self,
+        stage: i32,
+        place: &Place,
+        work: Work<'_>,
+        (cell, part): (usize, Part),
+        Handling { shift, size, waited, glow, bonded }: Handling,
+        width: f32,
+        haze: f32,
+    ) {
+        let cubes = self.kits.cubes(width);
+        // A part fresh from its feeder still looks the way it did there.
+        let fresh = 1.0 - ramp(0.0, 0.03, waited);
+        let feeders = width / RATIO as f32;
+        let joints = if stage + 1 == self.stages { 1.0 } else { Instance::BOLD };
+        let size = if feeders < SMALLEST { size * (1.0 - fresh) } else { size };
+        // Things grow and shrink where they are held.
+        let hold = part.center + part.grip;
+        let sized = |size: f32| {
+            Affine3A::from_translation(ProductKit::STAND + shift + hold)
+                * Affine3A::from_scale(Vec3::splat(size.max(1e-3)))
+        };
+        let look = |pose: Affine3A| {
+            place
+                .instance(slot::PARTS + cell as u32, pose)
                 .haze(haze.max(fresh * dissolution(feeders)))
                 .glow(0.55 * glow * glow)
-                .cells(part.cells)
-                .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh));
-            self.out.draw(part.mesh, part.painted(instance));
+                .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh))
+        };
+        // The feeder only makes full blocks. Where the shape calls for less, the rest shrinks away.
+        let excess = 1.0 - ramp(0.0, TRIM, waited);
+        let block = work.untrimmed(cell, cubes, place.mirrored).filter(|_| excess > 0.0);
+        let grown = if block.is_some() { 1.0 - excess } else { 1.0 };
+        if let Some(block) = block.filter(|_| feeders >= SMALLEST) {
+            // Its measures are those of the feeder that made it.
+            let shrunk = Affine3A::from_scale(Vec3::splat(1.0 / RATIO as f32));
+            let centred = Affine3A::from_translation(-block.center) * block.home;
+            let pose = sized(size * excess) * Affine3A::from_translation(-part.grip) * shrunk * centred;
+            self.out.draw(block.mesh, block.painted(look(pose)));
         }
+        let pose = sized(size * grown) * Affine3A::from_translation(-hold) * part.home;
+        self.out.draw(part.mesh, part.painted(look(pose).cells(part.cells)));
     }
 
     fn arms(&mut self, place: &Place, work: Work<'_>, phase: f32, width: f32, haze: f32) {
@@ -828,6 +923,7 @@ fn waiting(hatch: usize, part: &Part) -> Vec3 {
 
 #[cfg(test)]
 mod clearance;
+mod line;
 
 #[cfg(test)]
 mod tests {

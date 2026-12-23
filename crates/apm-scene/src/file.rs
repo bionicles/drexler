@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn meshes_round_trip_to_within_the_grid() {
         let mesh = Mesh::of(&machines::hand(), Detail::light(0.01));
-        let asset = MeshAsset { mesh, half: Vec3::ONE, structure: Structure::Blocks { plain: 1 } };
+        let asset = MeshAsset { mesh, half: Vec3::ONE, structure: Structure::Blocks { plain: 1, bevelled: true } };
         let mut streams = [const { Vec::new() }; STREAMS];
         let headers = [pack(&asset, &mut streams), pack(&asset, &mut streams)];
         let mut cursors = streams.each_ref().map(Vec::as_slice);

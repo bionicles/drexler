@@ -9,6 +9,8 @@ use serde::Serialize;
 const PLACING: [f32; 2] = [0.108, 0.845];
 /// Phase interval during which the finished product slides out of the chamber.
 pub const EXIT: [f32; 2] = [0.88, 1.0];
+/// Where a finished product stops, just outside the exit: its centre, from the chamber's, in chamber lengths.
+pub const EXIT_AT: f64 = 0.825;
 
 /// Which arm fetches each part, and from which hatch, in the order the parts are placed. Arms 0 and 1 stand on
 /// the floor at the back and at the window; 2 and 3 hang above them. Hatches are numbered `k + 3j`, with `j` up

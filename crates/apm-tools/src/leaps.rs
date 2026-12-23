@@ -45,8 +45,10 @@ impl Moment {
 /// What is not the same at two moments however close.
 #[derive(Clone, Copy, Debug)]
 pub struct Leap {
-    /// How many things in view changed.
-    pub things: usize,
+    /// How many things in view are no longer there, or not like that.
+    pub gone: usize,
+    /// How many there are instead.
+    pub new: usize,
     /// Upper bound for the pixels they cover.
     pub area: f32,
 }
@@ -54,8 +56,8 @@ pub struct Leap {
 impl Leap {
     /// Leaps of the same sort look alike: as many things of about the same size, such as one part handed over in
     /// any of a hundred chambers.
-    pub fn sort(&self) -> (usize, i32) {
-        (self.things, (2.0 * self.area.log2()) as i32)
+    pub fn sort(&self) -> (usize, usize, i32) {
+        (self.gone, self.new, (2.0 * self.area.log2()) as i32)
     }
 }
 
@@ -91,7 +93,7 @@ impl Judge {
             || self.camera_leaps(&a.frame, &b.frame)
             || (a.frame.veil - b.frame.veil).abs() > SHADE
             || self.recordings_leap(&a.frame, &b.frame);
-        let leap = if whole { Leap { things: 0, area: f32::INFINITY } } else { self.things_leap(a, b) };
+        let leap = if whole { Leap { gone: 0, new: 0, area: f32::INFINITY } } else { self.things_leap(a, b) };
         (leap.area >= self.least).then_some(leap)
     }
 
@@ -148,14 +150,16 @@ impl Judge {
     fn things_leap(&self, a: &Moment, b: &Moment) -> Leap {
         let none = Vec::new();
         let gone = b.things.keys().filter(|kind| !a.things.contains_key(kind));
-        let mut leap = Leap { things: 0, area: 0.0 };
+        let mut leap = Leap { gone: 0, new: 0, area: 0.0 };
         for kind in a.things.keys().chain(gone) {
             let [x, y] = [a, b].map(|m| m.things.get(kind).unwrap_or(&none));
             let radius = self.radius(*kind);
-            for (things, moment) in [(changed(x, y, radius), a), (changed(y, x, radius), b)] {
+            for (things, moment, count) in
+                [(changed(x, y, radius), a, &mut leap.gone), (changed(y, x, radius), b, &mut leap.new)]
+            {
                 let areas = things.into_iter().map(|thing| self.area(&moment.frame, thing, radius));
                 for area in areas.filter(|area| *area > 0.0) {
-                    leap.things += 1;
+                    *count += 1;
                     leap.area += area;
                 }
             }

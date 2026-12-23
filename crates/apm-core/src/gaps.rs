@@ -59,8 +59,16 @@ pub const GAPS: &[Gap] = &[
         chapter: "Factory",
         evidence: Evidence::Assumed,
         shown: "Four arms on rails share the work without touching each other, for the car and for every block it is made of. Tests check 2,400 moments of each cycle.",
-        missing: "Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch.",
+        missing: "Paths are drawn, not driven: vibration, motors and control are not simulated. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. The paths were tuned for the car; with the other products, parts and arms can still touch. From the fourth stage inwards, chambers make only full blocks; where the car's shape cuts across one, we simply let the rest shrink away.",
         closes_with: "Tuning the paths for every product, then a dynamics model of one chamber with flexible links.",
+    },
+    Gap {
+        title: "Joining all parts at once",
+        chapter: "Factory",
+        evidence: Evidence::Assumed,
+        shown: "Our own second design, in the workshop: no arms, but presses that close 27 parts up while they move. At the same part speed it finishes a car every 3.8 seconds instead of 30. Tests check that nothing collides and that parts change hands without stopping.",
+        missing: "The presses hold bars by their rear ends only, with a grip that must let go on command: not designed. One bad joint stops the line. It can only make things that close up from the sides, and the mills would have to run, and be cooled, eight times as hard.",
+        closes_with: "A model of one press with real stiffness and grip, then a way to swap out a bad part without stopping.",
     },
     Gap {
         title: "What the car is made of",
@@ -115,7 +123,7 @@ pub const GAPS: &[Gap] = &[
         chapter: "Bonding",
         evidence: Evidence::Simulated,
         shown: "One tool pulls a hydrogen off diamond, and another leaves two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature.",
-        missing: "The force field approximates quantum mechanics. The tools are aligned perfectly and move at 50 m/s, far faster than real ones, and one carbon atom stands in for germanium. With 24 runs, a failure rate of up to about 12 % could go unseen.",
+        missing: "The force field approximates quantum mechanics. The tools are aligned perfectly and move at 50 m/s, far faster than real ones, and one carbon atom stands in for germanium. How a used tool gets rid of its hydrogen is drawn, not designed. With 24 runs, a failure rate of up to about 12 % could go unseen.",
         closes_with: "Quantum-chemistry checks of each step, then experiments on diamond.",
     },
     Gap {
@@ -133,6 +141,14 @@ pub const GAPS: &[Gap] = &[
         shown: "The book's rate, used in all throughput figures.",
         missing: "Nothing in a laboratory comes near this rate. Today's scanning probes work one tip at a time.",
         closes_with: "Stiff, parallel molecular mechanisms in place of single scanning-probe tips.",
+    },
+    Gap {
+        title: "The first step on the way there",
+        chapter: "Bonding",
+        evidence: Evidence::Open,
+        shown: "A mature factory, as the book imagines it, with nothing about how to get there.",
+        missing: "The most detailed plan for a first nanofactory that we know of aims far lower: about 100 milligrams a day, for 325 kilowatts, from blocks of up to 1,000 atoms (Merkle, arXiv:2612.32718, December 2026). It is itself a design on paper.",
+        closes_with: "Building that first one. It is meant to make better ones.",
     },
     Gap {
         title: "Almost never making a mistake",

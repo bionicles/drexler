@@ -1,7 +1,7 @@
 // The plan: what one product takes in time, matter and energy, and sliders for what it is made of.
 
 import { make, write } from "../dom";
-import type { Engine, Energy, Material, Plan, Product } from "../engine";
+import { DESIGN, type Design, type Engine, type Energy, type Material, type Plan, type Product } from "../engine";
 import { capital, count, duration, length, mass, percent, rounded } from "../format";
 import type { Sheet } from "./sheet";
 
@@ -29,6 +29,7 @@ export class PlanSheet {
   /** How solid to make each material; NaN means the usual. */
   private readonly fills: Float64Array;
   private product = 0;
+  private design: Design = DESIGN.arms;
   private readonly results = make("div", {});
   private readonly mixer = make("div.mixer", {});
   private readonly supplies = make("div", {});
@@ -60,19 +61,29 @@ export class PlanSheet {
   choose(index: number): Plan {
     this.product = index;
     this.fills.fill(NaN);
-    const plan = this.engine().plan(index, this.fills);
+    const plan = this.plan(this.design === DESIGN.line);
     this.mixer.replaceChildren(...plan.materials.map((line) => this.slider(line.material)));
     this.show(plan);
     return plan;
   }
 
+  /** Shows the plan for another way of putting things together. */
+  build(design: Design): void {
+    this.design = design;
+    this.update();
+  }
+
+  private plan(line: boolean): Plan {
+    return this.engine().plan(this.product, this.fills, line);
+  }
+
   private update(): void {
-    this.show(this.engine().plan(this.product, this.fills));
+    this.show(this.plan(this.design === DESIGN.line));
   }
 
   private show(plan: Plan): void {
     const product = this.engine().products[this.product]!;
-    this.results.replaceChildren(...headlines(plan, product));
+    this.results.replaceChildren(...headlines(plan, product), comparison(product, this.plan(false), this.plan(true)));
     this.supplies.replaceChildren(...energy(plan), ...feedstock(plan), ...recycling(plan));
     for (const line of plan.materials) {
       const row = this.mixer.querySelector(`[data-material="${line.material}"]`)!;
@@ -138,6 +149,36 @@ function headlines(plan: Plan, product: Product): HTMLElement[] {
       `One tool tip, placing ten million pieces a second on its own, would need ${count(plan.one_tip_years)} years. Working side by side is what makes it ${duration(plan.latency)}.`,
     ),
   ];
+}
+
+/** The book's way of putting parts together next to ours. */
+function comparison(product: Product, arms: Plan, line: Plan): HTMLElement {
+  const row = (name: string, value: (plan: Plan) => string) =>
+    make("tr", {}, make("th", { scope: "row" }, name), make("td.amount", {}, value(arms)), make("td.amount", {}, value(line)));
+  const takt = (plan: Plan) => plan.stages[0]!.period;
+  return make(
+    "section",
+    {},
+    make("h3", {}, "Two ways to put it together"),
+    make(
+      "p",
+      {},
+      `In the book, four arms place 27 parts one after another. On a line, our own design, nine hatches push parts out in rows, and presses close all of them up on the move. Parts travel just as fast, but none has to wait its turn, so a ${product.name.toLowerCase()} comes out ${rounded(takt(arms) / takt(line))} times as often.`,
+    ),
+    make(
+      "table.versus",
+      {},
+      make("tr", {}, make("td", {}), make("th", { scope: "col" }, "Arms"), make("th", { scope: "col" }, "Line")),
+      row("One finished every", (plan) => duration(takt(plan))),
+      row("From button to first", (plan) => duration(plan.latency)),
+      row("Heat at the mills, to keep up", (plan) => `${count(plan.mill_power)} W`),
+    ),
+    make(
+      "p.aside",
+      {},
+      "The price: heat comes out that much faster too, one bad joint stops the whole line, and it can only make what closes up from the sides. Nobody has built either.",
+    ),
+  );
 }
 
 function energy(plan: Plan): HTMLElement[] {

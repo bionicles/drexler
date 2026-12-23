@@ -1,6 +1,6 @@
 // Solid machinery and blocks.
 
-struct MeshInfo { half: vec3f, structure: f32 }; // structure: 0, or 1 + plain subdivisions
+struct MeshInfo { half: vec3f, structure: f32 }; // structure: 0, or 1 + plain subdivisions; negative: with bevels
 
 @group(1) @binding(0) var<storage, read> instances: array<Instance>;
 @group(1) @binding(1) var<storage, read> infos: array<MeshInfo>;
@@ -17,6 +17,9 @@ struct Varying {
   @location(7) @interpolate(flat) mirrored: u32,
 };
 
+// 1: normal; 2: as bold as a real gap.
+fn seam_strength(i: Instance) -> f32 { return f32(i.cells >> 27u) * 2.0 / 31.0; }
+
 @vertex
 fn vertex(
   @builtin(instance_index) index: u32,
@@ -27,16 +30,19 @@ fn vertex(
   let i = instances[index];
   let info = infos[tag.y | (tag.z << 8u) | (tag.w << 16u)];
   var out: Varying;
-  let world = place(i, position);
+  // Fresh from being put together, a block's bevels are those of its pieces: a third as wide.
+  let fresh = select(0.0, clamp(seam_strength(i) - 1.0, 0.0, 1.0), info.structure < 0.0);
+  let shape = mix(position, sign(position) * info.half, fresh * 2.0 / 3.0);
+  let world = place(i, shape);
   out.view = (G.view_from_world * vec4f(world, 1.0)).xyz;
   out.clip = G.clip_from_view * vec4f(out.view, 1.0);
   out.normal = (G.view_from_world * vec4f(turn(i, normal.xyz), 0.0)).xyz;
-  out.local = position / info.half;
+  out.local = shape / info.half;
   out.local_normal = normal.xyz;
   out.instance = index;
   let override_paint = i.paint & 0xffu;
   out.paint = select(override_paint, tag.x, override_paint == 0xffu);
-  out.structure = info.structure;
+  out.structure = abs(info.structure);
   // A reflected instance shows its triangles the other way round.
   out.mirrored = u32(dot(cross(i.row0.xyz, i.row1.xyz), i.row2.xyz) < 0.0);
   return out;
@@ -94,8 +100,7 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
 fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
   let i = instances[v.instance];
   // All derivatives come before any discard.
-  let strength = f32(i.cells >> 27u) * 2.0 / 31.0; // 1: normal; 2: as bold as a real gap
-  let worked = blockwork(G.palette[v.paint].rgb, v.paint, v.local, v.local_normal, v.structure, strength);
+  let worked = blockwork(G.palette[v.paint].rgb, v.paint, v.local, v.local_normal, v.structure, seam_strength(i));
   let cell = vec3u(clamp(floor((v.local * 0.5 + 0.5) * 3.0), vec3f(0.0), vec3f(2.0)));
   if (((i.cells >> (cell.x + 3u * cell.y + 9u * cell.z)) & 1u) == 0u) { discard; }
 

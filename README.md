@@ -14,6 +14,9 @@ Nobody has built this factory. Every part of the simulation says how sure we are
 - **Take the tour.** Five minutes, with a voice, captions that follow it word by word, and a timeline you can drag.
 - **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
   fourteen or so nested stages. Run it backwards to recycle what you made.
+- **Compare two factories.** Next to the book's, whose arms place 27 parts one after another, stands our own design,
+  a line that joins them all at once while they move. At the same part speed it finishes a car every 3.8 seconds
+  instead of 30. The plan says what that costs.
 - **Change what it is made of.** Blocks are mostly empty lattice. How much is solid sets weight, stiffness and
   strength, and the plan shows what that does to time, energy and raw material.
 - **See it drawn differently.** Gouache, studio, electron microscope or blueprint. Light or dark follows your system.
@@ -57,6 +60,9 @@ just serve    # http://localhost:8080
 `just` lists the rest. `just check` runs every test and lint, and `just defects` plays the tour and
 looks for sudden jumps in the picture. It takes hours; `just defects from=95 to=97` searches two seconds, and
 `share=0.1` leaves most of the graphics card to others.
+
+`cd web && bun film.ts` films the tour, with voice and captions, into `out/tour.mp4`; `workshop=2` films the two
+factories side by side. It needs `ffmpeg`.
 
 ## How the code is laid out
 

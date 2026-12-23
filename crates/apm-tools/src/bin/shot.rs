@@ -1,38 +1,32 @@
 //! Draws the factory from the test bench: `shot key=value…`. Lists make a contact sheet, e.g.
-//! `shot cycles=0.2,0.5,0.8 zoom=0,1 dark=1 style=studio size=1280x720`.
+//! `shot cycles=0.2,0.5,0.8 zoom=0,1 method=line dark=1 style=studio size=1280x720`.
 
-use std::{collections::HashMap, path::Path, time::Instant};
+use std::{path::Path, time::Instant};
 
+use apm_core::Method;
 use apm_render::{Quality, STYLES};
 use apm_scene::{
     Camera, Frame,
     factory::{Eye, Factory, Moment, Site},
 };
-use apm_tools::{Picture, Studio, load_library};
+use apm_tools::{Args, Picture, Studio, load_library};
 use glam::Vec3;
 
 fn main() {
-    let args: HashMap<String, String> = std::env::args()
-        .skip(1)
-        .filter_map(|arg| arg.split_once('=').map(|(key, value)| (key.to_owned(), value.to_owned())))
-        .collect();
+    let args = Args::read();
     let list = |key: &str, default: &str| -> Vec<f64> {
-        let text = args.get(key).map_or(default, String::as_str);
+        let text = args.get(key).unwrap_or(default);
         text.split(',').map(|n| n.parse().unwrap_or_else(|_| panic!("{key}: not a number: {n}"))).collect()
     };
-    let text = |key: &str, default: &str| args.get(key).map_or(default, String::as_str).to_owned();
-
-    let size = text("size", "1280x720");
-    let (width, height) = size.split_once('x').expect("size=WxH");
-    let size = (width.parse().expect("width"), height.parse().expect("height"));
+    let size = args.size("1280x720");
     let library = load_library();
     let mut studio =
         Studio::new(&library.assets, size, Quality { scale: list("scale", "2")[0] as f32, ..Default::default() });
-    let style = text("style", "gouache");
+    let style = args.get("style").unwrap_or("gouache");
     studio.renderer.set_style(STYLES.iter().position(|s| s.id == style).expect("style"));
     studio.renderer.darkness = list("dark", "0")[0] as f32;
 
-    let factory = Factory::default();
+    let factory = Factory::new(if args.get("method") == Some("line") { Method::Line } else { Method::Arms });
     let (eye, look, fov) = (list("eye", "0.55,0.32,1.75"), list("look", "-0.12,-0.02,0"), list("fov", "40")[0]);
     let vec = |v: &[f64]| Vec3::new(v[0] as f32, v[1] as f32, v[2] as f32);
     let (eye, look) = (vec(&eye), vec(&look));
@@ -58,7 +52,7 @@ fn main() {
                 frame.instance_count(),
                 clock.elapsed()
             );
-            if args.contains_key("profile") {
+            if args.get("profile").is_some() {
                 let mut cost: Vec<_> = frame
                     .meshes
                     .iter()
@@ -75,7 +69,7 @@ fn main() {
         }
     }
     let columns = args.get("columns").and_then(|c| c.parse().ok()).unwrap_or(2);
-    let path = text("out", "out/shot.png");
+    let path = args.get("out").unwrap_or("out/shot.png");
     Picture::sheet(&pictures, columns).save(Path::new(&path)).expect("write");
     println!("wrote {path} with {}", studio.adapter);
 }

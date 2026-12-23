@@ -25,6 +25,9 @@ pub enum Structure {
     Blocks {
         /// Levels before recipes start.
         plain: u8,
+        /// Whether it is [`apm_geom::machines::block`], whose bevels grow as its seams fade from bold to normal: a
+        /// block that has just been put together still has the finer bevels of its pieces.
+        bevelled: bool,
     },
 }
 

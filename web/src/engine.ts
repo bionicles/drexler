@@ -78,6 +78,10 @@ export interface Product {
   stages: number;
 }
 
+/** How a factory puts parts together (`DESIGNS` in apm-scene): the book's arms, our line, or one above the other. */
+export const DESIGN = { arms: 0, line: 1, both: 2 } as const;
+export type Design = (typeof DESIGN)[keyof typeof DESIGN];
+
 /** Energy per kilogram, J. */
 export interface Energy {
   bonding: number;
@@ -101,7 +105,7 @@ export interface MaterialLine {
 
 /** What it takes to make a product (`BuildPlan` in apm-core). */
 export interface Plan {
-  stages: { chamber: [number, number, number]; arm_hz: number; chambers: number }[];
+  stages: { chamber: [number, number, number]; period: number; arm_hz: number; chambers: number }[];
   materials: MaterialLine[];
   feedstock: { element: string; mass: number; source: string }[];
   mass: number;
@@ -169,13 +173,13 @@ export class Engine {
   }
 
   /** Draws free play after `seconds` more of watching; negative seconds take things apart. */
-  workshop(product: number, seconds: number, zoom: number): Status {
-    return JSON.parse(this.app.draw_workshop(product, seconds, zoom, wall())) as Status;
+  workshop(product: number, design: Design, seconds: number, zoom: number): Status {
+    return JSON.parse(this.app.draw_workshop(product, design, seconds, zoom, wall())) as Status;
   }
 
-  /** Plans a build. `fills` holds one number per material. NaN means the usual, here as for speed and block size. */
-  plan(product: number, fills: Float64Array): Plan {
-    return JSON.parse(this.app.plan(product, NaN, NaN, fills)) as Plan;
+  /** Plans a build, with arms or on a line. `fills` holds one number per material. NaN means the usual, here as for speed and block size. */
+  plan(product: number, fills: Float64Array, line: boolean): Plan {
+    return JSON.parse(this.app.plan(product, line, NaN, NaN, fills)) as Plan;
   }
 }
 

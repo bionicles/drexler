@@ -1,6 +1,12 @@
 //! Rendering without a window, for tests and for looking at things.
 
-use std::{fs::File, io::BufWriter, path::Path};
+use std::{
+    collections::{HashMap, VecDeque},
+    fs::File,
+    io::BufWriter,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use apm_render::{Quality, Renderer, wgpu};
 use apm_scene::{Assets, Frame};
@@ -180,4 +186,56 @@ pub const LIBRARY: &str = "web/public/library.apm";
 pub fn load_library() -> apm_scene::Library {
     let bytes = std::fs::read(LIBRARY).unwrap_or_else(|_| panic!("{LIBRARY} is missing: run `just bake`"));
     apm_scene::Library::from_bytes(&bytes).unwrap_or_else(|error| panic!("{LIBRARY}: {error}; run `just bake`"))
+}
+
+/// What a tool was told on the command line, as `key=value`.
+pub struct Args(HashMap<String, String>);
+
+impl Args {
+    /// Reads them.
+    pub fn read() -> Self {
+        let pair = |arg: String| arg.split_once('=').map(|(key, value)| (key.to_owned(), value.to_owned()));
+        Self(std::env::args().skip(1).filter_map(pair).collect())
+    }
+    /// The value of `key`, if it was given.
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).map(String::as_str)
+    }
+    /// A number.
+    pub fn number(&self, key: &str, default: f32) -> f32 {
+        self.get(key)
+            .map_or(default, |n| n.parse().unwrap_or_else(|_| panic!("{key} should be a number, not {n}")))
+    }
+    /// The picture size, `size=WxH`.
+    pub fn size(&self, default: &str) -> (u32, u32) {
+        let size = self.get("size").unwrap_or(default);
+        let sides = size.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+        sides.unwrap_or_else(|| panic!("size should be like 1280x720, not {size}"))
+    }
+}
+
+/// Leaves part of the graphics card's time to others, by resting after every picture.
+pub struct Pace {
+    /// Rest per time at work.
+    rest: f32,
+    costs: VecDeque<Duration>,
+}
+
+impl Pace {
+    /// Takes only `share` of the time.
+    pub fn new(share: f32) -> Self {
+        Self { rest: 1.0 / share - 1.0, costs: VecDeque::new() }
+    }
+    /// Does some work, then rests.
+    pub fn work<T>(&mut self, work: impl FnOnce() -> T) -> T {
+        let clock = Instant::now();
+        let result = work();
+        // The quickest of the last few is what the work costs; the others had to wait for someone else's.
+        self.costs.push_back(clock.elapsed());
+        if self.costs.len() > 24 {
+            self.costs.pop_front();
+        }
+        std::thread::sleep(self.costs.iter().min().expect("not empty").mul_f32(self.rest));
+        result
+    }
 }

@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::units::VIOLET;
+use crate::{line, units::VIOLET};
 
 /// The final chamber of the book's demo: a one-car garage (length, height, depth in metres).
 pub const GARAGE: [f64; 3] = [6.4, 3.2, 3.9];
@@ -13,6 +13,16 @@ pub const REFERENCE_SPEED: f64 = 1.1;
 /// Fraction of the chamber's length that the product fills.
 pub const PRODUCT_FILL: f64 = 3.9 / 6.4;
 
+/// How a chamber puts its product together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub enum Method {
+    /// As in the book: four robot arms place 27 parts, one after another.
+    #[default]
+    Arms,
+    /// Our own: all parts are pressed together at once, on the move. See [`line`].
+    Line,
+}
+
 /// Parameters of a self-similar convergent-assembly factory.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Factory {
@@ -22,6 +32,8 @@ pub struct Factory {
     pub ratio: u32,
     /// Number of arm-built stages, outermost first.
     pub stages: u32,
+    /// How its chambers work.
+    pub method: Method,
     /// Robot arms per chamber.
     pub arms: u32,
     /// Speed of parts in transit, m/s. The same at every stage: that is the scaling law.
@@ -39,7 +51,7 @@ pub struct Stage {
     pub product: f64,
     /// Time to make one, s.
     pub period: f64,
-    /// Cycles per second of a single arm.
+    /// Cycles per second of a single arm, or press.
     pub arm_hz: f64,
     /// How many identical chambers run in parallel.
     pub chambers: f64,
@@ -52,12 +64,18 @@ impl Factory {
     pub fn for_product(length: f64, microblock: f64, ratio: u32, speed: f64) -> Self {
         let scale = length / (GARAGE[0] * PRODUCT_FILL);
         let stages = ((length / microblock).ln() / f64::from(ratio).ln()).round().max(1.0) as u32;
-        Self { chamber: GARAGE.map(|side| side * scale), ratio, stages, arms: 4, speed }
+        Self { chamber: GARAGE.map(|side| side * scale), ratio, stages, method: Method::Arms, arms: 4, speed }
     }
 
     /// The book's demo: a car, from half-micron blocks, with ratio ⅓.
     pub fn demo() -> Self {
-        Self { chamber: GARAGE, ratio: 3, stages: 14, arms: 4, speed: REFERENCE_SPEED }
+        Self { chamber: GARAGE, ratio: 3, stages: 14, method: Method::Arms, arms: 4, speed: REFERENCE_SPEED }
+    }
+
+    /// The same factory with chambers that work another way. Parts move just as fast.
+    pub fn with(self, method: Method) -> Self {
+        let arms = if method == Method::Line { 0 } else { Self::demo().arms };
+        Self { method, arms, ..self }
     }
 
     /// Parts per product: a full `ratio³` grid.
@@ -68,14 +86,20 @@ impl Factory {
     /// Stage `index`; every quantity is the outermost one times a power of the ratio.
     pub fn stage(&self, index: u32) -> Stage {
         let shrink = f64::from(self.ratio).powi(-(index as i32));
-        let period = GARAGE_PERIOD * (self.chamber[0] / GARAGE[0]) * (REFERENCE_SPEED / self.speed) * shrink;
+        let period = match self.method {
+            Method::Arms => {
+                GARAGE_PERIOD * (self.chamber[0] / GARAGE[0]) * (REFERENCE_SPEED / self.speed) * shrink
+            }
+            Method::Line => line::PITCH * self.chamber[0] / self.speed * shrink,
+        };
         let chambers = shrink.powi(-2);
         Stage {
             index,
             chamber: self.chamber.map(|side| side * shrink),
             product: self.chamber[0] * PRODUCT_FILL * shrink,
             period,
-            arm_hz: f64::from(self.parts()) / f64::from(self.arms) / period,
+            // On a line, every press closes once for each product.
+            arm_hz: if self.arms == 0 { 1.0 } else { f64::from(self.parts()) / f64::from(self.arms) } / period,
             chambers,
             products_per_second: chambers / period,
         }
@@ -98,12 +122,13 @@ impl Factory {
 
     /// Button to finished product, starting from an empty factory and a full stockpile, s (C17).
     pub fn latency(&self) -> f64 {
-        self.stage(0).period * self.series()
+        let lead = if self.method == Method::Line { line::LEAD } else { 1.0 };
+        self.stage(0).period * self.series() * lead
     }
 
     /// How long the outermost machines wait for their first part, s (C4).
     pub fn fill_time(&self) -> f64 {
-        self.latency() - self.stage(0).period
+        self.latency() * (1.0 - 1.0 / self.series())
     }
 
     /// First stage whose *product* is too small to see with visible light.
@@ -138,6 +163,20 @@ mod tests {
     #[test]
     fn c4_large_machines_start_in_under_a_minute() {
         close(Factory::demo().fill_time(), 15.0, 1e-3);
+    }
+
+    #[test]
+    fn joining_everything_at_once_is_eight_times_as_quick() {
+        let arms = Factory::demo();
+        let line = arms.with(Method::Line);
+        close(line.stage(0).period, 3.84, 0.01);
+        close(arms.stage(0).period / line.stage(0).period, 7.8, 0.01);
+        close(line.latency(), 12.4, 0.01);
+        // Both obey the scaling law: every stage delivers the same mass per second.
+        let volume_rate = |stage: Stage| stage.products_per_second * stage.product.powi(3);
+        for stage in line.all_stages() {
+            close(volume_rate(stage), volume_rate(line.stage(0)), 1e-9);
+        }
     }
 
     #[test]

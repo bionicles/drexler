@@ -40,13 +40,16 @@ pub struct ArmKit {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Fixtures {
     /// Floor, ceiling and back wall of a chamber.
-    pub shell: MeshId,
+    /// Without rails for arms, and with them.
+    pub shell: [MeshId; 2],
     /// Its posts and beams.
     pub frame: MeshId,
     /// Stand-in for a wall of chambers too small to draw: their frames, and what is dark between them.
     pub mosaic: [MeshId; 2],
     /// Closes a chamber off from what is behind it.
     pub shutter: MeshId,
+    /// A press for a line: its rod, and one of its pads.
+    pub press: [MeshId; 2],
     /// Where the product grows.
     pub table: MeshId,
     /// Where a finished part waits.
@@ -81,6 +84,8 @@ pub struct BlockKit {
     pub grip: Vec3,
     /// Most common paint in each of its 27 cells; `None` where there is nothing.
     pub cells: Vec<Option<Paint>>,
+    /// Which of the 27 cells hold nothing but that paint, from face to face, as bits.
+    pub whole: u32,
     /// For a block of the outermost product: its own 27 parts, in units of the feeder chamber.
     pub parts: Vec<Option<BlockKit>>,
 }
@@ -323,10 +328,11 @@ impl Fixtures {
     fn build(assets: &mut Assets) -> Self {
         let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
         Self {
-            shell: plain(machines::shell(), 0.006),
+            shell: [false, true].map(|rails| plain(machines::shell(rails), 0.006)),
             frame: plain(machines::frame(), 0.006),
             mosaic: machines::mosaic().map(|solids| plain(solids, 0.006)),
             shutter: plain(machines::shutter(), 0.006),
+            press: machines::press().map(|solids| plain(solids, 0.006)),
             table: plain(machines::table(), 0.006),
             ledge: plain(machines::ledge(), 0.006),
             door: plain(machines::door(), 0.006),
@@ -339,7 +345,7 @@ impl Fixtures {
 impl Cubes {
     fn build(assets: &mut Assets, mesh: &Mesh) -> Self {
         let [mixed, plain] = [0, 1].map(|plain| {
-            let structure = Structure::Blocks { plain };
+            let structure = Structure::Blocks { plain, bevelled: true };
             assets.mesh(MeshAsset { mesh: mesh.clone(), half: Vec3::splat(0.5), structure })
         });
         Self { mixed, plain }
@@ -414,15 +420,15 @@ struct Piece {
     cell: Aabb,
     grip: Vec3,
     cells: Vec<Option<Paint>>,
+    whole: u32,
 }
 
 impl Cutter<'_> {
     fn cut(&self, grid: &BlockGrid, at: UVec3, detail: Detail) -> Option<Piece> {
         let block = grid.block(self.solids, at, detail, self.gap)?;
         let grip = self.grip(block.cell);
-        let cells = BlockGrid::even(block.cell, 3);
-        let cells = cells.cells().map(|at| self.main_paint(cells.cell(at))).collect();
-        Some(Piece { mesh: block.mesh, cell: block.cell, grip, cells })
+        let (cells, whole) = self.contents(block.cell);
+        Some(Piece { mesh: block.mesh, cell: block.cell, grip, cells, whole })
     }
 
     /// Finds a good place to hold the piece: high up, near the middle.
@@ -437,6 +443,24 @@ impl Cutter<'_> {
                 score(*a).total_cmp(&score(*b))
             })
             .map_or(Vec3::Y * half.y, |p| p + Vec3::Y * half.y / N as f32)
+    }
+
+    /// The main paint in each of a block's 27 cells, and which of them hold nothing else.
+    fn contents(&self, block: Aabb) -> (Vec<Option<Paint>>, u32) {
+        let grid = BlockGrid::even(block, 3);
+        let cells: Vec<_> = grid.cells().map(|at| self.main_paint(grid.cell(at))).collect();
+        let whole = (0..).zip(grid.cells().zip(&cells)).filter(|(_, (at, paint))| {
+            paint.is_some_and(|paint| {
+                // Stretched, so that the outer samples lie on the faces, less a hair.
+                let cell = grid.cell(*at);
+                let mut points = samples(Aabb::centered(cell.center(), 0.5 * cell.size() * 1.24), 5);
+                points.all(|p| {
+                    self.solids.iter().find(|s| s.shape.distance(p) < 0.0).is_some_and(|s| s.paint_at(p) == paint)
+                })
+            })
+        });
+        let whole = whole.fold(0, |bits, (cell, _)| bits | 1 << cell);
+        (cells, whole)
     }
 
     /// The paint that fills most of a cell, unless the cell is nearly empty.
@@ -478,11 +502,12 @@ impl Piece {
             vertex.position = vertex.position.map(|x| x * zoom);
         }
         BlockKit {
-            mesh: assets.mesh(MeshAsset { mesh, half, structure: Structure::Blocks { plain } }),
+            mesh: assets.mesh(MeshAsset { mesh, half, structure: Structure::Blocks { plain, bevelled: false } }),
             center: (self.cell.center() - origin) * zoom,
             half,
             grip: within_reach(self.grip * zoom, half),
             cells: self.cells,
+            whole: self.whole,
             parts,
         }
     }
@@ -539,14 +564,14 @@ pub(crate) mod tests {
         let cutter = Cutter { solids: &solids, gap: 0.0 };
         let kit = |cell: Aabb, origin: Vec3, zoom: f32| {
             let half = 0.5 * cell.size() * zoom;
-            let inner = BlockGrid::even(cell, 3);
-            let cells: Vec<_> = inner.cells().map(|at| cutter.main_paint(inner.cell(at))).collect();
+            let (cells, whole) = cutter.contents(cell);
             cells.iter().any(Option::is_some).then(|| BlockKit {
                 mesh: MeshId(0),
                 center: (cell.center() - origin) * zoom,
                 half,
                 grip: within_reach(cutter.grip(cell) * zoom, half),
                 cells,
+                whole,
                 parts: vec![],
             })
         };
@@ -574,16 +599,17 @@ pub(crate) mod tests {
         let id = assets.mesh(MeshAsset {
             mesh: machines::block(),
             half: Vec3::ONE,
-            structure: Structure::Blocks { plain: 1 },
+            structure: Structure::Blocks { plain: 1, bevelled: false },
         });
         let mill = MillKit::build(&mut assets);
         let kits = Kits {
             arms: vec![ArmKit { foot: id, turret: id, upper: id, fore: id, hand: id }],
             fixtures: Fixtures {
-                shell: id,
+                shell: [id; 2],
                 frame: id,
                 mosaic: [id; 2],
                 shutter: id,
+                press: [id; 2],
                 table: id,
                 ledge: id,
                 door: id,
