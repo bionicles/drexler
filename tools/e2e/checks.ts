@@ -138,6 +138,10 @@ export async function checks(browser: Browser, url: string): Promise<number> {
       await visit.click("#open-truth");
       await visit.settle();
       await inspect("what's real");
+      await visit.click("#truth [data-roadmap]");
+      await visit.tab.run(`document.querySelector("#roadmap details").open = true`);
+      await visit.settle();
+      await inspect("what it would take");
       await visit.key("End");
       await visit.key("Escape");
       await visit.key("End");
@@ -235,6 +239,33 @@ export async function checks(browser: Browser, url: string): Promise<number> {
     await Bun.sleep(4000);
     const left = difference(before, await shape());
     expect(left < 0.35 * turned, `the view did not come back: ${left} of ${turned}`);
+  });
+
+  await check("the roadmap answers to money and to results", { screen: SCREENS.phone }, async (visit) => {
+    await visit.goTo(0);
+    await visit.click("#open-truth");
+    await visit.click("#truth [data-roadmap]");
+    const listed = () =>
+      visit.tab.run<string[]>(`[...document.querySelectorAll("#roadmap details")].map((it) => it.dataset.experiment)`);
+    const spend = (power: number) =>
+      visit.tab.run(
+        `{ const budget = document.querySelector("#budget"); budget.value = ${power}; budget.dispatchEvent(new Event("input", { bubbles: true })); }`,
+      );
+    const bring = (experiment: string, news: number) =>
+      visit.tab.run(`document.querySelectorAll('#roadmap [data-experiment="${experiment}"] .what-if button')[${news}].click()`);
+    await spend(4.5);
+    const few = (await listed()).length;
+    await spend(7.4);
+    const all = await listed();
+    expect(few > 0 && few < all.length, `${few} experiments for little money, ${all.length} for much`);
+    expect(all.includes("carbon-on-diamond"), "all the money does not pay for carbon on diamond");
+    await bring("hydrogen-off-diamond", 1);
+    const after = await listed();
+    expect(!after.includes("carbon-on-diamond"), "bad news from diamond does not stop what builds on it");
+    const said = await visit.tab.run<string>(`document.querySelector("#roadmap .supposed + .aside").textContent`);
+    expect(said.includes("Put carbon on diamond"), `the page says "${said}"`);
+    await visit.tab.run(`document.querySelector("#roadmap .supposed button").click()`);
+    expect((await listed()).join() === all.join(), "taking a result back does not bring the plan back");
   });
 
   await check("free play", { screen: SCREENS.phone }, async (visit) => {

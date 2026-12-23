@@ -1,17 +1,22 @@
-# A factory that makes a car in thirty seconds
+# A factory that puts a car together in thirty seconds
 
 An interactive, narrated simulation of the factory in chapter 10 of K. Eric Drexler's *Radical Abundance*
 (2013): a machine the size of a one-car garage that builds a car from blocks, made of blocks, made of blocks,
 all the way down to single atoms. It runs in a browser, on a phone, with WebGPU.
 
+Thirty seconds is how long it takes to put blocks together that were made before. The mills that make them can only
+be cooled at the pace of about a car a day.
+
 ![The factory, the dive, the molecular mill and a carbon dimer being placed on diamond](docs/images/tour.webp)
 
 Nobody has built this factory. Every part of the simulation says how sure we are of it: see
-[What's real?](docs/GAPS.md), which the app shows too.
+[What's real?](docs/GAPS.md), which the app shows too. It is a model on paper, not a digital twin: there is no machine
+yet that it could be the twin of. What to measure first, what that costs and when to stop is in
+[What would it take?](docs/ROADMAP.md)
 
 ## What you can do
 
-- **Take the tour.** Six and a half minutes and not a single cut: from the garage down to one acetylene molecule and back, and
+- **Take the tour.** Seven minutes and not a single cut: from the garage down to one acetylene molecule and back, and
   then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
   word, and a timeline you can drag.
 - **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
@@ -21,6 +26,8 @@ Nobody has built this factory. Every part of the simulation says how sure we are
   instead of 30. The plan says what that costs.
 - **Change what it is made of.** Blocks are mostly empty lattice. How much is solid sets weight, stiffness and
   strength, and the plan shows what that does to time, energy and raw material.
+- **Plan the research.** Set a budget, and see which experiments tell most for the money. Suppose that one brings good
+  news or bad, and the plan changes.
 - **See it drawn differently.** Gouache, studio, electron microscope or blueprint. Light or dark follows your system.
 
 ## What is simulated, and how
@@ -28,11 +35,11 @@ Nobody has built this factory. Every part of the simulation says how sure we are
 | Scale | What happens | Where it comes from |
 |---|---|---|
 | 6 m to 3 µm | 14 nested stages of chambers, each a third the size of the one before | One schedule for 27 parts and four arms, solved once and used at every scale (`apm-core`) |
-| 1.3 µm to 150 nm | Three stages without arms make the microblocks: tongues, presses, pushers | Our design. Tests check that nothing collides |
+| 1.3 µm to 150 nm | Three stages without arms make the microblocks: tongues, presses, pushers | Our design. Tests check that nothing collides, and that rods, tongues and walls are stiff enough by calculation |
 | 50 nm | Blocks grow on a belt, a layer of atoms from each pair of tool drums; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
 | 2 nm | A hydrogen pulled off diamond, and two carbons put in its place | Reactive molecular dynamics at 300 K, in this repository (`apm-md`), checked against LAMMPS and published tables. The recordings play inside the mill, on the tools of its drums |
 | 20 µm | Heat leaves with a film of water | Conduction and flow, in closed form and simulated (`apm-core`) |
-| 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. By its forces, our arms are ten times or so too weak to open such a joint |
+| 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. Larger joints open as cracks (`apm-core`): most arms are strong enough for that, but such joints are too weak for a car |
 | 1 mm to 2 nm | Damaged blocks turn into gas in an oven. Nearly half the carbon becomes acetylene | Molecular dynamics at 4,000 K, hotter and denser than a real oven, to see it happen in 240 picoseconds |
 
 The numbers in the app (times, rates, energy, atoms, error limits) come from `apm-core`, whose tests refer to the

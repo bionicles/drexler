@@ -38,8 +38,10 @@ pub const GRIPPER: Vec3 = Vec3::new(0.030, 0.0, 0.014);
 
 /// How thick, how high, and half how wide a pusher is.
 pub const PUSHER: Vec3 = Vec3::new(0.012, 0.027, 0.115);
+/// The rod of a press: half its thickness, half its height, and how far it reaches to the front from the middle.
+pub const ROD: Vec3 = Vec3::new(0.0058, 0.013, 0.262);
 /// Half the size of the pads that hold the bars on a line.
-pub const PAD: Vec3 = Vec3::new(0.006, 0.024, 0.036);
+pub const PAD: Vec3 = Vec3::new(0.006, 0.018, 0.036);
 
 const HALF: Vec3 = Vec3::new(0.5, 0.5 * HEIGHT, 0.5 * DEPTH);
 
@@ -144,16 +146,16 @@ pub fn frame() -> Vec<Solid> {
 /// How deep the stand-in for a wall of feeder chambers is, as a fraction of their real depth.
 pub const FLAT: f32 = 0.18;
 
-/// A press: a rod that reaches across the chamber from a carriage on the back wall, and one of the pads that slide
-/// along it and hold bars by their rear ends. Origin: on the rod, halfway between front and back.
+/// A press: a rod across the chamber between two carriages, and one of the pads that slide along it and hold bars by their
+/// rear ends. One carriage runs along the back wall, the other along that of the next chamber, which is cut away. Origin:
+/// on the rod, halfway between front and back.
 pub fn press() -> [Vec<Solid>; 2] {
     let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
     let back = -HALF.z + WALL;
-    let rod = slab(v(-0.0045, -0.011, back), v(0.0045, 0.011, 0.246)).painted(Paint::Ivory);
-    let tip = slab(v(-0.0055, -0.013, 0.246), v(0.0055, 0.013, 0.256)).painted(Paint::Coral);
-    let carriage = slab(v(-0.016, -0.034, back - 0.002), v(0.016, 0.034, back + 0.022)).painted(Paint::Slate);
+    let rod = slab(v(-ROD.x, -ROD.y, back), ROD).painted(Paint::Ivory);
+    let carriage = |from: f32| slab(v(-0.016, -0.034, from), v(0.016, 0.034, from + 0.022)).painted(Paint::Slate);
     let pad = slab(-PAD, PAD).painted(Paint::Mustard);
-    [vec![rod, tip, carriage], vec![pad]]
+    [vec![rod, carriage(back - 0.002), carriage(ROD.z)], vec![pad]]
 }
 
 /// The shuttle that pushes a finished product out of the chamber, or pulls it in when the factory runs backwards: a

@@ -44,6 +44,12 @@ const REACH: [[f32; 2]; 2] = [[-0.595, -0.325], [BARS, -0.015]];
 /// How far the tongues reach out.
 const TONGUE: f32 = 0.18;
 
+/// How thick those tongues are compared with the ledge that they slide out of. Any thinner, the smallest would shake, and
+/// stick to whatever they touch.
+const THICK: f32 = 6.2;
+/// How thick a ledge is.
+const LEDGE: f32 = 0.010 / RATIO as f32;
+
 /// Half the thickness of a press along the flow.
 pub const PRESS: f32 = PAD.x;
 /// Where the presses wait for a bar's rear end to pass.
@@ -108,8 +114,10 @@ pub struct Press {
 /// end up at `seat`. `phase` runs from [`grasp`].
 pub fn press(rear: f32, [out, bar, seat]: [f32; 3], phase: f32) -> Press {
     let x = center(phase);
-    // Halfway between this row and the next one up, or below the ceiling. (Some rows rise a little on their way.)
-    let above = (0.5 * (out + out.max(seat)) + 0.5 * HEIGHT / RATIO as f32).min(0.5 * HEIGHT - 0.036);
+    // Halfway between the parts of this row and the tongues of the next one up, or below the ceiling. (Some rows rise a
+    // little on their way.)
+    let room = 0.5 * (HEIGHT / RATIO as f32 - THICK * LEDGE);
+    let above = (0.5 * (out + out.max(seat)) + room).min(0.5 * HEIGHT - 0.036);
     let next = OUT + line::PITCH as f32;
     // Out of the way before the next product arrives: the shorter the way, the sooner.
     let clear = PRODUCT[1] + 0.02 + 0.6 * (above - bar).abs();
@@ -220,7 +228,7 @@ impl Painter<'_> {
         let shrink = 1.0 / RATIO as f32;
         for hatch in RATIO..RATIO * RATIO {
             // A little narrower than the ledge, and a hair lower.
-            let size = Vec3::new(1.0, 0.8, 0.8) * shrink * emergence(width).max(1e-3);
+            let size = Vec3::new(1.0, THICK, 0.8) * shrink * emergence(width).max(1e-3);
             let at =
                 feeder_center(hatch) + Vec3::new(0.5, TABLE, 0.0) * shrink + Vec3::new(out - 0.002, -4e-4, 0.0);
             let pose = Affine3A::from_scale_rotation_translation(size, glam::Quat::IDENTITY, at);
@@ -388,6 +396,49 @@ mod tests {
         let rear = x - 3.0 * HALF.x;
         let half = Vec3::new(0.5 * PUSHER.x, 0.5 * height, PUSHER.z);
         (Vec3::new(rear - half.x - 5e-4, TABLE + half.y, 0.0), half)
+    }
+
+    /// The smallest works: heat may not shake their rods and tongues by more than an atom's width, and whatever touches
+    /// something has to come off again.
+    #[test]
+    fn the_smallest_works_are_stiff_enough() {
+        use apm_core::{
+            beam::{Beam, Held, flat, sticks_beyond},
+            joint::{DIAMOND_MODULUS, Faces},
+        };
+        use apm_geom::machines::{ROD, WALL};
+        let size = 3.0 * f64::from(apm_geom::mill::BAY) * 1e-9;
+        let metres = |units: f32| f64::from(units) * size;
+        let modulus = DIAMOND_MODULUS;
+        let rod = Beam {
+            length: metres(0.5 * DEPTH - WALL + ROD.z),
+            inertia: flat(metres(2.0 * ROD.y), metres(2.0 * ROD.x)),
+            modulus,
+            held: Held::AtBothEnds,
+        };
+        assert!(rod.wobble() < 0.12e-9, "rods shake by {} m", rod.wobble());
+        // The ledge's two bars, in a feeder.
+        let [wide, thick] = [0.8 * 0.030 / 3.0, THICK * LEDGE].map(metres);
+        let tongue =
+            Beam { length: metres(TONGUE), inertia: 2.0 * flat(wide, thick), modulus, held: Held::AtOneEnd };
+        assert!(tongue.wobble() < 0.12e-9, "tongues shake by {} m", tongue.wobble());
+        let free = |held, thick| sticks_beyond(held, thick, 1e-9, modulus, Faces::clean().energy);
+        assert!(free(Held::AtOneEnd, thick) > tongue.length, "tongues stick");
+        // Walls of neighbours lie back to back.
+        assert!(free(Held::AtBothEnds, 2.0 * metres(WALL)) > metres(HEIGHT - 2.0 * WALL), "walls stick");
+    }
+
+    /// Tongues are thick, but still pass over the presses of the row below.
+    #[test]
+    fn tongues_clear_the_presses_below() {
+        for row in 0..2 {
+            let under = feeder_center(3 * (row + 1)).y + TABLE / 3.0 - THICK * LEDGE;
+            for step in 0..1000 {
+                let phase = grasp() as f32 + step as f32 * 1e-3;
+                let press = press(at([0, row, 0], phase).x - HALF.x, heights(row, phase), phase);
+                assert!(press.at[1] + PAD.y < under, "{} over {under}", press.at[1] + PAD.y);
+            }
+        }
     }
 
     /// No part floats: each lies on something, is held by a press, or sticks to one that does or is.

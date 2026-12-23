@@ -152,7 +152,6 @@ pub struct MillKit {
     pub axle: Part,
     pub drum: Part,
     pub roller: Part,
-    pub shaft: Part,
     pub tools: Tools,
     pub bulkhead: MeshId,
     /// A cube one unit wide, for everything that is just a box.
@@ -165,7 +164,7 @@ pub struct MillKit {
 
 impl MillKit {
     fn build(assets: &mut Assets) -> Self {
-        let near = [mill::rotor(), mill::axle(), mill::drum(), mill::roller(), mill::shaft()];
+        let near = [mill::rotor(), mill::axle(), mill::drum(), mill::roller()];
         let groups = parallel((0..near.len()).collect(), |n| carve_all(near[n].clone()));
         let mesh_of = |parts: Vec<(Shape, Paint)>, detail: Detail| {
             Mesh::of(&layered(parts.into_iter().map(|(shape, paint)| shape.painted(paint)).collect()), detail)
@@ -185,8 +184,8 @@ impl MillKit {
         let mesh = Mesh::cuboid(Aabb::centered(Vec3::ZERO, half), Paint::Ivory, &[]);
         let slab = assets.mesh(MeshAsset { mesh, half, structure: Structure::None });
         let mut groups = groups.into_iter();
-        let [rotor, axle, drum, roller, shaft] =
-            meshes.map(|meshes| Part { atoms: assets.atoms(groups.next().expect("five groups")), meshes });
+        let [rotor, axle, drum, roller] =
+            meshes.map(|meshes| Part { atoms: assets.atoms(groups.next().expect("four groups")), meshes });
         let mut molecule = |kind: Molecule| assets.atoms(kind.atoms());
         let (acetylene, hydrogen) = (molecule(Molecule::Acetylene), molecule(Molecule::Hydrogen));
         let impurities = [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(molecule);
@@ -196,7 +195,7 @@ impl MillKit {
             loaded: assets.atoms(tool_atoms(Some(Paint::Coral), false)),
             bare: assets.atoms(tool_atoms(None, false)),
         };
-        Self { rotor, axle, drum, roller, shaft, tools, bulkhead, slab, acetylene, hydrogen, impurities }
+        Self { rotor, axle, drum, roller, tools, bulkhead, slab, acetylene, hydrogen, impurities }
     }
 }
 

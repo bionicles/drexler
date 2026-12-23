@@ -91,8 +91,8 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** Behind the stockroom, three more stages without arms: tongues bring pieces out, presses close them up, pushers send them on. The last chambers are 150 nanometres long.
 
-- **Missing:** The book says that microblocks come from elsewhere, not how. These machines have fixed motions, checked for collisions in a test. They are too thin. By our sums, heat alone would shake the rods of the smallest presses by a nanometre, and a tongue half a nanometre thick would stay stuck to whatever it touches. Real ones have to be several times as thick, which leaves less room for blocks.
-- **Closes with:** Shapes that are stiff enough by calculation, then molecular dynamics of one press.
+- **Missing:** The book says that microblocks come from elsewhere, not how. These machines have fixed motions, checked for collisions in a test. Their rods, tongues and walls are as thick as our sums ask: heat shakes them by less than an atom's width, and they come off again if they touch something. But nothing has been simulated atom by atom, nor have friction and wear. Nobody has designed the grips that let go.
+- **Closes with:** Molecular dynamics of one press, with real walls and a real grip.
 
 ### A stockroom that is big enough
 
@@ -144,7 +144,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** Wheels and belts carved from a true diamond lattice, with hydrogen on every surface.
 
-- **Missing:** The carved shapes are not energy-minimised, and curved surfaces would relax or rearrange.
+- **Missing:** The carved shapes are not energy-minimised, and curved surfaces would relax or rearrange. Drums turn in bearings at both ends. You see only the rear ones: the front ones are cut away, like the wall they stand on.
 - **Closes with:** Relaxing each part with a quantum-derived force field.
 
 ## Bonding

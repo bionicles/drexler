@@ -76,17 +76,28 @@ pub fn rows() -> impl Iterator<Item = f32> {
     (0..ROWS).map(|row| (row as f32 - 0.5 * (ROWS - 1) as f32) * ROW)
 }
 
-/// A drum without its tools, axis along z: a tube with a socket for each.
+/// Half the length of a drum or a roller.
+pub const LONG: f32 = 0.5 * ROWS as f32 * ROW;
+/// How far its journals stick out at either end, and their radius.
+pub const JOURNAL: [f32; 2] = [0.5, 0.80];
+/// Radius of a drum without tools and sockets.
+const CORE: f32 = DRUM - TOOL - 0.30;
+
+/// Journals at both ends of something that turns about z, and as solid as they are: a thin shaft would shake too much.
+fn turning(body: Shape) -> Shape {
+    Shape::union([body, Shape::rod(Vec3::Z, JOURNAL[1], LONG + JOURNAL[0], 0.08)])
+}
+
+/// A drum without its tools, axis along z: solid, with a socket for each.
 pub fn drum() -> Vec<(Shape, Paint)> {
-    let half = 0.5 * ROWS as f32 * ROW;
-    let core = DRUM - TOOL - 0.30;
-    let tube = Shape::rod(Vec3::Z, core, half, 0.12).minus(Shape::rod(Vec3::Z, 0.45, 2.0 * half, 0.0));
+    let core = CORE;
+    let body = turning(Shape::rod(Vec3::Z, core, LONG, 0.12));
     let sockets = rows().map(|z| {
         Shape::limb(Vec3::X * (core - 0.1), Vec3::X * (core + 0.26), 0.62, 0.70)
             .at(Vec3::Z * z)
             .around(Vec3::Z, TIPS)
     });
-    vec![(tube, Paint::Coral), (Shape::union(sockets), Paint::Mustard)]
+    vec![(body, Paint::Coral), (Shape::union(sockets), Paint::Mustard)]
 }
 
 /// The tools of a drum as simple spikes with so many sides, for when nobody can see their atoms.
@@ -103,20 +114,13 @@ pub fn tools(sides: u32) -> impl Iterator<Item = Mesh> {
 /// A roller that takes molecules from the duct, axis along z. Its pockets are snug around a molecule lying along the
 /// axis.
 pub fn roller() -> Vec<(Shape, Paint)> {
-    let half = 0.5 * ROWS as f32 * ROW;
-    let tube = Shape::rod(Vec3::Z, DRUM - 0.02, half, 0.12).minus(Shape::rod(Vec3::Z, 1.25, 2.0 * half, 0.0));
+    let body = turning(Shape::rod(Vec3::Z, DRUM - 0.02, LONG, 0.12));
     let pockets = rows().map(|z| {
         let site = Shape::limb(v(POCKET, 0.0, z - 0.17), v(POCKET, 0.0, z + 0.17), 0.37, 0.37);
         let mouth = Shape::span(v(POCKET, -0.32, z - 0.46), v(DRUM + 0.5, 0.32, z + 0.46), 0.0);
         Shape::union([site, mouth]).around(Vec3::Z, TIPS)
     });
-    vec![(tube.minus(Shape::union(pockets)), Paint::Ivory)]
-}
-
-/// The shaft of a drum or a roller. It is held in the back wall.
-pub fn shaft() -> Vec<(Shape, Paint)> {
-    let reach = 0.5 * ROWS as f32 * ROW + 0.5;
-    vec![(Shape::rod(Vec3::Z, 0.30, reach, 0.08), Paint::Slate)]
+    vec![(body.minus(Shape::union(pockets)), Paint::Ivory)]
 }
 
 /// Half the depth of a bay.
@@ -175,11 +179,26 @@ mod tests {
 
     #[test]
     fn every_part_survives_carving() {
-        for part in [rotor, axle, drum, roller, shaft] {
+        for part in [rotor, axle, drum, roller] {
             for (shape, paint) in part() {
                 assert!(crate::crystal::carve(&shape, paint).len() > 100, "{paint:?} part has nearly no atoms");
             }
         }
+    }
+
+    /// Heat may not shake a drum any further than its tools can stand: that takes 35 newtons a metre, tools and all.
+    #[test]
+    fn drums_are_stiff_enough() {
+        use apm_core::{
+            beam::{Beam, Held, round},
+            joint::DIAMOND_MODULUS,
+        };
+        // Atoms reach a little further than their centres.
+        let radius = f64::from(CORE + 0.08) * 1e-9;
+        let length = f64::from(2.0 * (LONG + JOURNAL[0])) * 1e-9;
+        let drum = Beam { length, inertia: round(radius), modulus: DIAMOND_MODULUS, held: Held::AtBothEnds };
+        assert!(drum.stiffness() > 60.0, "{} N/m", drum.stiffness());
+        assert!(drum.wobble() < 0.01e-9, "{} m", drum.wobble());
     }
 
     #[test]

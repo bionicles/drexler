@@ -19,8 +19,8 @@ use apm_geom::{
     facet::Facet,
     machines::{DEPTH, HEIGHT, TABLE},
     mill::{
-        BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, POCKETS, ROTOR, ROTORS, ROW, ROWS, TALL, TIPS, TIPS_PER_BLOCK,
-        TOOL, rows,
+        BAY, DRUM, JOURNAL, LAYER, LAYERS, LONG, PITCH, POCKET, POCKETS, ROTOR, ROTORS, ROW, ROWS, TALL, TIPS,
+        TIPS_PER_BLOCK, TOOL, rows,
     },
 };
 use glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
@@ -701,7 +701,10 @@ impl<'w> Painter<'w> {
             let roll = -0.5 * PI - (since - 0.5) * STEP;
             let axis = Vec3::new(x, ROLLERS, 0.0);
             self.part_of_mill(mill, kit.roller, number + 8, turned(roll, axis));
-            self.part_of_mill(mill, kit.shaft, number + 9, Affine3A::from_translation(axis));
+            // Bearings on the back wall hold the drums and the roller. Those at the front are cut away, like the wall
+            // they stand on.
+            self.bearing(mill, x, [DRUMS, ROLLERS], number);
+            self.bearing(mill, x - 0.5 * PAIR, [DRUMS + 0.5 * LAYER; 2], number + 4);
 
             // Between two rollers, the floor of the duct.
             let right = if pair == 0 { END } else { x + PAIR - CLEAR };
@@ -716,6 +719,15 @@ impl<'w> Painter<'w> {
         self.solid(mill, kit.slab, Some(Paint::Ivory), 9999, lid);
     }
 
+    /// What holds the journals of everything that turns at `x`, with its axis at one of these heights.
+    fn bearing(&mut self, mill: &Mill, x: f32, heights: [f32; 2], number: u32) {
+        const HALF: f32 = JOURNAL[1] + 0.45;
+        let (wall, near) = (0.8 - 0.5 * DEPTH * BAY, -LONG - 0.5 * JOURNAL[0]);
+        let block =
+            span(Vec3::new(x - HALF, heights[0] - HALF, wall), Vec3::new(x + HALF, heights[1] + HALF, near));
+        self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), 30_000 + number, block);
+    }
+
     /// A drum whose tools look like the first of `tools` until they have met the block, and then like the second until
     /// they reach the top.
     fn drum(&mut self, mill: &Mill, x: f32, y: f32, number: u32, tools: [AtomsId; 2]) {
@@ -723,7 +735,6 @@ impl<'w> Painter<'w> {
         let axis = Vec3::new(x, y, 0.0);
         let (met, since) = mill.meets(x);
         let turn = -0.5 * PI + since * STEP;
-        self.part_of_mill(mill, kit.shaft, number + 1, Affine3A::from_translation(axis));
         let sharp = self.sharpness(mill, axis);
         if sharp < ATOMS_FROM {
             let mesh = kit.drum.meshes[usize::from(sharp < ROUGH_BELOW)];
