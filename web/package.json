@@ -1,0 +1,17 @@
+{
+  "name": "drexler-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "serve": "bun serve.ts",
+    "check": "tsc --noEmit && tsc --noEmit -p ../tools/e2e && bun test src",
+    "posters": "bun posters.ts",
+    "e2e": "bun ../tools/e2e/run.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "binaryen": "^132.0.0",
+    "typescript": "^5.9.0"
+  }
+}

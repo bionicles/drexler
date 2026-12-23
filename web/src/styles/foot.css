@@ -1,0 +1,87 @@
+/* The caption under the picture: the paper the picture fades into. */
+
+.foot {
+  display: none;
+  position: relative;
+  margin-top: auto;
+  padding: 6px var(--right) var(--bottom) var(--left);
+  background: var(--paper);
+  pointer-events: auto;
+}
+.foot::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: 56px;
+  background: linear-gradient(to top, var(--paper), transparent);
+  pointer-events: none;
+}
+[data-mode="intro"] #intro,
+[data-mode="tour"] #tour,
+[data-mode="ending"] #tour,
+[data-mode="workshop"] #workshop { display: block; }
+
+/* Before the tour */
+
+#intro h1 { font-size: clamp(29px, 8.6vw, 38px); letter-spacing: -0.01em; margin-bottom: 12px; }
+#intro > p { max-width: 58ch; color: var(--ink); }
+#notice { margin-top: 12px; padding-left: 12px; border-left: 3px solid var(--mustard); }
+#intro .source { margin-top: 14px; font-size: 13px; color: var(--quiet); }
+
+/* The button of the story: a big one, to be pressed. */
+#start { display: flex; align-items: center; gap: 16px; margin-top: 18px; text-align: left; }
+#start strong { display: block; font: 500 21px/1.25 var(--serif); }
+#start small { font-size: 14px; color: var(--quiet); }
+.push {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border: 2px solid var(--outline);
+  border-radius: 50%;
+  background: var(--coral);
+  color: var(--outline);
+  box-shadow: 0 5px 0 var(--outline);
+  transform: translateY(-5px);
+  transition: transform 0.12s, box-shadow 0.12s, background-color 0.3s;
+}
+.push svg { width: 36px; height: 36px; }
+#start:active .push { transform: none; box-shadow: 0 0 0 var(--outline); }
+#start:disabled { cursor: default; }
+#start:disabled .push { background: var(--line); }
+
+/* During the tour */
+
+.transport { display: grid; grid-template: "track track" auto "play tools" 58px / auto 1fr; align-items: center; }
+#play { grid-area: play; }
+.track { grid-area: track; }
+.tools { grid-area: tools; display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.tools .plain { margin-left: 10px; }
+
+/* After it */
+
+#ending { display: none; padding-bottom: 12px; }
+#ending h2 { font-size: 26px; }
+#ending p { margin: 6px 0 14px; }
+[data-mode="ending"] #ending { display: block; }
+[data-mode="ending"] #caption, [data-mode="ending"] #to-workshop, [data-picture="still"] [data-go="workshop"] { display: none; }
+
+@media (min-aspect-ratio: 1/1) {
+  .foot { padding-inline: max(var(--left), 50% - 620px) max(var(--right), 50% - 620px); }
+  /* Words on the left, the button on the right. */
+  #intro.foot { grid-template-columns: 1fr auto; column-gap: 40px; align-items: center; }
+  [data-mode="intro"] #intro { display: grid; }
+  #intro > * { grid-column: 1; }
+  #intro h1 { font-size: clamp(26px, 3.6vw, 48px); margin: 0; }
+  #intro > p { margin-top: 10px; }
+  #intro > #start { grid-area: 1 / 2 / span 4; margin: 0; }
+  .transport { grid-template: "play track tools" / auto 1fr auto; column-gap: 20px; }
+  #ending { text-align: center; }
+}
+
+@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
+  #intro > p { font-size: 14px; margin-top: 6px; }
+  #ending { display: none; }
+  [data-mode="ending"] #ending { display: flex; align-items: center; gap: 20px; padding-bottom: 4px; }
+  #ending p { flex: 1; margin: 0; text-align: left; }
+}

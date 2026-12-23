@@ -1,0 +1,98 @@
+// Free play: choose a product, look closer, and run the factory either way.
+
+import { find, make, write } from "./dom";
+import { settle } from "./ease";
+import type { Engine, Facts, Plan, Status } from "./engine";
+import { length } from "./format";
+import { PlanSheet } from "./sheets/plan";
+import type { Sheet } from "./sheets/sheet";
+
+/** How long the machines take to stop, start or turn round, s. */
+const TURNAROUND = 0.25;
+/** How quickly the magnification follows the slider, s. */
+const APPROACH = 0.25;
+/** Machines at rest still creep this fast, so that the engine knows which way they were going. */
+const CREEP = 1e-6;
+
+export class Workshop {
+  /** Position in `facts.styles` that the viewer has picked, if any. */
+  style: number | undefined;
+  running = true;
+  private product = 0;
+  private direction = 1;
+  /** Present speed: 1 forwards, -1 backwards, passing through 0. */
+  private speed = 1;
+  private magnification = 0;
+  private plan!: Plan;
+  private readonly planSheet: PlanSheet;
+  private readonly zoom = find<HTMLInputElement>("#zoom");
+  private readonly chamber = find("#chamber");
+  private readonly run = find("#run");
+
+  constructor(
+    public engine: Engine,
+    facts: Facts,
+    sheet: Sheet,
+    private readonly recentre: () => void,
+  ) {
+    this.planSheet = new PlanSheet(sheet, () => this.engine, facts.materials);
+    const products = find("#products");
+    products.append(
+      ...engine.products.map(({ name }, index) => {
+        const input = make("input", { type: "radio", name: "product", value: String(index) });
+        return make("label", {}, input, make("span", {}, name));
+      }),
+    );
+    products.addEventListener("change", (event) => this.choose(Number((event.target as HTMLInputElement).value)));
+    find<HTMLInputElement>("input", products).checked = true;
+
+    const styles = find<HTMLSelectElement>("#style");
+    styles.append(...facts.styles.map(({ name }, index) => make("option", { value: String(index) }, name)));
+    styles.addEventListener("change", () => (this.style = styles.selectedIndex));
+
+    find("#direction").addEventListener("change", (event) => {
+      this.direction = Number((event.target as HTMLInputElement).value);
+      if (!this.running) this.toggle();
+    });
+    this.zoom.addEventListener("input", () => this.describeZoom());
+    this.run.addEventListener("click", () => this.toggle());
+    find("#open-plan").addEventListener("click", () => sheet.toggle());
+    this.choose(0);
+    this.showRunning();
+  }
+
+  /** Draws the next frame, `dt` seconds on. */
+  draw(dt: number): Status {
+    const speed = this.direction * (this.running ? 1 : CREEP);
+    this.speed += (speed - this.speed) * settle(dt, TURNAROUND);
+    this.magnification += (this.zoom.valueAsNumber - this.magnification) * settle(dt, APPROACH);
+    return this.engine.workshop(this.product, this.speed * dt, this.magnification);
+  }
+
+  toggle(): void {
+    this.running = !this.running;
+    this.showRunning();
+  }
+
+  private choose(index: number): void {
+    this.product = index;
+    this.engine.app.restart_workshop();
+    this.plan = this.planSheet.choose(index);
+    this.zoom.max = String(this.engine.products[index]!.stages - 1);
+    this.zoom.value = "0";
+    this.describeZoom();
+    this.recentre();
+  }
+
+  private describeZoom(): void {
+    const { chamber } = this.plan.stages[Math.round(this.zoom.valueAsNumber)]!;
+    const text = `Chambers ${length(chamber[0])} long`;
+    write(this.chamber, text);
+    this.zoom.setAttribute("aria-valuetext", text);
+  }
+
+  private showRunning(): void {
+    this.run.setAttribute("aria-label", this.running ? "Pause" : "Run");
+    find("use", this.run).setAttribute("href", this.running ? "#i-pause" : "#i-play");
+  }
+}

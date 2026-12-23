@@ -1,0 +1,72 @@
+// "What's real?": every claim the tour makes, how well it is supported, and what is still missing.
+
+import { make } from "../dom";
+import type { Evidence, Gap } from "../engine";
+import type { Sheet } from "./sheet";
+
+/** Levels of support, strongest first: how full the mark is, and what the word means. */
+const LEVELS: Record<Evidence, [share: number, meaning: string]> = {
+  Demonstrated: [1, "Done in a laboratory or in industry."],
+  Calculated: [0.75, "Follows from established physics, and a test in our code reproduces it."],
+  Simulated: [0.5, "Computed here with a published model that has known limits."],
+  Assumed: [0.25, "Our own design choice. Plausible, but nobody has built it."],
+  Open: [0, "Not known. It needs research first."],
+};
+
+export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
+  const chapters = [...new Set(gaps.map((gap) => gap.chapter))];
+  sheet.page.replaceChildren(
+    make(
+      "p.lead",
+      {},
+      "Nobody has built this factory. The laws of motion and scaling behind it are solid, the chemistry has only begun to work, and some steps are still open questions. Here is each one.",
+    ),
+    make(
+      "dl.levels",
+      {},
+      ...(Object.keys(LEVELS) as Evidence[]).map((level) =>
+        make("div", {}, make("dt", {}, mark(level)), make("dd", {}, LEVELS[level][1])),
+      ),
+    ),
+    ...chapters.map((chapter) =>
+      make(
+        "section",
+        {},
+        make("h3", {}, chapter),
+        ...gaps.filter((gap) => gap.chapter === chapter).map(entry),
+      ),
+    ),
+    make(
+      "footer",
+      {},
+      make("p", {}, "After K. Eric Drexler, ", make("em", {}, "Radical Abundance"), " (2013), chapter 10."),
+      make("p", {}, make("a", { href: "https://github.com/bionicles/drexler" }, "Source code and calculations")),
+    ),
+  );
+}
+
+function entry(gap: Gap): HTMLElement {
+  return make(
+    "details",
+    {},
+    make("summary", {}, make("span.title", {}, gap.title), mark(gap.evidence)),
+    make(
+      "dl",
+      {},
+      make("dt", {}, "What you see"),
+      make("dd", {}, gap.shown),
+      make("dt", {}, "What is missing"),
+      make("dd", {}, gap.missing),
+      make("dt", {}, "What would settle it"),
+      make("dd", {}, gap.closes_with),
+    ),
+  );
+}
+
+/** A disc filled as far as the evidence goes, and the word for it. */
+function mark(level: Evidence): HTMLElement {
+  const disc = make("i", {});
+  const [share] = LEVELS[level];
+  if (share) disc.style.background = `conic-gradient(currentColor ${share}turn, transparent 0)`;
+  return make("span.mark", {}, disc, level);
+}

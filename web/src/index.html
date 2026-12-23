@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>A factory that makes a car in thirty seconds</title>
+<meta name="description" content="A narrated five-minute tour of the atomically precise car factory in K. Eric Drexler's Radical Abundance, from a garage-sized room down to single atoms.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#E1DBCE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151C24" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 27 27'%3E%3Crect width='27' height='27' rx='4' fill='%232F8F8B'/%3E%3Cpath d='M4 4h19v19H4zM10.3 4v19M4 10.3h6.3M4 16.7h6.3' fill='none' stroke='%23EDE6D8' stroke-width='1.8'/%3E%3C/svg%3E">
+<style>/* styles */</style>
+</head>
+<body data-mode="intro">
+
+<svg hidden>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M6.2 8.2A7 7 0 1 1 5 12.5M6 4.5v4h4"/></symbol>
+  <symbol id="i-captions" viewBox="0 0 24 24"><path d="M4 5.5h16v11h-9l-4 3v-3H4zM7.5 9.5h9M7.5 12.7h5.5"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15 9.2a4 4 0 0 1 0 5.6M17.5 6.7a7.5 7.5 0 0 1 0 10.6"/></symbol>
+  <symbol id="i-silence" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.7l4.6 4.6M20.1 9.7l-4.6 4.6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+</svg>
+
+<div id="picture">
+  <canvas id="canvas" tabindex="0" role="img" aria-label="The factory at work, drawn live. Arrow keys turn it, plus and minus move closer and away, zero returns."></canvas>
+</div>
+
+<main id="frame">
+  <header id="head">
+    <div id="label" class="tag">
+      <p id="place"></p>
+      <p id="scale"><i id="bar"></i><span id="size"></span></p>
+      <p id="rate"></p>
+      <p id="parallel"></p>
+      <p id="pace"></p>
+    </div>
+    <button id="open-truth" class="tag" aria-haspopup="dialog">What’s real?</button>
+  </header>
+
+  <section id="intro" class="foot" aria-labelledby="headline">
+    <h1 id="headline">A factory that makes a car in thirty seconds</h1>
+    <p>Come and see how it works, from a room the size of a garage down to single atoms. Nobody has built it yet. We show what is known, and what is still missing.</p>
+    <p id="notice" hidden></p>
+    <button id="start" disabled>
+      <span class="push"><svg><use href="#i-play"/></svg></span>
+      <span><strong>Start the tour</strong><small id="ready">Getting ready</small></span>
+    </button>
+    <p class="source">After <em>Radical Abundance</em> by K. Eric Drexler</p>
+  </section>
+
+  <section id="tour" class="foot" aria-label="Guided tour">
+    <ul id="legend" aria-label="Colours"></ul>
+    <div id="caption"></div>
+    <div id="ending">
+      <h2>Now it’s your turn</h2>
+      <p>Choose what to build, look inside at any size, and run it backwards.</p>
+      <button class="solid" data-go="workshop">Build something</button>
+    </div>
+    <div class="transport">
+      <button id="play" class="round"><svg><use href="#i-play"/></svg></button>
+      <div class="track">
+        <p class="now"><span id="chapter"></span><span id="time"></span></p>
+        <div id="scrubber" role="slider" tabindex="0" aria-label="Place in the tour" aria-valuemin="0"></div>
+      </div>
+      <div class="tools">
+        <button id="captions" class="icon" aria-label="Captions" aria-pressed="true"><svg><use href="#i-captions"/></svg></button>
+        <button id="sound" class="icon" aria-label="Sound" aria-pressed="true"><svg><use href="#i-sound"/></svg></button>
+        <button id="to-workshop" class="plain" data-go="workshop">Build something</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="workshop" class="foot" aria-label="Workshop">
+    <fieldset id="products"><legend>What to build</legend></fieldset>
+    <label class="magnify">
+      <span>Look closer</span><output id="chamber"></output>
+      <input id="zoom" type="range" min="0" max="13" step="0.01" value="0">
+    </label>
+    <div class="bench">
+      <button id="run" class="round"><svg><use href="#i-pause"/></svg></button>
+      <fieldset id="direction" class="switch">
+        <legend>Direction</legend>
+        <label><input type="radio" name="direction" value="1" checked><span>Build</span></label>
+        <label><input type="radio" name="direction" value="-1"><span>Recycle</span></label>
+      </fieldset>
+      <button id="open-plan" class="solid" aria-haspopup="dialog">The plan</button>
+    </div>
+    <div class="aside-row">
+      <button class="plain" data-go="tour">Back to the tour</button>
+      <label class="style">Drawn as <select id="style"></select></label>
+    </div>
+  </section>
+</main>
+
+<aside id="plan" class="sheet" role="dialog" aria-labelledby="plan-title" inert>
+  <header><h2 id="plan-title">The plan</h2><button class="icon close" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
+  <div class="page"></div>
+</aside>
+<aside id="truth" class="sheet" role="dialog" aria-labelledby="truth-title" inert>
+  <header><h2 id="truth-title">What’s real?</h2><button class="icon close" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
+  <div class="page"></div>
+</aside>
+
+<audio id="voice" preload="auto"></audio>
+<noscript>This page is a moving picture and needs JavaScript.</noscript>
+<script type="module" src="page.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+/* What is being said. Room is kept for the longest page, so that nothing moves when the page turns. */
+
+/* The key to the colours, right under the picture. */
+#legend { display: flex; flex-wrap: wrap; gap: 2px 16px; padding-bottom: 8px; font-size: 13px; line-height: 1.4; }
+#legend:empty, [data-mode="ending"] #legend { display: none; }
+#legend i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -0.5px; border: 1.2px solid var(--outline); border-radius: 50%; }
+
+#caption {
+  --size: clamp(18px, 5.6vw, 22px);
+  min-height: calc(3 * 1.36 * var(--size));
+  margin-bottom: 10px;
+  font: 400 var(--size)/1.36 var(--serif);
+}
+#caption p { text-wrap: pretty; animation: turn 0.25s ease-out; }
+/* Only the colour changes, never the weight, so words keep their places. */
+#caption span { color: var(--quiet); transition: color 0.12s; }
+#caption .said { color: var(--ink); }
+[data-quiet] #caption { display: none; }
+
+@keyframes turn { from { opacity: 0; } }
+
+@media (min-width: 700px) {
+  #caption { --size: 27px; min-height: calc(2 * 1.36 * var(--size)); }
+}
+@media (min-aspect-ratio: 1/1) {
+  #caption { --size: clamp(21px, 2vw, 27px); min-height: calc(2 * 1.36 * var(--size)); }
+  #legend { justify-content: center; }
+  #caption p { max-width: 34em; margin-inline: auto; text-align: center; text-wrap: balance; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
+  #caption { --size: 18px; min-height: calc(2 * 1.36 * var(--size)); margin-bottom: 6px; }
+}

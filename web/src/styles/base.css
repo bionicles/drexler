@@ -1,0 +1,107 @@
+/* Paper, ink and type. The palette is the picture's own: see crates/apm-render/src/theme.rs. */
+
+@property --paper { syntax: "<color>"; inherits: true; initial-value: #EDE6D8; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #232A33; }
+@property --quiet { syntax: "<color>"; inherits: true; initial-value: #63665F; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #C9C2B3; }
+
+:root {
+  color-scheme: light dark;
+  --paper: #EDE6D8;
+  --ink: #232A33;
+  /* Words not yet said, and small print. */
+  --quiet: #63665F;
+  --line: #C9C2B3;
+  --teal: #2F8F8B;
+  --coral: #DE6E58;
+  --mustard: #DDA63A;
+  /* Drawn round coloured things. */
+  --outline: #232A33;
+  --serif: "Iowan Old Style", ui-serif, "Palatino Linotype", Palatino, P052, "Noto Serif", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --change: 0.3s;
+  --left: max(20px, env(safe-area-inset-left));
+  --right: max(20px, env(safe-area-inset-right));
+  --bottom: max(14px, env(safe-area-inset-bottom));
+  transition: --paper var(--change), --ink var(--change), --quiet var(--change), --line var(--change);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1B232D;
+    --ink: #EDE6D8;
+    --quiet: #A3A49D;
+    --line: #3D4650;
+    --outline: #0B0F14;
+    --teal: #4FA9A3;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* Clipped rather than hidden, so that nothing, not even a script, can scroll the page. */
+html, body { height: 100%; overflow: clip; overscroll-behavior: none; }
+
+body {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.45 var(--sans);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+h1, h2, h3 { font-family: var(--serif); font-weight: 500; line-height: 1.15; text-wrap: balance; }
+p { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 0.2em; }
+fieldset { border: 0; min-width: 0; }
+ul { list-style: none; }
+
+/* Read aloud, not shown. */
+fieldset legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; border-radius: 4px; }
+
+button, select {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.icon[aria-pressed="false"] { color: var(--quiet); }
+
+.round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+}
+.round svg { width: 28px; height: 28px; }
+
+.plain, .solid { min-height: 44px; font-weight: 500; white-space: nowrap; }
+.plain { padding: 0 2px; text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 1.5px; text-underline-offset: 0.35em; }
+.solid { padding: 0 20px; border-radius: 22px; background: var(--ink); color: var(--paper); }
+
+@media (hover: hover) {
+  .plain:hover { text-decoration-color: currentColor; }
+  .icon:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}

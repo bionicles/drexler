@@ -1,0 +1,51 @@
+/* The timeline: a line of chapters. */
+
+.now { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; white-space: nowrap; color: var(--quiet); }
+#chapter { color: var(--ink); font-weight: 500; }
+#time { font-variant-numeric: tabular-nums; }
+
+#scrubber {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  min-height: 44px;
+  margin-top: -6px;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+.segment { flex: 1 1 0; min-width: 0; }
+.bar { height: 4px; border-radius: 1px; background: var(--line); overflow: hidden; transition: transform 0.15s; }
+.bar i { display: block; height: 100%; background: var(--ink); transform: scaleX(var(--done, 0)); transform-origin: left; }
+.name { display: none; }
+
+/* The knob */
+#scrubber::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22px;
+  width: 16px;
+  height: 16px;
+  margin: -8px;
+  border-radius: 50%;
+  background: var(--coral);
+  border: 1.5px solid var(--outline);
+  transform: translateX(var(--at, 0));
+  transition: width 0.15s, height 0.15s, margin 0.15s;
+}
+#scrubber:focus-visible { outline: none; }
+#scrubber:focus-visible::after { outline: 2px solid var(--teal); outline-offset: 3px; }
+#scrubber.held::after { width: 24px; height: 24px; margin: -12px; }
+#scrubber.held .bar { transform: scaleY(1.75); }
+
+@container (min-width: 1100px) {
+  /* Room for the names of all chapters, so only the time stands apart. */
+  .track { display: flex; flex-direction: row-reverse; gap: 18px; }
+  #chapter { display: none; }
+  #time { padding-top: 12px; }
+  #scrubber { flex: 1; min-height: 64px; margin: 0; align-items: flex-start; padding-top: 20px; }
+  .segment { min-width: 68px; }
+  .name { display: block; margin-top: 8px; font-size: 12px; line-height: 1.25; color: var(--quiet); }
+  .current .name { color: var(--ink); }
+}

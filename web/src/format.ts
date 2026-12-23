@@ -1,0 +1,102 @@
+// Numbers and units in words people use.
+
+const LOCALE = "en-GB";
+const STEPS: [number, string][] = [
+  [1e12, "trillion"],
+  [1e9, "billion"],
+  [1e6, "million"],
+];
+
+/** A number with at most `digits` significant digits: 0.0123, 4.5, 27, 1,100. */
+export function rounded(value: number, digits = 2): string {
+  return value.toLocaleString(LOCALE, { maximumSignificantDigits: digits });
+}
+
+/** Any amount in words: "81", "6,561", "3.5 billion", "1.1 million billion". */
+export function count(value: number, digits = 2): string {
+  if (value < 999_500) return value < 100 ? rounded(value, digits) : Math.round(value).toLocaleString(LOCALE);
+  // Past a thousand trillion the usual names mean little, so count in billions of billions.
+  if (value >= 1e15) return `${count(value / 1e9, digits)} billion`;
+  const [size, name] = STEPS.find(([size]) => value >= 0.9995 * size)!;
+  return `${rounded(value / size, digits)} ${name}`;
+}
+
+const LENGTHS: [number, string][] = [
+  [1, "m"],
+  [1e-2, "cm"],
+  [1e-3, "mm"],
+  [1e-6, "micron"],
+  [0, "nanometre"],
+];
+
+/** A length: "6.4 m", "24 cm", "5 microns", "0.2 nanometres". */
+export function length(metres: number, digits = 2): string {
+  const [size, name] = LENGTHS.find(([size]) => metres >= 0.9995 * size)!;
+  const amount = rounded(metres / (size || 1e-9), digits);
+  const plural = name.length > 2 && amount !== "1" ? "s" : "";
+  return `${amount} ${name}${plural}`;
+}
+
+/** The longest round length (1, 2 or 5 of something) that fits in `room` pixels. */
+export function scaleBar(metresPerPixel: number, room: number): { pixels: number; label: string } {
+  const most = metresPerPixel * room;
+  const decade = 10 ** Math.floor(Math.log10(most));
+  const metres = decade * (most >= 5 * decade ? 5 : most >= 2 * decade ? 2 : 1);
+  return { pixels: metres / metresPerPixel, label: length(metres, 1) };
+}
+
+/** How fast the clock runs, given real seconds per second of watching. Negative runs backwards. */
+export function pace(clock: number): string {
+  const speed = Math.abs(clock);
+  const words =
+    speed > 1.05
+      ? `${rounded(speed)} times real time`
+      : speed > 0.95
+        ? "real time"
+        : `slowed ${count(Number((1 / speed).toPrecision(2)))} times`;
+  return clock < 0 ? `backwards, ${words}` : words;
+}
+
+/** How often something happens. */
+export function rate(hertz: number): string {
+  if (hertz < 1) return `one cycle every ${rounded(1 / hertz)} seconds`;
+  return `${count(Number(hertz.toPrecision(2)))} cycles a second`;
+}
+
+/** A length of time: "45 seconds", "2 minutes 5 seconds", "390 trillion years". */
+export function duration(seconds: number): string {
+  const YEAR = 365.25 * 86400;
+  if (seconds >= YEAR) return `${count(seconds / YEAR)} years`;
+  if (seconds < 90) return `${rounded(seconds)} seconds`;
+  const [minutes, rest] = [Math.floor(seconds / 60), Math.round(seconds % 60)];
+  return `${plural(minutes, "minute")}${rest ? ` ${plural(rest, "second")}` : ""}`;
+}
+
+export function mass(kilograms: number): string {
+  if (kilograms >= 1) return `${rounded(kilograms, 3)} kg`;
+  return kilograms >= 1e-3 ? `${rounded(kilograms * 1e3)} g` : `${rounded(kilograms * 1e6)} mg`;
+}
+
+export function percent(share: number): string {
+  return `${rounded(share * 100)} %`;
+}
+
+/** A place on the clock: 1:24. */
+export function timecode(seconds: number): string {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+/** The same place, for reading aloud: "1 minute 24 seconds". */
+export function spokenTime(seconds: number): string {
+  const whole = Math.floor(seconds);
+  return whole < 60 ? plural(whole, "second") : `${plural(Math.floor(whole / 60), "minute")} ${plural(whole % 60, "second")}`;
+}
+
+export function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function plural(amount: number, unit: string): string {
+  return `${amount} ${unit}${amount === 1 ? "" : "s"}`;
+}

@@ -1,0 +1,190 @@
+// The simulation, with its JSON answers given types. Everything drawn or calculated happens there.
+
+import init, { App, facts as factsJson } from "../pkg/apm_web.js";
+
+/** Written into the script by build.ts. */
+declare const ASSETS: Record<"wasm" | "library" | "narration", { url: string; size: number }>;
+
+export const NARRATION = ASSETS.narration.url;
+
+/** Facts about the current view (`Status` in apm-scene). */
+export interface Status {
+  /** Real width of the scene at the point of focus, m. */
+  view_width: number;
+  place: string;
+  /** Cycles per second of one arm or mechanism, in real time. */
+  hertz: number | null;
+  parallel: number | null;
+  /** Real seconds that pass per second of watching. */
+  clock: number;
+  /** Drawing style this moment asks for. */
+  style: string | null;
+  /** Paint name and meaning. */
+  legend: [string, string][];
+}
+
+export type Word = [text: string, start: number, end: number];
+export interface Line {
+  id: string;
+  start: number;
+  end: number;
+  words: Word[];
+}
+export interface Chapter {
+  id: string;
+  title: string;
+  start: number;
+  lines: Line[];
+}
+export interface Timeline {
+  duration: number;
+  voiced: boolean;
+  chapters: Chapter[];
+}
+
+export type Evidence = "Demonstrated" | "Calculated" | "Simulated" | "Assumed" | "Open";
+export interface Gap {
+  title: string;
+  chapter: string;
+  evidence: Evidence;
+  shown: string;
+  missing: string;
+  closes_with: string;
+}
+
+export interface Material {
+  id: string;
+  name: string;
+  role: string;
+  /** Usual share that is solid. */
+  fill: number;
+}
+
+/** Things that never change. */
+export interface Facts {
+  styles: { id: string; name: string }[];
+  materials: Material[];
+  gaps: Gap[];
+  timeline: Timeline;
+  /** Colours of the paints in the picture, for legends. */
+  paints: { name: string; light: string; dark: string }[];
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  /** Longest side, m. */
+  length: number;
+  stages: number;
+}
+
+/** Energy per kilogram, J. */
+export interface Energy {
+  bonding: number;
+  purification: number;
+  motion: number;
+}
+
+/** One material of a product, at the fill used. */
+export interface MaterialLine {
+  material: string;
+  name: string;
+  mass: number;
+  blocks: number;
+  fill: number;
+  /** kg/m³. */
+  density: number;
+  /** Stiffness, Pa. */
+  modulus: number;
+  strength: number;
+}
+
+/** What it takes to make a product (`BuildPlan` in apm-core). */
+export interface Plan {
+  stages: { chamber: [number, number, number]; arm_hz: number; chambers: number }[];
+  materials: MaterialLine[];
+  feedstock: { element: string; mass: number; source: string }[];
+  mass: number;
+  atoms: number;
+  blocks: number;
+  latency: number;
+  one_tip_years: number;
+  energy: Energy;
+  energy_total: number;
+  mill_power: number;
+  recycling: { blocks: number; molecules: number; energy: number; virgin_energy: number };
+}
+
+/** Shadow map side, texels. */
+const SHADOWS = 2048;
+
+/** The biggest file. Asked for at once, so that it arrives alongside everything else. */
+const library = "gpu" in navigator ? fetch(ASSETS.library.url) : undefined;
+// Whoever needs it will hear about a failure; until then it is not an accident.
+library?.catch(() => undefined);
+
+/** Starts the calculating half, which works in every browser. */
+export async function loadFacts(): Promise<Facts> {
+  const wasm = unpacked(await fetch(ASSETS.wasm.url));
+  await init({ module_or_path: new Response(wasm, { headers: { "Content-Type": "application/wasm" } }) });
+  // Apostrophes in the engine's texts are typewriter ones; print them properly.
+  return JSON.parse(factsJson().replaceAll("'", "’")) as Facts;
+}
+
+/** The drawing half, which needs WebGPU. */
+export class Engine {
+  readonly products: Product[];
+
+  private constructor(readonly app: App) {
+    this.products = JSON.parse(app.products()) as Product[];
+  }
+
+  /** Fetches the geometry and starts drawing. `progress` hears how much has arrived, 0 to 1. */
+  static async start(canvas: HTMLCanvasElement, progress: (share: number) => void): Promise<Engine> {
+    // Its contents can be read only once, so a second start asks again. The browser will have kept it.
+    let response = await library!;
+    if (response.bodyUsed) response = await fetch(ASSETS.library.url);
+    let received = 0;
+    const counted = response.body!.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          received += chunk.length;
+          progress(received / ASSETS.library.size);
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    const bytes = await new Response(unpacked(new Response(counted))).arrayBuffer();
+    return new Engine(await App.create(canvas, new Uint8Array(bytes), SHADOWS));
+  }
+
+  /** True once the system has taken the graphics device away, as phones do in the background. */
+  get lost(): boolean {
+    return this.app.is_lost();
+  }
+
+  /** Draws the moment `t` of the tour. */
+  story(t: number): Status {
+    return JSON.parse(this.app.draw_story(t, wall())) as Status;
+  }
+
+  /** Draws free play after `seconds` more of watching; negative seconds take things apart. */
+  workshop(product: number, seconds: number, zoom: number): Status {
+    return JSON.parse(this.app.draw_workshop(product, seconds, zoom, wall())) as Status;
+  }
+
+  /** Plans a build. `fills` holds one number per material. NaN means the usual, here as for speed and block size. */
+  plan(product: number, fills: Float64Array): Plan {
+    return JSON.parse(this.app.plan(product, NaN, NaN, fills)) as Plan;
+  }
+}
+
+/** Atoms jiggle by this clock, s, even while the story stands still. */
+function wall(): number {
+  return performance.now() / 1000;
+}
+
+function unpacked(response: Response): ReadableStream<Uint8Array> {
+  if (!response.ok || !response.body) throw new Error(`could not fetch ${response.url} (${response.status})`);
+  return response.body.pipeThrough(new DecompressionStream("gzip"));
+}

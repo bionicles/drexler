@@ -1,0 +1,112 @@
+// Photographs the page in every state worth looking at.
+
+import type { Browser } from "./chrome";
+import { SCREENS, Visit, type ScreenName } from "./visit";
+
+/** Puts the page into a state. */
+type Scene = (visit: Visit) => Promise<void>;
+
+/** Keys leave a focus ring behind, which most people never see. */
+const BLUR = `document.activeElement.blur()`;
+
+const tour =
+  (t: number): Scene =>
+  async (visit) => {
+    await visit.goTo(t);
+    await visit.tab.run(BLUR);
+  };
+const workshop =
+  (...steps: string[]): Scene =>
+  async (visit) => {
+    await visit.goTo(0);
+    await visit.click("#to-workshop");
+    for (const step of steps) await visit.tab.run(step);
+    await Bun.sleep(3500);
+  };
+const slide = (selector: string, value: number) =>
+  `{ const slider = document.querySelector(${JSON.stringify(selector)}); slider.value = ${value}; slider.dispatchEvent(new Event("input", { bubbles: true })); }`;
+
+const product = (index: number) => `document.querySelectorAll("#products input")[${index}].click()`;
+const style = (index: number) =>
+  `{ const styles = document.querySelector("#style"); styles.selectedIndex = ${index}; styles.dispatchEvent(new Event("change")); }`;
+
+export const SCENES: Record<string, Scene> = {
+  intro: () => Bun.sleep(1300),
+  t10: tour(10),
+  t45: tour(45),
+  t65: tour(65),
+  t90: tour(90),
+  t105: tour(105),
+  t125: tour(125),
+  t165: tour(165),
+  t180: tour(180),
+  t185: tour(185),
+  t195: tour(195),
+  t200: tour(200),
+  t235: tour(235),
+  t255: tour(255),
+  t280: tour(280),
+  ending: async (visit) => {
+    await visit.goTo(0);
+    await visit.key("End");
+    await visit.tab.run(BLUR);
+    await visit.settle();
+  },
+  workshop: workshop(),
+  deep: workshop(slide("#zoom", 5)),
+  recycle: workshop(`document.querySelectorAll("#direction input")[1].click()`),
+  drone: workshop(product(1)),
+  cabin: workshop(product(2)),
+  rocket: workshop(product(3)),
+  factory: workshop(product(4)),
+  studio: workshop(style(1)),
+  electron: workshop(style(2)),
+  blueprint: workshop(style(3)),
+  // The next one also puts the first product and style back.
+  plan: workshop(
+    product(0),
+    style(0),
+    `document.querySelector("#open-plan").click()`),
+  mixer: workshop(
+    `document.querySelector("#open-plan").click()`,
+    `document.querySelector(".mixer details").open = true`,
+    slide(".mixer details input", 0.12),
+    `document.querySelector(".mixer").scrollIntoView()`,
+  ),
+  energy: workshop(
+    `document.querySelector("#open-plan").click()`,
+    `document.querySelector("#plan .shares").closest("section").scrollIntoView()`,
+  ),
+  truth: async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.settle();
+  },
+  gap: async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.tab.run(`{ const gap = document.querySelectorAll("#truth details")[5]; gap.open = true; gap.scrollIntoView(); }`);
+    await visit.settle();
+  },
+};
+
+/** Takes the chosen scenes on the chosen screens, in both colour schemes unless one is named. */
+export async function shots(browser: Browser, url: string, folder: string, choice: Record<string, string>): Promise<void> {
+  const pick = <T extends string>(list: string | undefined, all: T[]) => (list ? (list.split(",") as T[]) : all);
+  const schemes = pick(choice.scheme, ["light", "dark"]);
+  for (const screen of pick(choice.screens, Object.keys(SCREENS) as ScreenName[])) {
+    for (const scheme of schemes) {
+      const visit = await Visit.open(browser, url, { screen: SCREENS[screen], dark: scheme === "dark" });
+      for (const scene of pick(choice.scenes, Object.keys(SCENES))) {
+        if ((await visit.mode()) === "workshop") await visit.click("#workshop [data-go=tour]");
+        await visit.tab.run(`document.querySelector(".sheet:not([inert]) .close")?.click()`);
+        await SCENES[scene]!(visit);
+        const path = `${folder}/${screen}-${scheme}-${scene}.png`;
+        await visit.tab.photograph(path);
+        console.log(path);
+      }
+      for (const error of visit.tab.errors) console.log(`  ${screen} ${scheme}: ${error}`);
+      await visit.close();
+    }
+  }
+}

@@ -1,0 +1,97 @@
+/* Notes: from the bottom on phones, from the side on wide screens. */
+
+.sheet {
+  position: absolute;
+  inset: auto 0 0;
+  height: min(66dvh, 620px);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -6px 24px rgb(0 0 0 / 0.14);
+  transform: translateY(var(--pulled, 0));
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.3, 1), visibility 0s;
+}
+.sheet.held { transition: none; }
+.sheet[inert] { transform: translateY(105%); visibility: hidden; transition-delay: 0s, 0.32s; }
+
+.sheet header { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 12px max(10px, env(safe-area-inset-right)) 4px 20px; touch-action: none; }
+.sheet header::before { content: ""; position: absolute; top: 7px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: var(--line); }
+.sheet h2 { font-size: 24px; }
+.page { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding: 4px var(--right) calc(24px + env(safe-area-inset-bottom)) 20px; }
+.page h3 { font-size: 19px; margin: 26px 0 8px; }
+.page section > p, .lead { max-width: 60ch; }
+.page small { display: block; font-size: 13px; color: var(--quiet); font-weight: 400; }
+.page footer { margin-top: 30px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.page footer a { display: inline-block; padding: 10px 0; }
+
+/* Lines that open */
+.page details { border-top: 1px solid var(--line); }
+.page details:last-of-type { border-bottom: 1px solid var(--line); }
+.page summary { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 11px 0; cursor: pointer; list-style: none; }
+.page summary::-webkit-details-marker { display: none; }
+.title { font-weight: 500; }
+.page details[open] > summary .title { text-decoration: underline; text-decoration-color: var(--coral); text-decoration-thickness: 2px; text-underline-offset: 0.3em; }
+.page details dt { font-size: 13px; color: var(--quiet); }
+.page details dd { margin-bottom: 10px; }
+
+/* What's real? */
+.levels { margin-top: 16px; font-size: 14px; }
+.levels div { display: grid; grid-template-columns: 118px 1fr; gap: 8px; padding: 3px 0; }
+.levels dd { color: var(--quiet); }
+.mark { flex: none; font-size: 14px; white-space: nowrap; }
+.mark i {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 7px;
+  vertical-align: -1.5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+/* The plan */
+.page .product { margin-top: 2px; font-size: 17px; }
+.figures { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; margin-top: 10px; }
+.figures dt { font-size: 13px; color: var(--quiet); }
+.figures dd { font: 500 21px/1.2 var(--serif); }
+.figures small { margin-top: 3px; font: 13px/1.35 var(--sans); }
+.aside { margin-top: 18px; padding-left: 14px; border-left: 3px solid var(--mustard); }
+
+.mixer { margin-top: 12px; }
+.mixer label { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px; font-variant-numeric: tabular-nums; }
+.mixer output { min-width: 78px; text-align: right; }
+.mass, .amount { font-variant-numeric: tabular-nums; }
+.properties { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+
+.shares { display: flex; gap: 2px; height: 14px; margin: 12px 0 8px; }
+.shares i { min-width: 2px; }
+.uses li { display: flex; align-items: baseline; gap: 9px; padding: 3px 0; }
+.uses i { width: 11px; height: 11px; }
+.uses b { margin-left: auto; font-weight: 500; }
+i.bonding { background: var(--coral); }
+i.purification { background: var(--mustard); }
+i.motion { background: var(--teal); }
+
+.page table { width: 100%; border-collapse: collapse; }
+.page th { font-weight: 500; text-align: left; }
+.page th, .page td { padding: 6px 12px 6px 0; vertical-align: baseline; }
+.page td { color: var(--quiet); }
+.page .amount { padding-right: 0; text-align: right; color: var(--ink); white-space: nowrap; }
+
+@media (min-aspect-ratio: 1/1) {
+  :root { --side: clamp(330px, 34vw, 430px); }
+  .sheet { inset: 0 0 0 auto; width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+  .sheet[inert] { transform: translateX(100%); }
+  .sheet header { padding-top: max(10px, env(safe-area-inset-top)); touch-action: auto; }
+  .sheet header::before { display: none; }
+  /* The picture makes room, so nothing in it hides behind the notes. */
+  [data-sheet] #picture, [data-sheet] #frame { right: var(--side); --right: 20px; }
+}
+@container (max-width: 640px) {
+  /* What is left beside the notes on a small wide screen has room for the essentials only. */
+  @media (min-aspect-ratio: 1/1) {
+    [data-sheet] .tools, [data-sheet] .aside-row, [data-sheet] .bench .solid, [data-sheet] .magnify span { display: none; }
+  }
+}
