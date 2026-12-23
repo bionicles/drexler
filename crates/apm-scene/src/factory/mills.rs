@@ -13,7 +13,7 @@ use std::{
     sync::LazyLock,
 };
 
-use apm_core::line;
+use apm_core::{line, schedule::EXIT_AT};
 use apm_geom::{
     Paint,
     facet::Facet,
@@ -53,9 +53,11 @@ const DUCT: [f32; 2] = [6.75, 0.4];
 const LEVEL: f32 = 20.0;
 /// Where the belt ends and the table begins.
 const END: f32 = -0.5 * BAY;
+/// Where the middle of a block is when it is handed on.
+const HANDED_ON: f32 = EXIT_AT as f32 * BAY;
 /// Where the belt begins.
 const START: f32 = FIRST - 1.6 * PAIR;
-/// Half the size of a finished block along the belt and across it.
+/// Half the size of a finished block along the belt and across it. Those for the car are smaller by a few atoms, no more.
 const HALF: Vec2 = Vec2::new(15.1, 6.75);
 /// A plate of the belt: half its size. They are about twice the pitch apart.
 const PLATE: Vec3 = Vec3::new(1.85, 0.25, 1.6);
@@ -107,8 +109,8 @@ const LOOSE: f32 = 0.0080;
 const ATOMS_FROM: f32 = 7.0;
 /// Below this, those solids are rough ones.
 const ROUGH_BELOW: f32 = 3.2;
-/// Below this, molecules are left out.
-const MOLECULES_FROM: f32 = 5.0;
+/// Between these, molecules grow from nothing to their full size. Below, there are none.
+const MOLECULES_FROM: [f32; 2] = [4.0, 7.0];
 /// How many bays to the left of the eye a mill begins to fade into haze, and how many away it is lost.
 const FADE: [f32; 2] = [4.0, 6.5];
 
@@ -181,6 +183,8 @@ pub fn met(beats: f64, x: f32) -> f64 {
 pub(super) struct OnBelt {
     /// Where its middle is, along the belt.
     x: f32,
+    /// Half its size when it is finished.
+    half: Vec3,
     /// The middle of its bottom.
     pose: Affine3A,
     paint: Paint,
@@ -432,7 +436,7 @@ impl<'w> Painter<'w> {
         let reach = |pick: fn(f32, f32) -> f32| across.iter().flatten().copied().fold(0.0, pick);
         let place = |x: f32| (x - at.x) / row.bay.axes().x * BAY;
         let ends = [place(reach(f32::min)), place(reach(f32::max))];
-        [ends[0].min(ends[1]), ends[0].max(ends[1])].map(|x| x.clamp(INLET, 0.5 * BAY))
+        [ends[0].min(ends[1]), ends[0].max(ends[1])].map(|x| x.clamp(INLET, HANDED_ON))
     }
 
     /// Where along the mill the middle of the picture is, at the depth of `at`.
@@ -520,6 +524,13 @@ impl<'w> Painter<'w> {
         self.gather(atoms, instances);
     }
 
+    /// Draws molecules, each with its number. How large depends on how many pixels a nanometre covers.
+    fn molecules(&mut self, mill: &Mill, atoms: AtomsId, sharp: f32, poses: Vec<(u32, Affine3A)>) {
+        let size = Vec3::splat(ramp(MOLECULES_FROM[0], MOLECULES_FROM[1], sharp).max(1e-3));
+        let grown = poses.into_iter().map(|(number, pose)| (number, pose * Affine3A::from_scale(size)));
+        self.group(mill, atoms, grown, LOOSE);
+    }
+
     /// Draws a machine part: its atoms from near, and a solid of the same shape from afar.
     fn part_of_mill(&mut self, mill: &Mill, part: Part, number: u32, pose: Affine3A) {
         match self.sharpness(mill, pose.translation.into()) {
@@ -543,30 +554,34 @@ impl<'w> Painter<'w> {
             if x - HALF.x > high || (made - block as f64) > 1.0 {
                 continue;
             }
-            let Work::Cube { paint, .. } = work(block) else { continue };
+            let Work::Cube { half, paint, .. } = work(block) else { continue };
+            // Every block is as thick as the place it is for. If that is less than usual, the last drums do not reach it.
+            let half = Vec3::new(HALF.x, half.y * super::RATIO as f32 * BAY, HALF.y);
+            let wanted = (2.0 * half.y / LAYER).round().min(LAYERS as f32);
             // Drums that it has passed, and the one that it is passing.
-            let rear = x - HALF.x;
-            let layers = ((rear - FIRST - EDGE) / PAIR + 1.0).floor().clamp(0.0, LAYERS as f32);
+            let rear = x - half.x;
+            let layers = ((rear - FIRST - EDGE) / PAIR + 1.0).floor().clamp(0.0, wanted);
+            let is_done = layers >= wanted;
             let (height, slope) = belt(x);
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0));
             let number = 100 + 4 * block.rem_euclid(1024) as u32;
-            let thick = layers * LAYER + 0.03;
+            let thick = if is_done { 2.0 * half.y } else { layers * LAYER + 0.03 };
             if layers > 0.0 {
-                let whole = span(Vec3::new(-HALF.x, 0.0, -HALF.y), Vec3::new(HALF.x, thick, HALF.y));
+                let whole = span(Vec3::new(-half.x, 0.0, -half.z), Vec3::new(half.x, thick, half.z));
                 self.solid(mill, slab, Some(paint), number, pose * whole);
             }
             let at = FIRST + EDGE + PAIR * layers - x;
-            self.on_belt.push(OnBelt { x, pose, paint, top: thick, step: x + at });
-            if self.heat > 0.0 && layers < LAYERS as f32 {
-                self.warmth(mill, pose, at, thick, number);
+            self.on_belt.push(OnBelt { x, half, pose, paint, top: thick, step: x + at });
+            if self.heat > 0.0 && !is_done {
+                self.warmth(mill, pose, half, at, thick, number);
             }
-            if layers < LAYERS as f32 && at < HALF.x {
+            if !is_done && at < half.x {
                 let low = if layers > 0.0 { thick - 0.1 } else { 0.0 };
-                let layer = span(Vec3::new(at, low, -HALF.y), Vec3::new(HALF.x, thick + LAYER, HALF.y));
+                let layer = span(Vec3::new(at, low, -half.z), Vec3::new(half.x, thick + LAYER, half.z));
                 self.solid(mill, slab, Some(paint), number, pose * layer);
             }
-            // On the table, a pusher takes over from the belt.
-            let up = ramp(END, END + 1.2, rear) * (1.0 - ramp(0.95, 1.0, (made - block as f64) as f32));
+            // On the table, a pusher takes over from the belt. It lets go before it gets to the ledge.
+            let up = ramp(END, END + 1.2, rear) * (1.0 - ramp(0.78, 0.86, (made - block as f64) as f32));
             let near = mill.row.near;
             let bay = Place { number: mill.row.bay.number.wrapping_add(31), ..mill.row.bay };
             self.pusher(&bay, block.rem_euclid(4) as u32, Vec2::X * (rear / BAY), up, width, |part| {
@@ -577,20 +592,20 @@ impl<'w> Painter<'w> {
 
     /// The heat of the bonds that were just made: at its strongest where the layer begins, `at` along the block, and
     /// spreading from there.
-    fn warmth(&mut self, mill: &Mill, pose: Affine3A, at: f32, thick: f32, number: u32) {
+    fn warmth(&mut self, mill: &Mill, pose: Affine3A, half: Vec3, at: f32, thick: f32, number: u32) {
         const STRIPE: f32 = 1.3;
         let front = mill.put(pose);
         for n in 0..9 {
             let from = at - 0.4 + n as f32 * STRIPE;
-            let (low, high) = (from.max(-HALF.x), (from + STRIPE).min(HALF.x));
+            let (low, high) = (from.max(-half.x), (from + STRIPE).min(half.x));
             if low >= high {
                 continue;
             }
             let hot = self.heat * (-(n as f32) * STRIPE / 4.5).exp();
             let deep = 0.35 + 0.5 * n as f32 * STRIPE;
             let skin = span(
-                Vec3::new(low, (thick - deep).max(0.0), -HALF.y),
-                Vec3::new(high, thick + LAYER + 0.02, HALF.y + 0.02),
+                Vec3::new(low, (thick - deep).max(0.0), -half.z),
+                Vec3::new(high, thick + LAYER + 0.02, half.z + 0.02),
             );
             let tag = mill.number.wrapping_mul(8191).wrapping_add(number);
             let haze = self.misty(mill.row, pose.translation.x);
@@ -796,9 +811,9 @@ impl<'w> Painter<'w> {
     /// block. None between two blocks.
     fn site(&self, x: f32, z: f32, age: f32) -> Option<(Affine3A, Paint)> {
         let at = x + age * PITCH;
-        let block = self.on_belt.iter().find(|block| (at - block.x).abs() < HALF.x - PATCH)?;
+        let block = self.on_belt.iter().find(|block| (at - block.x).abs() < block.half.x - PATCH)?;
         // The atom that is nearest to where the tool comes down.
-        let corner = Vec2::new(HALF.x, HALF.y);
+        let corner = Vec2::new(block.half.x, block.half.z);
         let wanted = Vec2::new(at - block.x, z) - corner;
         let cell = TOP.cell;
         let near = |atom: &Vec2| {
@@ -823,7 +838,8 @@ impl<'w> Painter<'w> {
     /// The molecules on their way to the rollers: along the duct, into a pocket, and down to the drum.
     fn supply(&mut self, mill: &Mill) {
         let [low, high] = self.in_view(mill.row);
-        if !mill.is_front || self.sharpness(mill, Vec3::new(0.5 * (low + high), ROLLERS, 0.0)) < MOLECULES_FROM {
+        let sharp = self.sharpness(mill, Vec3::new(0.5 * (low + high), ROLLERS, 0.0));
+        if !mill.is_front || sharp <= MOLECULES_FROM[0] {
             return;
         }
         let beats = mill.beats.rem_euclid(1e5) as f32;
@@ -851,7 +867,7 @@ impl<'w> Painter<'w> {
                 }
             }
         }
-        self.group(mill, self.kits.mill.acetylene, poses, LOOSE);
+        self.molecules(mill, self.kits.mill.acetylene, sharp, poses);
     }
 
     /// The hydrogen that the first drum of a pair took off. At the top, tools of neighbouring rows let go of theirs, two
@@ -862,7 +878,8 @@ impl<'w> Painter<'w> {
         const PACE: f32 = 2.3;
         let x = placer(pair) - 0.5 * PAIR;
         let top = Vec3::new(x, DRUMS + 0.5 * LAYER + DRUM, 0.0);
-        if !mill.is_front || self.sharpness(mill, top) < MOLECULES_FROM {
+        let sharp = self.sharpness(mill, top);
+        if !mill.is_front || sharp <= MOLECULES_FROM[0] {
             return;
         }
         // Half a beat after others met the block, tools are at the top.
@@ -880,7 +897,7 @@ impl<'w> Painter<'w> {
                 (seed, Affine3A::from_rotation_translation(tumble(seed, beats), top + away + wander))
             })
             .collect();
-        self.group(mill, self.kits.mill.hydrogen, poses, LOOSE);
+        self.molecules(mill, self.kits.mill.hydrogen, sharp, poses);
     }
 
     /// The sorting rotors, and the gas on both sides of them.
@@ -902,15 +919,15 @@ impl<'w> Painter<'w> {
                 self.part_of_mill(mill, kit.axle, number + 10 + n, Affine3A::from_translation(axis));
             }
         }
-        if self.sharpness(mill, Vec3::new(PURE, 0.0, 5.0)) < MOLECULES_FROM {
-            return;
+        let sharp = self.sharpness(mill, Vec3::new(PURE, 0.0, 5.0));
+        if sharp > MOLECULES_FROM[0] {
+            self.raw(mill, sharp, beats);
+            self.sorted(mill, sharp, beats);
         }
-        self.raw(mill, beats);
-        self.sorted(mill, beats);
     }
 
     /// Gas that is just wandering about.
-    fn raw(&mut self, mill: &Mill, beats: f32) {
+    fn raw(&mut self, mill: &Mill, sharp: f32, beats: f32) {
         /// Room for a molecule and its wandering, nm.
         const REACH: f32 = 0.7;
         let radius = REACH * mill.row.bay.scale / BAY;
@@ -923,12 +940,12 @@ impl<'w> Painter<'w> {
         }
         let kit = self.kits.mill;
         for (kind, poses) in [kit.acetylene].into_iter().chain(kit.impurities).zip(crowd) {
-            self.group(mill, kind, poses, LOOSE);
+            self.molecules(mill, kind, sharp, poses);
         }
     }
 
     /// The molecules that go all the way through the rotors: one a beat for each.
-    fn sorted(&mut self, mill: &Mill, beats: f32) {
+    fn sorted(&mut self, mill: &Mill, sharp: f32, beats: f32) {
         let way = BULKHEADS as f32 * (RIDE + DRIFT);
         let poses: Vec<_> = ROTORS
             .into_iter()
@@ -942,7 +959,7 @@ impl<'w> Painter<'w> {
                 })
             })
             .collect();
-        self.group(mill, self.kits.mill.acetylene, poses, LOOSE);
+        self.molecules(mill, self.kits.mill.acetylene, sharp, poses);
     }
 }
 
