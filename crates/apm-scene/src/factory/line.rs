@@ -180,7 +180,7 @@ impl Painter<'_> {
         width: f32,
         haze: f32,
     ) {
-        let cubes = self.kits.cubes(width);
+        let cubes = self.cubes(stage, width, place.mirrored);
         let x = center(phase);
         if width > LINKS_ONLY && is_real(work) {
             let up = if stage == 0 { ramp(PUSHED[0][0], PUSHED[0][1], x) } else { pushed(x) };
@@ -200,7 +200,15 @@ impl Painter<'_> {
             let glow = joined(phase).map(light).into_iter().fold(0.0, f32::max);
             // Once everything is bonded, the outermost product's joints are no longer visible.
             let bonded = if stage == 0 { ramp(0.25, 0.60, center(phase)) } else { 0.0 };
-            let handling = Handling { shift, size: 1.0, waited: waited * HASTE, settled: x >= BARS, glow, bonded };
+            let handling = Handling {
+                shift,
+                tipped: 0.0,
+                size: 1.0,
+                waited: waited * HASTE,
+                settled: x >= BARS,
+                glow,
+                bonded,
+            };
             self.part(stage, place, work, (cell, kit), handling, width, haze);
         }
     }

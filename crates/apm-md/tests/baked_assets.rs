@@ -4,7 +4,10 @@
 use std::fs;
 use std::path::PathBuf;
 
+use apm_md::element::Element;
 use apm_md::metadata::Metadata;
+use apm_md::molecules::{Formula, molecules_at};
+use apm_md::scenario::etch::GAS_CARBONS;
 use apm_md::structure::{Motion, Role};
 use apm_md::traj::Trajectory;
 
@@ -29,6 +32,15 @@ fn changes(trajectory: &Trajectory) -> (Bonds, Bonds) {
     let (first, last) = (trajectory.bonds(0), trajectory.bonds(trajectory.frame_count() - 1));
     let without = |a: &[(u32, u32)], b: &[(u32, u32)]| a.iter().filter(|x| !b.contains(x)).copied().collect();
     (without(&first, &last), without(&last, &first))
+}
+
+/// Frame at which the named event happens.
+fn event(metadata: &Metadata, name: &str) -> usize {
+    metadata.events.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("no event {name}")).frame
+}
+
+fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>().sqrt()
 }
 
 /// Roles at the ends of a bond, payload first.
@@ -57,8 +69,7 @@ fn placement_leaves_the_payload_on_the_workpiece() {
     assert_eq!((broken.len(), formed.len()), (1, 1));
     assert_eq!(roles(&trajectory, broken[0]), [Role::Payload, Role::Tool]);
     assert_eq!(roles(&trajectory, formed[0]), [Role::Payload, Role::Workpiece]);
-    let frame = |name| metadata.events.iter().find(|e| e.name == name).unwrap().frame;
-    assert!(frame("payload_bonded") < frame("tool_released"));
+    assert!(event(&metadata, "payload_bonded") < event(&metadata, "tool_released"));
     // The weakened bond is the one that breaks, and it is declared.
     let surrogate = metadata.surrogate_bonds[0];
     assert!(surrogate.joins(broken[0].0 as usize, broken[0].1 as usize));
@@ -76,12 +87,116 @@ fn blocks_meet_without_reacting() {
 }
 
 #[test]
+fn blocks_part_from_the_edge_without_reacting() {
+    let (trajectory, metadata) = load("peel");
+    let last = trajectory.frame_count() - 1;
+    let bonds = trajectory.bonds(0);
+    assert!((1..=last).all(|frame| trajectory.bonds(frame) == bonds));
+    let (opens, apart) = (event(&metadata, "opens"), event(&metadata, "apart"));
+    assert!(opens < apart && apart < last);
+    let gap = |frame: usize| trajectory.observables[frame].tool_height;
+    assert!(gap(0) < 2.5 && gap(last) > 8.0);
+    for (i, (a, b)) in trajectory.frame(0).iter().zip(trajectory.frame(last)).enumerate() {
+        match trajectory.motions[i] {
+            Motion::Fixed => assert_eq!(a, b),
+            Motion::Driven => assert!(distance(*a, *b) > 7.0),
+            Motion::Free => {}
+        }
+    }
+
+    // The recording belongs to the table of pulls, and the text quotes the table.
+    let pull = |way: &str, speed: f64| {
+        metadata.pulls.iter().find(|p| p.way.starts_with(way) && p.speed_m_per_s == speed).unwrap()
+    };
+    let speed = metadata.tool_speed_m_per_s.unwrap();
+    let (edge, straight) = (pull("from the edge", speed), pull("straight", speed));
+    let work = f64::from(trajectory.observables[last].handle_work);
+    assert!(edge.work_range_ev[0] - 0.01 <= work && work <= edge.work_range_ev[1] + 0.01);
+    assert!((0.35..0.6).contains(&(edge.peak_nn / straight.peak_nn)));
+    assert!(metadata.description.contains(&format!("{:.1} nN", straight.peak_nn)));
+}
+
+#[test]
+fn the_damaged_block_turns_into_gas() {
+    let (trajectory, metadata) = load("etch");
+    let census = metadata.census.as_ref().unwrap();
+    let last = trajectory.frame_count() - 1;
+    let formulas =
+        |frame: usize| -> Vec<Formula> { molecules_at(&trajectory, frame).iter().map(|m| m.formula).collect() };
+    let gas = |formulas: &[Formula]| {
+        let carbon: usize = formulas.iter().map(|f| f.carbons).filter(|&c| c <= GAS_CARBONS).sum();
+        carbon as f64 / census.carbon_atoms as f64
+    };
+
+    // At first there is one block and pure hydrogen, all of which came in as gas.
+    let start = formulas(0);
+    assert_eq!(start[0].carbons, census.carbon_atoms);
+    assert!(start[1..].iter().all(|f| *f == Formula { carbons: 0, hydrogens: 2 }));
+    let supplied = trajectory.roles.iter().filter(|&&r| r == Role::Payload).count();
+    assert_eq!(supplied, 2 * (start.len() - 1));
+
+    let (first, half) = (event(&metadata, "first_molecule"), event(&metadata, "half_gone"));
+    assert!(first < event(&metadata, "quarter_gone"));
+    assert!(event(&metadata, "quarter_gone") < half);
+    assert!(gas(&formulas(first)) > 0.0 && gas(&formulas(half)) >= 0.5);
+
+    // The caveat about the lattice: few carbons still have four carbon neighbours by then.
+    let in_lattice = |frame: usize| {
+        let mut neighbours = vec![0; trajectory.atom_count()];
+        let carbon = |i: u32| trajectory.elements[i as usize] == Element::C;
+        for (i, j) in trajectory.bonds(frame).into_iter().filter(|&(i, j)| carbon(i) && carbon(j)) {
+            neighbours[i as usize] += 1;
+            neighbours[j as usize] += 1;
+        }
+        neighbours.iter().filter(|&&n| n == 4).count()
+    };
+    assert!(10 * in_lattice(event(&metadata, "quarter_gone")) < in_lattice(0));
+
+    // The atoms in the last frame are the molecules that the census lists.
+    let end = formulas(last);
+    let entry = census.entries.last().unwrap();
+    assert!((gas(&end) - entry.carbon_in_gas).abs() < 1e-3);
+    for product in &census.products {
+        let found = end.iter().filter(|f| f.to_string() == product.formula).count();
+        assert_eq!(found, product.count, "{}", product.formula);
+    }
+    let acetylene = end.iter().filter(|f| **f == Formula { carbons: 2, hydrogens: 2 }).count();
+    let share = 2.0 * acetylene as f64 / census.carbon_atoms as f64;
+    assert!((share - census.carbon_in_acetylene).abs() < 1e-3);
+    assert!(census.entries.iter().all(|e| e.counts.len() == census.kinds.len()));
+}
+
+/// Between two frames that follow from each other, no atom moves so far that the eye would lose
+/// it. Across a cut they do.
+#[test]
+fn etching_can_be_followed_from_frame_to_frame() {
+    let (trajectory, metadata) = load("etch");
+    let radius = metadata.container_radius_angstrom.unwrap() as f32;
+    let cuts: Vec<usize> = metadata.cuts.iter().map(|c| c.frame).collect();
+    assert!(!cuts.is_empty() && metadata.cuts.is_sorted_by(|a, b| a.frame < b.frame && a.time_ps < b.time_ps));
+    for frame in 1..trajectory.frame_count() {
+        let (before, now) = (trajectory.frame(frame - 1), trajectory.frame(frame));
+        let mut moved: Vec<f32> = before.iter().zip(now).map(|(a, b)| distance(*a, *b)).collect();
+        moved.sort_by(f32::total_cmp);
+        let [median, farthest] = [moved[moved.len() / 2], moved[moved.len() - 1]];
+        if cuts.contains(&frame) {
+            assert!(median > 3.0, "frame {frame} follows from the one before");
+        } else {
+            assert!(farthest < 4.5, "frame {frame}: an atom moves {farthest} Å");
+        }
+        assert!(now.iter().all(|x| distance(*x, [0.0; 3]) < radius + 2.0));
+    }
+    let carbon = trajectory.elements.iter().filter(|&&e| e == Element::C).count();
+    assert_eq!(carbon, metadata.census.unwrap().carbon_atoms);
+}
+
+#[test]
 fn held_atoms_stay_put_and_nothing_escapes() {
     for name in ["abstract", "place", "snap"] {
         let (trajectory, _) = load(name);
         let (first, last) = (trajectory.frame(0), trajectory.frame(trajectory.frame_count() - 1));
         for (i, (a, b)) in first.iter().zip(last).enumerate() {
-            let moved = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>().sqrt();
+            let moved = distance(*a, *b);
             let limit = match (trajectory.motions[i], trajectory.roles[i]) {
                 (Motion::Fixed, _) => 1e-6,
                 (Motion::Free, Role::Workpiece) => 6.0,

@@ -1,0 +1,84 @@
+// The atoms that flat surfaces are made of. Nothing stores them: every kind of face repeats a small rectangle, and
+// each pixel looks up which of its atoms it would see.
+
+const CARBON = 18u;
+const HYDROGEN = 19u;
+
+struct Grain {
+  normal: vec3f,   // in the axes of the object
+  tint: vec3f,     // how white, how bright, and how clearly atoms show at all
+};
+
+// Whether something at `p`, seen from the eye, is where recorded atoms take the place of the pattern: in a hexagon with
+// two sides across z, in the top of a block.
+fn in_hole(p: vec3f) -> bool {
+  for (var i = 0u; i < u32(G.grain.z); i++) {
+    let away = (p - G.holes[i].xyz) * G.grain.x;
+    let across = max(abs(away.z), abs(away.x) * 0.8660254 + abs(away.z) * 0.5);
+    if (across < G.holes[i].w && abs(away.y) < 0.6) { return true; }
+  }
+  return false;
+}
+
+// What a line of sight along `ray` meets at `p` on a face with normal `n`. All in the object's axes and nanometres;
+// `pixels` is how many of them a nanometre covers, and `world` is the same place seen from the eye. A negative brightness
+// means that there is nothing here.
+fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f) -> Grain {
+  let hydrogen = G.radii[HYDROGEN / 4u][HYDROGEN % 4u];
+  let carbon = G.radii[CARBON / 4u][CARBON % 4u];
+  let clarity = smoothstep(1.0, 3.5, pixels * hydrogen);
+  if (clarity <= 0.0) { return Grain(n, vec3f(0.0, 1.0, 0.0)); }
+
+  let size = abs(n);
+  let axis = select(select(2u, 1u, size.y >= size.z), 0u, size.x >= max(size.y, size.z));
+  let u = (axis + 1u) % 3u;
+  let v = (axis + 2u) % 3u;
+  let up = sign(n[axis]);
+  // On the face, and away from it.
+  let sight = vec3f(ray[u], ray[v], min(ray[axis] * up, -0.08));
+  let start = vec2f(p[u], p[v]);
+  let cell = G.facets[axis].cell.xy;
+
+  let holed = axis == 1u && G.grain.z > 0.0;
+  if (holed && up < 0.0 && in_hole(world)) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
+  // A flat line of sight passes over several atoms before it is as deep as their middles, and may graze any of them.
+  let looks = u32(clamp(ceil(hydrogen / -sight.z / 0.16), 1.0, 5.0));
+  var nearest = 1e9;
+  var recorded = false;
+  var normal = vec3f(0.0, 0.0, 1.0);
+  var tint = vec2f(0.0, 0.25);
+  for (var i = 0u; i < u32(G.facets[axis].cell.z); i++) {
+    let atom = G.facets[axis].atoms[i];
+    let radius = select(carbon, hydrogen, atom.w > 0.5);
+    for (var look = 0u; look < looks; look++) {
+      // Where the line is as deep as the atom's middle, or on its way there, and the nearest of its copies to there.
+      let deep = (atom.z + hydrogen) / -sight.z;
+      let along = deep - f32(look) / f32(looks) * radius / -sight.z;
+      let apart = atom.xy - (start + sight.xy * along);
+      let flat = apart - cell * round(apart / cell);
+      let middle = vec3f(flat, sight.z * (deep - along));
+      let past = dot(middle, sight) / dot(sight, sight);
+      let miss = middle - sight * past;
+      let inside = radius * radius - dot(miss, miss);
+      if (inside <= 0.0) { continue; }
+      let back = past - sqrt(inside / dot(sight, sight));
+      if (along + back < nearest) {
+        nearest = along + back;
+        let off = flat + sight.xy * along; // z, then x
+        recorded = holed && in_hole(world + vec3f(off.y, 0.0, off.x) / G.grain.x);
+        normal = (sight * back - middle) / radius;
+        // Outlined in ink like everything else, unless the line would be as thick as the atom.
+        let rim = smoothstep(0.7, 1.7, (radius - sqrt(dot(miss, miss))) * pixels);
+        let ink = 0.62 * smoothstep(4.0, 9.0, radius * pixels);
+        tint = vec2f(0.30 * atom.w, (1.0 - 2.2 * atom.z) * (1.0 - ink * (1.0 - rim)));
+      }
+    }
+  }
+  // Where the atom in sight is a recorded one, that will be drawn on its own.
+  if (recorded || (holed && nearest > 1e8 && in_hole(world))) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
+  var turned = vec3f(0.0);
+  turned[u] = normal.x;
+  turned[v] = normal.y;
+  turned[axis] = normal.z * up;
+  return Grain(normalize(mix(n, turned, clarity)), vec3f(tint, clarity));
+}

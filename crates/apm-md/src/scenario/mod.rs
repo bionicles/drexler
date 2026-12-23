@@ -3,11 +3,16 @@
 //! * [`abstraction`]: an ethynyl tool takes one hydrogen off a C(111):H surface.
 //! * [`placement`]: a second tool puts a C₂ group on the radical site that leaves.
 //! * [`snap`]: two passivated nanoblocks pull themselves together by dispersion.
+//! * [`peel`]: the same two blocks are taken apart again, from one edge or all at once.
+//! * [`etch`]: a damaged nanoblock comes apart into small molecules in hot hydrogen.
 //!
-//! In every one, the only things prescribed are the starting structure and, where there is a
-//! tool, the path of its handle. All bond making and breaking follows from the potential.
+//! In every one, the only things prescribed are the starting structure, the temperature and,
+//! where there is a tool or a grip, the path of its handle. All bond making and breaking follows
+//! from the potential.
 
 pub mod abstraction;
+pub mod etch;
+pub mod peel;
 pub mod placement;
 pub mod snap;
 
@@ -18,7 +23,7 @@ use crate::neighbor::Boundary;
 use crate::potential::{Model, Potential};
 use crate::structure::Structure;
 
-/// Temperature of every scenario, K.
+/// Temperature of every scenario but [`etch`], K.
 pub const TEMPERATURE: f64 = 300.0;
 
 /// Largest residual force accepted for a relaxed structure, eV/Å.
@@ -48,4 +53,16 @@ pub(crate) fn potential_for(structure: &Structure, cutoff: f64) -> Potential {
     let mut potential = Potential::new(structure.elements(), Boundary::Open, Model::full(cutoff));
     potential.set_rigid_groups(structure.atoms.iter().map(|a| a.motion as u8).collect());
     potential
+}
+
+/// First of `frames` from which `holds` stays true until the end, if there is one.
+pub(crate) fn first_lasting(frames: usize, holds: impl Fn(usize) -> bool) -> Option<usize> {
+    let lasting = (0..frames).rev().take_while(|&f| holds(f)).count();
+    (lasting > 0).then(|| frames - lasting)
+}
+
+/// Arithmetic mean.
+pub(crate) fn mean(values: impl ExactSizeIterator<Item = f64>) -> f64 {
+    let count = values.len() as f64;
+    values.sum::<f64>() / count
 }

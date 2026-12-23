@@ -1,12 +1,13 @@
 //! Time integration with energy bookkeeping.
 
+use std::f64::consts::PI;
 use std::ops::Range;
 
-use glam::{DMat3, DVec3};
+use glam::{DMat3, DQuat, DVec3};
 
 use crate::covalent::SurrogateBond;
 use crate::neighbor::Boundary;
-use crate::path::Path;
+use crate::path::{Hinge, Path};
 use crate::potential::{Energy, Model, Potential};
 use crate::rng::Rng;
 use crate::structure::{Motion, Structure};
@@ -58,6 +59,28 @@ pub enum HandleMotion {
     },
 }
 
+/// A round container, centred on the origin, whose wall pushes back like a spring.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Container {
+    /// Distance from the origin at which the wall begins to push, Å.
+    pub radius: f64,
+    /// Rise of the force per ångström beyond that, eV/Å².
+    pub stiffness: f64,
+}
+
+impl Container {
+    /// Force on an atom at `x`, eV/Å.
+    fn force(&self, x: DVec3) -> DVec3 {
+        let distance = x.length();
+        x * (-self.stiffness * (distance - self.radius).max(0.0) / distance.max(f64::MIN_POSITIVE))
+    }
+
+    /// Energy of an atom at `x`, eV.
+    fn energy(&self, x: DVec3) -> f64 {
+        0.5 * self.stiffness * (x.length() - self.radius).max(0.0).powi(2)
+    }
+}
+
 /// Where the energy has gone since the simulation was created, eV.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ledger {
@@ -75,6 +98,7 @@ pub struct Simulation {
     potential: Potential,
     thermostat: Thermostat,
     handle: HandleMotion,
+    container: Option<Container>,
     rng: Rng,
     time_step: f64,
     time: f64,
@@ -103,6 +127,7 @@ impl Simulation {
                 coupled: structure.movable(),
             },
             handle: HandleMotion::Velocity(DVec3::ZERO),
+            container: None,
             rng: Rng::new(config.seed),
             time_step: config.time_step,
             time: 0.0,
@@ -170,13 +195,18 @@ impl Simulation {
         self.drift(0.5 * dt);
         self.ledger.heat_out += self.thermostat.apply(dt, &self.masses, &mut self.velocities, &mut self.rng);
         self.drift(0.5 * dt);
+        let turn = self.turn_handle(dt);
         let moved = self.move_handle(dt);
         self.time += dt;
 
         let resisting_before = self.handle_force();
+        let twisting_before = turn.map(|(hinge, _)| self.handle_torque(hinge));
         self.energy = self.potential.eval(&self.positions);
         let resisting = 0.5 * (resisting_before + self.handle_force());
         self.ledger.handle_work -= resisting.dot(moved);
+        if let Some(((hinge, angle), before)) = turn.zip(twisting_before) {
+            self.ledger.handle_work -= 0.5 * (before + self.handle_torque(hinge)) * angle;
+        }
         self.kick(0.5 * dt);
     }
 
@@ -185,6 +215,13 @@ impl Simulation {
         for (i, v) in self.velocities.iter_mut().enumerate() {
             if self.motion[i] == Motion::Free {
                 *v += forces[i] * (dt * ACCEL / self.masses[i]);
+            }
+        }
+        if let Some(container) = self.container {
+            for (i, v) in self.velocities.iter_mut().enumerate() {
+                if self.motion[i] == Motion::Free {
+                    *v += container.force(self.positions[i]) * (dt * ACCEL / self.masses[i]);
+                }
             }
         }
     }
@@ -216,6 +253,22 @@ impl Simulation {
         by
     }
 
+    /// Turns the driven atoms if the path says so, and returns about which hinge and how far.
+    fn turn_handle(&mut self, dt: f64) -> Option<(Hinge, f64)> {
+        let HandleMotion::Path { path, start } = &self.handle else {
+            return None;
+        };
+        let t = self.time - start;
+        let (hinge, angle) = path.turn(t, t + dt)?;
+        let rotation = DQuat::from_axis_angle(hinge.axis, angle);
+        for (x, motion) in self.positions.iter_mut().zip(&self.motion) {
+            if *motion == Motion::Driven {
+                *x = hinge.point + rotation * (*x - hinge.point);
+            }
+        }
+        Some((hinge, angle))
+    }
+
     /// Total force the rest of the system exerts on the driven atoms, eV/Å.
     pub fn handle_force(&self) -> DVec3 {
         self.potential
@@ -227,6 +280,20 @@ impl Simulation {
             .sum()
     }
 
+    /// Torque of the rest of the system on the driven atoms, along the axis of `hinge`, eV.
+    pub fn handle_torque(&self, hinge: Hinge) -> f64 {
+        let torque: DVec3 = self
+            .potential
+            .forces()
+            .iter()
+            .zip(&self.positions)
+            .zip(&self.motion)
+            .filter(|(_, m)| **m == Motion::Driven)
+            .map(|((f, x), _)| (*x - hinge.point).cross(*f))
+            .sum();
+        torque.dot(hinge.axis)
+    }
+
     /// Changes how the driven atoms move from now on.
     pub fn drive(&mut self, motion: HandleMotion) {
         self.handle = motion;
@@ -235,6 +302,29 @@ impl Simulation {
     /// Starts moving the driven atoms along `path`.
     pub fn follow(&mut self, path: Path) {
         self.drive(HandleMotion::Path { path, start: self.time });
+    }
+
+    /// Puts a container around the free atoms, or replaces the one there is.
+    pub fn enclose(&mut self, container: Container) {
+        self.container = Some(container);
+    }
+
+    /// Pressure of the free atoms on the wall of the container at this moment, eV/Å³.
+    pub fn wall_pressure(&self) -> f64 {
+        self.container.map_or(0.0, |container| {
+            let force: f64 = self.contained().map(|x| container.force(x).length()).sum();
+            force / (4.0 * PI * container.radius * container.radius)
+        })
+    }
+
+    /// Energy stored in the wall of the container, eV.
+    fn wall_energy(&self) -> f64 {
+        self.container.map_or(0.0, |container| self.contained().map(|x| container.energy(x)).sum())
+    }
+
+    /// Positions of the atoms that feel the container.
+    fn contained(&self) -> impl Iterator<Item = DVec3> {
+        self.positions.iter().zip(&self.motion).filter(|(_, m)| **m == Motion::Free).map(|(x, _)| *x)
     }
 
     /// Sets the bath temperature, K.
@@ -298,7 +388,8 @@ impl Simulation {
     /// Quantity that exact dynamics would conserve: internal energy, minus the work put in, plus
     /// the heat taken out, eV.
     pub fn conserved_energy(&self) -> f64 {
-        self.energy.total() + self.kinetic_energy() - self.ledger.handle_work + self.ledger.heat_out
+        self.energy.total() + self.wall_energy() + self.kinetic_energy() - self.ledger.handle_work
+            + self.ledger.heat_out
     }
 
     /// Elapsed time, fs.

@@ -1,6 +1,12 @@
 //! The uniform block shared by every pass (mirrors `Globals` in `common.wgsl`).
 
-use apm_geom::{Paint, recipe::recipe};
+use std::sync::LazyLock;
+
+use apm_geom::{
+    Paint,
+    facet::{Facet, MOST},
+    recipe::recipe,
+};
 use apm_scene::{
     Frame,
     frame::{SHADOW_REACH, SUN},
@@ -10,6 +16,8 @@ use glam::{Mat4, UVec4, Vec3, Vec4};
 
 use crate::theme::{Colors, radii};
 
+/// Blocks narrower than this are not made of blocks but of atoms, nm.
+const SMALLEST_BLOCK: f32 = 25.0;
 /// Side of the shadowed region, in multiples of the focus distance.
 const SHADOW_SPAN: f32 = 1.5;
 
@@ -30,6 +38,17 @@ pub(crate) struct Globals {
     palette: [Vec4; Paint::COUNT],
     radii: [Vec4; Paint::COUNT / 4],
     recipes: [UVec4; Paint::COUNT / 4],
+    grain: Vec4,
+    facets: [Pattern; 3],
+    holes: [Vec4; Frame::MOST_HOLES],
+}
+
+/// The atoms on one kind of face: its repeating rectangle and their number, then each one's place, depth and kind.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Pattern {
+    cell: Vec4,
+    atoms: [Vec4; MOST],
 }
 
 /// Per-frame settings that do not come from the scene.
@@ -66,9 +85,23 @@ impl Globals {
             palette: colors.palette,
             radii: radii(),
             recipes: recipes(),
+            grain: Vec4::new(frame.nanometres, SMALLEST_BLOCK, frame.holes.len() as f32, 0.0),
+            facets: *PATTERNS,
+            holes: std::array::from_fn(|n| frame.holes.get(n).map_or(Vec4::ZERO, |(at, half)| at.extend(*half))),
         }
     }
 }
+
+static PATTERNS: LazyLock<[Pattern; 3]> = LazyLock::new(|| {
+    [0, 1, 2].map(|normal| {
+        let facet = Facet::new(normal);
+        let mut atoms = [Vec4::ZERO; MOST];
+        for (slot, atom) in atoms.iter_mut().zip(&facet.atoms) {
+            *slot = atom.at.extend(atom.depth).extend(f32::from(u8::from(atom.hydrogen)));
+        }
+        Pattern { cell: facet.cell.extend(facet.atoms.len() as f32).extend(0.0), atoms }
+    })
+});
 
 /// Orthographic view from the sun over the region around the focus point.
 fn shadow_projection(sun: Vec3, focus: f32, resolution: u32) -> Mat4 {

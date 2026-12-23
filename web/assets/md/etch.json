@@ -1,0 +1,1682 @@
+{
+  "title": "A damaged diamond nanoblock turns to gas in hot hydrogen",
+  "description": "A diamond block of 186 carbon atoms with one corner wrecked by a burst of heat sits in a closed container of hydrogen at 4000 K. Over 240 ps, 87 % of its carbon ends up in molecules of at most 4 carbon atoms: 46 % of all carbon as acetylene and 5 % as methane. No reaction is prescribed. The recording shows 5 short stretches of the whole.",
+  "potential": "REBO2 (Brenner 2002) with screened C-C range + AIREBO-type dispersion",
+  "citation": "Brenner et al., J. Phys.: Condens. Matter 14, 783 (2002); environment-dependent bond range after Pastewka et al., Phys. Rev. B 78, 161402(R) (2008); dispersion: Stuart, Tutein & Harrison, J. Chem. Phys. 112, 6472 (2000); repulsive wall: O'Connor, Andzelm & Robbins, J. Chem. Phys. 142, 024903 (2015)",
+  "temperature_k": 4000.0,
+  "thermostat": "Langevin (BAOAB) on the hydrogen atoms that were let in as gas. The atoms of the block are not coupled to the bath and get their heat from collisions.",
+  "time_step_fs": 0.2,
+  "dispersion_cutoff_angstrom": 6.0,
+  "frame_dt_fs": 12.0,
+  "frame_count": 500,
+  "atom_count": 893,
+  "tool_speed_m_per_s": null,
+  "seed": 1,
+  "reliability": {
+    "criterion": "At the end, at least half of the carbon is in molecules of at most four carbon atoms.",
+    "runs": 4,
+    "successes": 4,
+    "success_fraction": 1.0,
+    "failures": []
+  },
+  "events": [
+    {
+      "name": "first_molecule",
+      "frame": 133
+    },
+    {
+      "name": "quarter_gone",
+      "frame": 233
+    },
+    {
+      "name": "half_gone",
+      "frame": 333
+    }
+  ],
+  "reaction_energy_ev": 123.784,
+  "reaction": "damaged block + H₂ → the final mixture (covalent energy, both relaxed)",
+  "reaction_energy_kt": 359.1,
+  "surrogate_bonds": [],
+  "surrogates": [],
+  "caveats": [
+    "Classical nuclei: no zero-point motion and no tunnelling, both of which matter for hydrogen.",
+    "REBO2 cuts C-H bonds off between 1.3 and 1.8 Å, which exaggerates the force needed to pull one apart. C-C bonds use an environment-dependent range tuned to rupture at about 6.6 nN.",
+    "Intermolecular repulsion is switched off for atoms with an unpaired electron, detected from coordination. This is a simplification of AIREBO's bond-order test.",
+    "Frames are instantaneous snapshots, not averages, so C-H vibrations (11 fs period) are undersampled.",
+    "Hotter, far denser and far quicker than a real device. Reactors that turn coal into acetylene in a hydrogen arc let it react at about 1800 to 3300 K and 1 bar for one or two milliseconds (US patent 4588850). Here the hydrogen is at 4000 K and holds 13 atoms per nm³ at a pressure of about 0.5 GPa, some 5000 times as much, and it has 240 ps. A dense gas also favours large molecules and methane over acetylene.",
+    "Diamond is not stable at this temperature: the block loses its lattice before a quarter of it is gone, so most of what turns to gas is a hot disordered carbon cluster. Diamond etched by atomic hydrogen in real reactors is at 1000 to 1300 K and loses nanometres to about a micrometre an hour.",
+    "There are no electrons, ions or light. A real arc keeps splitting hydrogen into atoms; here the gas starts as H₂, and the few free atoms come from the heat alone.",
+    "The census is taken in the hot gas and not after cooling. The radicals in it would react on, and slow cooling would turn acetylene into soot, which is why real plants quench the gas. With 4 seeds, the share of the carbon in acetylene at the end was 46 to 60 %, that in methane 3 to 5 %.",
+    "REBO2 was fitted to hydrocarbons and carbon near their rest shapes, not to reaction rates at thousands of kelvin. The kinds of molecules are plausible; the rates and exact shares are not measurements.",
+    "The recording has cuts, listed under `cuts`: it shows 6.0 ps of 240 ps. The census covers all of it.",
+    "The damage was made by a simulated thermal spike that knocked 18 carbon atoms out; those are left out here. It leaves 22 carbon atoms without four neighbours.",
+    "The container is an ideal wall that reacts with nothing. Nothing is let in or taken out, so products can react again."
+  ],
+  "cuts": [
+    {
+      "frame": 100,
+      "time_ps": 16.068
+    },
+    {
+      "frame": 200,
+      "time_ps": 86.004
+    },
+    {
+      "frame": 300,
+      "time_ps": 134.004
+    },
+    {
+      "frame": 400,
+      "time_ps": 238.812
+    }
+  ],
+  "container_radius_angstrom": 22.0,
+  "census": {
+    "criterion": "Atoms belong to one molecule if they are joined by bonds that exist in most of the frames within 50 fs. Carbon counts as gas once it is in a molecule of at most 4 carbon atoms; 'larger' includes what is left of the block.",
+    "carbon_atoms": 186,
+    "kinds": [
+      "C2H2",
+      "CH4",
+      "C2H4",
+      "C2H6",
+      "CH3",
+      "other, up to C4",
+      "larger",
+      "H2",
+      "H"
+    ],
+    "entries": [
+      {
+        "time_ps": 0.0,
+        "carbon_in_gas": 0.0,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          300,
+          0
+        ]
+      },
+      {
+        "time_ps": 2.4,
+        "carbon_in_gas": 0.0,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          299,
+          1
+        ]
+      },
+      {
+        "time_ps": 4.8,
+        "carbon_in_gas": 0.0,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          299,
+          1
+        ]
+      },
+      {
+        "time_ps": 7.2,
+        "carbon_in_gas": 0.0,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          299,
+          1
+        ]
+      },
+      {
+        "time_ps": 9.6,
+        "carbon_in_gas": 0.0,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          298,
+          2
+        ]
+      },
+      {
+        "time_ps": 12.0,
+        "carbon_in_gas": 0.0,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          298,
+          2
+        ]
+      },
+      {
+        "time_ps": 14.4,
+        "carbon_in_gas": 0.0,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          298,
+          2
+        ]
+      },
+      {
+        "time_ps": 16.8,
+        "carbon_in_gas": 0.016,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          297,
+          3
+        ]
+      },
+      {
+        "time_ps": 19.2,
+        "carbon_in_gas": 0.016,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          297,
+          2
+        ]
+      },
+      {
+        "time_ps": 21.6,
+        "carbon_in_gas": 0.043,
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          1,
+          2,
+          1,
+          297,
+          3
+        ]
+      },
+      {
+        "time_ps": 24.0,
+        "carbon_in_gas": 0.054,
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          2,
+          1,
+          298,
+          5
+        ]
+      },
+      {
+        "time_ps": 26.4,
+        "carbon_in_gas": 0.065,
+        "counts": [
+          1,
+          1,
+          0,
+          0,
+          2,
+          2,
+          1,
+          298,
+          4
+        ]
+      },
+      {
+        "time_ps": 28.8,
+        "carbon_in_gas": 0.086,
+        "counts": [
+          3,
+          1,
+          0,
+          0,
+          1,
+          2,
+          1,
+          297,
+          6
+        ]
+      },
+      {
+        "time_ps": 31.2,
+        "carbon_in_gas": 0.086,
+        "counts": [
+          3,
+          1,
+          0,
+          0,
+          1,
+          2,
+          2,
+          298,
+          5
+        ]
+      },
+      {
+        "time_ps": 33.6,
+        "carbon_in_gas": 0.091,
+        "counts": [
+          3,
+          1,
+          0,
+          0,
+          2,
+          2,
+          2,
+          299,
+          6
+        ]
+      },
+      {
+        "time_ps": 36.0,
+        "carbon_in_gas": 0.118,
+        "counts": [
+          4,
+          1,
+          0,
+          0,
+          2,
+          3,
+          1,
+          298,
+          7
+        ]
+      },
+      {
+        "time_ps": 38.4,
+        "carbon_in_gas": 0.129,
+        "counts": [
+          5,
+          2,
+          0,
+          0,
+          1,
+          3,
+          1,
+          298,
+          6
+        ]
+      },
+      {
+        "time_ps": 40.8,
+        "carbon_in_gas": 0.129,
+        "counts": [
+          5,
+          3,
+          0,
+          0,
+          0,
+          3,
+          1,
+          297,
+          5
+        ]
+      },
+      {
+        "time_ps": 43.2,
+        "carbon_in_gas": 0.129,
+        "counts": [
+          5,
+          3,
+          0,
+          0,
+          0,
+          4,
+          1,
+          299,
+          4
+        ]
+      },
+      {
+        "time_ps": 45.6,
+        "carbon_in_gas": 0.151,
+        "counts": [
+          5,
+          3,
+          0,
+          0,
+          1,
+          4,
+          1,
+          299,
+          3
+        ]
+      },
+      {
+        "time_ps": 48.0,
+        "carbon_in_gas": 0.134,
+        "counts": [
+          5,
+          3,
+          0,
+          0,
+          1,
+          3,
+          1,
+          297,
+          4
+        ]
+      },
+      {
+        "time_ps": 50.4,
+        "carbon_in_gas": 0.156,
+        "counts": [
+          7,
+          3,
+          0,
+          0,
+          1,
+          3,
+          1,
+          294,
+          4
+        ]
+      },
+      {
+        "time_ps": 52.8,
+        "carbon_in_gas": 0.156,
+        "counts": [
+          6,
+          3,
+          0,
+          0,
+          1,
+          4,
+          1,
+          294,
+          2
+        ]
+      },
+      {
+        "time_ps": 55.2,
+        "carbon_in_gas": 0.156,
+        "counts": [
+          7,
+          4,
+          0,
+          0,
+          0,
+          3,
+          2,
+          292,
+          5
+        ]
+      },
+      {
+        "time_ps": 57.6,
+        "carbon_in_gas": 0.167,
+        "counts": [
+          7,
+          4,
+          0,
+          0,
+          0,
+          4,
+          2,
+          291,
+          2
+        ]
+      },
+      {
+        "time_ps": 60.0,
+        "carbon_in_gas": 0.134,
+        "counts": [
+          7,
+          3,
+          0,
+          0,
+          1,
+          2,
+          2,
+          292,
+          2
+        ]
+      },
+      {
+        "time_ps": 62.4,
+        "carbon_in_gas": 0.151,
+        "counts": [
+          7,
+          3,
+          0,
+          0,
+          1,
+          3,
+          2,
+          292,
+          4
+        ]
+      },
+      {
+        "time_ps": 64.8,
+        "carbon_in_gas": 0.156,
+        "counts": [
+          7,
+          3,
+          0,
+          0,
+          2,
+          3,
+          1,
+          292,
+          3
+        ]
+      },
+      {
+        "time_ps": 67.2,
+        "carbon_in_gas": 0.156,
+        "counts": [
+          7,
+          4,
+          1,
+          0,
+          1,
+          3,
+          2,
+          289,
+          3
+        ]
+      },
+      {
+        "time_ps": 69.6,
+        "carbon_in_gas": 0.199,
+        "counts": [
+          8,
+          4,
+          1,
+          0,
+          3,
+          4,
+          3,
+          287,
+          5
+        ]
+      },
+      {
+        "time_ps": 72.0,
+        "carbon_in_gas": 0.21,
+        "counts": [
+          10,
+          4,
+          1,
+          0,
+          3,
+          3,
+          2,
+          289,
+          2
+        ]
+      },
+      {
+        "time_ps": 74.4,
+        "carbon_in_gas": 0.21,
+        "counts": [
+          10,
+          5,
+          1,
+          0,
+          2,
+          3,
+          2,
+          285,
+          4
+        ]
+      },
+      {
+        "time_ps": 76.8,
+        "carbon_in_gas": 0.237,
+        "counts": [
+          9,
+          4,
+          0,
+          0,
+          1,
+          6,
+          3,
+          286,
+          3
+        ]
+      },
+      {
+        "time_ps": 79.2,
+        "carbon_in_gas": 0.226,
+        "counts": [
+          10,
+          3,
+          0,
+          0,
+          3,
+          5,
+          2,
+          285,
+          3
+        ]
+      },
+      {
+        "time_ps": 81.6,
+        "carbon_in_gas": 0.247,
+        "counts": [
+          11,
+          3,
+          0,
+          0,
+          3,
+          5,
+          2,
+          285,
+          1
+        ]
+      },
+      {
+        "time_ps": 84.0,
+        "carbon_in_gas": 0.247,
+        "counts": [
+          11,
+          3,
+          0,
+          0,
+          3,
+          5,
+          1,
+          284,
+          3
+        ]
+      },
+      {
+        "time_ps": 86.4,
+        "carbon_in_gas": 0.253,
+        "counts": [
+          11,
+          3,
+          0,
+          0,
+          4,
+          5,
+          1,
+          283,
+          2
+        ]
+      },
+      {
+        "time_ps": 88.8,
+        "carbon_in_gas": 0.258,
+        "counts": [
+          11,
+          3,
+          0,
+          0,
+          4,
+          5,
+          1,
+          280,
+          4
+        ]
+      },
+      {
+        "time_ps": 91.2,
+        "carbon_in_gas": 0.269,
+        "counts": [
+          11,
+          3,
+          0,
+          0,
+          4,
+          6,
+          1,
+          278,
+          3
+        ]
+      },
+      {
+        "time_ps": 93.6,
+        "carbon_in_gas": 0.263,
+        "counts": [
+          11,
+          3,
+          0,
+          0,
+          3,
+          6,
+          2,
+          276,
+          3
+        ]
+      },
+      {
+        "time_ps": 96.0,
+        "carbon_in_gas": 0.253,
+        "counts": [
+          11,
+          4,
+          0,
+          0,
+          1,
+          6,
+          3,
+          273,
+          5
+        ]
+      },
+      {
+        "time_ps": 98.4,
+        "carbon_in_gas": 0.317,
+        "counts": [
+          12,
+          4,
+          0,
+          0,
+          2,
+          8,
+          3,
+          271,
+          4
+        ]
+      },
+      {
+        "time_ps": 100.8,
+        "carbon_in_gas": 0.29,
+        "counts": [
+          10,
+          4,
+          0,
+          0,
+          1,
+          9,
+          4,
+          269,
+          2
+        ]
+      },
+      {
+        "time_ps": 103.2,
+        "carbon_in_gas": 0.36,
+        "counts": [
+          13,
+          4,
+          0,
+          0,
+          2,
+          11,
+          3,
+          268,
+          2
+        ]
+      },
+      {
+        "time_ps": 105.6,
+        "carbon_in_gas": 0.323,
+        "counts": [
+          13,
+          4,
+          0,
+          0,
+          1,
+          9,
+          6,
+          269,
+          0
+        ]
+      },
+      {
+        "time_ps": 108.0,
+        "carbon_in_gas": 0.333,
+        "counts": [
+          15,
+          4,
+          0,
+          0,
+          1,
+          8,
+          6,
+          270,
+          2
+        ]
+      },
+      {
+        "time_ps": 110.4,
+        "carbon_in_gas": 0.344,
+        "counts": [
+          16,
+          3,
+          0,
+          0,
+          3,
+          7,
+          7,
+          269,
+          3
+        ]
+      },
+      {
+        "time_ps": 112.8,
+        "carbon_in_gas": 0.366,
+        "counts": [
+          17,
+          4,
+          0,
+          0,
+          0,
+          10,
+          6,
+          269,
+          4
+        ]
+      },
+      {
+        "time_ps": 115.2,
+        "carbon_in_gas": 0.403,
+        "counts": [
+          16,
+          4,
+          0,
+          0,
+          1,
+          12,
+          4,
+          268,
+          3
+        ]
+      },
+      {
+        "time_ps": 117.6,
+        "carbon_in_gas": 0.355,
+        "counts": [
+          16,
+          4,
+          0,
+          0,
+          1,
+          9,
+          6,
+          267,
+          2
+        ]
+      },
+      {
+        "time_ps": 120.0,
+        "carbon_in_gas": 0.366,
+        "counts": [
+          17,
+          4,
+          0,
+          0,
+          2,
+          8,
+          7,
+          262,
+          8
+        ]
+      },
+      {
+        "time_ps": 122.4,
+        "carbon_in_gas": 0.419,
+        "counts": [
+          18,
+          4,
+          0,
+          0,
+          2,
+          11,
+          6,
+          264,
+          4
+        ]
+      },
+      {
+        "time_ps": 124.8,
+        "carbon_in_gas": 0.43,
+        "counts": [
+          18,
+          4,
+          0,
+          0,
+          2,
+          13,
+          5,
+          263,
+          1
+        ]
+      },
+      {
+        "time_ps": 127.2,
+        "carbon_in_gas": 0.425,
+        "counts": [
+          17,
+          5,
+          0,
+          0,
+          1,
+          14,
+          6,
+          255,
+          7
+        ]
+      },
+      {
+        "time_ps": 129.6,
+        "carbon_in_gas": 0.473,
+        "counts": [
+          19,
+          6,
+          0,
+          0,
+          0,
+          13,
+          7,
+          252,
+          9
+        ]
+      },
+      {
+        "time_ps": 132.0,
+        "carbon_in_gas": 0.484,
+        "counts": [
+          18,
+          6,
+          0,
+          0,
+          0,
+          15,
+          7,
+          254,
+          5
+        ]
+      },
+      {
+        "time_ps": 134.4,
+        "carbon_in_gas": 0.554,
+        "counts": [
+          21,
+          6,
+          0,
+          0,
+          0,
+          16,
+          6,
+          253,
+          9
+        ]
+      },
+      {
+        "time_ps": 136.8,
+        "carbon_in_gas": 0.565,
+        "counts": [
+          22,
+          6,
+          0,
+          0,
+          1,
+          16,
+          6,
+          252,
+          6
+        ]
+      },
+      {
+        "time_ps": 139.2,
+        "carbon_in_gas": 0.554,
+        "counts": [
+          23,
+          6,
+          0,
+          0,
+          3,
+          14,
+          6,
+          251,
+          6
+        ]
+      },
+      {
+        "time_ps": 141.6,
+        "carbon_in_gas": 0.505,
+        "counts": [
+          23,
+          6,
+          0,
+          0,
+          2,
+          11,
+          10,
+          250,
+          5
+        ]
+      },
+      {
+        "time_ps": 144.0,
+        "carbon_in_gas": 0.532,
+        "counts": [
+          24,
+          5,
+          0,
+          0,
+          4,
+          12,
+          8,
+          251,
+          3
+        ]
+      },
+      {
+        "time_ps": 146.4,
+        "carbon_in_gas": 0.516,
+        "counts": [
+          25,
+          5,
+          0,
+          0,
+          4,
+          10,
+          8,
+          249,
+          5
+        ]
+      },
+      {
+        "time_ps": 148.8,
+        "carbon_in_gas": 0.57,
+        "counts": [
+          26,
+          5,
+          1,
+          0,
+          2,
+          12,
+          9,
+          250,
+          2
+        ]
+      },
+      {
+        "time_ps": 151.2,
+        "carbon_in_gas": 0.548,
+        "counts": [
+          25,
+          5,
+          1,
+          0,
+          0,
+          13,
+          10,
+          248,
+          2
+        ]
+      },
+      {
+        "time_ps": 153.6,
+        "carbon_in_gas": 0.57,
+        "counts": [
+          25,
+          4,
+          1,
+          0,
+          2,
+          13,
+          12,
+          248,
+          2
+        ]
+      },
+      {
+        "time_ps": 156.0,
+        "carbon_in_gas": 0.538,
+        "counts": [
+          23,
+          3,
+          0,
+          0,
+          4,
+          14,
+          12,
+          246,
+          5
+        ]
+      },
+      {
+        "time_ps": 158.4,
+        "carbon_in_gas": 0.565,
+        "counts": [
+          25,
+          4,
+          0,
+          0,
+          3,
+          15,
+          12,
+          245,
+          7
+        ]
+      },
+      {
+        "time_ps": 160.8,
+        "carbon_in_gas": 0.602,
+        "counts": [
+          22,
+          4,
+          0,
+          0,
+          3,
+          20,
+          11,
+          244,
+          5
+        ]
+      },
+      {
+        "time_ps": 163.2,
+        "carbon_in_gas": 0.597,
+        "counts": [
+          25,
+          4,
+          0,
+          0,
+          4,
+          17,
+          10,
+          241,
+          5
+        ]
+      },
+      {
+        "time_ps": 165.6,
+        "carbon_in_gas": 0.667,
+        "counts": [
+          27,
+          5,
+          0,
+          0,
+          4,
+          19,
+          8,
+          241,
+          4
+        ]
+      },
+      {
+        "time_ps": 168.0,
+        "carbon_in_gas": 0.656,
+        "counts": [
+          28,
+          5,
+          1,
+          0,
+          3,
+          17,
+          9,
+          241,
+          6
+        ]
+      },
+      {
+        "time_ps": 170.4,
+        "carbon_in_gas": 0.683,
+        "counts": [
+          33,
+          5,
+          2,
+          0,
+          3,
+          15,
+          8,
+          241,
+          4
+        ]
+      },
+      {
+        "time_ps": 172.8,
+        "carbon_in_gas": 0.629,
+        "counts": [
+          33,
+          5,
+          2,
+          0,
+          3,
+          13,
+          9,
+          239,
+          7
+        ]
+      },
+      {
+        "time_ps": 175.2,
+        "carbon_in_gas": 0.704,
+        "counts": [
+          34,
+          6,
+          2,
+          0,
+          5,
+          15,
+          6,
+          238,
+          7
+        ]
+      },
+      {
+        "time_ps": 177.6,
+        "carbon_in_gas": 0.758,
+        "counts": [
+          36,
+          7,
+          3,
+          0,
+          3,
+          18,
+          5,
+          236,
+          7
+        ]
+      },
+      {
+        "time_ps": 180.0,
+        "carbon_in_gas": 0.731,
+        "counts": [
+          36,
+          7,
+          5,
+          0,
+          3,
+          15,
+          7,
+          232,
+          3
+        ]
+      },
+      {
+        "time_ps": 182.4,
+        "carbon_in_gas": 0.801,
+        "counts": [
+          36,
+          7,
+          6,
+          0,
+          4,
+          18,
+          5,
+          230,
+          3
+        ]
+      },
+      {
+        "time_ps": 184.8,
+        "carbon_in_gas": 0.785,
+        "counts": [
+          38,
+          9,
+          6,
+          0,
+          3,
+          16,
+          5,
+          230,
+          4
+        ]
+      },
+      {
+        "time_ps": 187.2,
+        "carbon_in_gas": 0.753,
+        "counts": [
+          38,
+          9,
+          6,
+          0,
+          3,
+          12,
+          6,
+          231,
+          2
+        ]
+      },
+      {
+        "time_ps": 189.6,
+        "carbon_in_gas": 0.747,
+        "counts": [
+          39,
+          10,
+          6,
+          0,
+          1,
+          12,
+          6,
+          232,
+          5
+        ]
+      },
+      {
+        "time_ps": 192.0,
+        "carbon_in_gas": 0.774,
+        "counts": [
+          38,
+          11,
+          6,
+          0,
+          2,
+          14,
+          5,
+          232,
+          1
+        ]
+      },
+      {
+        "time_ps": 194.4,
+        "carbon_in_gas": 0.753,
+        "counts": [
+          39,
+          10,
+          5,
+          0,
+          3,
+          13,
+          6,
+          233,
+          2
+        ]
+      },
+      {
+        "time_ps": 196.8,
+        "carbon_in_gas": 0.758,
+        "counts": [
+          37,
+          10,
+          2,
+          0,
+          4,
+          15,
+          6,
+          232,
+          1
+        ]
+      },
+      {
+        "time_ps": 199.2,
+        "carbon_in_gas": 0.79,
+        "counts": [
+          38,
+          9,
+          2,
+          0,
+          5,
+          16,
+          5,
+          232,
+          2
+        ]
+      },
+      {
+        "time_ps": 201.6,
+        "carbon_in_gas": 0.769,
+        "counts": [
+          38,
+          9,
+          2,
+          1,
+          4,
+          15,
+          6,
+          232,
+          1
+        ]
+      },
+      {
+        "time_ps": 204.0,
+        "carbon_in_gas": 0.737,
+        "counts": [
+          41,
+          9,
+          2,
+          0,
+          2,
+          13,
+          7,
+          232,
+          0
+        ]
+      },
+      {
+        "time_ps": 206.4,
+        "carbon_in_gas": 0.769,
+        "counts": [
+          42,
+          9,
+          2,
+          0,
+          2,
+          14,
+          6,
+          232,
+          2
+        ]
+      },
+      {
+        "time_ps": 208.8,
+        "carbon_in_gas": 0.699,
+        "counts": [
+          41,
+          9,
+          2,
+          0,
+          2,
+          11,
+          7,
+          234,
+          3
+        ]
+      },
+      {
+        "time_ps": 211.2,
+        "carbon_in_gas": 0.758,
+        "counts": [
+          46,
+          9,
+          1,
+          0,
+          3,
+          12,
+          5,
+          234,
+          6
+        ]
+      },
+      {
+        "time_ps": 213.6,
+        "carbon_in_gas": 0.758,
+        "counts": [
+          44,
+          10,
+          3,
+          0,
+          1,
+          11,
+          5,
+          234,
+          2
+        ]
+      },
+      {
+        "time_ps": 216.0,
+        "carbon_in_gas": 0.763,
+        "counts": [
+          44,
+          9,
+          1,
+          0,
+          4,
+          13,
+          5,
+          234,
+          4
+        ]
+      },
+      {
+        "time_ps": 218.4,
+        "carbon_in_gas": 0.769,
+        "counts": [
+          41,
+          9,
+          1,
+          0,
+          3,
+          15,
+          5,
+          235,
+          1
+        ]
+      },
+      {
+        "time_ps": 220.8,
+        "carbon_in_gas": 0.763,
+        "counts": [
+          43,
+          9,
+          2,
+          0,
+          3,
+          12,
+          5,
+          234,
+          5
+        ]
+      },
+      {
+        "time_ps": 223.2,
+        "carbon_in_gas": 0.78,
+        "counts": [
+          41,
+          10,
+          3,
+          0,
+          1,
+          14,
+          5,
+          234,
+          1
+        ]
+      },
+      {
+        "time_ps": 225.6,
+        "carbon_in_gas": 0.817,
+        "counts": [
+          44,
+          10,
+          3,
+          0,
+          2,
+          14,
+          4,
+          233,
+          4
+        ]
+      },
+      {
+        "time_ps": 228.0,
+        "carbon_in_gas": 0.849,
+        "counts": [
+          43,
+          8,
+          3,
+          0,
+          4,
+          17,
+          3,
+          233,
+          4
+        ]
+      },
+      {
+        "time_ps": 230.4,
+        "carbon_in_gas": 0.876,
+        "counts": [
+          45,
+          8,
+          2,
+          0,
+          4,
+          19,
+          2,
+          234,
+          3
+        ]
+      },
+      {
+        "time_ps": 232.8,
+        "carbon_in_gas": 0.801,
+        "counts": [
+          45,
+          7,
+          2,
+          0,
+          7,
+          14,
+          5,
+          232,
+          5
+        ]
+      },
+      {
+        "time_ps": 235.2,
+        "carbon_in_gas": 0.871,
+        "counts": [
+          48,
+          9,
+          1,
+          1,
+          7,
+          14,
+          3,
+          228,
+          10
+        ]
+      },
+      {
+        "time_ps": 237.6,
+        "carbon_in_gas": 0.882,
+        "counts": [
+          43,
+          9,
+          1,
+          1,
+          6,
+          20,
+          3,
+          230,
+          3
+        ]
+      },
+      {
+        "time_ps": 240.0,
+        "carbon_in_gas": 0.871,
+        "counts": [
+          43,
+          9,
+          1,
+          0,
+          5,
+          19,
+          3,
+          229,
+          2
+        ]
+      }
+    ],
+    "products": [
+      {
+        "formula": "C10H10",
+        "count": 1
+      },
+      {
+        "formula": "C9H8",
+        "count": 1
+      },
+      {
+        "formula": "C5H6",
+        "count": 1
+      },
+      {
+        "formula": "C4H9",
+        "count": 1
+      },
+      {
+        "formula": "C4H5",
+        "count": 3
+      },
+      {
+        "formula": "C4H4",
+        "count": 2
+      },
+      {
+        "formula": "C3H8",
+        "count": 1
+      },
+      {
+        "formula": "C3H5",
+        "count": 1
+      },
+      {
+        "formula": "C3H4",
+        "count": 6
+      },
+      {
+        "formula": "C3H3",
+        "count": 2
+      },
+      {
+        "formula": "C2H5",
+        "count": 1
+      },
+      {
+        "formula": "C2H4",
+        "count": 1
+      },
+      {
+        "formula": "C2H2",
+        "count": 43
+      },
+      {
+        "formula": "C2H",
+        "count": 2
+      },
+      {
+        "formula": "CH4",
+        "count": 9
+      },
+      {
+        "formula": "CH3",
+        "count": 5
+      },
+      {
+        "formula": "H2",
+        "count": 229
+      },
+      {
+        "formula": "H",
+        "count": 2
+      }
+    ],
+    "carbon_in_acetylene": 0.462,
+    "carbon_in_methane": 0.048
+  }
+}

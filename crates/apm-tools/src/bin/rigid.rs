@@ -3,8 +3,8 @@
 //!
 //! The camera magnifies, so sizes only count relative to most other things in the picture. Whatever is less than
 //! `least` pixels across, out of view or lost in haze is left out: chambers unfold from a flat relief while they are
-//! smaller than that. Lists whatever else changes by more than 2 %. One change is expected, where the first cube takes
-//! over from the atoms it is made of, around 234 s.
+//! smaller than that. Boxes that are cut to fit the picture are left out too, such as walls and floors that go on far
+//! beyond it. Lists whatever else changes by more than 2 %. The cloth of the sleeve is meant to: it unfolds.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -50,15 +50,15 @@ fn main() {
     let args = Args::read();
     let size = args.size("1280x720");
     let library = load_library();
-    let radii: Vec<f32> = library
+    let mut radii: Vec<f32> = library
         .assets
         .meshes
         .iter()
         .map(|asset| asset.mesh.vertices.iter().map(|v| Vec3::from(v.position).length()).fold(0.0, f32::max))
         .collect();
+    // The plain box is what gets cut to fit the picture. Of no size, it is always left out.
+    radii[library.kits.mill.slab.0 as usize] = 0.0;
     let director = Director::new(library.kits.clone());
-    // The plain wall behind the mill is only as large as the view.
-    let backdrop = library.kits.mill.backing.0 as usize;
     let view = Viewport::new(size, 1.0, [0.0, 0.0], 1.0);
     let (from, step) = (args.number("from", 0.0), args.number("step", 0.05));
     let to = args.number("to", director.timeline().duration);
@@ -71,7 +71,7 @@ fn main() {
     let steps = ((to - from) / step) as usize;
     for t in (0..=steps).map(|n| from + n as f32 * step) {
         director.compose(t, &view, &Orbit::default(), &mut frame);
-        let now = things(&frame, &radii, backdrop, size, least);
+        let now = things(&frame, &radii, size, least);
         // Most things keep their size, so what most sizes do is what the camera does.
         let mut ratios: Vec<f32> = now
             .iter()
@@ -169,12 +169,12 @@ fn names(library: &Library) -> Vec<String> {
 }
 
 /// Everything worth a look, unless two things share a name.
-fn things(frame: &Frame, radii: &[f32], backdrop: usize, size: (u32, u32), least: f32) -> HashMap<Name, Thing> {
+fn things(frame: &Frame, radii: &[f32], size: (u32, u32), least: f32) -> HashMap<Name, Thing> {
     let tan = (0.5 * frame.camera.fov_y).tan();
     let aspect = size.0 as f32 / size.1 as f32;
     let mut things = HashMap::new();
     let mut twice = Vec::new();
-    for (mesh, instances) in frame.meshes.iter().enumerate().filter(|(mesh, _)| *mesh != backdrop) {
+    for (mesh, instances) in frame.meshes.iter().enumerate() {
         for thing in instances {
             let Instance { rows, paint, .. } = thing;
             let column = |i: usize| Vec3::new(rows[0][i], rows[1][i], rows[2][i]);

@@ -25,34 +25,41 @@
     { "id": "blocks", "title": "Microblocks", "lines": [
       { "id": "smallest", "text": "Fourteen layers in, the whole chamber is four thousandths of a millimetre long. This is as small as robot arms go. Any smaller, and the computer that steers the arm would be far bigger than the arm.", "pause": 0.8 },
       { "id": "electron", "text": "The blocks they hold are about half a micron across, close to the wavelength of light. To see one clearly, you would need an electron microscope.", "pause": 0.8 },
-      { "id": "kinds", "text": "Some blocks are plain structure. Others are motors, computers, batteries, or wires. They are made somewhere else, and kept here in stock.", "pause": 1.6 }
+      { "id": "kinds", "text": "Some blocks are plain structure. Others are motors, computers, batteries, or wires. The book keeps them in stock, made somewhere else. We'll follow the row back to where that is.", "pause": 1.2 }
+    ] },
+    { "id": "works", "title": "Machines without minds", "lines": [
+      { "id": "motion", "text": "There are no arms here, and no computers. These machines know one motion, and repeat it. Tongues bring the pieces out, and presses close them up.", "pause": 0.8 },
+      { "id": "snap", "text": "Bring two clean, matching faces together, and they pull each other in. No glue, and no bonds needed.", "pause": 0.8 },
+      { "id": "grain", "text": "Three layers on, you can see what it is all made of. Every wall, every machine and every block is atoms, each one in its place.", "pause": 1.0 }
+    ] },
+    { "id": "mill", "title": "Atom by atom", "lines": [
+      { "id": "belt", "text": "Behind the last hatch, a belt carries blocks that aren't finished. Follow it back, and they get thinner, a layer of atoms at a time.", "pause": 2.6 },
+      { "id": "abstract", "text": "It takes two drums to lay a layer. The tools on the first one come down on the diamond, and each pulls away a single hydrogen atom.", "pause": 1.4 },
+      { "id": "place", "text": "That leaves an open bond. The next drum brings two carbon atoms on every tool, and the surface takes them.", "pause": 1.6 },
+      { "id": "rate", "text": "In principle, one tool could do this ten million times a second. Then a mill would make its own weight in product in about one second.", "pause": 0.7 },
+      { "id": "alone", "text": "But one tool, working alone, would need trillions of years to build a car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.0 }
     ] },
     { "id": "molecules", "title": "Sorting molecules", "lines": [
-      { "id": "acetylene", "text": "So how do you make a block? You start with molecules. This is acetylene: two carbon atoms, two hydrogens. The jiggling is heat. That is what warmth is: atoms in motion. The warmer they are, the harder they shake.", "pause": 0.8 },
-      { "id": "sort", "text": "These wheels have pockets shaped to fit acetylene, and very little else. Each one cuts the impurities by a constant factor. A few in a row, and the stream is as good as perfect.", "pause": 0.8 },
-      { "id": "held", "text": "From here on, every molecule is held, and pointed the right way. Chance has been left outside.", "pause": 1.2 }
+      { "id": "pockets", "text": "The carbon comes from above. A roller holds molecules in pockets, turned the right way, and hands them to the tools.", "pause": 0.8 },
+      { "id": "acetylene", "text": "This is acetylene: two carbon atoms, two hydrogens. The jiggling is heat. That is what warmth is: atoms in motion. The warmer they are, the harder they shake.", "pause": 0.8 },
+      { "id": "sort", "text": "At the far end, the gas comes in from outside, still mixed. These wheels have pockets shaped to fit acetylene, and very little else. Each row cuts the impurities by a constant factor. A few in a row, and the stream is as good as perfect.", "pause": 1.0 }
     ] },
-    { "id": "bonding", "title": "Placing atoms", "lines": [
-      { "id": "abstract", "text": "Now, the chemistry. This is a simulation of a real diamond surface, capped with hydrogen. A tool comes down, and pulls away a single hydrogen atom.", "pause": 1.2 },
-      { "id": "place", "text": "That leaves an open bond. A second tool brings two carbon atoms, and the surface takes them.", "pause": 1.4 },
-      { "id": "rate", "text": "In principle, one mechanism could do this ten million times a second. Then a mill would make its own weight in product in about one second.", "pause": 0.7 },
-      { "id": "alone", "text": "But one tool, working alone, would need trillions of years to build a car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.2 }
-    ] },
-    { "id": "growth", "title": "Blocks from blocks", "lines": [
-      { "id": "snap", "text": "Small pieces join into bigger ones. Here are two blocks, two nanometres wide. Bring clean, matching faces together, and they pull each other in. No bonds needed.", "pause": 0.8 },
-      { "id": "cube", "text": "Twenty-seven blocks make one, three times as wide. Do it again. And again.", "pause": 0.8 },
-      { "id": "micro", "text": "Five times over, and we have a microblock. Billions of atoms, every one in its place.", "pause": 0.8 },
-      { "id": "rise", "text": "Fourteen times more, through the arms and the chambers, and you are back where you started.", "pause": 4.5 }
-    ] },
-    { "id": "energy", "title": "What it costs", "lines": [
-      { "id": "spent", "text": "So where does the energy go? Hardly any goes into moving blocks: less than a hundred joules a kilogram.", "pause": 0.8 },
-      { "id": "motion", "text": "Nearly all of it goes in at the very start, where atoms are bonded: about thirty million joules a kilogram, much like burning the same weight of coal. It leaves the mill as heat.", "pause": 0.9 },
-      { "id": "once", "text": "Those bonds are inside the blocks. Taking a car apart only parts block from block, so you pay for them just once.", "pause": 1.0 }
+    { "id": "heat", "title": "Getting the heat out", "lines": [
+      { "id": "spent", "text": "Every new bond lets go of energy, and it ends up as heat. Thirty million joules for each kilogram, much like burning the same weight of coal.", "pause": 0.9 },
+      { "id": "water", "text": "So behind the mills runs a film of water, thinner than a hair. At one car a day, it leaves about nine degrees warmer.", "pause": 0.9 },
+      { "id": "pace", "text": "But make the same blocks in thirty seconds, and they give off more than a gigawatt. That is a nuclear power station. So blocks are made ahead of time, and kept in stock.", "pause": 0.9 },
+      { "id": "rise", "text": "And out we go again, past the presses, the stockroom and the arms, to the car.", "pause": 3.0 },
+      { "id": "once", "text": "Hardly any energy goes into moving blocks. And the bonds are inside them, so when you take the car apart, you keep what you paid for.", "pause": 1.0 }
     ] },
     { "id": "recycle", "title": "Run it backwards", "lines": [
       { "id": "reverse", "text": "When you're done with the car, run the factory backwards. A shuttle pulls it in, the arms take it apart, and smaller chambers do the same with the pieces, all the way down to microblocks.", "pause": 0.8 },
-      { "id": "joints", "text": "You could not do that by hand. Pulled straight, these joints hold like steel. How to make them let go on command is still an open question.", "pause": 0.8 },
-      { "id": "loop", "text": "Good blocks go back on the shelf. Damaged ones are broken down into molecules, sorted, and used again. Every atom is accounted for.", "pause": 1.0 }
+      { "id": "joints", "text": "Clean faces hold each other about as hard as steel. In our simulation, opening a joint from one edge, like a book, takes half the force of pulling it straight off. That is still far too much for an arm. A joint that lets go on command has yet to be invented.", "pause": 0.8 },
+      { "id": "loop", "text": "Good blocks go back on the shelf. The damaged ones carry on, to the far end of the row.", "pause": 0.8 }
+    ] },
+    { "id": "materials", "title": "Back to molecules", "lines": [
+      { "id": "oven", "text": "They go through a wall a millimetre thick. To these machines, that's a mountain. Behind it is an oven, full of hydrogen as hot as an electric arc.", "pause": 0.8 },
+      { "id": "etch", "text": "In that heat, even diamond comes apart. First the crystal loses its order. Then it boils away, into molecules of a few atoms each. In our simulation, nearly half the carbon turns into acetylene.", "pause": 0.8 },
+      { "id": "pure", "text": "Cool the gas, and send it through the same kind of wheels. Out comes acetylene, pure enough to build with. The rest goes round again. The next car can be made from this one.", "pause": 0.8 }
     ] },
     { "id": "real", "title": "What's real?", "lines": [
       { "id": "honest", "text": "Nobody has built this. The scaling laws are solid. The chemistry has begun to work in the laboratory, a few atoms at a time. The rest is still to be invented, and we've marked exactly where.", "pause": 0.8 },

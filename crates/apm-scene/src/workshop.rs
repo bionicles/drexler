@@ -186,6 +186,8 @@ impl Workshop {
                 zoom,
                 site: Site { origin: Vec3::NEG_Y * BELOW * place as f32, ..Site::default() },
                 eye,
+                about: None,
+                heat: 0.0,
             };
             bench.factory.draw(kits, product, &moment, seen, out);
         }

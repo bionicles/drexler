@@ -5,15 +5,18 @@
 //! and its clock, sped up by 3; nothing else changes. That is the book's scaling law, used here as a
 //! data structure.
 
+use std::ops::RangeInclusive;
+
 use apm_core::{
     Method, Schedule, Task,
     factory::PRODUCT_FILL,
     line as flow,
-    schedule::{CREW, EXIT},
+    schedule::{CREW, EXIT, EXIT_AT},
 };
 use apm_geom::{
     Paint,
     machines::{DEPTH, FLAT, HEIGHT, PUSHER, STAND, TABLE},
+    mill::TIPS_PER_BLOCK,
     recipe::cell_paint,
 };
 use glam::{Affine3A, Mat3A, Vec2, Vec3};
@@ -22,7 +25,7 @@ use crate::{
     arm::{ARMS, Carry, Load, Mount},
     cut::{Fill, Layers},
     ease::{linstep, ramp},
-    frame::{ALL_CELLS, Camera, Frame, Instance, MeshId},
+    frame::{ALL_CELLS, AtomsId, Camera, Form, Frame, Instance, MeshId},
     library::{BlockKit, Cubes, Kits, ProductKit, within_reach},
 };
 
@@ -64,6 +67,20 @@ const QUEUE: f32 = 1.04 * PRODUCT_FILL as f32;
 /// Behind the first bay there are two lanes this far from the middle: at the back the moving row, and next to the
 /// window the reserves.
 const LANE: f32 = 0.14;
+/// Where the works that make microblocks stand, in units of a bay: right behind the last bay of the stockroom.
+const WORKS_AT: f32 = STOCK_BAYS as f32;
+/// Stages of the works. They go on shrinking by the same ratio, but have no arms: a computer to steer one would no
+/// longer fit. What comes after the last is made by mills, atom by atom.
+pub const WORKS_STAGES: i32 = 3;
+/// How many blocks the works are ahead of the hatch: as many as stand in the row. Blocks leave the works at a steady
+/// speed, and join the row at its end just as it moves up.
+const QUEUED: f64 = 9.14;
+/// Blocks in reserve next to a row. They leave room at the end where the works put new blocks down.
+const RESERVES: usize = 6;
+/// How many bays to the left of the eye the stockroom begins to fade into haze, and how many away it is lost.
+const STOCK_FADE: [f32; 2] = [6.0, 8.0];
+/// Keeps the numbers of the works' chambers apart from those of the bays.
+const WORKS_NUMBER: u32 = 1 << 20;
 /// Kinds of microblock in reserve.
 const STOCK: [Paint; 8] = [
     Paint::Frame,
@@ -100,7 +117,11 @@ mod slot {
     pub const PUSHERS: u32 = 64;
     /// One for each upper hatch.
     pub const TONGUES: u32 = 68;
-    pub const COUNT: u32 = 74;
+    /// What is left out behind a chamber: the shade, a floor, and the warmth of the mills.
+    pub const REST: u32 = 74;
+    pub const FLOOR: u32 = 75;
+    pub const WARM: u32 = 76;
+    pub const COUNT: u32 = 77;
 }
 
 /// What the eye can see, for skipping the rest.
@@ -224,6 +245,18 @@ impl Place {
         let flat = Self { stretch: self.stretch * stretch, ..self };
         Self { at: self.point(Vec3::X * 0.5) - flat.axes() * Vec3::X * 0.5, ..flat }
     }
+    /// The chamber around this one, which is centred on `center` in it.
+    fn around(&self, center: Vec3) -> Self {
+        let outer = Self { scale: self.scale * RATIO as f32, ..*self };
+        Self { at: self.at - center * outer.axes(), ..outer }
+    }
+    /// The place `lengths` further from the exit.
+    fn beyond(self, lengths: f32) -> Self {
+        Self { at: self.point(Vec3::NEG_X * lengths), ..self }
+    }
+    fn numbered(self, number: u32) -> Self {
+        Self { number, ..self }
+    }
     /// The feeder chamber behind `hatch`.
     pub fn feeder(&self, hatch: usize) -> Self {
         Self {
@@ -260,6 +293,16 @@ fn feeder_number(number: u32, hatch: usize) -> u32 {
 pub(crate) fn feeder_center(hatch: usize) -> Vec3 {
     let (row, column) = ((hatch / RATIO) as f32 - 1.0, (hatch % RATIO) as f32 - 1.0);
     Vec3::new(-0.5 - 0.5 / RATIO as f32, row * HEIGHT / RATIO as f32, column * DEPTH / RATIO as f32)
+}
+
+/// Centre of the outermost chamber of the works behind `hatch`, in units of the last chamber with arms.
+pub(crate) fn works_center(hatch: usize) -> Vec3 {
+    feeder_center(hatch) + Vec3::NEG_X * WORKS_AT / RATIO as f32
+}
+
+/// The magnification from which places are measured from the works, for a factory with so many stages of arms.
+pub fn works_zoom(stages: i32) -> f64 {
+    f64::from(stages) - 1.0 + 1e-6
 }
 
 /// What a chamber is building.
@@ -498,6 +541,11 @@ fn is_real(work: Work<'_>) -> bool {
     !matches!(work, Work::Nothing)
 }
 
+/// What the outermost chamber builds if so many products have been ordered.
+fn ordered<'a>(product: &'a ProductKit, orders: i64) -> impl Fn(i64) -> Work<'a> + use<'a> {
+    move |cycle| if (0..orders).contains(&cycle) { Work::Product(product) } else { Work::Nothing }
+}
+
 /// Whole cycles done, and the phase of the current one.
 fn split_cycles(cycles: f64) -> (i64, f32) {
     let whole = cycles.floor();
@@ -518,6 +566,8 @@ pub struct Factory {
     mounts: [Mount; ARMS],
     /// `[hatch][delivery]` → cell.
     cell_of: Vec<[usize; RATIO]>,
+    /// The works behind the stockroom, and after how many stages with arms they come.
+    works: Option<(u32, Box<Factory>)>,
 }
 
 impl Default for Factory {
@@ -542,7 +592,12 @@ impl Factory {
                     (RATIO - 1 - delivery) + RATIO * (hatch / RATIO + RATIO * (hatch % RATIO));
             }
         }
-        Self { method, schedule, mounts, cell_of }
+        Self { method, schedule, mounts, cell_of, works: None }
+    }
+
+    /// The same factory, with the works that make its microblocks behind so many `stages`.
+    pub fn with_works(self, stages: u32) -> Self {
+        Self { works: Some((stages, Box::new(Self::new(Method::Line)))), ..self }
     }
 
     /// How many products the feeder behind `hatch` has made when its parent has made `cycles`, fractions included.
@@ -570,24 +625,73 @@ pub struct Moment {
     pub site: Site,
     /// The eye, in units of the magnified chamber, as if that chamber were the outermost one.
     pub eye: Vec3,
+    /// The point that stays where it is when the view is magnified, if it is not the one that this factory's chambers
+    /// converge on.
+    pub about: Option<Vec3>,
+    /// How clearly the heat of new bonds shows, 0–1.
+    pub heat: f32,
 }
 
 impl Moment {
-    /// Where the stage-`stage` chamber on the way to [`LIMIT`] is, or would be if the factory went on outwards.
+    /// Where the stage-`stage` chamber on the way to [`LIMIT`] is, or would be if the factory went on outwards. Behind
+    /// the last stage with arms comes the stockroom, and then the works.
     fn place(&self, stage: i32) -> Place {
-        let scale = (RATIO as f64).powf(self.zoom - f64::from(stage)) as f32;
+        let number = (0..stage).fold(0, |number, _| feeder_number(number, HERO));
         // Magnifying about the limit point keeps every stage's view alike: that is the whole zoom.
         let limit = self.site.limit();
-        let at = (self.site.origin - limit) * scale - (self.eye - limit);
-        let number = (0..stage).fold(0, |number, _| feeder_number(number, HERO));
-        Place { at, scale, mirrored: self.site.mirrored, stretch: 1.0, number }
+        let nested = |stage: i32, zoom: f64| {
+            let scale = (RATIO as f64).powf(zoom - f64::from(stage)) as f32;
+            let fixed = self.about.unwrap_or(limit);
+            let shift = (limit - fixed) * (RATIO as f64).powf(zoom) as f32;
+            let at = shift + (self.site.origin - limit) * scale - (self.eye - fixed);
+            Place { at, scale, mirrored: self.site.mirrored, stretch: 1.0, number }
+        };
+        let in_works = |stage: i32| stage >= self.stages;
+        match (self.in_works(), in_works(stage)) {
+            (false, false) | (true, true) => nested(stage, self.zoom),
+            // Seen from the works, the chambers with arms are far down the row of blocks, each around the next.
+            (true, false) => {
+                let works = nested(self.stages, self.zoom);
+                let last = works.around(works_center(HERO));
+                (stage + 1..self.stages).fold(last, |place, _| place.around(feeder_center(HERO)))
+            }
+            (false, true) => {
+                let last = nested(self.stages - 1, self.zoom);
+                let first = Place { at: last.point(works_center(HERO)), scale: last.scale / RATIO as f32, ..last };
+                (self.stages..stage).fold(first, |place, _| place.feeder(HERO))
+            }
+        }
+        .numbered(number)
+    }
+
+    /// Centre, relative to the eye, and length of the stage-`stage` chamber on the way to [`LIMIT`].
+    pub fn place_of(&self, stage: i32) -> (Vec3, f32) {
+        let place = self.place(stage);
+        (place.at, place.scale)
+    }
+
+    /// Whether this shows the works and the mills behind the stockroom.
+    fn has_works(&self, factory: &Factory) -> bool {
+        factory.works.is_some() && self.about.is_none() && !self.site.mirrored
+    }
+
+    /// Whether the eye is given in units of the works: from half a stage before them.
+    fn in_works(&self) -> bool {
+        self.zoom >= works_zoom(self.stages)
     }
 
     /// The outermost stage worth drawing: one outside the current one, or two where a tall screen looks past
     /// the first.
     fn outermost(&self, eye: &Eye) -> i32 {
+        if self.about.is_some() {
+            return 0;
+        }
+        if self.in_works() && !self.place(self.stages).fills(eye) {
+            return self.stages - 2;
+        }
         let outside = self.zoom.floor() as i32 - 1;
-        if self.place(outside).fills(eye) { outside } else { outside - 1 }.max(0)
+        let deepest = self.stages + if self.in_works() { WORKS_STAGES } else { 0 } - 1;
+        if self.place(outside).fills(eye) { outside } else { outside - 1 }.clamp(0, deepest)
     }
 
     /// Whether some of the factory is in view but not drawn.
@@ -611,10 +715,43 @@ fn shuttle(leaving: bool, left: bool, phase: f32) -> Option<(f32, f32)> {
     }
 }
 
+/// A row of microblocks, from the works to a hatch of the last stage with arms.
+struct Row {
+    hatch: usize,
+    /// The first bay, next to the hatch.
+    bay: Place,
+    /// How far the first bay has dissolved into haze.
+    near: f32,
+    /// How wide a bay next to the hatches is, more or less, pixels.
+    feeders: f32,
+}
+
+impl Row {
+    /// The place of a bay `depth` bays further from the hatch.
+    fn bay(&self, depth: f32) -> Place {
+        self.bay.beyond(depth)
+    }
+}
+
+/// Where the middle of the `turn`th block in a row is, in units of a bay from the middle of the first.
+fn in_row(turn: f32, phase: f32) -> f32 {
+    EXIT_AT as f32 - (turn + 1.0 - ramp(0.6, 1.0, phase)) * QUEUE
+}
+
+/// Where the middle of a `block` is on its way from the works to the hatch, in units of a bay from the middle of the
+/// first, when `made` have been handed on. None once it is with the works.
+fn from_works(made: f64, block: i64) -> Option<f32> {
+    let (delivered, phase) = split_cycles(made);
+    let phases = (made + QUEUED - block as f64) as f32;
+    (phases > 1.0).then(|| in_row((block - delivered) as f32, phase).min(line::center(phases) - WORKS_AT))
+}
+
 /// What is happening to a part.
 struct Handling {
     /// How far it is from its place in the finished product, on its stand.
     shift: Vec3,
+    /// How far it has tipped towards the feeder wall, radians.
+    tipped: f32,
     /// How far it has grown, where it cannot be seen coming.
     size: f32,
     /// How long ago its feeder presented it, in periods of a chamber with arms.
@@ -636,6 +773,19 @@ struct Painter<'a> {
     top: i32,
     /// Number of arm-built stages.
     stages: i32,
+    /// Whether these are the works that make microblocks.
+    is_works: bool,
+    /// Copies of groups of atoms, gathered so that each group is drawn only once.
+    atoms: Vec<(AtomsId, Vec<Instance>)>,
+    /// How clearly the heat of new bonds shows.
+    heat: f32,
+    /// How far to the right the wall is that everything ends at, seen from the eye, and the first drums of the mills. There
+    /// is one behind the works.
+    wall: Option<[f32; 2]>,
+    /// The blocks on the belt of the mill that is being drawn.
+    on_belt: Vec<mills::OnBelt>,
+    /// Half the size of a part, in units of the chamber that puts it in its place: the same at every stage.
+    half: Vec3,
 }
 
 impl Factory {
@@ -644,12 +794,13 @@ impl Factory {
         let top = moment.outermost(&eye);
         let place = moment.place(top);
         let product = &kits.products[product];
-        let orders = moment.orders;
-        let outermost = move |cycle: i64| {
-            if (0..orders).contains(&cycle) { Work::Product(product) } else { Work::Nothing }
-        };
-        let mut painter = Painter { factory: self, kits, eye, out, top, stages: moment.stages };
+        let outermost = ordered(product, moment.orders);
+        let mut painter = Painter::new(self, kits, product, moment, eye, out);
         painter.descend(0, place, moment.cycles, &outermost);
+        if moment.has_works(self) {
+            painter.jacket(&moment.place(moment.stages), moment.cycles);
+        }
+        painter.finish();
         if top == 0 {
             painter.door(&place, moment.cycles, &outermost);
             if !moment.site.mirrored {
@@ -658,31 +809,132 @@ impl Factory {
         }
     }
 
+    /// The factory that the stage-`depth` chamber belongs to, and by how much its clock is ahead: this one, or the
+    /// works.
+    fn at(&self, depth: u32) -> (&Self, f64) {
+        match &self.works {
+            Some((first, works)) if depth >= *first => (works, if depth == *first { QUEUED } else { 0.0 }),
+            _ => (self, 0.0),
+        }
+    }
+
     /// The clock of the stage-`depth` chamber on the way to [`LIMIT`].
     pub fn hero_cycles(&self, cycles: f64, depth: u32) -> f64 {
-        (0..depth).fold(cycles, |cycles, _| self.feeder(HERO, cycles))
+        (0..depth).fold(cycles, |cycles, n| self.at(n).0.feeder(HERO, cycles) + self.at(n + 1).1)
+    }
+
+    /// What the stage-`depth` chamber on the way to [`LIMIT`] builds in one of its cycles.
+    fn hero_work<'a>(
+        &self,
+        outermost: &dyn Fn(i64) -> Work<'a>,
+        depth: u32,
+        cycle: i64,
+        mirrored: bool,
+    ) -> Work<'a> {
+        let Some(outer) = depth.checked_sub(1) else { return outermost(cycle) };
+        let feeds_works = self.works.as_ref().is_some_and(|(first, _)| *first == depth);
+        let feeds = |cycle| {
+            let work = self.hero_work(outermost, outer, cycle, mirrored);
+            if feeds_works { work.of_whole_blocks() } else { work }
+        };
+        self.at(outer).0.feeder_work(HERO, &feeds, cycle, mirrored)
     }
 
     /// Whether the stage-`depth` chamber on the way to [`LIMIT`] has something to build at `cycles`, if so many
     /// products have been ordered.
     pub fn hero_is_busy(&self, product: &ProductKit, orders: i64, cycles: f64, depth: u32) -> bool {
-        fn work<'a>(factory: &Factory, outermost: &dyn Fn(i64) -> Work<'a>, depth: u32, cycle: i64) -> Work<'a> {
-            match depth {
-                0 => outermost(cycle),
-                _ => factory.feeder_work(HERO, &|cycle| work(factory, outermost, depth - 1, cycle), cycle, false),
-            }
+        let cycle = self.hero_cycles(cycles, depth).floor() as i64;
+        is_real(self.hero_work(&ordered(product, orders), depth, cycle, false))
+    }
+
+    /// Half the size of the parts of the block that the stage-`depth` chamber on the way to [`LIMIT`] works on.
+    pub fn hero_half(
+        &self,
+        product: &ProductKit,
+        (orders, mirrored): (i64, bool),
+        cycles: f64,
+        depth: u32,
+    ) -> Option<Vec3> {
+        let cycle = self.hero_cycles(cycles, depth).floor() as i64;
+        match self.hero_work(&ordered(product, orders), depth, cycle, mirrored) {
+            Work::Cube { half, .. } => Some(half),
+            _ => None,
         }
-        let outermost = |cycle: i64| {
-            if (0..orders).contains(&cycle) { Work::Product(product) } else { Work::Nothing }
+    }
+
+    /// The kinds of block that the stage-`depth` chamber on the way to [`LIMIT`] builds in the cycles after `cycles`, if
+    /// they are blocks of one kind.
+    pub fn hero_paints(&self, product: &ProductKit, cycles: f64, depth: u32, count: i64) -> Vec<Option<Paint>> {
+        let outermost = ordered(product, i64::MAX);
+        let now = self.hero_cycles(cycles, depth).floor() as i64;
+        let paint = |cycle| match self.hero_work(&outermost, depth, cycle, false) {
+            Work::Cube { paint, .. } => Some(paint),
+            _ => None,
         };
-        is_real(work(self, &outermost, depth, self.hero_cycles(cycles, depth).floor() as i64))
+        (now..now + count).map(paint).collect()
+    }
+
+    /// A moment soon after `cycles` when the chambers on the way to [`LIMIT`] at all these `depths` have something to
+    /// build if so many products have been ordered, and go on having it for a `spell` of the outermost chamber's cycles.
+    /// With a `paint`, it has to be blocks of that kind in the works and in the last of these chambers. In a `mirrored`
+    /// factory, other parts of the product come from the chambers on that way.
+    pub fn next_busy(
+        &self,
+        product: &ProductKit,
+        (orders, mirrored): (i64, bool),
+        cycles: f64,
+        depths: RangeInclusive<u32>,
+        spell: f64,
+        paint: Option<Paint>,
+    ) -> Option<f64> {
+        /// How many of the outermost chamber's cycles to look ahead.
+        const SEARCHED: f64 = 40.0;
+        /// What a chamber makes a few cycles from now can be seen coming.
+        const AHEAD: i64 = 4;
+        /// How closely to look at a spell.
+        const SAMPLES: u32 = 12;
+        let outermost = ordered(product, orders);
+        let busy = |cycles: f64| {
+            depths.clone().all(|depth| {
+                let now = self.hero_cycles(cycles, depth).floor() as i64;
+                let picky =
+                    depth == *depths.end() || self.works.as_ref().is_some_and(|(first, _)| depth >= *first);
+                let paint = paint.filter(|_| picky);
+                (now..=now + AHEAD).all(|cycle| {
+                    match (self.hero_work(&outermost, depth, cycle, mirrored), paint) {
+                        (work, None) => is_real(work),
+                        (Work::Cube { paint, .. }, Some(wanted)) => paint == wanted,
+                        _ => false,
+                    }
+                })
+            })
+        };
+        let lasts =
+            |start: &f64| (0..SAMPLES).all(|n| busy(start + spell * f64::from(n) / f64::from(SAMPLES - 1)));
+        let step = 0.5 * spell;
+        (0..(SEARCHED / step) as u32).map(|n| cycles + step * f64::from(n)).find(lasts)
     }
 
     /// The outermost chamber's clock when that of the stage-`depth` chamber on the way to [`LIMIT`] shows `cycles`:
     /// the inverse of [`Self::hero_cycles`].
     pub fn outermost_cycles(&self, cycles: f64, depth: u32) -> f64 {
-        let first = self.feeder(HERO, 0.0);
-        (0..depth).fold(cycles, |cycles, _| (cycles - first) / RATIO as f64)
+        (0..depth)
+            .rev()
+            .fold(cycles, |cycles, n| (cycles - self.at(n + 1).1 - self.at(n).0.feeder(HERO, 0.0)) / RATIO as f64)
+    }
+
+    /// How many pitches the belt has moved in the mill behind the last chamber on the way to [`LIMIT`], when the
+    /// outermost chamber's clock shows `cycles`.
+    pub fn belt(&self, cycles: f64) -> f64 {
+        self.hero_cycles(cycles, self.deepest() + 1) * TIPS_PER_BLOCK as f64
+    }
+    /// What the outermost chamber's clock shows when that belt has moved so many pitches.
+    pub fn belt_inverse(&self, pitches: f64) -> f64 {
+        self.outermost_cycles(pitches / TIPS_PER_BLOCK as f64, self.deepest() + 1)
+    }
+    /// The last stage of the works.
+    fn deepest(&self) -> u32 {
+        self.works.as_ref().map_or(0, |(first, _)| first + WORKS_STAGES as u32 - 1)
     }
 
     /// The choreography all chambers share.
@@ -703,6 +955,45 @@ impl Factory {
 }
 
 impl<'w> Painter<'w> {
+    fn new(
+        factory: &'w Factory,
+        kits: &'w Kits,
+        product: &ProductKit,
+        moment: &Moment,
+        eye: Eye,
+        out: &'w mut Frame,
+    ) -> Self {
+        // Where everything ends, and where the mills begin. The recycler has none, and ends with its stockroom.
+        let ends = match (&factory.works, moment.site.mirrored) {
+            _ if moment.about.is_some() => None,
+            (None, _) => None,
+            (Some(_), false) => Some([jacket::WALL[0], mills::start_in_works()]),
+            (Some(_), true) => Some([-0.5; 2]),
+        };
+        let works = moment.place(moment.stages);
+        Self {
+            factory,
+            kits,
+            eye,
+            out,
+            top: moment.outermost(&eye),
+            stages: moment.stages,
+            is_works: false,
+            atoms: vec![],
+            heat: moment.heat,
+            wall: ends.map(|ends| ends.map(|x| works.point(Vec3::X * x).x)),
+            on_belt: vec![],
+            half: product.usual_part(),
+        }
+    }
+
+    /// Draws the atoms that have been gathered.
+    fn finish(&mut self) {
+        for (atoms, copies) in std::mem::take(&mut self.atoms) {
+            self.out.draw_atoms(atoms, Form::Disc, copies);
+        }
+    }
+
     /// Follows the hero path from `stage` down to the outermost stage worth drawing, at `place`.
     fn descend(&mut self, stage: i32, place: Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
         if stage == self.top {
@@ -710,16 +1001,40 @@ impl<'w> Painter<'w> {
         }
         let factory = self.factory;
         let inner = factory.feeder(HERO, cycles);
-        self.descend(stage + 1, place, inner, &|cycle| factory.feeder_work(HERO, work, cycle, place.mirrored));
+        let last = stage + 1 == self.stages;
+        let whole = |cycle| if last { work(cycle).of_whole_blocks() } else { work(cycle) };
+        let feeds = |cycle| factory.feeder_work(HERO, &whole, cycle, place.mirrored);
+        if last && factory.works.is_some() {
+            return self.in_works(|works, first| works.descend(first, place, inner + QUEUED, &feeds));
+        }
+        self.descend(stage + 1, place, inner, &feeds);
+    }
+
+    /// Adds copies of a group of atoms to the picture.
+    fn gather(&mut self, atoms: AtomsId, copies: impl IntoIterator<Item = Instance>) {
+        match self.atoms.iter_mut().find(|(group, _)| *group == atoms) {
+            Some((_, all)) => all.extend(copies),
+            None => self.atoms.push((atoms, copies.into_iter().collect())),
+        }
+    }
+
+    /// Draws something in the works, whose first stage comes after the last with arms.
+    fn in_works(&mut self, draw: impl FnOnce(&mut Self, i32)) {
+        let outer = (self.factory, self.stages);
+        let Some((_, works)) = outer.0.works.as_ref() else { return };
+        (self.factory, self.stages, self.is_works) = (works, outer.1 + WORKS_STAGES, true);
+        draw(self, outer.1);
+        (self.factory, self.stages) = outer;
+        self.is_works = false;
     }
 
     /// Draws a chamber and all behind it. It has dissolved into `haze`, which it comes out of as it gets nearer.
     fn chamber(&mut self, stage: i32, place: Place, haze: f32, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
-        // The last stage gets its blocks from the stockroom, and those are whole.
+        // The last stage with arms gets its blocks from the stockroom, and those are whole.
         let last = stage + 1 == self.stages;
         let whole = |cycle| if last { work(cycle).of_whole_blocks() } else { work(cycle) };
         let work: &dyn Fn(i64) -> Work<'w> = &whole;
-        let width = self.eye.pixels(place.at, place.scale);
+        let width = self.width(stage, &place);
         let (center, half) = place.bounds(-0.5);
         if self.eye.sees_box(center, half) {
             self.contents(stage, place, cycles, work, width, haze);
@@ -733,17 +1048,22 @@ impl<'w> Painter<'w> {
             let [frames, dark] = self.kits.fixtures.mosaic;
             self.out.draw(frames, place.instance(slot::FEEDERS, Affine3A::IDENTITY));
             self.out.draw(dark, place.instance(slot::FEEDERS + 1, Affine3A::IDENTITY).haze(1.0));
-            return;
+            return self.rest(&place, 1.0);
         }
         let haze = dissolution(feeders);
         let stretch = FLAT + (1.0 - FLAT) * ramp(SMALLEST, 1.6 * SMALLEST, feeders);
+        if last && self.is_works {
+            return self.mills(place, stretch, feeders, cycles, work);
+        }
         if last {
             return self.stock(place, stretch, feeders, cycles, work);
         }
         let factory = self.factory;
         for hatch in 0..RATIO * RATIO {
             let feeder = place.feeder(hatch).flattened(stretch);
-            let (center, half) = feeder.bounds(LIMIT.x);
+            // However flat it is, what is behind it goes on to the same wall.
+            let far_end = 0.5 - (0.5 - self.far_end(stage + 1)) / feeder.stretch;
+            let (center, half) = feeder.bounds(far_end);
             if self.eye.sees_box(center, half) {
                 let inner = factory.feeder(hatch, cycles);
                 self.chamber(stage + 1, feeder, haze, inner, &|cycle| {
@@ -751,6 +1071,67 @@ impl<'w> Painter<'w> {
                 });
             }
         }
+    }
+
+    /// What is behind a chamber, from `depth` of its lengths onwards, but too small or too far away to be told apart:
+    /// shade between floors that go on to the wall that everything ends at. The mills there are warm.
+    fn rest(&mut self, chamber: &Place, depth: f32) {
+        /// Thickness of a floor, and how far it stands out.
+        const FLOOR: Vec2 = Vec2::new(0.024, 0.004);
+        let Some([wall, mills]) = self.wall else { return };
+        let from = chamber.point(Vec3::X * (0.5 - depth));
+        let onwards = if chamber.mirrored { -1.0 } else { 1.0 };
+        let size = Vec3::new((from.x - wall) * onwards, HEIGHT * chamber.scale, DEPTH * chamber.scale);
+        let center = from.with_x(0.5 * (from.x + wall));
+        if size.x <= 0.0 || !self.eye.sees_box(center, 0.5 * size) {
+            return;
+        }
+        let slab = self.kits.mill.slab;
+        let mut fill = |slot: u32, size: Vec3, center: Vec3, haze: f32, heat: f32| {
+            let pose = Affine3A::from_scale_rotation_translation(size, glam::Quat::IDENTITY, center);
+            let tag = chamber.number.wrapping_mul(slot::COUNT).wrapping_add(slot);
+            self.out.draw(slab, Instance::new(pose).tag(tag).haze(haze).heat(heat));
+        };
+        let heat = self.heat;
+        fill(slot::REST, size, center, 1.0, 0.0);
+        let warm = if chamber.mirrored { 0.0 } else { mills.min(from.x) - wall };
+        let thick = FLOOR * chamber.scale;
+        if heat > 0.0 && warm > 0.0 {
+            // A little larger, so that no two faces are in the same place.
+            let size = size.with_x(warm) + Vec3::new(0.5, 0.0, 1.0) * 0.5 * thick.y;
+            fill(slot::WARM, size, center.with_x(wall + 0.5 * size.x), 0.8, 0.6 * heat);
+        }
+        let lower = center - Vec3::Y * 0.5 * size.y;
+        fill(slot::FLOOR, Vec3::new(size.x, thick.x, size.z + thick.y), lower, 0.45, 0.0);
+    }
+
+    /// How far to the left everything behind a stage-`stage` chamber goes, in units of that chamber.
+    fn far_end(&self, stage: i32) -> f32 {
+        let first = match (&self.factory.works, self.is_works) {
+            (Some((first, _)), _) => *first as i32,
+            (None, true) => self.stages - WORKS_STAGES,
+            (None, false) => return LIMIT.x,
+        };
+        // From the far end of a mill outwards. The works stand at the end of the stockroom.
+        let shrink = 1.0 / RATIO as f32;
+        (stage..first + WORKS_STAGES).rev().fold(mills::far_end(), |x, stage| {
+            let x = if stage + 1 == first { x - WORKS_AT } else { x };
+            (x - 0.5) * shrink - 0.5
+        })
+    }
+
+    /// The blocks for a chamber that appears `width` pixels wide. Those that we see down to their atoms have sharp
+    /// edges: what comes from the mills, and what the smallest arms of the recycler take apart.
+    fn cubes(&self, stage: i32, width: f32, mirrored: bool) -> Cubes {
+        let is_close = stage + 1 == self.stages && (self.is_works || mirrored);
+        self.kits.cubes(if is_close { 0.0 } else { width })
+    }
+
+    /// How wide a stage-`stage` chamber appears, or would if it were where what is behind it comes nearest to the eye.
+    fn width(&self, stage: i32, place: &Place) -> f32 {
+        let ends = [place.at.x, place.point(Vec3::X * self.far_end(stage)).x];
+        let nearest = 0f32.clamp(ends[0].min(ends[1]), ends[0].max(ends[1]));
+        self.eye.pixels(place.at.with_x(nearest), place.scale)
     }
 
     /// The frame and the walls.
@@ -832,94 +1213,135 @@ impl<'w> Painter<'w> {
         self.out.draw(self.kits.fixtures.pusher, veil(place.instance(slot::PUSHERS + number, pose)));
     }
 
-    /// Behind the last stage there are no more machines, only rows of ready-made microblocks that move up as they are
-    /// used.
+    /// Behind the last stage with arms there are rows of ready-made microblocks that move up as they are used, and at
+    /// the far end the works that make them.
     fn stock(&mut self, place: Place, stretch: f32, feeders: f32, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let factory = self.factory;
         for hatch in 0..RATIO * RATIO {
             let bay = place.feeder(hatch).flattened(stretch);
-            let width = self.eye.pixels(bay.at, bay.scale);
-            let fixtures = &self.kits.fixtures;
-            // The wall behind the first bay rolls up before there is anything to see behind it.
-            let shut = 1.0 - ramp(SMALLEST, 1.6 * SMALLEST, feeders);
-            if shut > 0.0 {
-                let rolled = Affine3A::from_scale_rotation_translation(
-                    Vec3::new(1.0, shut, 1.0),
-                    glam::Quat::IDENTITY,
-                    Vec3::Y * 0.5 * HEIGHT * (1.0 - shut),
-                );
-                self.out.draw(fixtures.shutter, bay.instance(slot::SHUTTER, rolled).haze(1.0));
+            let row = Row { hatch, bay, near: dissolution(feeders), feeders };
+            self.shutter(&row);
+            self.bays(&row);
+            let made = factory.feeder(hatch, cycles);
+            let blocks = |block| factory.feeder_work(hatch, work, block, place.mirrored);
+            if row.near < 1.0 {
+                self.blocks(&row, made, &blocks);
             }
-            // Farther bays come out of the haze later, and the farthest never do.
-            let near = dissolution(feeders);
-            let far = |depth: f32| {
-                let last = (STOCK_BAYS - 1) as f32;
-                let haze = dissolution(feeders / (1.0 + 0.6 * depth)).max(ramp(last - 1.5, last, depth));
-                haze * ramp(0.0, 1.0, depth)
-            };
-            for depth in (0..STOCK_BAYS).take_while(|&depth| far(depth as f32) < 1.0) {
-                let number = bay.number.wrapping_add(10 * depth as u32);
-                let bay = Place { at: bay.point(Vec3::NEG_X * depth as f32), number, ..bay };
-                let veil =
-                    |part: Instance| if depth == 0 { part.haze(near) } else { part.fade(far(depth as f32)) };
-                // The rows run through from bay to bay, so the tables do too, and they are wide enough for two.
-                let size = Vec3::new(1.0 / 0.67, 1.0, 1.62);
-                let table =
-                    Affine3A::from_translation(Vec3::X * 0.5 * (1.0 - size.x)) * Affine3A::from_scale(size);
-                self.out.draw(fixtures.frame, bay.frame().fade(far(depth as f32)));
-                self.out.draw(fixtures.shell[1], veil(bay.instance(slot::SHELL, Affine3A::IDENTITY)));
-                self.out.draw(fixtures.table, veil(bay.instance(slot::TABLE, table)));
-            }
-            if near >= 1.0 {
+            if place.mirrored {
                 continue;
             }
-            let ledge = Affine3A::from_translation(Vec3::new(0.5, TABLE, 0.0));
-            self.out.draw(fixtures.ledge, bay.instance(slot::LEDGE, ledge).haze(near));
+            // What the works make now will be needed when the whole row has moved up.
+            let haze = self.veiled(&row, WORKS_AT);
+            if haze >= 1.0 {
+                self.rest(&row.bay, WORKS_AT);
+            } else {
+                let place = Place { number: bay.number.wrapping_add(WORKS_NUMBER), ..row.bay(WORKS_AT) };
+                self.in_works(|works, first| works.chamber(first, place, haze, made + QUEUED, &blocks));
+            }
+        }
+    }
 
-            let cubes = self.kits.cubes(width);
-            let depth_of = |x: f32| (-STAND - x).max(0.0);
-            let veil = |part: Instance, depth: f32| {
-                if depth == 0.0 { part.haze(near) } else { part.fade(near.max(far(depth))) }
+    /// How far things `depth` bays into the stockroom are lost in haze: those far to the left of the eye, and those too
+    /// small to be seen well.
+    fn veiled(&self, row: &Row, depth: f32) -> f32 {
+        if depth <= 0.0 {
+            return row.near;
+        }
+        let bay = row.bay(depth);
+        let away = -bay.at.x / bay.axes().x;
+        let small = dissolution(self.eye.pixels(bay.at, bay.scale) / (1.0 + 0.25 * depth));
+        row.near.max(small.max(ramp(STOCK_FADE[0], STOCK_FADE[1], away)) * ramp(0.0, 1.0, depth))
+    }
+
+    /// What closes off the space behind the hatches while they are too small for anyone to see behind them. It rolls up
+    /// as they come nearer.
+    fn shutter(&mut self, row: &Row) {
+        let shut = 1.0 - ramp(SMALLEST, 1.6 * SMALLEST, row.feeders);
+        if shut > 0.0 {
+            let rolled = Affine3A::from_scale_rotation_translation(
+                Vec3::new(1.0, shut, 1.0),
+                glam::Quat::IDENTITY,
+                Vec3::Y * 0.5 * HEIGHT * (1.0 - shut),
+            );
+            self.out.draw(self.kits.fixtures.shutter, row.bay.instance(slot::SHUTTER, rolled).haze(1.0));
+        }
+    }
+
+    /// The room that a row of blocks stands in.
+    fn bays(&mut self, row: &Row) {
+        let fixtures = &self.kits.fixtures;
+        // At the end of the recycler's rows is a room in which blocks are sent on.
+        let bays = STOCK_BAYS + usize::from(row.bay.mirrored);
+        for depth in 0..bays {
+            let haze = self.veiled(row, depth as f32);
+            if haze >= 1.0 && depth > 0 {
+                self.rest(&row.bay, depth as f32);
+                break;
+            }
+            let number = row.bay.number.wrapping_add(10 * depth as u32);
+            let bay = Place { number, ..row.bay(depth as f32) };
+            let veil = |part: Instance| part.haze(haze);
+            // The rows run through from bay to bay, so the tables do too, and they are wide enough for two.
+            let size = Vec3::new(1.0 / 0.67, 1.0, 1.62);
+            let table = Affine3A::from_translation(Vec3::X * 0.5 * (1.0 - size.x)) * Affine3A::from_scale(size);
+            self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }));
+            self.out.draw(fixtures.shell[1], veil(bay.instance(slot::SHELL, Affine3A::IDENTITY)));
+            self.out.draw(fixtures.table, veil(bay.instance(slot::TABLE, table)));
+        }
+        if row.near < 1.0 {
+            let ledge = Affine3A::from_translation(Vec3::new(0.5, TABLE, 0.0));
+            self.out.draw(fixtures.ledge, row.bay.instance(slot::LEDGE, ledge).haze(row.near));
+        }
+    }
+
+    /// The blocks in a row, of which `made` have been handed on.
+    fn blocks(&mut self, row: &Row, made: f64, blocks: &dyn Fn(i64) -> Work<'w>) {
+        let bay = row.bay;
+        let width = self.eye.pixels(bay.at, bay.scale);
+        let cubes = self.cubes(self.stages - 1, width, bay.mirrored);
+        // Where a block's middle is along the row, and how far it has dissolved.
+        let look = |painter: &Self, x: f32| painter.veiled(row, (-x).max(0.0));
+        // The moving row: blocks stand in the order in which they will be needed, and all of it moves up at once.
+        let (delivered, phase) = split_cycles(made);
+        for turn in 0.. {
+            let x = if bay.mirrored {
+                Some(in_row(turn as f32, phase)).filter(|x| *x >= -WORKS_AT - 0.5)
+            } else {
+                from_works(made, delivered + turn)
             };
-            // The moving row: blocks stand in the order in which they will be needed, and all of it moves up at once.
-            let (delivered, phase) = split_cycles(factory.feeder(hatch, cycles));
-            let advance = ramp(0.6, 1.0, phase);
-            let mut kind = None;
-            for turn in 0.. {
-                let along = SLIDE - (turn as f32 + 1.0 - advance) * QUEUE;
-                let depth = depth_of(along);
-                if far(depth) >= 1.0 {
-                    break;
-                }
-                let block = factory.feeder_work(hatch, work, delivered + turn, place.mirrored);
-                let Some(whole) = block.lump(cubes) else { continue };
-                kind = Some(block);
-                // Once clear of the reserves, a block moves over to the middle of the hatch.
-                let half = 0.5 * PRODUCT_FILL as f32;
-                let aside = 1.0 - ramp(half - 0.5, 0.5 - half, STAND + along);
-                let shift = Vec3::new(along, 0.0, -LANE * aside);
-                let count = (delivered + turn).rem_euclid(RATIO.pow(3) as i64) as u32;
-                let pose = Affine3A::from_translation(ProductKit::STAND + shift) * whole.home;
-                whole.draw(self.out, veil(bay.instance(slot::PARTS + count, pose), depth));
-                // Behind each goes a pusher, which sinks into the table when its block has been handed on.
-                let up = if turn == 0 { 1.0 - ramp(0.95, 1.0, phase) } else { 1.0 };
-                let rear = home(&whole) - Vec3::X * whole.half.x + shift;
-                let bay = Place { number: bay.number.wrapping_add(10 * (1 + count / 4)), ..bay };
-                self.pusher(&bay, count % 4, Vec2::new(rear.x, rear.z), up, width, |part| veil(part, depth));
+            let Some(x) = x else { break }; // Still in the works, or on its way out of the recycler.
+            let haze = look(self, x);
+            let block = blocks(delivered + turn);
+            let Some(whole) = block.lump(cubes) else { continue };
+            if haze >= 1.0 {
+                continue;
             }
-            // The reserves: some of every kind.
-            let Some(Work::Cube { half, .. }) = kind else { continue };
-            for (turn, along) in (0..).map(|turn| (turn, -0.5 - STAND - (turn as f32 + 0.5) * QUEUE)) {
-                let depth = depth_of(along);
-                if far(depth) >= 1.0 {
-                    break;
-                }
-                let paint = STOCK[(hatch * 5 + turn * 3) % STOCK.len()];
-                let Some(whole) = (Work::Cube { half, paint, plain: false }).lump(cubes) else { continue };
-                let pose =
-                    Affine3A::from_translation(ProductKit::STAND + Vec3::new(along, 0.0, LANE)) * whole.home;
-                whole.draw(self.out, veil(bay.instance(slot::ARMS + turn as u32, pose), depth));
+            // The works put it down in the middle. It keeps to the back while it passes the reserves.
+            let half = 0.5 * PRODUCT_FILL as f32;
+            let aside = ramp(0.0, 0.5, x + WORKS_AT - EXIT_AT as f32) * (1.0 - ramp(half - 0.5, 0.5 - half, x));
+            let shift = Vec3::new(x - STAND, 0.0, -LANE * aside);
+            let count = (delivered + turn).rem_euclid(RATIO.pow(3) as i64) as u32;
+            let pose = Affine3A::from_translation(ProductKit::STAND + shift) * whole.home;
+            whole.draw(self.out, bay.instance(slot::PARTS + count, pose).haze(haze));
+            // Behind each goes a pusher, which sinks into the table when its block has been handed on.
+            let up = if turn == 0 { 1.0 - ramp(0.95, 1.0, phase) } else { 1.0 };
+            let rear = home(&whole) - Vec3::X * whole.half.x + shift;
+            let bay = Place { number: bay.number.wrapping_add(10 * (1 + count / 4)), ..bay };
+            self.pusher(&bay, count % 4, Vec2::new(rear.x, rear.z), up, width, |part| part.haze(haze));
+        }
+        // The reserves: some of every kind.
+        let half = self.half;
+        for turn in 0..RESERVES {
+            let x = -0.5 - (turn as f32 + 0.5) * QUEUE;
+            let haze = look(self, x);
+            if haze >= 1.0 {
+                break;
             }
+            let paint = STOCK[(row.hatch * 5 + turn * 3) % STOCK.len()];
+            let Some(whole) = (Work::Cube { half, paint, plain: false }).lump(cubes) else { continue };
+            let shift = Vec3::new(x - STAND, 0.0, LANE);
+            let pose = Affine3A::from_translation(ProductKit::STAND + shift) * whole.home;
+            whole.draw(self.out, bay.instance(slot::ARMS + turn as u32, pose).haze(haze));
         }
     }
 
@@ -979,7 +1401,7 @@ impl<'w> Painter<'w> {
         if !is_real(work) {
             return;
         }
-        let (factory, cubes) = (self.factory, self.kits.cubes(width));
+        let (factory, cubes) = (self.factory, self.cubes(stage, width, place.mirrored));
         let slide = Vec3::X * SLIDE * ramp(EXIT[0], EXIT[1], phase);
         // Once everything is bonded, the outermost product's joints are no longer visible.
         let bonded = if stage == 0 { ramp(EXIT[0] - 0.02, EXIT[1] - 0.02, phase) } else { 0.0 };
@@ -990,18 +1412,23 @@ impl<'w> Painter<'w> {
             }
             let placed = phase - task.place;
             let Some(part) = work.part(task.cell, cubes, place.mirrored) else { continue };
-            let (shift, size) = if placed >= 0.0 {
-                (slide, 1.0)
+            let (shift, tipped, size) = if placed >= 0.0 {
+                (slide, 0.0, 1.0)
             } else if let Some(carried) = factory.work(task, Some(&part), phase).part {
-                (carried, emergence(width).max(ramp(task.pick, 0.7 * task.pick + 0.3 * task.place, phase)))
+                (
+                    carried,
+                    joint::tipped(carried, part.half.x),
+                    emergence(width).max(ramp(task.pick, 0.7 * task.pick + 0.3 * task.place, phase)),
+                )
             } else if width > LINKS_ONLY {
-                (waiting(task.hatch, &part) - home(&part), emergence(width))
+                (waiting(task.hatch, &part) - home(&part), 0.0, emergence(width))
             } else {
                 continue;
             };
-            // Bonds light up as the surfaces meet.
-            let glow = linstep(-0.004, 0.0, placed) * (1.0 - linstep(0.0, GLOW, placed));
-            let handling = Handling { shift, size, waited, settled: placed >= 0.0, glow, bonded };
+            // Bonds light up as the surfaces meet, but not when they part.
+            let bonding = if place.mirrored { 0.0 } else { 1.0 };
+            let glow = bonding * linstep(-0.004, 0.0, placed) * (1.0 - linstep(0.0, GLOW, placed));
+            let handling = Handling { shift, tipped, size, waited, settled: placed >= 0.0, glow, bonded };
             self.part(stage, place, work, (task.cell, part), handling, width, haze);
         }
     }
@@ -1014,7 +1441,7 @@ impl<'w> Painter<'w> {
         place: &Place,
         work: Work<'_>,
         (cell, part): (usize, Part),
-        Handling { shift, size, waited, settled, glow, bonded }: Handling,
+        Handling { shift, tipped, size, waited, settled, glow, bonded }: Handling,
         width: f32,
         haze: f32,
     ) {
@@ -1026,7 +1453,12 @@ impl<'w> Painter<'w> {
         let size = if feeders < SMALLEST { size * (1.0 - fresh) } else { size };
         // In chambers too small for that to be seen, things grow and shrink where they are held.
         let hold = part.center + part.grip;
-        let pose = Affine3A::from_translation(ProductKit::STAND + shift + hold)
+        let foot = Affine3A::from_translation(part.center.with_y(part.center.y - part.half.y));
+        let pose = Affine3A::from_translation(ProductKit::STAND + shift)
+            * foot
+            * Affine3A::from_rotation_z(tipped)
+            * foot.inverse()
+            * Affine3A::from_translation(hold)
             * Affine3A::from_scale(Vec3::splat(size.max(1e-3)))
             * Affine3A::from_translation(-hold)
             * part.home;
@@ -1098,7 +1530,11 @@ fn waiting(hatch: usize, part: &Part) -> Vec3 {
 
 #[cfg(test)]
 mod clearance;
+mod jacket;
+pub mod joint;
 mod line;
+pub mod mills;
+pub mod oven;
 
 #[cfg(test)]
 mod tests {
@@ -1181,6 +1617,22 @@ mod tests {
 
     fn cube_part(half: Vec3, cell: usize) -> Part {
         part_of(Work::Cube { half, paint: Paint::Frame, plain: true }, cell, false).unwrap()
+    }
+
+    #[test]
+    fn blocks_go_from_the_works_to_the_hatch_without_a_jump() {
+        const STEPS: i32 = 20_000;
+        let at = |step: i32| QUEUED * f64::from(step) / f64::from(STEPS);
+        // Block 9 leaves the works, and is handed on when ten have been made.
+        let start = 10.0 - QUEUED;
+        let way: Vec<f32> = (1..STEPS).filter_map(|step| from_works(start + at(step), 9)).collect();
+        assert_eq!(way.len() as i32, STEPS - 1);
+        assert!((way[0] - (line::center(1.0) - WORKS_AT)).abs() < 2e-3, "leaves the works at {}", way[0]);
+        assert!((way[way.len() - 1] - EXIT_AT as f32).abs() < 2e-3, "is handed on at {}", way[way.len() - 1]);
+        assert!(
+            way.windows(2).all(|x| (-1e-6..3e-3).contains(&(x[1] - x[0]))),
+            "it only ever moves up, and steadily"
+        );
     }
 
     #[test]

@@ -204,7 +204,8 @@ impl Geometry {
                 atom_group(device, &self.atom_layout, &self.atom_instances.buffer, &self.atoms, &self.batches);
         }
         self.atom_draws.clear();
-        for (number, draw) in frame.atom_draws.iter().enumerate().take(MAX_BATCHES as usize) {
+        assert!(frame.atom_draws.len() <= MAX_BATCHES as usize, "{} groups of atoms", frame.atom_draws.len());
+        for (number, draw) in frame.atom_draws.iter().enumerate() {
             let range = &self.atom_ranges[draw.atoms.0 as usize];
             let batch = AtomBatch {
                 atom_base: range.start,

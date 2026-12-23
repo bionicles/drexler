@@ -47,6 +47,7 @@ pub mod element;
 pub mod gradient;
 pub mod metadata;
 pub mod minimize;
+pub mod molecules;
 pub mod neighbor;
 pub mod nonbonded;
 pub mod path;

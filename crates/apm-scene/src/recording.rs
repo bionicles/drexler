@@ -1,0 +1,244 @@
+//! Recorded molecular dynamics, played back by moving groups of atoms.
+
+use std::{ops::Range, sync::Arc};
+
+use apm_geom::{Atom, Paint};
+use apm_md::{element::Element, structure::Role, traj::Trajectory};
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    ease::ramp,
+    frame::{Assets, AtomsId},
+    library::{CAP, capped, upright},
+};
+
+/// A molecular dynamics run as the simulator leaves it.
+#[derive(Clone, Debug)]
+pub struct Footage {
+    /// What it shows: `abstract`, `place` or `etch`.
+    pub name: String,
+    /// Every position at every moment.
+    pub run: Trajectory,
+    /// Named moments, by frame.
+    pub events: Vec<(String, usize)>,
+    /// Where the recording leaves time out: the first frame after each cut, and the time then, ps.
+    pub cuts: Vec<(usize, f32)>,
+}
+
+/// A recorded run of a tool on diamond, played back inside the mill by moving groups of atoms.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Recording {
+    /// What it shows: `abstract` or `place`.
+    pub name: String,
+    /// The atoms, twice: tools follow each other so closely that two are at work at once.
+    pub atoms: [AtomsId; 2],
+    /// The surface as the recording leaves it, without the tool.
+    pub after: AtomsId,
+    /// Named moments, as fractions of the whole.
+    pub events: Vec<(String, f32)>,
+    /// Which atoms to show: all but those so far from the middle that the drawn surface takes over.
+    shown: Vec<u32>,
+    /// How far the tool is above its lowest place in every frame, nm.
+    rise: Vec<f32>,
+    /// Every position at every moment. Stored apart from the other handles.
+    #[serde(skip)]
+    pub run: Arc<Trajectory>,
+}
+
+/// Half the width of the hexagon of recorded surface that is shown, nm.
+pub const PATCH: f32 = 1.05;
+
+impl Recording {
+    pub(crate) fn new(assets: &mut Assets, Footage { name, run, events, .. }: Footage) -> Self {
+        let whole = (run.frame_count() - 1) as f32;
+        let events = events.into_iter().map(|(event, frame)| (event, frame as f32 / whole)).collect();
+        let first: Vec<Vec3> = run.frame(0).iter().map(|&p| upright(p)).collect();
+        let near = |p: Vec3| (p.x.abs() * 0.75f32.sqrt() + p.z.abs() * 0.5).max(p.z.abs()) < PATCH;
+        let moves = |index: usize| run.roles[index] == Role::Tool || run.roles[index] == Role::Payload;
+        let shown: Vec<u32> = (0..first.len()).filter(|&n| moves(n) || near(first[n])).map(|n| n as u32).collect();
+
+        // The top of the tool goes just where the simulation drove it.
+        let top = (0..first.len()).filter(|&n| moves(n)).map(|n| first[n].y).fold(f32::MIN, f32::max);
+        let held: Vec<usize> = (0..first.len()).filter(|&n| moves(n) && first[n].y > top - 0.2).collect();
+        let height = |frame: usize| held.iter().map(|&n| run.frame(frame)[n][2]).sum::<f32>() / held.len() as f32;
+        let heights: Vec<f32> = (0..run.frame_count()).map(|frame| 0.1 * height(frame)).collect();
+        let lowest = heights.iter().copied().fold(f32::MAX, f32::min);
+        let rise = heights.iter().map(|height| height - lowest).collect();
+
+        // Room for the atoms; their positions are filled in as they move.
+        let atoms = [0, 1].map(|_| assets.atoms(vec![Atom::new(Vec3::ZERO, Paint::Carbon); shown.len()]));
+        let mut recording = Self { name, atoms, after: AtomsId(0), events, shown, rise, run: Arc::new(run) };
+        let surface = |atom: &Atom| atom.position[1] < 0.35 && atom.look[0] != Paint::Tool as u8;
+        let left: Vec<Atom> = recording.atoms_at(1.0, Paint::Block).into_iter().filter(surface).collect();
+        recording.after = assets.atoms(left);
+        recording
+    }
+
+    /// When something happens, as a fraction of the whole recording.
+    pub fn event(&self, name: &str) -> f32 {
+        let found = self.events.iter().find(|(event, _)| event == name);
+        found.unwrap_or_else(|| panic!("{} has no event {name}", self.name)).1
+    }
+
+    /// The moment at which the tool is `rise` nanometres above its lowest place, on its way down or on its way up. While
+    /// it rests there, `dwell` says how much of that time has passed. None if it is never so high.
+    pub fn moment(&self, rise: f32, down: bool, dwell: f32) -> Option<f32> {
+        const RESTING: f32 = 2e-4;
+        let frames = &self.rise;
+        let landed = frames.iter().position(|&height| height < RESTING)?;
+        let lifted = frames.iter().rposition(|&height| height < RESTING)?;
+        let whole = (frames.len() - 1) as f32;
+        if rise < RESTING {
+            return Some((landed as f32 + dwell * (lifted - landed) as f32) / whole);
+        }
+        // Between which two frames does it pass that height?
+        let after = if down {
+            frames[..=landed].partition_point(|&height| height > rise)
+        } else {
+            lifted + frames[lifted..].partition_point(|&height| height < rise)
+        };
+        let (a, b) = (frames.get(after.checked_sub(1)?)?, frames.get(after)?);
+        Some((after as f32 - 1.0 + (rise - a) / (b - a)) / whole)
+    }
+
+    /// The atoms at moment `t01` (0–1), nm, on a block of the given `paint`. The carbon in the middle of the surface is at
+    /// the origin.
+    pub fn atoms_at(&self, t01: f32, paint: Paint) -> Vec<Atom> {
+        let mut positions = Vec::with_capacity(self.run.atom_count());
+        self.run.sample(t01, &mut positions);
+        let atom = |&index: &u32| {
+            let index = index as usize;
+            let (position, element, role) =
+                (upright(positions[index]), self.run.elements[index], self.run.roles[index]);
+            let (own, owner) = match role {
+                Role::Payload => (Paint::Coral, Paint::Coral),
+                Role::Tool => (Paint::Tool, Paint::Tool),
+                Role::Workpiece | Role::Anchor => (paint, paint),
+            };
+            let own = if element == Element::H && role != Role::Payload { Paint::Hydrogen } else { own };
+            let mut atom = capped(position, own, owner);
+            if role != Role::Tool && role != Role::Payload && element != Element::H {
+                // As dark as the drawn pattern makes atoms this deep.
+                let depth = CAP - position.y;
+                atom.look[1] = (255.0 * (1.0 - 2.2 * depth).clamp(0.25, 1.0)) as u8;
+            }
+            atom
+        };
+        self.shown.iter().map(atom).collect()
+    }
+}
+
+/// A recorded crumb of a block that turns into gas. Too long to show in full, so it consists of short stretches.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Dissolving {
+    /// The atoms.
+    pub atoms: AtomsId,
+    /// The stretches: their frames, and the time at the first one, ps.
+    stretches: Vec<(Range<usize>, f32)>,
+    /// Every position at every moment. Stored apart from the other handles.
+    #[serde(skip)]
+    pub run: Arc<Trajectory>,
+}
+
+/// A moment of [`Dissolving`].
+#[derive(Clone, Debug)]
+pub struct Scene {
+    /// The atoms, nm from the middle, if they are to be drawn at `size` times their usual scale.
+    pub atoms: Vec<Atom>,
+    /// How large the atoms are, as a share of their real size: they shrink before a cut, and grow back in their new
+    /// places, so that nobody takes the jump for motion.
+    pub size: f32,
+}
+
+impl Dissolving {
+    /// Share of a stretch in which atoms grow, and in which they shrink again.
+    const BLINK: f32 = 0.07;
+
+    pub(crate) fn new(assets: &mut Assets, Footage { run, cuts, .. }: Footage) -> Self {
+        let starts = || std::iter::once((0, 0.0)).chain(cuts.iter().copied());
+        let ends = cuts.iter().map(|(frame, _)| *frame).chain([run.frame_count()]);
+        let stretches = starts().zip(ends).map(|((from, time), to)| (from..to, time)).collect();
+        let atoms = assets.atoms(vec![Atom::new(Vec3::ZERO, Paint::Carbon); run.atom_count()]);
+        Self { atoms, stretches, run: Arc::new(run) }
+    }
+
+    /// What there is at `t01` of the way (0–1) through all stretches, with atoms `large` times their real size or less.
+    pub fn at(&self, t01: f32, large: f32) -> Scene {
+        let count = self.stretches.len();
+        let (number, within) = self.locate(t01);
+        let frames = &self.stretches[number].0;
+        let frame = frames.start as f32 + within * (frames.len() - 1) as f32;
+        let grown = if number == 0 { 1.0 } else { ramp(0.0, Self::BLINK, within) };
+        let left = if number + 1 == count { 1.0 } else { 1.0 - ramp(1.0 - Self::BLINK, 1.0, within) };
+        let size = (large * grown * left).max(1e-3);
+
+        let mut positions = Vec::with_capacity(self.run.atom_count());
+        self.run.sample(frame / (self.run.frame_count() - 1) as f32, &mut positions);
+        let atom = |(index, p): (usize, &[f32; 3])| {
+            let paint = if self.run.elements[index] == Element::H { Paint::Hydrogen } else { Paint::Carbon };
+            // What was let in as gas is not part of the block.
+            let owner = if self.run.roles[index] == Role::Payload { Paint::Hydrogen } else { Paint::Carbon };
+            capped(upright(*p) / size, paint, owner)
+        };
+        Scene { atoms: positions.iter().enumerate().map(atom).collect(), size }
+    }
+
+    /// Time since the start at `t01`, ps.
+    pub fn time(&self, t01: f32) -> f32 {
+        let (number, within) = self.locate(t01);
+        self.stretches[number].1 + within * self.length(number)
+    }
+
+    /// How many picoseconds pass while the recording is played, without what has been left out.
+    pub fn shown(&self) -> f32 {
+        (0..self.stretches.len()).map(|number| self.length(number)).sum()
+    }
+
+    fn length(&self, number: usize) -> f32 {
+        (self.stretches[number].0.len() - 1) as f32 * self.run.frame_dt_fs * 1e-3
+    }
+
+    /// The stretch that is played at `t01`, and how much of it has passed.
+    fn locate(&self, t01: f32) -> (usize, f32) {
+        let along = t01.clamp(0.0, 1.0) * self.stretches.len() as f32;
+        let number = (along as usize).min(self.stretches.len() - 1);
+        (number, along - number as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A run of atoms that all move by a nanometre per frame, and by ten where time has been left out.
+    fn dissolving() -> Dissolving {
+        let some_atoms = apm_md::build::slab(3.0, 1);
+        let mut run = Trajectory::new(&some_atoms, 100.0);
+        for frame in 0..30 {
+            let height = 10.0 * f64::from(frame + 9 * (frame / 10));
+            run.push(&vec![glam::DVec3::Z * height; some_atoms.atoms.len()], Default::default());
+        }
+        let cuts = vec![(10, 50.0), (20, 70.0)];
+        Dissolving::new(&mut Assets::default(), Footage { name: "etch".into(), run, events: vec![], cuts })
+    }
+
+    #[test]
+    fn nothing_moves_across_a_cut_while_it_can_be_seen() {
+        let run = dissolving();
+        let height = |scene: &Scene| scene.atoms[0].position[1] * scene.size;
+        let scenes: Vec<Scene> = (0..=3000).map(|n| run.at(n as f32 / 3000.0, 1.0)).collect();
+        for pair in scenes.windows(2) {
+            let moved = (height(&pair[1]) - height(&pair[0])).abs();
+            assert!(
+                moved < 0.02 || pair[0].size.min(pair[1].size) < 0.02,
+                "moved by {moved} at size {}",
+                pair[0].size
+            );
+        }
+        assert_eq!((scenes[0].size, scenes[3000].size), (1.0, 1.0));
+        let times: Vec<f32> = (0..=3000).map(|n| run.time(n as f32 / 3000.0)).collect();
+        assert!(times.is_sorted() && times[0] == 0.0);
+        assert!((times[3000] - 70.9).abs() < 1e-3 && (run.shown() - 2.7).abs() < 1e-3);
+    }
+}

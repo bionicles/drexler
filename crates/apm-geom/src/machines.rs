@@ -49,8 +49,8 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 
 /// Floor, ceiling and back wall, with what is fixed to them. The left, right and front are open; next to its
 /// neighbours, one chamber's back wall is the other's front. All of it is boxes, which take few triangles; they
-/// may run into each other where nobody can see it. With `with_rails`, arms can move in it; without, a line can run.
-pub fn shell(with_rails: bool) -> Vec<Solid> {
+/// may run into each other where nobody can see it.
+pub fn room() -> Vec<Solid> {
     let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
     // Set back a little behind the frame on every side, so that the two never share a plane.
     let out = HALF - 0.002;
@@ -78,10 +78,17 @@ pub fn shell(with_rails: bool) -> Vec<Solid> {
         end = to;
     }
     solids.push(board(end, out.x, Paint::Wall));
+    solids
+}
+
+/// A room in which arms can move, if it is `with_rails`; without, one in which a line can run.
+pub fn shell(with_rails: bool) -> Vec<Solid> {
+    let slate = |shape: Shape| shape.painted(Paint::Slate);
+    let mut solids = room();
     if with_rails {
-        solids.extend(rails().map(|rail| rail.painted(Paint::Slate)));
+        solids.extend(rails().map(slate));
     } else {
-        solids.extend(runway().map(|plate| plate.painted(Paint::Slate)));
+        solids.extend(runway().map(slate));
     }
     solids
 }

@@ -380,7 +380,7 @@ impl Pipelines {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Uint8x4],
         };
-        let mesh_code = module(device, "mesh", &[style::MESH]);
+        let mesh_code = module(device, "mesh", &[style::GRAIN, style::MESH]);
         let atom_code = module(device, "atoms", &[style::ATOMS]);
         let surface = [ALBEDO, DETAIL];
 

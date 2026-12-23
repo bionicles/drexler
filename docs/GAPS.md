@@ -6,10 +6,10 @@ Everything the simulation shows, how well supported it is, and what would settle
 list under “What's real?”. C-numbers refer to the [claims table](source/radical-abundance-ch10-paraphrase.md#claims-table).
 
 - **Demonstrated** (1): done in a laboratory or in industry.
-- **Calculated** (4): follows from established physics, and a test in this repository reproduces it.
-- **Simulated** (2): simulated here with a published model that has known limits.
-- **Assumed** (7): a design choice of ours: plausible, but nobody has built it.
-- **Open** (4): unknown: it needs research before anyone could build it.
+- **Calculated** (5): follows from established physics, and a test in this repository reproduces it.
+- **Simulated** (3): simulated here with a published model that has known limits.
+- **Assumed** (8): a design choice of ours: plausible, but nobody has built it.
+- **Open** (6): unknown: it needs research before anyone could build it.
 
 ## Factory
 
@@ -66,14 +66,28 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 - **Missing:** Our model overestimates the pull, by up to three times, and its blocks are six-sided, not cubes. Real faces must be clean, flat and aligned: one stray particle spoils a joint.
 - **Closes with:** Adhesion measurements between atomically flat, passivated micron-scale faces.
 
+### Works that make the blocks
+
+**Assumed.** Behind the stockroom, three more stages without arms: tongues bring pieces out, presses close them up, pushers send them on. The last chambers are 150 nanometres long.
+
+- **Missing:** The book says that microblocks come from elsewhere, not how. These machines have fixed motions, checked for collisions in a test. Friction, stiffness and wear are not simulated. At this size, clean surfaces cling, so walls and pushers only nanometres thick may bend or stick.
+- **Closes with:** Molecular dynamics of one press with real walls, and a way to let go of what it holds.
+
 ## Recycling
 
 ### Taking blocks apart again
 
 **Open.** Recycling runs the assembly schedule in reverse, block by block. A shuttle pulls each product in, and arms take the parts to the hatches.
 
-- **Missing:** The energy is no problem: we estimate a few hundred joules a kilogram, against thirty million for making the blocks. The force is. Pulled straight, clean faces hold with about 600 megapascals, like good steel, so nobody takes such a car apart by hand, and our arms could not just lift the blocks off either. A joint has to be opened from an edge, or release on command. We draw this step but have not designed the release, nor the shuttle's grip.
+- **Missing:** The energy is no problem: we estimate a few hundred joules a kilogram, against thirty million for making the blocks. The force is. Pulled straight, clean faces hold with about 600 megapascals, like good steel, so nobody takes such a car apart by hand. Opening a joint from one edge, as we draw it, helps less than we hoped: in our molecular simulation it still takes about half the force, at any size, and that is ten times or so more than our arms could bear. So joints have to release on command. We have not designed that release, nor the shuttle's grip.
 - **Closes with:** A switchable joint: for example, mechanical latches inside the block faces.
+
+### Turning damaged blocks into gas
+
+**Simulated.** Damaged blocks go into hot hydrogen behind a wall a millimetre thick. In our simulation, a crumb of 186 carbon atoms turned to gas in 240 trillionths of a second. 46 % of its carbon ended up as acetylene. It worked in 4 of 4 runs.
+
+- **Missing:** To see it happen at all, we made it hotter and far denser than a real oven: 4,000 kelvin at about 5,000 bar. Industrial arcs make acetylene from coal at 1,800 to 3,300 kelvin and 1 bar, in a millisecond or two. More than half the carbon turns into other molecules, which have to go round again. Blocks that contain other elements are not simulated. How the gas is cooled fast enough to keep its acetylene is not designed, and nor is the way through the wall.
+- **Closes with:** A model of the oven with real pressure and cooling, checked against arc reactors in industry.
 
 ### Reuse without wear
 
@@ -88,8 +102,15 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Calculated.** Impurities fall by a constant factor at every sorting stage.
 
-- **Missing:** The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed.
+- **Missing:** The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed. Each one you see stands for about forty, and we show far more impurities than would get through.
 - **Closes with:** Computed binding energies for real pocket designs. Zeolite and membrane separations are today's analogue.
+
+### Acetylene in narrow channels
+
+**Open.** Acetylene flows over the drums as a gas, as dense as at about 3 bar, and comes in mixed with others at about 6.
+
+- **Missing:** The duct carries enough for the drums you see. For all the drums that they stand for, it would need about eighty times as much. And pure acetylene can explode above about 2 bar. Very narrow channels are known to put out such explosions, but nobody has tried channels this small, or walls like these.
+- **Closes with:** Safety tests of acetylene in nanometre channels, or a carrier gas that dilutes it.
 
 ### Molecular machine parts
 
@@ -104,8 +125,15 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Simulated.** One tool pulls a hydrogen off diamond, and another leaves two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature.
 
-- **Missing:** The force field approximates quantum mechanics. The tools are aligned perfectly and move at 50 m/s, far faster than real ones, and one carbon atom stands in for germanium. How a used tool gets rid of its hydrogen is drawn, not designed. With 24 runs, a failure rate of up to about 12 % could go unseen.
+- **Missing:** The force field approximates quantum mechanics. The tools are aligned perfectly and move at 50 m/s, far faster than real ones, and one carbon atom stands in for germanium. With 24 runs, a failure rate of up to about 12 % could go unseen.
 - **Closes with:** Quantum-chemistry checks of each step, then experiments on diamond.
+
+### Growing a whole block
+
+**Open.** On a belt, drums add 54 layers of atoms to each block, one after another. Every drum sets down 90 pairs of atoms on a block, but a full layer takes about 7,500. So each drum you see stands for about eighty.
+
+- **Missing:** Only a single step of each kind is simulated, not a layer, and not how a layer begins, ends or meets an edge. How tools give up their hydrogen, how acetylene loses its own and gets onto a tool, and how the belt is fastened to the block are drawn, not designed.
+- **Closes with:** A complete reaction sequence for one layer of diamond, simulated step by step, and then tried with a scanning probe.
 
 ### Carbon placed by a tool, in a laboratory
 
@@ -143,6 +171,13 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 - **Missing:** The book calls energy use the hardest parameter to estimate. Real reaction paths could cost several times more.
 - **Closes with:** A complete, step-by-step reaction sequence with computed energies.
+
+### Getting rid of the heat
+
+**Calculated.** Bonding gives off 30 MJ per kilogram. Tests check the sums against a small simulation of heat flow: the hottest place in a packed mill is about 23 degrees warmer than the water, and water behind the factory leaves about 9 degrees warmer at one car a day.
+
+- **Missing:** This works because blocks are made ahead of time. At a car every 30 seconds, the mills would give off more than a gigawatt, and no water film could carry that away. The pipes to and from the film are not designed, and we assume that heat crosses the machines' joints as easily as it crosses glass.
+- **Closes with:** Measured heat flow through stacks of nanometre-scale parts, then a cooled test plate.
 
 ## Beyond
 

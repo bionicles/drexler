@@ -26,6 +26,7 @@ pub(crate) fn source(parts: &[&str]) -> String {
 
 pub(crate) const COMMON: &str = include_str!("shaders/common.wgsl");
 pub(crate) const SCREEN: &str = include_str!("shaders/screen.wgsl");
+pub(crate) const GRAIN: &str = include_str!("shaders/grain.wgsl");
 pub(crate) const MESH: &str = include_str!("shaders/mesh.wgsl");
 pub(crate) const ATOMS: &str = include_str!("shaders/atoms.wgsl");
 pub(crate) const LIGHT: &str = include_str!("shaders/light.wgsl");
@@ -79,7 +80,7 @@ mod tests {
     #[test]
     fn every_pass_and_style_is_valid_wgsl() {
         for (name, parts) in [
-            ("mesh", &[MESH][..]),
+            ("mesh", &[GRAIN, MESH][..]),
             ("atoms", &[ATOMS]),
             ("light", &[SCREEN, LIGHT]),
             ("blur", &[SCREEN, BLUR]),

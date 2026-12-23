@@ -49,9 +49,39 @@ impl Recycler {
     }
 }
 
+/// Force to open a joint between two stiff blocks from one edge, as a share of what it takes to pull them straight apart.
+/// From our molecular dynamics (`peel`): the block turns about its far edge, so it is a lever, and does not get easier
+/// for larger blocks.
+pub const FROM_AN_EDGE: f64 = 0.46;
+
+/// How many times too weak a solid diamond arm is to open a joint from one edge by brute force. Lengths are in units of
+/// the chamber, and it is the same at every size, because both forces grow with the area.
+///
+/// * `face`: length and width of the joint.
+/// * `reach`: horizontal distance from the shoulder to the part.
+/// * `radius`: of the arm at the shoulder, where it bends most.
+/// * `hold`: how hard the faces hold each other, Pa.
+/// * `strength`: of the arm, Pa.
+pub fn arm_falls_short(face: [f64; 2], reach: f64, radius: f64, hold: f64, strength: f64) -> f64 {
+    let needed = FROM_AN_EDGE * hold * face[0] * face[1];
+    let bearable = 0.25 * std::f64::consts::PI * radius.powi(3) * strength / reach;
+    needed / bearable
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The narrator says that it is far too much for the arms.
+    #[test]
+    fn no_arm_can_pull_a_joint_open() {
+        let diamond = 20e9;
+        // The joint of a part of the car, held as this crate estimates and as in our molecular dynamics.
+        for (hold, least) in [(crate::mill::adhesion_strength(0.3e-9), 5.0), (1.66e9, 14.0)] {
+            let short = arm_falls_short([0.20, 0.09], 0.15, 0.0185, hold, diamond);
+            assert!((least..30.0).contains(&short), "{short} times too weak at {hold:e} Pa");
+        }
+    }
     use crate::{factory::Factory, mill::Purifier};
 
     #[test]

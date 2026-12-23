@@ -7,6 +7,7 @@
 
 pub mod blocks;
 pub mod crystal;
+pub mod facet;
 pub mod machines;
 pub mod mesh;
 pub mod mill;

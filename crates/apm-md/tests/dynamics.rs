@@ -2,9 +2,10 @@
 
 use apm_md::build::{block, slab};
 use apm_md::element::Element;
-use apm_md::path::{Leg, Path};
-use apm_md::simulation::{Config, Simulation};
-use apm_md::structure::{Motion, Structure};
+use apm_md::path::{Hinge, Leg, Path};
+use apm_md::rng::Rng;
+use apm_md::simulation::{Config, Container, Simulation};
+use apm_md::structure::{Atom, Motion, Role, Structure};
 use apm_md::thermostat::kinetic_energy;
 use apm_md::units::BOLTZMANN;
 use glam::DVec3;
@@ -85,6 +86,68 @@ fn work_and_heat_balance_for_a_driven_system() {
     println!("work {:.3} eV, heat out {:.3} eV, imbalance {error:.1e} eV", ledger.handle_work, ledger.heat_out);
     assert!(ledger.handle_work > 1.0);
     assert!(error.abs() < 0.01 * ledger.handle_work);
+}
+
+/// The same with a handle that turns.
+#[test]
+fn work_balances_for_a_turning_handle() {
+    let mut slab = slab(5.0, 4);
+    for atom in &mut slab.atoms {
+        if atom.position.z > -0.7 {
+            atom.motion = Motion::Driven;
+        }
+    }
+    let mut simulation = Simulation::new(&slab, Config { friction: 0.01, ..Config::default() });
+    simulation.randomize_velocities();
+    let start = simulation.conserved_energy();
+    let hinge = Hinge { point: DVec3::new(-5.0, 0.0, 0.0), axis: DVec3::NEG_Y };
+    let path = Path::new(vec![Leg::Turn { hinge, angle: 0.08, rate: 1e-4 }]);
+    let steps = (path.duration() / 0.25) as usize;
+    simulation.follow(path);
+    simulation.step(steps);
+    let (ledger, error) = (simulation.ledger(), simulation.conserved_energy() - start);
+    println!("work {:.3} eV, heat out {:.3} eV, imbalance {error:.1e} eV", ledger.handle_work, ledger.heat_out);
+    assert!(ledger.handle_work > 1.0);
+    assert!(error.abs() < 0.01 * ledger.handle_work);
+    let near = slab.nearest(Element::H, DVec3::new(5.0, 0.0, 1.1));
+    let raised = simulation.positions()[near].z - slab.atoms[near].position.z;
+    assert!((raised - 10.0 * 0.08).abs() < 0.2, "{raised}");
+}
+
+/// A thin hydrogen gas presses on the wall of its container as an ideal gas would.
+#[test]
+fn a_container_holds_a_gas_at_its_pressure() {
+    const MOLECULES: usize = 60;
+    let container = Container { radius: 25.0, stiffness: 5.0 };
+    let mut rng = Rng::new(4);
+    let mut gas = Structure::default();
+    while gas.atoms.len() < 2 * MOLECULES {
+        let centre = rng.normal3() * 8.0;
+        let apart = gas.atoms.iter().all(|a| a.position.distance(centre) > 4.0);
+        if centre.length() < 22.0 && apart {
+            let ends = [DVec3::X * 0.375, DVec3::X * -0.375];
+            gas.atoms.extend(ends.map(|x| Atom::at_rest(Element::H, Role::Payload, centre + x)));
+        }
+    }
+    let config =
+        Config { time_step: 0.25, temperature: 1000.0, friction: 0.005, cutoff: 6.0, ..Config::default() };
+    let mut simulation = Simulation::new(&gas, config);
+    simulation.enclose(container);
+    simulation.randomize_velocities();
+    simulation.step(8000);
+    let start = simulation.conserved_energy();
+    let samples = 8000;
+    let mut pressure = 0.0;
+    for _ in 0..samples {
+        simulation.step(10);
+        pressure += simulation.wall_pressure() / f64::from(samples);
+    }
+    let volume = 4.0 / 3.0 * std::f64::consts::PI * container.radius.powi(3);
+    let ideal = MOLECULES as f64 * BOLTZMANN * 1000.0 / volume;
+    let drift = simulation.conserved_energy() - start;
+    println!("pressure {:.3} of the ideal gas, drift {drift:.1e} eV", pressure / ideal);
+    assert!((pressure / ideal - 1.0).abs() < 0.12);
+    assert!(drift.abs() < 0.2);
 }
 
 #[test]

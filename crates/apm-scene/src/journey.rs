@@ -1,0 +1,247 @@
+//! Camera moves over any distance and any magnification, from the garage to a single molecule.
+//!
+//! Every place is measured from the middle of the works behind the hatch that we look into, in lengths of their first
+//! chamber. The garage is then millions of units away, and a molecule a few ten-thousandths of a unit wide.
+
+use apm_geom::{machines::DEPTH, mill::BAY};
+use glam::{DVec3, Vec3};
+
+use crate::{
+    ease::linstep,
+    factory::{HERO, LIMIT, Moment, RATIO, Site, WORKS_STAGES, feeder_center, works_center, works_zoom},
+    shot::Shot,
+};
+
+/// Length of the first chamber of the works, nm.
+pub const WORKS: f64 = BAY as f64 * 27.0;
+
+fn power(exponent: f64) -> f64 {
+    (RATIO as f64).powf(exponent)
+}
+
+/// A view that fits a box into the screen, anywhere in the factory.
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    /// Centre of the box.
+    center: DVec3,
+    /// Half its size.
+    half: DVec3,
+    /// Magnification, in stages. Time is slowed by it.
+    pub zoom: f64,
+    yaw: [f32; 2],
+    pitch: [f32; 2],
+}
+
+/// Place of the bay that the mill we look into begins with.
+fn bay() -> DVec3 {
+    let step = feeder_center(HERO).as_dvec3();
+    (0..WORKS_STAGES).fold(DVec3::ZERO, |at, stage| at + step * power(-f64::from(stage)))
+}
+
+impl Look {
+    /// The `shot` of the chamber at stage `zoom`, given in lengths of that chamber as if it were the outermost, in a
+    /// factory with so many `stages` of arms.
+    pub fn at_stage(zoom: f64, shot: &Shot, stages: i32) -> Self {
+        let limit = LIMIT.as_dvec3();
+        let grow = power(works_zoom(stages).floor() - zoom);
+        let last = (shot.center.as_dvec3() - limit) * grow + limit;
+        let ratio = RATIO as f64;
+        Self {
+            center: (last - works_center(HERO).as_dvec3()) * ratio,
+            half: shot.half.as_dvec3() * grow * ratio,
+            zoom,
+            yaw: shot.yaw,
+            pitch: shot.pitch,
+        }
+    }
+
+    /// The `shot` in lengths of the works' first chamber.
+    pub fn in_works(shot: &Shot, stages: i32) -> Self {
+        // As magnified as if it showed a chamber as wide as the picture.
+        let zoom = f64::from(stages) - (f64::from(shot.half.x) / 0.5).ln() / (RATIO as f64).ln();
+        let (center, half) = (shot.center.as_dvec3(), shot.half.as_dvec3());
+        Self { center, half, zoom, yaw: shot.yaw, pitch: shot.pitch }
+    }
+
+    /// The `shot` in nanometres from the middle of the first bay of the mill that we look into.
+    pub fn in_mill(shot: &Shot, stages: i32) -> Self {
+        let small = Shot { center: Vec3::ZERO, half: (shot.half.as_dvec3() / WORKS).as_vec3(), ..*shot };
+        Self { center: bay() + shot.center.as_dvec3() / WORKS, ..Self::in_works(&small, stages) }
+    }
+
+    /// The same with another place in the mill in the middle, in nanometres.
+    pub fn centered_in_mill(self, at: Vec3) -> Self {
+        Self { center: bay() + at.as_dvec3() / WORKS, ..self }
+    }
+
+    /// The same with `center` in the middle, in lengths of the works' first chamber.
+    pub fn centered(self, center: DVec3) -> Self {
+        Self { center, ..self }
+    }
+
+    /// The same, with time slowed as much as if it showed a chamber as wide as the picture.
+    pub fn as_magnified_as_it_looks(self, stages: i32) -> Self {
+        Self { zoom: f64::from(stages) - (self.half.x / 0.5).ln() / (RATIO as f64).ln(), ..self }
+    }
+
+    /// Where the eye is, if a [`Shot`] of this puts it `offset` away from its centre.
+    pub fn eye(&self, offset: Vec3, stages: i32) -> Eyepoint {
+        let scale = power(self.zoom - f64::from(stages));
+        Eyepoint { at: self.center + offset.as_dvec3() / scale, scale }
+    }
+
+    /// Part `t` of the way from here to `other`. While the picture shrinks or grows, it closes in on its goal in
+    /// proportion, so that what will be in the middle never leaves the picture on the way.
+    pub fn travel(&self, other: &Self, t: f64) -> Self {
+        let half = (self.half.map(f64::ln).lerp(other.half.map(f64::ln), t)).map(f64::exp);
+        let ratio = other.half.x / self.half.x;
+        let done = if (ratio.ln() * t).abs() < 1e-3 || (ratio - 1.0).abs() < 1e-3 {
+            t
+        } else {
+            (ratio.powf(t) - 1.0) / (ratio - 1.0)
+        };
+        let mix = |a: [f32; 2], b: [f32; 2]| [0, 1].map(|n| a[n] + (b[n] - a[n]) * t as f32);
+        Self {
+            center: self.center + (other.center - self.center) * done,
+            half,
+            zoom: self.zoom + (other.zoom - self.zoom) * t,
+            yaw: mix(self.yaw, other.yaw),
+            pitch: mix(self.pitch, other.pitch),
+        }
+    }
+
+    /// The same as a shot in lengths of a chamber at stage [`Self::zoom`], which is how [`Moment`] wants it.
+    pub fn shot(&self, stages: i32) -> Shot {
+        let limit = LIMIT.as_dvec3();
+        let ratio = RATIO as f64;
+        let (at, grow) = if self.zoom >= works_zoom(stages) {
+            (self.center, power(self.zoom - f64::from(stages)))
+        } else {
+            (
+                self.center / ratio + works_center(HERO).as_dvec3(),
+                power(self.zoom - f64::from(stages) + 1.0) / ratio,
+            )
+        };
+        let away = if self.zoom >= works_zoom(stages) { grow } else { grow * ratio };
+        Shot {
+            center: (limit + (at - limit) * away).as_vec3(),
+            half: (self.half * grow).as_vec3(),
+            yaw: self.yaw,
+            pitch: self.pitch,
+        }
+    }
+
+    /// What is in the factory at that moment, seen from `eye`.
+    pub fn moment(&self, cycles: f64, orders: i64, stages: i32, eye: Vec3) -> Moment {
+        Moment { cycles, orders, stages, zoom: self.zoom, site: Site::default(), eye, about: None, heat: 0.0 }
+    }
+}
+
+/// Where the eye is, precisely enough for looking at molecules a millimetre away from the factory.
+#[derive(Clone, Copy, Debug)]
+pub struct Eyepoint {
+    /// In lengths of the works' first chamber.
+    at: DVec3,
+    /// How long that is in the picture's units.
+    scale: f64,
+}
+
+impl Eyepoint {
+    /// Where `point` is, seen from here.
+    pub fn sees(&self, point: DVec3) -> Vec3 {
+        ((point - self.at) * self.scale).as_vec3()
+    }
+    /// How long something is in the picture's units.
+    pub fn size(&self, length: f64) -> f32 {
+        (length * self.scale) as f32
+    }
+}
+
+/// The plane of the windows that we look in through, in lengths of the first chamber of the works.
+pub fn window() -> f64 {
+    0.5 * f64::from(DEPTH)
+}
+
+/// Looks at points in time, with even moves between them.
+#[derive(Clone, Debug, Default)]
+pub struct Journey(Vec<(f32, Look)>);
+
+impl Journey {
+    /// Adds a look that is reached at time `t`.
+    pub fn at(mut self, t: f32, look: Look) -> Self {
+        assert!(self.0.last().is_none_or(|(last, _)| *last <= t), "looks must be in order: {t}");
+        self.0.push((t, look));
+        self
+    }
+
+    /// The view at time `t`.
+    pub fn view(&self, t: f32) -> Look {
+        let next = self.0.partition_point(|(at, _)| *at <= t);
+        match (next.checked_sub(1).map(|n| &self.0[n]), self.0.get(next)) {
+            (Some((from, a)), Some((to, b))) => a.travel(b, f64::from(glide(linstep(*from, *to, t)))),
+            (Some((_, look)), None) | (None, Some((_, look))) => *look,
+            (None, None) => unreachable!("a journey has at least one look"),
+        }
+    }
+}
+
+/// Constant speed with soft ends: long zooms should feel like travel, not like a lurch.
+pub fn glide(t: f32) -> f32 {
+    const SOFT: f32 = 0.22;
+    let area = 1.0 - SOFT;
+    let distance = |t: f32| match t {
+        t if t < SOFT => 0.5 * t * t / SOFT,
+        t if t > 1.0 - SOFT => area - 0.5 * (1.0 - t) * (1.0 - t) / SOFT,
+        t => t - 0.5 * SOFT,
+    };
+    distance(t) / area
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        factory::Eye,
+        shot::{Orbit, Viewport},
+    };
+
+    const STAGES: i32 = 14;
+    const SHOT: Shot = Shot::new(Vec3::new(-0.4, 0.1, 0.1), Vec3::new(0.5, 0.25, 0.24), [26.0; 2], [9.0; 2]);
+
+    #[test]
+    fn a_shot_survives_the_change_of_units() {
+        for zoom in [0.0, 3.3, 12.0, 13.0] {
+            let same = Look::at_stage(zoom, &SHOT, STAGES).shot(STAGES);
+            assert!(same.center.distance(SHOT.center) < 1e-4, "{zoom}: {same:?}");
+            assert!(same.half.distance(SHOT.half) < 1e-4, "{zoom}: {same:?}");
+        }
+    }
+
+    /// Where the works' first chamber appears must not depend on which of the two descriptions is used.
+    #[test]
+    fn nothing_moves_where_the_units_change() {
+        let look = Look::at_stage(13.0, &SHOT, STAGES);
+        let view = Viewport::new((1280, 720), 1.0, [0.0, 0.0], 1.0);
+        let seen = |zoom: f64| {
+            let look = Look { zoom, ..look };
+            let (eye, _, _): (Vec3, _, Eye) = look.shot(STAGES).frame(&view, &Orbit::default());
+            let (at, scale) = look.moment(0.0, 1, STAGES, eye).place_of(STAGES);
+            at / scale
+        };
+        let (before, after) = (seen(13.0), seen(13.0 + 2e-6));
+        assert!(before.distance(after) < 1e-3, "{before} {after}");
+    }
+
+    #[test]
+    fn the_goal_stays_in_the_picture_all_the_way() {
+        let far = Look::at_stage(0.0, &SHOT, STAGES);
+        let near = Look::in_mill(&Shot { center: Vec3::ZERO, half: Vec3::splat(2.0), ..SHOT }, STAGES);
+        let goal = near.center;
+        let start = ((goal - far.center) / far.half.x).length();
+        for step in 0..=100 {
+            let look = far.travel(&near, f64::from(step) / 100.0);
+            let off = ((goal - look.center) / look.half.x).length();
+            assert!(off <= start + 1e-6, "{off} at step {step}");
+        }
+    }
+}

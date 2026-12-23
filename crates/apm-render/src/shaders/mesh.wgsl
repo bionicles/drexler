@@ -15,7 +15,14 @@ struct Varying {
   @location(5) @interpolate(flat) paint: u32,
   @location(6) @interpolate(flat) structure: f32,
   @location(7) @interpolate(flat) mirrored: u32,
+  @location(8) nanometres: vec3f,      // the same as `local`, but in true size
+  @location(9) @interpolate(flat) length: f32, // of the whole block, nm
 };
+
+// The axes of an instance, in columns.
+fn axes(i: Instance) -> mat3x3f {
+  return transpose(mat3x3f(i.row0.xyz, i.row1.xyz, i.row2.xyz));
+}
 
 // 1: normal; 2: as bold as a real gap.
 fn seam_strength(i: Instance) -> f32 { return f32(i.cells >> 27u) * 2.0 / 31.0; }
@@ -38,6 +45,10 @@ fn vertex(
   out.clip = G.clip_from_view * vec4f(out.view, 1.0);
   out.normal = (G.view_from_world * vec4f(turn(i, normal.xyz), 0.0)).xyz;
   out.local = shape / info.half;
+  let m = axes(i);
+  // Measured from a corner: blocks grow at the other end, and their atoms must stay where they are.
+  out.nanometres = (shape - info.half) * vec3f(length(m[0]), length(m[1]), length(m[2])) * G.grain.x;
+  out.length = 2.0 * info.half.x * length(m[0]) * G.grain.x;
   out.local_normal = normal.xyz;
   out.instance = index;
   let override_paint = i.paint & 0xffu;
@@ -61,7 +72,7 @@ fn shadow_vertex(@builtin(instance_index) index: u32, @location(0) position: vec
 // Blocks are made of blocks. At 1/3, 1/9, 1/27… of the box, draw seams between cells and give each
 // cell the paint its parent's recipe calls for; each level fades out before it gets too fine to
 // resolve, leaving the coarser paint.
-fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: f32, strength: f32) -> vec3f {
+fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: f32, strength: f32, nanometres: f32) -> vec3f {
   let p = clamp(local * 0.5 + 0.5, vec3f(0.0005), vec3f(0.9995));
   let slope = fwidth(p);
   // Ignore the axis a face is perpendicular to: its coordinate is constant there.
@@ -78,7 +89,7 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
     // the picture changes least when 27 blocks become one.
     let real = select(0.0, 0.75 * clamp(strength - 1.0, 0.0, 1.0), level == 0);
     let visible = min(strength, 1.0) * max(coarse, real);
-    if (visible <= 0.0 || structure == 0.0) { break; }
+    if (visible <= 0.0 || structure == 0.0 || (G.grain.x > 0.0 && nanometres < n * G.grain.y)) { break; }
 
     let cell = vec3u(q);
     if (f32(level) + 1.0 >= structure) {
@@ -104,7 +115,7 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
 fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
   let i = instances[v.instance];
   // All derivatives come before any discard.
-  let worked = blockwork(G.palette[v.paint].rgb, v.paint, v.local, v.local_normal, v.structure, seam_strength(i));
+  let worked = blockwork(G.palette[v.paint].rgb, v.paint, v.local, v.local_normal, v.structure, seam_strength(i), v.length);
   let cell = vec3u(clamp(floor((v.local * 0.5 + 0.5) * 3.0), vec3f(0.0), vec3f(2.0)));
   if (((i.cells >> (cell.x + 3u * cell.y + 9u * cell.z)) & 1u) == 0u) { discard; }
 
@@ -114,6 +125,17 @@ fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
     // Seen from inside: shade as if the solid were cut here.
     normal = normalize(-v.view);
     albedo = 0.72 * G.palette[v.paint].rgb;
+  }
+  if (G.grain.x > 0.0) {
+    var m = axes(i);
+    m = mat3x3f(normalize(m[0]), normalize(m[1]), normalize(m[2]));
+    let sight = normalize(v.view) * mat3x3f(G.view_from_world[0].xyz, G.view_from_world[1].xyz, G.view_from_world[2].xyz);
+    let pixels = 0.5 * G.viewport.y / (G.lens.y * -v.view.z * G.grain.x);
+    let world = v.view * mat3x3f(G.view_from_world[0].xyz, G.view_from_world[1].xyz, G.view_from_world[2].xyz);
+    let seen = grain_at(v.nanometres, sight * m, normalize(v.local_normal), pixels, world);
+    if (seen.tint.y < 0.0) { discard; }
+    normal = normalize((G.view_from_world * vec4f(m * seen.normal, 0.0)).xyz);
+    albedo = mix(albedo, mix(albedo, vec3f(1.0), seen.tint.x) * seen.tint.y, seen.tint.z);
   }
   return surface(albedo, glow_of(i), normal, v.paint, identity(i), haze_of(i));
 }
@@ -138,7 +160,7 @@ fn cut(v: Varying, @builtin(front_facing) front: bool) -> CutSurface {
   let i = instances[v.instance];
   let layer = layer_of(i);
   // The model matrix by columns. They are at right angles, so this is easy to undo.
-  let m = transpose(mat3x3f(i.row0.xyz, i.row1.xyz, i.row2.xyz));
+  let m = axes(i);
   let stretch = vec3f(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]));
   let eye = -2.0 * (vec3f(i.row0.w, i.row1.w, i.row2.w) * m) / stretch;
 
@@ -154,7 +176,7 @@ fn cut(v: Varying, @builtin(front_facing) front: bool) -> CutSurface {
   let p = select(entry, v.local, outer);
   let facing = select(layer.across, -layer.across, below);
   let flat = select(facing, v.local_normal, outer);
-  let worked = blockwork(G.palette[v.paint].rgb, v.paint, p, normalize(flat), v.structure, seam_strength(i));
+  let worked = blockwork(G.palette[v.paint].rgb, v.paint, p, normalize(flat), v.structure, seam_strength(i), v.length);
 
   if (outer) {
     if (far < layer.extent.x || far > layer.extent.y) { discard; }

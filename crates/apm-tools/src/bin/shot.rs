@@ -3,7 +3,8 @@
 
 use std::{path::Path, time::Instant};
 
-use apm_core::Method;
+use apm_core::{Factory as Model, Method};
+use apm_geom::Paint;
 use apm_render::{Quality, STYLES};
 use apm_scene::{
     Camera, Frame,
@@ -26,7 +27,8 @@ fn main() {
     studio.renderer.set_style(STYLES.iter().position(|s| s.id == style).expect("style"));
     studio.renderer.darkness = list("dark", "0")[0] as f32;
 
-    let factory = Factory::new(if args.get("method") == Some("line") { Method::Line } else { Method::Arms });
+    let factory =
+        Factory::new(if args.get("method") == Some("line") { Method::Line } else { Method::Arms }).with_works(14);
     let (eye, look, fov) = (list("eye", "0.55,0.32,1.75"), list("look", "-0.12,-0.02,0"), list("fov", "40")[0]);
     let vec = |v: &[f64]| Vec3::new(v[0] as f32, v[1] as f32, v[2] as f32);
     let (eye, look) = (vec(&eye), vec(&look));
@@ -34,12 +36,37 @@ fn main() {
     let mut pictures = Vec::new();
     for &zoom in &list("zoom", "0") {
         for &cycles in &list("cycles", "0.5") {
+            // Parts of a product can be hollow, and what would make them is idle. Wait until that is over.
+            let car = &library.kits.products[0];
+            let busy = {
+                let depth = (zoom as u32).min(16);
+                factory.next_busy(
+                    car,
+                    (i64::MAX, false),
+                    cycles,
+                    depth.saturating_sub(2).max(1)..=depth,
+                    1e-4,
+                    (zoom > 13.5).then_some(Paint::Skin),
+                )
+            };
+            println!("{}", if busy.is_some() { "busy" } else { "idle" });
+            let cycles = busy.unwrap_or(cycles);
             let forward = (look - eye).normalize();
             let camera = Camera::looking(forward, (fov as f32).to_radians(), (look - eye).length());
-            let mut frame = Frame { camera, ..Default::default() };
+            let nanometres = (Model::demo().chamber[0] * 1e9 * 3f64.powf(-zoom)) as f32;
+            let mut frame = Frame { camera, nanometres, ..Default::default() };
             let view = Eye::new(&camera, size.0 as f32 / size.1 as f32, size.1 as f32);
             let clock = Instant::now();
-            let moment = Moment { cycles, orders: i64::MAX, stages: 14, zoom, site: Site::default(), eye };
+            let moment = Moment {
+                cycles,
+                orders: i64::MAX,
+                stages: 14,
+                zoom,
+                site: Site::default(),
+                eye,
+                about: None,
+                heat: 0.0,
+            };
             factory.draw(&library.kits, 0, &moment, view, &mut frame);
             let drawn: usize = frame
                 .meshes

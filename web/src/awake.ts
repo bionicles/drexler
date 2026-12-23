@@ -1,4 +1,4 @@
-// Keeps the screen from going dark during the tour: nobody touches it for five minutes.
+// Keeps the screen from going dark during the tour: nobody touches it for minutes on end.
 
 export class Awake {
   private lock: WakeLockSentinel | undefined;

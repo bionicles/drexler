@@ -49,6 +49,94 @@ pub struct Metadata {
     pub surrogates: Vec<String>,
     /// Known limitations.
     pub caveats: Vec<String>,
+    /// Places where the recording leaves out time. Frames on either side of a cut do not follow
+    /// from each other and must not be blended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cuts: Vec<Cut>,
+    /// Radius of the container around the atoms, centred on the origin, Å.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_radius_angstrom: Option<f64>,
+    /// What it takes to pull the two parts of the system from each other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pulls: Vec<Pull>,
+    /// Which molecules there are, and when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub census: Option<Census>,
+}
+
+/// A frame that does not follow from the one before.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Cut {
+    /// Index of the first frame after the cut.
+    pub frame: usize,
+    /// Time of that frame since the start of the simulation, ps.
+    pub time_ps: f64,
+}
+
+/// Measured resistance to one way of pulling two blocks apart, over several seeds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pull {
+    /// How they were pulled.
+    pub way: String,
+    /// Speed of the grip, or of the lifting edge, m/s. Zero is a series of relaxed structures at
+    /// absolute zero.
+    pub speed_m_per_s: f64,
+    /// Number of independent runs.
+    pub runs: usize,
+    /// Greatest pull in the mean over all runs, nN.
+    pub peak_nn: f64,
+    /// Smallest and largest of the greatest pulls in the single runs, nN. These contain more
+    /// thermal noise than the mean, and noise can only raise a peak.
+    pub peak_range_nn: [f64; 2],
+    /// Greatest pull divided by the area of the contact, GPa.
+    pub peak_pressure_gpa: f64,
+    /// Travel of the grip, or of the lifting edge, at the greatest pull, Å.
+    pub peak_at_angstrom: f64,
+    /// Mean work done by the grip, eV.
+    pub work_ev: f64,
+    /// Smallest and largest work in the single runs, eV.
+    pub work_range_ev: [f64; 2],
+    /// Pull against travel, mean over all runs: pairs of Å and nN.
+    pub curve: Vec<[f64; 2]>,
+}
+
+/// Counts of molecules over time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Census {
+    /// How a molecule is recognised and what the kinds mean.
+    pub criterion: String,
+    /// Carbon atoms in the whole system.
+    pub carbon_atoms: usize,
+    /// The kinds counted, in the order of [`CensusEntry::counts`].
+    pub kinds: Vec<String>,
+    /// The counts, in order of time, including times that the recording leaves out.
+    pub entries: Vec<CensusEntry>,
+    /// Every molecule at the end, by formula.
+    pub products: Vec<Product>,
+    /// Share of the carbon that is in acetylene at the end.
+    pub carbon_in_acetylene: f64,
+    /// Share of the carbon that is in methane at the end.
+    pub carbon_in_methane: f64,
+}
+
+/// The molecules at one moment.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CensusEntry {
+    /// Time since the start of the simulation, ps.
+    pub time_ps: f64,
+    /// Share of the carbon that has turned into gas.
+    pub carbon_in_gas: f64,
+    /// Number of molecules of each kind.
+    pub counts: Vec<usize>,
+}
+
+/// A kind of molecule and how often it occurs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Product {
+    /// Its formula, such as `C2H2`.
+    pub formula: String,
+    /// Number of molecules.
+    pub count: usize,
 }
 
 /// Outcome statistics over independent seeds.

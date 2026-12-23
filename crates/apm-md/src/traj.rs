@@ -25,6 +25,8 @@
 //! The box is deliberately larger than the atoms' extent, so that the quantisation step is
 //! [`QUANTUM`] and thermal noise is not stored more finely than it matters.
 
+use std::ops::Range;
+
 use glam::DVec3;
 
 use crate::bond_table::BondTable;
@@ -49,7 +51,8 @@ pub struct Observables {
     /// Work done on the system by the handle since the first frame, eV.
     pub handle_work: f32,
     /// Height of the lowest tool atom (not payload) above the resting plane of the surface
-    /// carbons, Å; for two blocks, the gap between their facing hydrogen planes.
+    /// carbons, Å; for two blocks, the mean gap between their facing hydrogen planes; for
+    /// etching, unused.
     pub tool_height: f32,
 }
 
@@ -170,6 +173,19 @@ impl Trajectory {
         let (a, b, s) = self.locate(t01);
         let (p, q) = (self.observables[a].to_array(), self.observables[b].to_array());
         Observables::from_array(std::array::from_fn(|i| p[i] + s * (q[i] - p[i])))
+    }
+
+    /// The frames in `stretches` one after the other, as a recording of its own.
+    pub fn excerpt(&self, stretches: &[Range<usize>]) -> Self {
+        let n = self.atom_count();
+        Self {
+            frame_dt_fs: self.frame_dt_fs,
+            elements: self.elements.clone(),
+            roles: self.roles.clone(),
+            motions: self.motions.clone(),
+            observables: stretches.iter().flat_map(|s| &self.observables[s.clone()]).copied().collect(),
+            positions: stretches.iter().flat_map(|s| &self.positions[s.start * n..s.end * n]).copied().collect(),
+        }
     }
 
     /// Pairs of bonded atoms in one frame, as defined by [`bonds`].
@@ -380,6 +396,15 @@ mod tests {
         trajectory.sample(7.0, &mut out);
         assert_eq!(out, trajectory.frame(3));
         assert!((trajectory.sample_observables(0.5).temperature - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_excerpt_keeps_the_chosen_frames() {
+        let whole = example();
+        let excerpt = whole.excerpt(&[0..1, 2..4]);
+        assert_eq!(excerpt.frame_count(), 3);
+        assert_eq!(excerpt.frame(1), whole.frame(2));
+        assert_eq!(excerpt.observables[2], whole.observables[3]);
     }
 
     #[test]

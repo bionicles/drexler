@@ -1,0 +1,329 @@
+//! Getting the heat out (C45): machinery in thin slabs, with water flowing between them.
+//!
+//! Bonding gives off as much heat as burning the same weight of coal, inside machinery that turns out its own weight
+//! in about a second. [`Slab`] says how hot that gets, in closed form. [`Field`] simulates it: heat spreads across a
+//! slab by conduction, crosses into the water, and is carried away along the channel.
+
+use serde::Serialize;
+
+use crate::{energy::BONDING_PER_KG, mill};
+
+/// Share of a mill's volume that is solid; the rest is room to move.
+const FILL: f64 = 0.3;
+/// Density of diamond, kg/m³.
+const DIAMOND_DENSITY: f64 = 3510.0;
+/// Specific heat of diamond at room temperature, J/(kg·K).
+const DIAMOND_HEAT: f64 = 510.0;
+
+/// Water at about 300 K: heat capacity by volume, J/(m³·K).
+const WATER_HEAT: f64 = 4.17e6;
+/// Its thermal conductivity, W/(m·K).
+const WATER_CONDUCTIVITY: f64 = 0.61;
+/// Its viscosity, Pa·s.
+const WATER_VISCOSITY: f64 = 0.85e-3;
+/// Heat it takes to evaporate it, J/kg.
+const WATER_LATENT: f64 = 2.43e6;
+/// Nusselt number of smooth flow between two plates that both give off heat evenly.
+const NUSSELT: f64 = 8.235;
+
+/// Mass of mill in a cubic metre of machinery, kg.
+pub const MILL_DENSITY: f64 = FILL * DIAMOND_DENSITY;
+
+/// Heat given off by a cubic metre of mills at full speed, W.
+pub fn power_density() -> f64 {
+    BONDING_PER_KG * MILL_DENSITY / mill::self_mass_time()
+}
+
+/// Average heat load of making `mass` kilograms of blocks in `seconds`, W.
+pub fn load(mass: f64, seconds: f64) -> f64 {
+    BONDING_PER_KG * mass / seconds
+}
+
+/// Water that a cooling tower has to evaporate for each kilogram of blocks, kg.
+pub fn water_evaporated() -> f64 {
+    BONDING_PER_KG / WATER_LATENT
+}
+
+/// A film of water behind a wall that gives off heat, as on the back of the whole factory. Lengths in metres.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Jacket {
+    /// Heat that crosses a square metre of the wall, W.
+    pub flux: f64,
+    /// Thickness of the film.
+    pub gap: f64,
+    /// How far the water flows along the wall before it is replaced by cold water.
+    pub length: f64,
+    /// Average speed of the water, m/s.
+    pub speed: f64,
+}
+
+impl Jacket {
+    /// For a factory whose back wall is so wide and high, and that makes the blocks for `mass` kilograms in `seconds`.
+    pub fn behind([height, width]: [f64; 2], mass: f64, seconds: f64) -> Self {
+        Self { flux: load(mass, seconds) / (height * width), gap: 20e-6, length: 0.01, speed: 0.5 }
+    }
+
+    /// How much warmer the water is when it leaves than when it came, K.
+    pub fn warming(&self) -> f64 {
+        self.flux * self.length / (WATER_HEAT * self.gap * self.speed)
+    }
+
+    /// How much warmer the wall is than the water next to it, on average, K. Only one side of the film is heated.
+    pub fn film(&self) -> f64 {
+        const NUSSELT_ONE_SIDED: f64 = 5.385;
+        self.flux * 2.0 * self.gap / (NUSSELT_ONE_SIDED * WATER_CONDUCTIVITY)
+    }
+
+    /// Speed of the water `across` the film (0 at the hot wall, 1 at the other), as a multiple of the average.
+    pub fn flow(across: f64) -> f64 {
+        6.0 * across * (1.0 - across)
+    }
+
+    /// How warm the water is `across` the film, from 1 at the hot wall to 0 at the other. Solves heat conduction across
+    /// smooth flow: the curvature of the temperature is [`Self::flow`], and no heat crosses the far wall.
+    pub fn warmth(across: f64) -> f64 {
+        let x = across;
+        (0.5 - x + x.powi(3) - 0.5 * x.powi(4)) / 0.5
+    }
+}
+
+/// Machinery between two channels of cooling water. Lengths in metres.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Slab {
+    /// Thickness of the machinery.
+    pub thickness: f64,
+    /// How well it conducts heat, W/(m·K).
+    pub conductivity: f64,
+    /// Width of a channel.
+    pub gap: f64,
+    /// Length of a channel, from where cold water comes in to where warm water leaves.
+    pub length: f64,
+    /// Speed of the water, m/s.
+    pub speed: f64,
+}
+
+impl Default for Slab {
+    /// Conducts no better than glass: moving parts touch in few places. Solid diamond does two thousand times better.
+    fn default() -> Self {
+        Self { thickness: 20e-6, conductivity: 1.0, gap: 20e-6, length: 1e-3, speed: 1.0 }
+    }
+}
+
+/// How much warmer than the incoming water things get at the hottest place, in three steps. All K.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Rise {
+    /// The water itself, by the time it leaves.
+    pub water: f64,
+    /// From the water to the wall of the slab.
+    pub film: f64,
+    /// From the wall to the middle of the slab.
+    pub inside: f64,
+}
+
+impl Rise {
+    /// The three together.
+    pub fn total(&self) -> f64 {
+        self.water + self.film + self.inside
+    }
+}
+
+impl Slab {
+    /// Heat crossing a square metre of wall per kelvin, W.
+    fn film(&self) -> f64 {
+        NUSSELT * WATER_CONDUCTIVITY / (2.0 * self.gap)
+    }
+
+    /// Heat that the water over a square metre of wall takes up per kelvin, J. Two walls share a channel.
+    fn water_capacity(&self) -> f64 {
+        0.5 * self.gap * WATER_HEAT
+    }
+
+    /// The steady state, if every cubic metre gives off `power` watts.
+    pub fn rise(&self, power: f64) -> Rise {
+        let half = 0.5 * self.thickness;
+        let flux = power * half;
+        Rise {
+            water: flux * self.length / (self.water_capacity() * self.speed),
+            film: flux / self.film(),
+            inside: flux * half / (2.0 * self.conductivity),
+        }
+    }
+
+    /// Pressure that drives the water through, Pa.
+    pub fn pressure(&self) -> f64 {
+        12.0 * WATER_VISCOSITY * self.length * self.speed / (self.gap * self.gap)
+    }
+
+    /// Power for pumping, as a share of the heat carried away.
+    pub fn pumping(&self, power: f64) -> f64 {
+        self.pressure() * self.gap * self.speed / (power * self.thickness * self.length)
+    }
+}
+
+/// Temperatures in half a slab and in the water beside it, above that of the incoming water, K.
+#[derive(Clone, Debug)]
+pub struct Field {
+    slab: Slab,
+    across: usize,
+    along: usize,
+    /// For each place along the channel: the slab from its middle to its wall, and then the water.
+    kelvin: Vec<f64>,
+    /// Heat given off, and heat that has left with the water, since the start, J per metre of slab.
+    given: f64,
+    carried: f64,
+}
+
+impl Field {
+    /// Everything as cold as the incoming water, in `across` × `along` cells.
+    pub fn new(slab: Slab, across: usize, along: usize) -> Self {
+        assert!(across > 0 && along > 0);
+        Self { slab, across, along, kelvin: vec![0.0; (across + 1) * along], given: 0.0, carried: 0.0 }
+    }
+
+    /// Lets `seconds` pass while every cubic metre gives off `power` watts. Fully implicit, so any step is stable,
+    /// and what one cell loses another gains.
+    pub fn step(&mut self, seconds: f64, power: f64) {
+        let Slab { conductivity, length, speed, .. } = self.slab;
+        let (dx, dz) = (0.5 * self.slab.thickness / self.across as f64, length / self.along as f64);
+        // Heat that a cell holds per kelvin, and that crosses between neighbours per kelvin and second. All per
+        // square metre of wall.
+        let solid = MILL_DENSITY * DIAMOND_HEAT * dx / seconds;
+        let water = self.slab.water_capacity() / seconds;
+        let inner = conductivity / dx;
+        let wall = 1.0 / (1.0 / self.slab.film() + 0.5 * dx / conductivity);
+        let flow = self.slab.water_capacity() * speed / dz;
+
+        let n = self.across;
+        let link = |cell: usize| if cell + 1 == n { wall } else { inner };
+        let mut upstream = 0.0;
+        let mut sweep = vec![(0.0, 0.0); n];
+        for column in self.kelvin.chunks_exact_mut(n + 1) {
+            // Each cell is tied to the next one out, so one sweep out and one back in solve the column.
+            let mut before = (0.0, 0.0);
+            for cell in 0..n {
+                let from = if cell == 0 { 0.0 } else { link(cell - 1) };
+                let own = solid + link(cell) + from * (1.0 - before.0);
+                let source = solid * column[cell] + power * dx + from * before.1;
+                before = (link(cell) / own, source / own);
+                sweep[cell] = before;
+            }
+            let own = water + flow + wall * (1.0 - before.0);
+            column[n] = (water * column[n] + flow * upstream + wall * before.1) / own;
+            for cell in (0..n).rev() {
+                column[cell] = sweep[cell].0 * column[cell + 1] + sweep[cell].1;
+            }
+            upstream = column[n];
+        }
+        self.given += power * 0.5 * self.slab.thickness * length * seconds;
+        self.carried += self.slab.water_capacity() * speed * upstream * seconds;
+    }
+
+    /// Temperature at `depth` (0 in the middle of the slab, 1 at its wall) and `along` (0 where water enters, 1 where
+    /// it leaves), K above the incoming water.
+    pub fn slab_at(&self, depth: f64, along: f64) -> f64 {
+        let cell = |share: f64, cells: usize| ((share * cells as f64) as usize).min(cells - 1);
+        self.kelvin[cell(along, self.along) * (self.across + 1) + cell(depth, self.across)]
+    }
+
+    /// Temperature of the water at `along`, K above the incoming water.
+    pub fn water_at(&self, along: f64) -> f64 {
+        let column = ((along * self.along as f64) as usize).min(self.along - 1);
+        self.kelvin[column * (self.across + 1) + self.across]
+    }
+
+    /// The hottest place, K above the incoming water.
+    pub fn hottest(&self) -> f64 {
+        self.kelvin.iter().copied().fold(0.0, f64::max)
+    }
+
+    /// Heat given off so far that is neither still here nor gone with the water, as a share of all of it. Should be
+    /// zero but for rounding.
+    pub fn unaccounted(&self) -> f64 {
+        let (dx, dz) = (0.5 * self.slab.thickness / self.across as f64, self.slab.length / self.along as f64);
+        let held = |column: &[f64]| {
+            let (water, solid) = column.split_last().expect("a column has at least the water");
+            solid.iter().sum::<f64>() * MILL_DENSITY * DIAMOND_HEAT * dx + water * self.slab.water_capacity()
+        };
+        let held: f64 = self.kelvin.chunks_exact(self.across + 1).map(held).sum::<f64>() * dz;
+        (self.given - self.carried - held) / self.given
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs a field until nothing changes any more.
+    fn settled(slab: Slab, power: f64) -> Field {
+        let mut field = Field::new(slab, 40, 200);
+        for _ in 0..4000 {
+            field.step(5e-6, power);
+        }
+        field
+    }
+
+    #[test]
+    fn the_simulation_agrees_with_the_closed_form() {
+        let (slab, power) = (Slab::default(), power_density());
+        let (field, rise) = (settled(slab, power), slab.rise(power));
+        assert!((field.water_at(1.0) / rise.water - 1.0).abs() < 0.01, "{} {rise:?}", field.water_at(1.0));
+        assert!((field.hottest() / rise.total() - 1.0).abs() < 0.01, "{} {rise:?}", field.hottest());
+    }
+
+    #[test]
+    fn no_heat_is_lost_or_invented_on_the_way() {
+        let mut field = Field::new(Slab::default(), 12, 30);
+        for step in 0..500 {
+            // On and off, so that it is never steady.
+            field.step(2e-6, if step / 100 % 2 == 0 { power_density() } else { 0.0 });
+            assert!(field.unaccounted().abs() < 1e-9, "{}", field.unaccounted());
+        }
+    }
+
+    #[test]
+    fn c45_thin_slabs_stay_cool_and_thick_ones_do_not() {
+        let power = power_density();
+        let thin = Slab::default();
+        assert!(thin.rise(power).total() < 30.0, "{:?}", thin.rise(power));
+        assert!(thin.pumping(power) < 0.01, "{}", thin.pumping(power));
+        // A solid millimetre of the same machinery would destroy itself.
+        let thick = Slab { thickness: 1e-3, ..thin };
+        assert!(thick.rise(power).inside > 5000.0, "{:?}", thick.rise(power));
+    }
+
+    /// Mass of the car in the tour, kg.
+    const CAR: f64 = 1352.0;
+
+    #[test]
+    fn c45_a_day_is_easy_and_thirty_seconds_is_a_power_station() {
+        assert!((4e5..5e5).contains(&load(CAR, 86_400.0)));
+        assert!(load(CAR, 30.0) > 1e9, "the narrator says more than a gigawatt");
+        assert!((10.0..15.0).contains(&water_evaporated()));
+    }
+
+    #[test]
+    fn the_film_behind_the_factory_warms_as_much_as_the_narrator_says() {
+        let jacket = Jacket::behind([3.2, 3.9], CAR, 86_400.0);
+        assert!((8.5..9.5).contains(&jacket.warming()), "{} K", jacket.warming());
+        assert!(jacket.film() < 1.0, "{} K", jacket.film());
+        assert!(jacket.gap < 50e-6, "thinner than a hair");
+    }
+
+    #[test]
+    fn the_temperature_across_the_film_solves_the_equation_for_it() {
+        let h = 1e-3;
+        for n in 1..20 {
+            let x = f64::from(n) / 20.0;
+            let bend = (Jacket::warmth(x + h) - 2.0 * Jacket::warmth(x) + Jacket::warmth(x - h)) / (h * h);
+            assert!((0.5 * bend - Jacket::flow(x)).abs() < 1e-5, "at {x}");
+        }
+        assert!((Jacket::warmth(0.0), Jacket::warmth(1.0)) == (1.0, 0.0));
+        assert!(
+            (Jacket::warmth(1.0) - Jacket::warmth(1.0 - h)).abs() / h < 0.01,
+            "heat leaves through the far wall"
+        );
+        // As much water passes as at the average speed.
+        let sum: f64 = (0..1000).map(|n| Jacket::flow((f64::from(n) + 0.5) / 1000.0)).sum();
+        assert!((sum / 1000.0 - 1.0).abs() < 1e-5);
+    }
+}

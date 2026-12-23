@@ -1,9 +1,8 @@
 //! The acts of the story. Each one is a plugin: it says when it takes the stage, and draws itself.
 
+mod clock;
 pub mod factory;
-pub mod growth;
-pub mod lab;
-pub mod mill;
+mod recycler;
 
 use crate::{
     frame::Frame,

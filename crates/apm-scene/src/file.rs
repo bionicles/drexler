@@ -50,7 +50,7 @@ impl Library {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut streams = [const { Vec::new() }; STREAMS];
         let meshes = self.assets.meshes.iter().map(|asset| pack(asset, &mut streams)).collect();
-        let recordings: Vec<Vec<u8>> = self.kits.lab.iter().map(|recording| recording.run.to_bytes()).collect();
+        let recordings: Vec<Vec<u8>> = self.kits.clone().runs().map(|run| run.to_bytes()).collect();
         let header = Header {
             kits: self.kits.clone(),
             meshes,
@@ -87,10 +87,9 @@ impl Library {
             let atoms = bytes.as_chunks::<{ size_of::<Atom>() }>().0.iter();
             assets.atoms(atoms.map(|atom| bytemuck::pod_read_unaligned(atom)).collect());
         }
-        for (recording, length) in header.kits.lab.iter_mut().zip(header.recordings) {
-            let run =
-                Trajectory::from_bytes(take(&mut rest, length as usize)?).map_err(|error| error.to_string())?;
-            recording.run = Arc::new(run);
+        for (run, length) in header.kits.runs().zip(header.recordings) {
+            let bytes = take(&mut rest, length as usize)?;
+            *run = Arc::new(Trajectory::from_bytes(bytes).map_err(|error| error.to_string())?);
         }
         Ok(Self { assets, kits: header.kits })
     }

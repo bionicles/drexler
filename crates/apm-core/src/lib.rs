@@ -9,6 +9,7 @@
 pub mod energy;
 pub mod factory;
 pub mod gaps;
+pub mod heat;
 pub mod line;
 pub mod material;
 pub mod mill;

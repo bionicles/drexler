@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub struct MeshId(pub u32);
 
 /// Handle to an uploaded group of atoms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct AtomsId(pub u32);
 
 /// Whether a mesh shows that it is built from smaller blocks.
@@ -253,6 +253,11 @@ pub struct Frame {
     pub jiggle_clock: f32,
     /// 0: clear; 1: nothing but background. For cuts between scenes.
     pub veil: f32,
+    /// How many nanometres a unit of length stands for, so that surfaces can show their atoms; 0 if they should not.
+    pub nanometres: f32,
+    /// Hexagons in the tops of blocks where recorded atoms take the place of drawn ones: where, and half how wide, nm.
+    /// No more than [`Frame::MOST_HOLES`].
+    pub holes: Vec<(Vec3, f32)>,
     /// Instances grouped by mesh.
     pub meshes: Vec<Vec<Instance>>,
     /// Atom batches.
@@ -269,6 +274,8 @@ impl Default for Frame {
             camera: Camera::looking(Vec3::NEG_Z, 0.7, 1.0),
             jiggle_clock: 0.0,
             veil: 0.0,
+            nanometres: 0.0,
+            holes: Vec::new(),
             meshes: Vec::new(),
             atom_draws: Vec::new(),
             atom_instances: Vec::new(),
@@ -278,9 +285,13 @@ impl Default for Frame {
 }
 
 impl Frame {
+    /// The most [`Frame::holes`] that there can be.
+    pub const MOST_HOLES: usize = 16;
+
     /// Empties the lists but keeps their memory.
     pub fn clear(&mut self) {
         self.meshes.iter_mut().for_each(Vec::clear);
+        self.holes.clear();
         self.atom_draws.clear();
         self.atom_instances.clear();
         self.atom_updates.clear();

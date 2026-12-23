@@ -11,7 +11,9 @@ Nobody has built this factory. Every part of the simulation says how sure we are
 
 ## What you can do
 
-- **Take the tour.** Five minutes, with a voice, captions that follow it word by word, and a timeline you can drag.
+- **Take the tour.** Six and a half minutes and not a single cut: from the garage down to one acetylene molecule and back, and
+  then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
+  word, and a timeline you can drag.
 - **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
   fourteen or so nested stages. Run it backwards to recycle what you made.
 - **Compare two factories.** Next to the book's, whose arms place 27 parts one after another, stands our own design,
@@ -26,9 +28,12 @@ Nobody has built this factory. Every part of the simulation says how sure we are
 | Scale | What happens | Where it comes from |
 |---|---|---|
 | 6 m to 3 µm | 14 nested stages of chambers, each a third the size of the one before | One schedule for 27 parts and four arms, solved once and used at every scale (`apm-core`) |
-| 440 nm to 2 nm | 27 blocks make one, five times over | Geometry |
-| 20 nm | Sorting rotors, conveyor, activation wheels | Drawn to scale, carved from a real diamond lattice; not a simulation |
-| 2 nm | A hydrogen pulled off diamond, two carbons put in its place, two blocks snapping together | Reactive molecular dynamics at 300 K, in this repository (`apm-md`), checked against LAMMPS and published tables |
+| 1.3 µm to 150 nm | Three stages without arms make the microblocks: tongues, presses, pushers | Our design. Tests check that nothing collides |
+| 50 nm | Blocks grow on a belt, a layer of atoms from each pair of tool drums; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
+| 2 nm | A hydrogen pulled off diamond, and two carbons put in its place | Reactive molecular dynamics at 300 K, in this repository (`apm-md`), checked against LAMMPS and published tables. The recordings play inside the mill, on the tools of its drums |
+| 20 µm | Heat leaves with a film of water | Conduction and flow, in closed form and simulated (`apm-core`) |
+| 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. By its forces, our arms are ten times or so too weak to open such a joint |
+| 1 mm to 2 nm | Damaged blocks turn into gas in an oven. Nearly half the carbon becomes acetylene | Molecular dynamics at 4,000 K, hotter and denser than a real oven, to see it happen in 240 picoseconds |
 
 The numbers in the app (times, rates, energy, atoms, error limits) come from `apm-core`, whose tests refer to the
 book's claims by number: C1 to C46 in [our paraphrase of the chapter](docs/source/radical-abundance-ch10-paraphrase.md).

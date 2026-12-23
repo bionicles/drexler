@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::{
-    acts::{Act, factory::FactoryTour, growth::Growth, lab::Lab, mill::MillTour},
+    acts::{Act, factory::FactoryTour},
     ease::window,
     frame::Frame,
     library::Kits,
@@ -44,12 +44,8 @@ impl Director {
     pub fn new(kits: Kits) -> Self {
         let timeline = Timeline::load();
         let cues = timeline.cues();
-        let acts: Vec<Box<dyn Act>> = vec![
-            Box::new(FactoryTour::new(&cues, timeline.duration)),
-            Box::new(MillTour::new(&cues)),
-            Box::new(Lab::new(&cues)),
-            Box::new(Growth::new(&cues)),
-        ];
+        let acts: Vec<Box<dyn Act>> =
+            vec![Box::new(FactoryTour::new(&cues, timeline.duration, &kits.products[0]))];
         let mut cast: Vec<(f32, usize)> = acts
             .iter()
             .enumerate()

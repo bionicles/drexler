@@ -3,20 +3,19 @@
 //! Building takes a while, so a native tool does it ([`Library::build`]) and the app loads the result
 //! ([`Library::from_bytes`]).
 
-use std::sync::Arc;
-
 use apm_geom::{
     Aabb, Atom, BlockGrid, Detail, Mesh, Paint, Product, Shape, Solid,
     machines::{self, GRIPPER, STAND, TABLE},
     mill::{self, Molecule},
     shape::layered,
 };
-use apm_md::{element::Element, structure::Role, traj::Trajectory};
-use glam::{UVec3, Vec3};
+use apm_md::{build::Tool, element::Element};
+use glam::{DVec3, UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::cut::{Fill, Layers};
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
+use crate::recording::{Dissolving, Footage, Recording};
 
 /// Largest product footprint in chamber units.
 const FIT: Vec3 = Vec3::new(3.9 / 6.4, 0.30, 0.34);
@@ -43,6 +42,8 @@ pub struct Fixtures {
     /// Floor, ceiling and back wall of a chamber.
     /// Without rails for arms, and with them.
     pub shell: [MeshId; 2],
+    /// The same with nothing in it.
+    pub room: MeshId,
     /// Its posts and beams.
     pub frame: MeshId,
     /// Stand-in for a wall of chambers too small to draw: their frames, and what is dark between them.
@@ -74,6 +75,11 @@ pub struct Cubes {
     pub plain: MeshId,
     /// The same two, for blocks of which there are only [`Layers`].
     pub cut: [MeshId; 2],
+}
+
+impl Cubes {
+    /// For working out where blocks go without drawing them.
+    pub const NONE: Self = Self { mixed: MeshId(0), plain: MeshId(0), cut: [MeshId(0); 2] };
 }
 
 /// A part the last stage places, in chamber units relative to the product's stand.
@@ -116,117 +122,125 @@ pub struct ProductKit {
     pub blocks: Vec<Option<BlockKit>>,
 }
 
-/// Atom groups of the molecular mill. Lengths in nanometres.
+/// A machine part made of atoms, and solids of the same shape for when they are too small to be told apart.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Part {
+    /// Its atoms.
+    pub atoms: AtomsId,
+    /// The solid, and a rough one for when it is small itself.
+    pub meshes: [MeshId; 2],
+}
+
+/// The states of the tools on the drums, each pointing down with its end at the origin.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Tools {
+    /// Ready to take a hydrogen: at the end of two carbon atoms, a bond is open.
+    pub open: AtomsId,
+    /// With the hydrogen that it took.
+    pub used: AtomsId,
+    /// Bringing two carbon atoms.
+    pub loaded: AtomsId,
+    /// After leaving them.
+    pub bare: AtomsId,
+}
+
+/// Parts of the molecular mill. Lengths in nanometres.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[allow(missing_docs)]
 pub struct MillKit {
-    pub rotor: AtomsId,
-    pub axle: AtomsId,
-    pub wall: AtomsId,
-    pub cup: AtomsId,
-    pub rail: AtomsId,
-    pub pulley: AtomsId,
-    pub wheel: AtomsId,
-    pub panel: AtomsId,
-    /// What is behind the panels, and what they look like from afar: a unit square facing +z.
-    pub backing: MeshId,
+    pub rotor: Part,
+    pub axle: Part,
+    pub drum: Part,
+    pub roller: Part,
+    pub shaft: Part,
+    pub tools: Tools,
+    pub bulkhead: MeshId,
+    /// A cube one unit wide, for everything that is just a box.
+    pub slab: MeshId,
     pub acetylene: AtomsId,
-    pub dimer: AtomsId,
-    pub hydrogens: AtomsId,
+    pub hydrogen: AtomsId,
     /// Things that are not acetylene.
     pub impurities: [AtomsId; 3],
-    /// A diamond cube, [`NANOBLOCK`] on a side.
-    pub nanoblock: AtomsId,
 }
-
-/// Side of the smallest building block, nm: about a thousand atoms (C39).
-pub const NANOBLOCK: f32 = 1.8;
 
 impl MillKit {
     fn build(assets: &mut Assets) -> Self {
-        let parts =
-            [mill::rotor, mill::axle, mill::wall, mill::cup, mill::rail, mill::pulley, mill::wheel, mill::panel];
-        let groups = parallel(parts.to_vec(), |part| carve_all(part()));
-        let mut groups: [Vec<Atom>; 8] = groups.try_into().expect("one group per part");
-        groups[7].retain(|atom| atom.position[2] > -0.15);
-        let [rotor, axle, wall, cup, rail, pulley, wheel, panel] = groups.map(|atoms| assets.atoms(atoms));
-        let square = Shape::block(Vec3::new(0.5, 0.5, 0.1), 0.0).painted(Paint::Slate);
-        let backing = assets.plain(Mesh::of(&[square], Detail::light(0.05)));
-        let mut molecule = |kind: Molecule| assets.atoms(kind.atoms());
-        Self {
-            acetylene: molecule(Molecule::Acetylene),
-            dimer: molecule(Molecule::Dimer),
-            hydrogens: molecule(Molecule::Hydrogens),
-            impurities: [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(molecule),
-            // Leave room for the hydrogen caps that will stick out.
-            nanoblock: assets.atoms(carve_all(mill::nanoblock(Vec3::splat(0.5 * NANOBLOCK - 0.13)))),
-            rotor,
-            axle,
-            wall,
-            cup,
-            rail,
-            pulley,
-            wheel,
-            panel,
-            backing,
-        }
-    }
-}
-
-/// A molecular dynamics run as the simulator leaves it.
-#[derive(Clone, Debug)]
-pub struct Footage {
-    /// What it shows: `abstract`, `place` or `snap`.
-    pub name: String,
-    /// Every position at every moment.
-    pub run: Trajectory,
-    /// Named moments, by frame.
-    pub events: Vec<(String, usize)>,
-}
-
-/// A recorded molecular dynamics run, played back by moving one group of atoms.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Recording {
-    /// What it shows: `abstract`, `place` or `snap`.
-    pub name: String,
-    /// The atoms, in the order of the recording.
-    pub atoms: AtomsId,
-    /// Named moments, as fractions of the whole.
-    pub events: Vec<(String, f32)>,
-    /// Every position at every moment. Stored apart from the other handles.
-    #[serde(skip)]
-    pub run: Arc<Trajectory>,
-}
-
-impl Recording {
-    /// When something happens, as a fraction of the whole recording.
-    pub fn event(&self, name: &str) -> f32 {
-        let found = self.events.iter().find(|(event, _)| event == name);
-        found.unwrap_or_else(|| panic!("{} has no event {name}", self.name)).1
-    }
-
-    /// Atoms at moment `t01` (0–1), nm, with +y up.
-    pub fn atoms_at(&self, t01: f32) -> Vec<Atom> {
-        let mut positions = Vec::with_capacity(self.run.atom_count());
-        self.run.sample(t01, &mut positions);
-        let looks = self.run.elements.iter().zip(&self.run.roles);
-        let atom = |(&[x, y, z], (&element, &role)): (&[f32; 3], (&Element, &Role))| {
-            // The recordings are in ångström, with z up.
-            Atom::new(Vec3::new(x, z, -y) * 0.1, paint_of(element, role))
+        // From afar, a drum has its tools on.
+        let armed = || {
+            let end = mill::DRUM - mill::TOOL;
+            let cone = |z| Shape::limb(Vec3::X * end, Vec3::X * mill::DRUM, 0.66, 0.12).at(Vec3::Z * z);
+            let tools = Shape::union(mill::rows().map(|z| cone(z).around(Vec3::Z, mill::TIPS)));
+            [mill::drum(), vec![(tools, Paint::Tool)]].concat()
         };
-        positions.iter().zip(looks).map(atom).collect()
+        let near = [mill::rotor(), mill::axle(), mill::drum(), mill::roller(), mill::shaft()];
+        let far = [mill::rotor(), mill::axle(), armed(), mill::roller(), mill::shaft()];
+        let groups = parallel((0..near.len()).collect(), |n| carve_all(near[n].clone()));
+        let mut solid = |parts: Vec<(Shape, Paint)>, detail: Detail| {
+            let solids = layered(parts.into_iter().map(|(shape, paint)| shape.painted(paint)).collect());
+            assets.plain(Mesh::of(&solids, detail))
+        };
+        let meshes = far.map(|parts| {
+            let rough = [(0.24, 0.08), (0.40, 0.30)].map(|(cell, tolerance)| Detail { cell, tolerance });
+            rough.map(|detail| solid(parts.clone(), detail))
+        });
+        let bulkhead = solid(mill::bulkhead(), Detail { cell: 0.4, tolerance: 0.14 });
+        let half = Vec3::splat(0.5);
+        let mesh = Mesh::cuboid(Aabb::centered(Vec3::ZERO, half), Paint::Ivory, &[]);
+        let slab = assets.mesh(MeshAsset { mesh, half, structure: Structure::None });
+        let mut groups = groups.into_iter();
+        let [rotor, axle, drum, roller, shaft] =
+            meshes.map(|meshes| Part { atoms: assets.atoms(groups.next().expect("five groups")), meshes });
+        let mut molecule = |kind: Molecule| assets.atoms(kind.atoms());
+        let (acetylene, hydrogen) = (molecule(Molecule::Acetylene), molecule(Molecule::Hydrogen));
+        let impurities = [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(molecule);
+        let tools = Tools {
+            open: assets.atoms(tool_atoms(Some(Paint::Tool), false)),
+            used: assets.atoms(tool_atoms(Some(Paint::Tool), true)),
+            loaded: assets.atoms(tool_atoms(Some(Paint::Coral), false)),
+            bare: assets.atoms(tool_atoms(None, false)),
+        };
+        Self { rotor, axle, drum, roller, shaft, tools, bulkhead, slab, acetylene, hydrogen, impurities }
     }
 }
 
-/// What is being moved stands out. Other carbon is told apart by whose it is.
-fn paint_of(element: Element, role: Role) -> Paint {
-    match (element, role) {
-        (_, Role::Payload) => Paint::Coral,
-        (Element::H, _) => Paint::Hydrogen,
-        (_, Role::Tool) => Paint::Tool,
-        (_, Role::Workpiece | Role::Anchor) => Paint::Carbon,
-    }
+/// From the axes of the simulations, in ångström, to the scene's, in nanometres: *z* is up, and *x* and *y* run along
+/// [1̄10] and [1̄1̄2], so that recorded diamond lies just like the diamond of [`apm_geom::facet`].
+pub(crate) fn upright([x, y, z]: [f32; 3]) -> Vec3 {
+    Vec3::new(-y, z, -x) * 0.1
 }
+
+/// The tool of the simulations, pointing down, with its outermost carbon at the origin. The two carbon atoms at its
+/// end are there if they have a paint, and may hold a hydrogen.
+fn tool_atoms(end: Option<Paint>, hydrogen: bool) -> Vec<Atom> {
+    let tool = Tool::new();
+    let tip = tool.structure.atoms[tool.tip].position;
+    let place = |p: DVec3| upright((p - tip).as_vec3().to_array());
+    let mut atoms: Vec<Atom> = Vec::new();
+    for (index, atom) in tool.structure.atoms.iter().enumerate() {
+        let paint = if index >= tool.inner {
+            end
+        } else {
+            Some(if atom.element == Element::H { Paint::Hydrogen } else { Paint::Tool })
+        };
+        atoms.extend(paint.map(|paint| capped(place(atom.position), paint, Paint::Tool)));
+    }
+    if hydrogen {
+        atoms.push(Atom::new(place(tip - DVec3::Z * 1.06), Paint::Hydrogen));
+    }
+    atoms
+}
+
+/// An atom; if it is a hydrogen, it takes on some of the paint of what it caps.
+pub(crate) fn capped(position: Vec3, paint: Paint, owner: Paint) -> Atom {
+    let mut atom = Atom::new(position, paint);
+    if paint == Paint::Hydrogen {
+        atom.look[3] = owner as u8;
+    }
+    atom
+}
+
+/// How far hydrogens stand above the carbon they cap, nm.
+pub const CAP: f32 = 0.109;
 
 /// Handles for everything in [`Assets`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -245,6 +259,8 @@ pub struct Kits {
     pub reach: Vec<f32>,
     /// Recorded molecular dynamics.
     pub lab: Vec<Recording>,
+    /// The last crumb of a block in the oven.
+    pub crumb: Dissolving,
     /// Products, the car first.
     pub products: Vec<ProductKit>,
 }
@@ -266,6 +282,11 @@ impl Kits {
         self.cubes[usize::from(width < ROUNDED)]
     }
 
+    /// Every recorded run, in the order in which the library's file has them.
+    pub(crate) fn runs(&mut self) -> impl Iterator<Item = &mut std::sync::Arc<apm_md::traj::Trajectory>> {
+        self.lab.iter_mut().map(|recording| &mut recording.run).chain([&mut self.crumb.run])
+    }
+
     /// The recording called `name`.
     pub fn recording(&self, name: &str) -> &Recording {
         self.lab
@@ -285,9 +306,9 @@ pub struct Library {
 }
 
 impl Library {
-    /// Builds everything from scratch, around the given `footage`. Native only: it uses
-    /// threads.
-    pub fn build(footage: Vec<Footage>) -> Self {
+    /// Builds everything from scratch, around footage of `tools` at work and of a `crumb` that dissolves. Native
+    /// only: it uses threads.
+    pub fn build(tools: Vec<Footage>, crumb: Footage) -> Self {
         let mut assets = Assets::default();
         let arms = [
             Detail::light(0.0030),
@@ -302,18 +323,12 @@ impl Library {
         let sharp = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Block, &[]);
         let cubes = [machines::block(), sharp].map(|mesh| Cubes::build(&mut assets, &mesh));
         let mill = MillKit::build(&mut assets);
-        let mut record = |Footage { name, run, events }: Footage| {
-            let whole = (run.frame_count() - 1) as f32;
-            let events = events.into_iter().map(|(event, frame)| (event, frame as f32 / whole)).collect();
-            // Room for the atoms; their positions are filled in as they move.
-            let atoms = assets.atoms(vec![Atom::new(Vec3::ZERO, Paint::Carbon); run.atom_count()]);
-            Recording { name, atoms, events, run: Arc::new(run) }
-        };
-        let lab = footage.into_iter().map(&mut record).collect();
+        let crumb = Dissolving::new(&mut assets, crumb);
+        let lab = tools.into_iter().map(|footage| Recording::new(&mut assets, footage)).collect();
         let products =
             Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make())).collect();
         let reach = assets.atoms.iter().map(|group| reach(group)).collect();
-        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, reach, lab, products } }
+        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, reach, lab, crumb, products } }
     }
 }
 
@@ -336,6 +351,7 @@ impl Fixtures {
         let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
         Self {
             shell: [false, true].map(|rails| plain(machines::shell(rails), 0.006)),
+            room: plain(machines::room(), 0.006),
             frame: plain(machines::frame(), 0.006),
             mosaic: machines::mosaic().map(|solids| plain(solids, 0.006)),
             shutter: plain(machines::shutter(), 0.006),
@@ -407,6 +423,14 @@ impl ProductKit {
 
     /// Where the product stands when finished: centre of its underside, chamber units.
     pub const STAND: Vec3 = Vec3::new(STAND, TABLE, 0.0);
+
+    /// Half the size of its smallest blocks' parts, in units of the chamber that joins them. It varies a little from
+    /// place to place in the product; this is in the middle.
+    pub fn usual_part(&self) -> Vec3 {
+        let mut sizes: Vec<Vec3> = self.blocks.iter().flatten().map(|block| block.half).collect();
+        sizes.sort_by(|a, b| a.x.total_cmp(&b.x));
+        sizes[sizes.len() / 2]
+    }
 }
 
 /// A product's solids and cuts in chamber units, standing on the origin, and how much it was shrunk.
@@ -643,6 +667,35 @@ pub(crate) mod tests {
         }
     }
 
+    /// Recorded atoms take the place of drawn ones in the top of a block. If they did not lie exactly where those were,
+    /// there would be a gap around them.
+    #[test]
+    fn recorded_diamond_lies_just_like_drawn_diamond() {
+        let surface = apm_md::build::slab(12.0, 4);
+        let facet = apm_geom::facet::Facet::new(1);
+        // The recording has its middle atom at the origin; take the one in the pattern that is like it.
+        let origin = facet.atoms.iter().find(|atom| atom.hydrogen).expect("hydrogen on top").at;
+        let mut checked = 0;
+        for atom in &surface.atoms {
+            let p = upright(atom.position.as_vec3().to_array());
+            let depth = CAP - p.y;
+            if depth > 0.2 || Vec3::new(p.x, 0.0, p.z).length() > 0.9 {
+                continue;
+            }
+            let at = glam::Vec2::new(p.z, p.x) + origin;
+            let apart = |other: &apm_geom::facet::FacetAtom| {
+                let away = at - other.at;
+                (away - facet.cell * (away / facet.cell).round()).length() + (depth - other.depth).abs()
+            };
+            let hydrogen = atom.element == Element::H;
+            let nearest = facet.atoms.iter().filter(|other| other.hydrogen == hydrogen).map(apart);
+            let nearest = nearest.fold(f32::MAX, f32::min);
+            assert!(nearest < 0.02, "{p} is {nearest} nm from the nearest drawn atom");
+            checked += 1;
+        }
+        assert!(checked > 60, "only {checked} atoms");
+    }
+
     #[test]
     fn files_round_trip() {
         let mut assets = Assets::default();
@@ -656,6 +709,7 @@ pub(crate) mod tests {
             arms: vec![ArmKit { foot: id, turret: id, upper: id, fore: id, hand: id }],
             fixtures: Fixtures {
                 shell: [id; 2],
+                room: id,
                 frame: id,
                 mosaic: [id; 2],
                 shutter: id,
@@ -672,6 +726,7 @@ pub(crate) mod tests {
             mill,
             reach: vec![],
             lab: vec![],
+            crumb: Dissolving::default(),
             products: vec![outline_of_car()],
         };
         let library = Library { assets, kits };

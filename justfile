@@ -16,7 +16,7 @@ setup:
 bake:
     cargo run -q --release -p apm-tools --bin bake
 
-# Simulate the chemistry again. Takes about half an hour on a fast machine.
+# Simulate the chemistry again. Takes about an hour and a half on a fast machine.
 md:
     cargo run --release -p apm-md --bin bake-md -- --out web/assets/md
 

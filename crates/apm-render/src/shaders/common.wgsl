@@ -15,7 +15,13 @@ struct Globals {
   palette: array<vec4f, 24>, // linear rgb; a: gloss
   radii: array<vec4f, 6>,    // atom radius by paint, packed four to a vector
   recipes: array<vec4u, 6>,  // paints of a block's corner, edge, face and core cells, by paint
+  grain: vec4f,              // nanometres per unit of length, or 0; width of the smallest blocks, nm; number of holes
+  facets: array<Pattern, 3>, // atoms on flat faces, by the axis that they face
+  holes: array<vec4f, 16>,   // where recorded atoms take their place: centre, seen from the eye, and half width in nm
 };
+
+// A rectangle of atoms that repeats: its sides and how many there are; for each its place, depth, and 1 for hydrogen.
+struct Pattern { cell: vec4f, atoms: array<vec4f, 24> };
 
 @group(0) @binding(0) var<uniform> G: Globals;
 

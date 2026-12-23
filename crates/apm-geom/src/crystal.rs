@@ -13,7 +13,7 @@ use crate::{palette::Paint, shape::Shape};
 /// Cubic lattice constant of diamond, nm.
 pub const DIAMOND: f32 = 0.3567;
 /// C–H bond length, nm.
-const CH_BOND: f32 = 0.109;
+pub(crate) const CH_BOND: f32 = 0.109;
 /// Atoms this far below the surface can never be seen, nm.
 const VISIBLE_DEPTH: f32 = 0.27;
 /// Radius of the neighbourhood used for baked occlusion, nm.
@@ -74,7 +74,13 @@ const BASIS: [IVec3; 8] = [
 const BONDS: [IVec3; 4] =
     [IVec3::new(1, 1, 1), IVec3::new(1, -1, -1), IVec3::new(-1, 1, -1), IVec3::new(-1, -1, 1)];
 
-fn bonds(site: IVec3) -> [IVec3; 4] {
+/// The sites of one cell.
+pub(crate) fn basis() -> [IVec3; 8] {
+    BASIS
+}
+
+/// The directions of a site's four bonds.
+pub(crate) fn bonds(site: IVec3) -> [IVec3; 4] {
     // In the first sublattice all quarter-coordinates are even.
     if site.x.rem_euclid(2) == 0 { BONDS } else { BONDS.map(|b| -b) }
 }

@@ -3,7 +3,7 @@
 
 use glam::DVec3;
 
-use super::{TEMPERATURE, potential_for, relax_structure};
+use super::{TEMPERATURE, first_lasting, potential_for, relax_structure};
 use crate::build::Tool;
 use crate::covalent::SurrogateBond;
 use crate::path::{Leg, Path};
@@ -50,12 +50,6 @@ pub type BondPair = (usize, usize);
 /// The bond as [`bonds`] lists it.
 fn key((i, j): BondPair) -> (u32, u32) {
     (i.min(j) as u32, i.max(j) as u32)
-}
-
-/// First of `frames` from which `holds` stays true until the end, if there is one.
-fn first_lasting(frames: usize, holds: impl Fn(usize) -> bool) -> Option<usize> {
-    let lasting = (0..frames).rev().take_while(|&f| holds(f)).count();
-    (lasting > 0).then(|| frames - lasting)
 }
 
 /// Heights the handle would bring an unloaded tool's tip to, Å above the target atom.
