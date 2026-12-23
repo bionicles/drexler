@@ -5,7 +5,10 @@ use std::collections::HashMap;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, UVec3, Vec3};
 
-use crate::shape::{Aabb, Shape, Solid};
+use crate::{
+    palette::Paint,
+    shape::{Aabb, Shape, Solid},
+};
 
 /// How much steeper than a true distance a field may be before pruning would miss surface.
 const STEEPNESS: f32 = 1.6;
@@ -25,6 +28,9 @@ pub struct Vertex {
 }
 
 impl Vertex {
+    pub(crate) fn new(position: Vec3, normal: Vec3, paint: Paint) -> Self {
+        Self { position: position.into(), normal: quantize(normal), paint: [paint as u8, 0, 0, 0] }
+    }
     fn lerp(&self, other: &Self, t: f32) -> Self {
         let position = Vec3::from(self.position).lerp(other.position.into(), t).into();
         let unpack = |n: [i8; 4]| Vec3::new(n[0].into(), n[1].into(), n[2].into());
@@ -128,6 +134,15 @@ impl Mesh {
         self.vertices.len() as u32 - 1
     }
 
+    /// Adds a facet of a convex body around the origin, facing outwards whichever way its corners go round.
+    pub(crate) fn facet(&mut self, corners: &[u32]) {
+        for i in 2..corners.len() {
+            let [a, b, c] = [corners[0], corners[i - 1], corners[i]];
+            let [p, q, r] = [a, b, c].map(|v| Vec3::from(self.vertices[v as usize].position));
+            let outwards = (q - p).cross(r - p).dot(p) > 0.0;
+            self.indices.extend(if outwards { [a, b, c] } else { [a, c, b] });
+        }
+    }
     /// Adds another mesh.
     pub fn append(&mut self, other: &Self) {
         let base = self.vertices.len() as u32;

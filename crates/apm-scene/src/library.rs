@@ -233,11 +233,16 @@ impl Library {
     /// threads.
     pub fn build(footage: Vec<Footage>) -> Self {
         let mut assets = Assets::default();
+        let cube = assets.mesh(MeshAsset {
+            mesh: machines::block(),
+            half: Vec3::splat(0.5),
+            structure: Structure::Blocks { plain: 0 },
+        });
         let machinery = vec![
-            Machinery::build(&mut assets, Detail::light(0.0030), false),
-            Machinery::build(&mut assets, Detail::light(0.0060), false),
-            Machinery::build(&mut assets, Detail { cell: 0.0085, tolerance: 0.0020 }, false),
-            Machinery::build(&mut assets, Detail { cell: 0.0110, tolerance: 0.0070 }, true),
+            Machinery::build(&mut assets, cube, Detail::light(0.0030), false),
+            Machinery::build(&mut assets, cube, Detail::light(0.0060), false),
+            Machinery::build(&mut assets, cube, Detail { cell: 0.0085, tolerance: 0.0020 }, false),
+            Machinery::build(&mut assets, cube, Detail { cell: 0.0110, tolerance: 0.0070 }, true),
         ];
         let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
         let door = plain(machines::door(), 0.006);
@@ -260,7 +265,7 @@ impl Library {
 
 impl Machinery {
     /// `crude` replaces the solids of tables and arms by boxes, and leaves out painted stripes.
-    fn build(assets: &mut Assets, detail: Detail, crude: bool) -> Self {
+    fn build(assets: &mut Assets, cube: MeshId, detail: Detail, crude: bool) -> Self {
         let mut plain = |solids: Vec<Solid>| assets.plain(Mesh::of(&solids, detail));
         let [shell, frame, mosaic] =
             [machines::shell(!crude), machines::frame(), machines::mosaic()].map(&mut plain);
@@ -272,14 +277,6 @@ impl Machinery {
         let [foot, turret, upper, fore, hand] =
             [machines::foot(), machines::turret(), machines::upper_arm(), machines::forearm(), machines::hand()]
                 .map(&mut plain);
-        // The cube is a whole unit across, so it needs a proportionally coarser grid.
-        let cube =
-            Mesh::of(&machines::block(), Detail { cell: 7.0 * detail.cell, tolerance: 7.0 * detail.tolerance });
-        let cube = assets.mesh(MeshAsset {
-            mesh: cube,
-            half: Vec3::splat(0.5),
-            structure: Structure::Blocks { plain: 0 },
-        });
         Self { shell, frame, mosaic, table, ledge, foot, turret, upper, fore, hand, cube }
     }
 }
@@ -518,8 +515,11 @@ pub(crate) mod tests {
     #[test]
     fn files_round_trip() {
         let mut assets = Assets::default();
-        let cube = Mesh::of(&machines::block(), Detail::light(0.1));
-        let id = assets.mesh(MeshAsset { mesh: cube, half: Vec3::ONE, structure: Structure::Blocks { plain: 1 } });
+        let id = assets.mesh(MeshAsset {
+            mesh: machines::block(),
+            half: Vec3::ONE,
+            structure: Structure::Blocks { plain: 1 },
+        });
         let mill = MillKit::build(&mut assets);
         let tools = Machinery {
             shell: id,

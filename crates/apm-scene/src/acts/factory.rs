@@ -18,6 +18,8 @@ use crate::{
 const TICK: f32 = 0.05;
 /// How much faster than real time the car is taken apart.
 const RECYCLE_SPEED: f64 = 1.5;
+/// Cycle count at which the recycler has yet to open its door.
+const DOOR_SHUT: f64 = 1.06;
 /// Cycle count at which the finished car sits on the dock with everything put away.
 const AT_REST: f64 = 1.22;
 /// Where the outermost chamber is in its cycle when the camera returns from the depths: just before the
@@ -169,34 +171,20 @@ impl Act for FactoryTour {
     }
 
     fn compose(&self, t: f32, kits: &Kits, view: &Viewport, orbit: &Orbit, out: &mut Frame) -> Status {
-        let shot = self.reel.view(t);
-        let (eye, camera, seen) = shot.frame(view, orbit);
+        let (eye, camera, seen) = self.reel.view(t).frame(view, orbit);
         out.camera = camera;
 
-        let zoom = self.zoom(t);
         let recycling = t >= self.recycle;
-        let factory = Moment {
-            cycles: self.cycles_at(t),
-            // One car for the finale; a steady stream of them during the dive.
-            orders: if recycling {
-                0
-            } else if t >= self.single {
-                1
-            } else {
-                i64::MAX
-            },
-            stages: self.model.stages as i32,
-            zoom,
-            site: Site::default(),
-            eye,
-        };
+        let factory = self.moment(t, eye);
+        let zoom = factory.zoom;
         self.factory.draw(kits, 0, &factory, seen, out);
         if zoom == 0.0 && t >= self.single {
-            // The car starts where the factory left it, just outside, and is unmade in reverse order.
-            let period = self.model.stage(0).period;
-            let undone = f64::from((t - self.recycle).max(0.0)) * RECYCLE_SPEED / period;
-            let cycles = 1.0 - undone * f64::from(ramp(self.recycle, self.recycle + 1.0, t));
-            let moment = Moment { cycles, orders: i64::from(recycling), site: RECYCLER, ..factory };
+            // The door opens first. Then the car starts where the factory left it, just outside, and is unmade
+            // in reverse order.
+            let since = t - self.recycle;
+            let undone = f64::from(since * if recycling { ramp(0.0, 1.0, since) } else { 1.0 });
+            let cycles = (1.0 - undone * RECYCLE_SPEED / self.model.stage(0).period).min(DOOR_SHUT);
+            let moment = Moment { cycles, orders: 1, site: RECYCLER, ..factory };
             self.factory.draw(kits, 0, &moment, seen, out);
         }
         self.status(t, zoom, view, &camera, recycling)
@@ -204,6 +192,22 @@ impl Act for FactoryTour {
 }
 
 impl FactoryTour {
+    fn moment(&self, t: f32, eye: Vec3) -> Moment {
+        Moment {
+            cycles: self.cycles_at(t),
+            // One car for the finale; a steady stream of them during the dive.
+            orders: match t {
+                t if t >= self.recycle => 0,
+                t if t >= self.single => 1,
+                _ => i64::MAX,
+            },
+            stages: self.model.stages as i32,
+            zoom: self.zoom(t),
+            site: Site::default(),
+            eye,
+        }
+    }
+
     fn status(&self, t: f32, zoom: f64, view: &Viewport, camera: &crate::Camera, recycling: bool) -> Status {
         let stage = self.model.stage(zoom.round() as u32);
         let unit = self.model.chamber[0] * (RATIO as f64).powf(-zoom);
@@ -263,6 +267,18 @@ mod tests {
                 continue;
             }
             assert!((tour.cycles[tick] - tour.cycles[tick - 1]).abs() < 0.01, "jump at {t}");
+        }
+    }
+
+    #[test]
+    fn nothing_in_view_is_left_out_on_any_screen() {
+        let (tour, cues) = tour();
+        for size in [(360, 880), (390, 844), (820, 1180), (1440, 900), (1720, 720)] {
+            let view = Viewport::new(size, 1.0, [0.0, 0.0], 1.0);
+            for t in (0..2000).map(|tick| cues.start("follow") + 0.1 * tick as f32) {
+                let (eye, _, seen) = tour.reel.view(t).frame(&view, &Orbit::default());
+                assert!(!tour.moment(t, eye).leaves_gaps(&seen), "{size:?} looks past the factory at {t}");
+            }
         }
     }
 

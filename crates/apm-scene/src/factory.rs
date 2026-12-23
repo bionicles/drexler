@@ -87,6 +87,19 @@ impl Eye {
         let inside = |across: f32, tan: f32| across.abs() - p.z * tan < radius * (1.0 + tan * tan).sqrt();
         p.z > -radius && inside(p.x, self.tan_half.x) && inside(p.y, self.tan_half.y)
     }
+    /// Whether an upright box might be in view: whether it is not wholly beyond one edge of the picture.
+    pub fn sees_box(&self, center: Vec3, half: Vec3) -> bool {
+        let Vec2 { x, y } = self.tan_half;
+        [Vec3::new(1.0, 0.0, -x), Vec3::new(-1.0, 0.0, -x), Vec3::new(0.0, 1.0, -y), Vec3::new(0.0, -1.0, -y)]
+            .map(|edge| self.axes * edge)
+            .into_iter()
+            .all(|outward| outward.dot(center) < outward.abs().dot(half))
+    }
+    /// Directions towards the corners of the picture.
+    fn corners(&self) -> [Vec3; 4] {
+        let Vec2 { x, y } = self.tan_half;
+        [[x, y], [-x, y], [x, -y], [-x, -y]].map(|[x, y]| self.axes * Vec3::new(x, y, 1.0))
+    }
 }
 
 /// Position and size of a chamber relative to the eye. Chambers never rotate, but the recycler's are
@@ -117,6 +130,21 @@ impl Place {
     }
     fn point(&self, local: Vec3) -> Vec3 {
         self.at + local * self.axes()
+    }
+    /// Whether the view ends within the chamber's window on every side but the left, where the whole factory
+    /// ends.
+    fn fills(&self, eye: &Eye) -> bool {
+        let window = self.point(Vec3::Z * 0.5 * DEPTH);
+        eye.corners().into_iter().all(|ray| {
+            let hit = (ray * (window.z / ray.z) - window) / self.axes();
+            ray.z < 0.0 && hit.x < 0.5 && hit.y.abs() < 0.5 * HEIGHT
+        })
+    }
+    /// Whether anything in the chamber might be in view, from `left` to where its products come to rest.
+    fn is_seen(&self, eye: &Eye, left: f32) -> bool {
+        let right = STAND + SLIDE + 0.5;
+        let half = Vec3::new(0.5 * (right - left), 0.5 * HEIGHT, 0.5 * DEPTH);
+        eye.sees_box(self.point(Vec3::X * 0.5 * (left + right)), half * self.scale)
     }
     /// The feeder chamber behind `hatch`.
     pub fn feeder(&self, hatch: usize) -> Self {
@@ -345,6 +373,31 @@ pub struct Moment {
     pub eye: Vec3,
 }
 
+impl Moment {
+    /// Where the stage-`stage` chamber on the way to [`LIMIT`] is, or would be if the factory went on outwards.
+    fn place(&self, stage: i32) -> Place {
+        let scale = (RATIO as f64).powf(self.zoom - f64::from(stage)) as f32;
+        // Magnifying about the limit point keeps every stage's view alike: that is the whole zoom.
+        let limit = self.site.limit();
+        let at = (self.site.origin - limit) * scale - (self.eye - limit);
+        Place { at, scale, mirrored: self.site.mirrored }
+    }
+
+    /// The outermost stage worth drawing: one outside the current one, or two where a tall screen looks past
+    /// the first.
+    fn outermost(&self, eye: &Eye) -> i32 {
+        let outside = self.zoom.floor() as i32 - 1;
+        if self.place(outside).fills(eye) { outside } else { outside - 1 }.max(0)
+    }
+
+    /// Whether some of the factory is in view but not drawn.
+    #[cfg(test)]
+    pub(crate) fn leaves_gaps(&self, eye: &Eye) -> bool {
+        let top = self.outermost(eye);
+        top > 0 && !self.place(top).fills(eye)
+    }
+}
+
 struct Painter<'a> {
     factory: &'a Factory,
     kits: &'a Kits,
@@ -359,16 +412,8 @@ struct Painter<'a> {
 impl Factory {
     /// Draws everything visible at `moment`.
     pub fn draw(&self, kits: &Kits, product: usize, moment: &Moment, eye: Eye, out: &mut Frame) {
-        // Start one stage outside the current one; anything bigger is behind the viewer.
-        let top = (moment.zoom.floor() as i32 - 1).max(0);
-        let scale = (RATIO as f64).powf(moment.zoom - f64::from(top)) as f32;
-        // Magnifying about the limit point keeps every stage's view alike: that is the whole zoom.
-        let limit = moment.site.limit();
-        let place = Place {
-            at: (moment.site.origin - limit) * scale - (moment.eye - limit),
-            scale,
-            mirrored: moment.site.mirrored,
-        };
+        let top = moment.outermost(&eye);
+        let place = moment.place(top);
         let product = &kits.products[product];
         let orders = moment.orders;
         let outermost = move |cycle: i64| {
@@ -431,7 +476,7 @@ impl<'w> Painter<'w> {
     fn chamber(&mut self, stage: i32, place: Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let width = self.eye.pixels(place.at, place.scale);
         let haze = if stage == self.top { 0.0 } else { 1.0 - ramp(SMALLEST, CLEAR, width) };
-        if self.eye.sees(place.at, 0.72 * place.scale) {
+        if place.is_seen(&self.eye, -0.5) {
             self.contents(stage, place, cycles, work, width, haze);
         }
         if width / (RATIO as f32) < SMALLEST {
@@ -445,8 +490,7 @@ impl<'w> Painter<'w> {
         let factory = self.factory;
         for hatch in 0..RATIO * RATIO {
             let feeder = place.feeder(hatch);
-            // A feeder and everything behind it fit in a ball around its left end.
-            if self.eye.sees(feeder.point(Vec3::X * -0.25), feeder.scale) {
+            if feeder.is_seen(&self.eye, LIMIT.x) {
                 let inner = factory.schedule.feeder(hatch, cycles).0;
                 self.chamber(stage + 1, feeder, inner, &|cycle| {
                     factory.feeder_work(hatch, work, cycle, place.mirrored)
@@ -704,6 +748,21 @@ mod tests {
             place = place.feeder(HERO);
         }
         assert!(place.at.distance(LIMIT) < 1e-4, "{:?}", place.at);
+    }
+
+    #[test]
+    fn boxes_beyond_an_edge_of_the_picture_are_skipped() {
+        let eye = Eye {
+            axes: Mat3A::from_cols(glam::Vec3A::X, glam::Vec3A::Y, glam::Vec3A::NEG_Z),
+            tan_half: Vec2::new(1.0, 0.5),
+            height: 100.0,
+        };
+        let half = Vec3::splat(0.5);
+        assert!(eye.sees_box(Vec3::new(0.0, 0.0, -5.0), half));
+        assert!(eye.sees_box(Vec3::new(5.9, 0.0, -5.0), half), "one corner is in view");
+        assert!(!eye.sees_box(Vec3::new(6.1, 0.0, -5.0), half));
+        assert!(!eye.sees_box(Vec3::new(0.0, 3.3, -5.0), half));
+        assert!(!eye.sees_box(Vec3::new(0.0, 0.0, 5.0), half), "behind the eye");
     }
 
     #[test]

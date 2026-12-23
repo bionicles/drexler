@@ -36,9 +36,9 @@ Measured in Chrome 159 on Windows, at ten moments of the tour that cover every k
 
 | | Slowest scene | Fastest scene |
 |---|---|---|
-| RTX 4090, 3840 × 2160, uncapped | 316 frames a second | 2,087 |
-| RTX 4090, 2560 × 1440, uncapped | 259 | 1,772 |
-| Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz | 45 to 52, in the warehouse | 57 |
+| RTX 4090, 3840 × 2160, uncapped | 342 frames a second | 1,428 |
+| RTX 4090, 2560 × 1440, uncapped | 326 | 1,613 |
+| Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz, six moments | 56, with one dip to 45 while it adapted | 57 |
 
 The page draws less finely on slow devices, and leaves out the smallest things. It has not been measured on a real
 phone, or in Safari or Firefox, yet. Repeat it with `cd web && bun run e2e speed`.

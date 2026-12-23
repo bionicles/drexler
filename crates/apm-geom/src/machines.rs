@@ -5,6 +5,7 @@
 use glam::Vec3;
 
 use crate::{
+    mesh::{Mesh, Vertex},
     palette::Paint,
     shape::{Shape, Solid, layered},
 };
@@ -154,10 +155,10 @@ pub fn foot() -> Vec<Solid> {
 pub fn turret() -> Vec<Solid> {
     let neck = Shape::rod(Vec3::Y, 0.027, 0.013, 0.004).at(v(0.0, 0.046, 0.0));
     let cheek = Shape::rod(Vec3::Z, 0.027, 0.026, 0.006).at(v(0.0, SHOULDER, 0.0));
-    layered(vec![
+    vec![
         neck.melt(cheek, 0.02).painted(Paint::Ivory),
-        joint(0.019, 0.0335).at(v(0.0, SHOULDER, 0.0)).painted(Paint::Slate),
-    ])
+        pin(0.019, 0.0335).at(v(0.0, SHOULDER, 0.0)).painted(Paint::Slate),
+    ]
 }
 
 /// Upper arm: joint at the origin, elbow at `LINKS[0]` along y.
@@ -191,17 +192,16 @@ fn link(length: f32, radii: [f32; 2], hub: f32) -> Vec<Solid> {
     let sleeve = Shape::limb(Vec3::Y * 0.012, tip - Vec3::Y * 0.010, radii[0], radii[1]);
     let knuckle = Shape::rod(Vec3::Z, 1.15 * radii[1], 1.05 * radii[1], 0.003).at(tip);
     let band = Shape::rod(Vec3::Y, 1.0, 0.0065, 0.0).at(Vec3::Y * 0.70 * length);
-    layered(vec![
+    vec![
         sleeve.melt(knuckle, 0.012).painted(Paint::Ivory).decal(band, Paint::Coral),
-        joint(hub, 1.25 * radii[1]).at(tip).painted(Paint::Slate),
-    ])
+        pin(hub, 1.05 * radii[1] + 0.004).at(tip).painted(Paint::Slate),
+    ]
 }
 
-/// A bearing cap: a short rod across the joint, very slightly dished.
-fn joint(radius: f32, half_width: f32) -> Shape {
-    let dish = Shape::rod(Vec3::Z, 0.62 * radius, 0.0012, 0.0);
-    let dishes = Shape::union([dish.clone().at(Vec3::Z * half_width), dish.at(-Vec3::Z * half_width)]);
-    Shape::rod(Vec3::Z, radius, half_width, 0.002).minus(dishes)
+/// The pin of a joint, which shows at both ends. It overlaps the knuckle around it: cutting a hole for it would
+/// leave a wall too thin to mesh well, where nobody can see it.
+fn pin(radius: f32, half_width: f32) -> Shape {
+    Shape::rod(Vec3::Z, radius, half_width, 0.002)
 }
 
 /// Sliding exit door: fills the right-hand opening.
@@ -240,14 +240,56 @@ pub fn hoop() -> Vec<Solid> {
 }
 
 /// A generic block: the unit cube with softly rounded edges.
-pub fn block() -> Vec<Solid> {
-    vec![Shape::block(Vec3::splat(0.5), 0.035).painted(Paint::Block)]
+///
+/// Written down instead of contoured. Thousands are in view at once, near and far, so it has as few triangles as
+/// it can, the same ones at every distance, and faces that are lit evenly from rim to rim.
+pub fn block() -> Mesh {
+    const ROUNDING: f32 = 0.035;
+    // Corners are numbered by bits: which end of x, y and z they are at. Each of the three faces that meet at
+    // one has a vertex of its own there.
+    let vertex = |corner: usize, face: usize| (3 * corner + face) as u32;
+    let mut mesh = Mesh::default();
+    for (corner, face) in (0..8).flat_map(|corner| [0, 1, 2].map(|face| (corner, face))) {
+        let end = |axis: usize| if corner >> axis & 1 == 1 { 1.0 } else { -1.0 };
+        let position = [0, 1, 2].map(|axis| end(axis) * if axis == face { 0.5 } else { 0.5 - ROUNDING });
+        mesh.vertices.push(Vertex::new(position.into(), Vec3::AXES[face] * end(face), Paint::Block));
+    }
+    for corner in 0..8 {
+        mesh.facet(&[0, 1, 2].map(|face| vertex(corner, face)));
+    }
+    for [axis, a, b] in [[0, 1, 2], [1, 2, 0], [2, 0, 1]] {
+        let [far, u, v] = [1 << axis, 1 << a, 1 << b];
+        // The four edges that run along `axis`, and the two faces across it.
+        for near in [0, u, v, u | v] {
+            mesh.facet(&[vertex(near, a), vertex(near | far, a), vertex(near | far, b), vertex(near, b)]);
+        }
+        for side in [0, far] {
+            mesh.facet(&[side, side | u, side | u | v, side | v].map(|corner| vertex(corner, axis)));
+        }
+    }
+    mesh
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Detail, Mesh};
+
+    #[test]
+    fn a_block_is_a_closed_unit_cube_with_flat_faces() {
+        let block = block();
+        assert_eq!((block.vertices.len(), block.indices.len() / 3), (24, 44));
+        let at = |v: u32| Vec3::from(block.vertices[v as usize].position);
+        let mut edges = std::collections::HashSet::new();
+        let mut volume = 0.0;
+        for &[a, b, c] in block.indices.as_chunks::<3>().0 {
+            assert!(edges.insert((a, b)) && edges.insert((b, c)) && edges.insert((c, a)), "an edge used twice");
+            volume += at(a).dot(at(b).cross(at(c))) / 6.0;
+        }
+        assert!(edges.iter().all(|&(a, b)| edges.contains(&(b, a))), "a hole, or a facet facing inwards");
+        assert!((0.98..1.0).contains(&volume), "{volume}");
+        assert_eq!(block.bounds().size(), Vec3::ONE);
+    }
 
     #[test]
     fn every_machine_part_meshes() {
