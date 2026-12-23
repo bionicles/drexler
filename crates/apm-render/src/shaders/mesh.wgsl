@@ -63,7 +63,10 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
   for (var level = 0; level < 5; level++) {
     let q = p * n;
     let width = slope * n;
-    let visible = min(strength, 1.0) * (1.0 - smoothstep(0.05, 0.14, max(width.x, max(width.y, width.z))));
+    let coarse = 1.0 - smoothstep(0.05, 0.14, max(width.x, max(width.y, width.z)));
+    // Bold seams stand for real gaps, which never fade out.
+    let real = select(0.0, clamp(strength - 1.0, 0.0, 1.0), level == 0);
+    let visible = min(strength, 1.0) * max(coarse, real);
     if (visible <= 0.0 || structure == 0.0) { break; }
 
     let cell = vec3u(q);

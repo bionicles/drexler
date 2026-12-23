@@ -162,7 +162,16 @@ pub struct Camera {
     pub focus: f32,
 }
 
+/// Towards the light, world space.
+pub const SUN: Vec3 = Vec3::new(0.35, 0.85, 0.55);
+/// How long shadows are at most, in multiples of the focus distance.
+pub const SHADOW_REACH: f32 = 3.0;
+
 impl Camera {
+    /// From a thing to the far end of its shadow.
+    pub fn shade(&self) -> Vec3 {
+        -SUN.normalize() * SHADOW_REACH * self.focus
+    }
     /// A camera looking along `forward`.
     pub fn looking(forward: Vec3, fov_y: f32, focus: f32) -> Self {
         let view = Mat4::look_to_rh(Vec3::ZERO, forward, Vec3::Y);
@@ -196,8 +205,6 @@ pub struct AtomDraw {
 pub struct Frame {
     /// The eye.
     pub camera: Camera,
-    /// Direction towards the light, world space.
-    pub sun: Vec3,
     /// Seconds, for thermal motion only.
     pub jiggle_clock: f32,
     /// 0: clear; 1: nothing but background. For cuts between scenes.
@@ -216,7 +223,6 @@ impl Default for Frame {
     fn default() -> Self {
         Self {
             camera: Camera::looking(Vec3::NEG_Z, 0.7, 1.0),
-            sun: Vec3::new(0.35, 0.85, 0.55).normalize(),
             jiggle_clock: 0.0,
             veil: 0.0,
             meshes: Vec::new(),

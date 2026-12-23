@@ -8,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 
 use apm_core::mill::ENCOUNTERS_PER_SECOND;
 use apm_geom::mill::{PANEL, PITCH, POCKETS, PULLEY, ROTOR, SITE, STOREY, TIPS, tip_radius};
-use glam::{Affine3A, Quat, Vec2, Vec3};
+use glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
 
 use super::Act;
 use crate::{
@@ -30,6 +30,8 @@ const ROTORS: usize = 3;
 /// Beats a molecule spends riding a rotor (half a turn) and drifting to the next one.
 const RIDE: f32 = POCKETS as f32 / 2.0;
 const DRIFT: f32 = 5.0;
+/// Beats a molecule has been on its way when it comes near the first rotor: it sets out beyond the picture.
+const APPROACH: f32 = 18.0;
 /// Beats from the last rotor to a cup.
 const HANDOVER: f32 = 2.0;
 /// Hinge line of the conveyor's upper run, and the centre of its pulley.
@@ -136,11 +138,22 @@ struct Stage<'a> {
 impl Stage<'_> {
     /// Draws a group of atoms no larger than `radius` in each of `poses`, in every mill, where in view.
     fn draw(&mut self, atoms: AtomsId, radius: f32, poses: impl IntoIterator<Item = Affine3A>, jiggle: f32) {
+        self.draw_numbered(atoms, radius, (0..).zip(poses), jiggle);
+    }
+
+    /// The same for copies that come and go: each keeps its number, so that it goes on trembling as it did.
+    fn draw_numbered(
+        &mut self,
+        atoms: AtomsId,
+        radius: f32,
+        poses: impl IntoIterator<Item = (u32, Affine3A)>,
+        jiggle: f32,
+    ) {
         let (eye, seen) = (self.eye, self.seen);
-        let instances = poses.into_iter().enumerate().flat_map(|(number, pose)| {
+        let instances = poses.into_iter().flat_map(|(number, pose)| {
             (-NEIGHBOURS..=NEIGHBOURS).filter_map(move |storey| {
                 let shift = Vec3::Y * (storey as f32 * STOREY) - eye;
-                let number = number as u32 + 1009 * atoms.0 + 4001 * (storey + NEIGHBOURS) as u32;
+                let number = number.wrapping_add(1009 * atoms.0 + 4001 * (storey + NEIGHBOURS) as u32);
                 seen.sees(shift + Vec3::from(pose.translation), radius)
                     .then(|| Instance::of_atoms(Affine3A::from_translation(shift) * pose, jiggle, number))
             })
@@ -185,14 +198,15 @@ impl Stage<'_> {
         self.draw(mill.rotor, ROTOR, rotors().map(|at| Affine3A::from_rotation_translation(turn, at)), SOLID);
         self.draw(mill.wall, 0.6 * STOREY, rotors().map(still), SOLID);
 
-        let first = self.beats.fract() - CUPS_BELOW as f32;
-        self.draw(mill.cup, PITCH, (0..CUPS_BELOW + CUPS).map(|n| belt(first + n as f32)), SOLID);
+        let beats = self.beats;
+        let first = beats.fract() - CUPS_BELOW as f32;
+        let cups = (0..CUPS_BELOW + CUPS).map(|n| (started(beats, n as f32), belt(first + n as f32)));
+        self.draw_numbered(mill.cup, PITCH, cups, SOLID);
         let rail = (0..CUPS).map(|n| still(Vec3::new(PULLEY_X + 1.0 + n as f32 * PITCH, BELT, 0.0)));
         self.draw(mill.rail, PITCH, rail, SOLID);
         let roll = Quat::from_rotation_z(-self.beats * PITCH / PULLEY);
         let hub = Vec3::new(PULLEY_X, BELT - PULLEY, 0.0);
         self.draw(mill.pulley, PULLEY, [Affine3A::from_rotation_translation(roll, hub)], SOLID);
-        let beats = self.beats;
         self.draw(mill.wheel, tip_radius(), (0..WHEELS).map(|n| wheel(n, beats)), SOLID);
         let axles = rotors().chain([hub]).chain((0..WHEELS).map(wheel_center));
         self.draw(mill.axle, PITCH, axles.map(still), SOLID);
@@ -245,27 +259,31 @@ impl Stage<'_> {
     /// The molecules that go all the way through: one per beat.
     fn stream(&mut self) {
         let (mill, beats) = (self.kits.mill, self.beats);
-        let newest = beats.floor();
-        let ages = (0..100).map(|n| beats.fract() + n as f32);
-        let journeys: Vec<(f32, u32)> = ages.map(|age| (age, (newest - age.floor() + 4096.0) as u32)).collect();
+        let ages = (0..100 + APPROACH as i32).map(|n| beats.fract() + n as f32 - APPROACH);
+        let journeys: Vec<(f32, u32)> = ages.map(|age| (age, started(beats, age.floor()))).collect();
         let activated = arrival_at_belt() + (STATION - PULLEY_X) / PITCH;
         let (fresh, active): (Vec<_>, Vec<_>) = journeys.into_iter().partition(|(age, _)| *age < activated);
-        self.draw(mill.acetylene, SITE, fresh.iter().map(|&(age, seed)| journey(age, seed, beats)), LOOSE);
-        self.draw(mill.dimer, SITE, active.iter().map(|&(age, seed)| journey(age, seed, beats)), SOLID);
+        let poses = |molecules: Vec<(f32, u32)>| {
+            molecules.into_iter().map(move |(age, seed)| (seed, journey(age, seed, beats)))
+        };
+        self.draw_numbered(mill.acetylene, SITE, poses(fresh), LOOSE);
+        self.draw_numbered(mill.dimer, SITE, poses(active.clone()), SOLID);
 
         // What was pulled off rides up on the tool tips.
         let wheel = wheel(0, beats);
-        let carried = active.iter().map(|(age, _)| age - activated).filter(|since| *since < 0.42 * TIPS as f32);
+        let carried = active.into_iter().map(|(age, seed)| (seed, age - activated));
         let poses: Vec<_> = carried
-            .map(|since| {
+            .filter(|(_, since)| *since < 0.42 * TIPS as f32)
+            .map(|(seed, since)| {
                 let tip = (since - (beats - (STATION - PULLEY_X) / PITCH)).round().rem_euclid(TIPS as f32);
                 let spoke = Quat::from_rotation_z(-tip * -TAU / TIPS as f32);
                 let hold = Quat::from_rotation_z(0.5 * PI);
                 let lifted = Vec3::X * (tip_radius() - 0.14);
-                wheel * Affine3A::from_quat(spoke) * Affine3A::from_rotation_translation(hold, lifted)
+                let pose = wheel * Affine3A::from_quat(spoke) * Affine3A::from_rotation_translation(hold, lifted);
+                (seed, pose)
             })
             .collect();
-        self.draw(mill.hydrogens, SITE, poses, LOOSE);
+        self.draw_numbered(mill.hydrogens, SITE, poses, LOOSE);
     }
 }
 
@@ -283,18 +301,23 @@ fn wheel(number: usize, beats: f32) -> Affine3A {
     Affine3A::from_rotation_translation(Quat::from_rotation_z(angle), center)
 }
 
+/// The number of what set out `ago` whole beats before the latest: the same from beat to beat.
+fn started(beats: f32, ago: f32) -> u32 {
+    (beats.floor() - ago + 4096.0) as u32
+}
+
 /// Beats from setting out until lying in a cup at the top of the pulley.
 fn arrival_at_belt() -> f32 {
     DRIFT + ROTORS as f32 * RIDE + (ROTORS - 1) as f32 * DRIFT + HANDOVER
 }
 
-/// Where a molecule is, `age` beats after it set out.
+/// Where a molecule is, `age` beats after it came near the first rotor.
 fn journey(age: f32, seed: u32, beats: f32) -> Affine3A {
     let along_axis = Quat::from_rotation_y(0.5 * PI);
     let leg = RIDE + DRIFT;
     let sorting = ROTORS as f32 * leg;
     if age < sorting {
-        let rotor = (age / leg).floor();
+        let rotor = (age / leg).floor().max(0.0);
         let center = Vec3::X * (rotor * SPACING);
         let within = age - rotor * leg;
         if within >= DRIFT {
@@ -306,9 +329,15 @@ fn journey(age: f32, seed: u32, beats: f32) -> Affine3A {
         // Drifting through the fluid towards the next pocket.
         let t = within / DRIFT;
         let (from, to) = (center - Vec3::X * (SPACING - ROTOR), center - Vec3::X * ROTOR);
-        let free = (PI * t).sin();
-        let spot = from.lerp(to, smoother(t)) + 0.55 * free * drift(seed, beats) * Vec3::new(0.6, 1.0, 0.8);
-        let turn = along_axis.slerp(tumble(seed, beats), ramp(0.0, 0.25, t) * (1.0 - ramp(0.65, 1.0, t)));
+        // How far along it is, how freely it wanders, and how freely it tumbles. Those from the feedstock are on the
+        // move already; the others start from rest in a pocket.
+        let (way, wander, loose) = match (rotor == 0.0, t < 0.5) {
+            (true, true) => (t + t.max(0.0).powi(2) * (1.0 - t), 1.0, 1.0),
+            (true, false) => (t + t * t * (1.0 - t), (PI * t).sin(), 1.0),
+            _ => (smoother(t), (PI * t).sin(), ramp(0.0, 0.25, t)),
+        };
+        let spot = from.lerp(to, way) + 0.55 * wander * drift(seed, beats) * Vec3::new(0.6, 1.0, 0.8);
+        let turn = blend(along_axis, tumble(seed, beats), loose * (1.0 - ramp(0.65, 1.0, t)));
         return Affine3A::from_rotation_translation(turn, spot);
     }
     // On a cup, after a short handover from the last rotor.
@@ -355,6 +384,12 @@ fn drift(seed: u32, beats: f32) -> Vec3 {
     Vec3::new(wave(0), wave(1), wave(2))
 }
 
+/// From `a` to `b`, always the same way round. (Taking the shorter way would flip things over whenever the other
+/// way becomes the shorter one.)
+fn blend(a: Quat, b: Quat, t: f32) -> Quat {
+    Quat::from_vec4(Vec4::from(a).lerp(b.into(), t).normalize())
+}
+
 /// Smooth tumbling.
 fn tumble(seed: u32, beats: f32) -> Quat {
     let spin = |k: u32| (noise(seed, 60 + k) - 0.5) * 2.4 * beats + TAU * noise(seed, 70 + k);
@@ -367,8 +402,8 @@ mod tests {
 
     #[test]
     fn no_molecule_ever_jumps() {
-        for step in 0..12_000 {
-            let age = step as f32 * 0.005;
+        for step in 0..15_000 {
+            let age = step as f32 * 0.005 - APPROACH;
             let place = |age: f32| Vec3::from(journey(age, 7, age).translation);
             let moved = place(age).distance(place(age + 0.005));
             assert!(moved < 0.05, "jumped {moved} nm at age {age}");

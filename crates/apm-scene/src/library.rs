@@ -45,6 +45,8 @@ pub struct Fixtures {
     pub frame: MeshId,
     /// Stand-in for a wall of chambers too small to draw: their frames, and what is dark between them.
     pub mosaic: [MeshId; 2],
+    /// Closes a chamber off from what is behind it.
+    pub shutter: MeshId,
     /// Where the product grows.
     pub table: MeshId,
     /// Where a finished part waits.
@@ -316,6 +318,7 @@ impl Fixtures {
             shell: plain(machines::shell(), 0.006),
             frame: plain(machines::frame(), 0.006),
             mosaic: machines::mosaic().map(|solids| plain(solids, 0.006)),
+            shutter: plain(machines::shutter(), 0.006),
             table: plain(machines::table(), 0.006),
             ledge: plain(machines::ledge(), 0.006),
             door: plain(machines::door(), 0.006),
@@ -572,6 +575,7 @@ pub(crate) mod tests {
                 shell: id,
                 frame: id,
                 mosaic: [id; 2],
+                shutter: id,
                 table: id,
                 ledge: id,
                 door: id,

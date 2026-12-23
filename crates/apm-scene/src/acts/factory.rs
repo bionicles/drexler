@@ -174,7 +174,7 @@ impl Act for FactoryTour {
         let (eye, camera, seen) = self.reel.view(t).frame(view, orbit);
         out.camera = camera;
 
-        let recycling = t >= self.recycle;
+        let recycling = t > self.recycle;
         let factory = self.moment(t, eye);
         let zoom = factory.zoom;
         self.factory.draw(kits, 0, &factory, seen, out);
@@ -183,7 +183,9 @@ impl Act for FactoryTour {
             // in reverse order.
             let since = t - self.recycle;
             let undone = f64::from(since * if recycling { ramp(0.0, 1.0, since) } else { 1.0 });
-            let cycles = (1.0 - undone * RECYCLE_SPEED / self.model.stage(0).period).min(DOOR_SHUT);
+            // From here on the car is the recycler's, however little of it has been undone.
+            let latest = if recycling { 1f64.next_down() } else { DOOR_SHUT };
+            let cycles = (1.0 - undone * RECYCLE_SPEED / self.model.stage(0).period).min(latest);
             let moment = Moment { cycles, orders: 1, site: RECYCLER, ..factory };
             self.factory.draw(kits, 0, &moment, seen, out);
         }
@@ -197,7 +199,7 @@ impl FactoryTour {
             cycles: self.cycles_at(t),
             // One car for the finale; a steady stream of them during the dive.
             orders: match t {
-                t if t >= self.recycle => 0,
+                t if t > self.recycle => 0,
                 t if t >= self.single => 1,
                 _ => i64::MAX,
             },

@@ -163,22 +163,37 @@ impl Judge {
         leap
     }
 
-    /// Upper bound for the pixels a thing covers.
+    /// Upper bound for the pixels that a thing or its shadow covers.
     fn area(&self, frame: &Frame, thing: &Instance, radius: f32) -> f32 {
         let (matrix, center) = pose(thing);
         let radius = radius * matrix.x_axis.length().max(matrix.y_axis.length()).max(matrix.z_axis.length());
         let [width, height] = self.size;
         let up = (0.5 * frame.camera.fov_y).tan();
         let seen = frame.camera.rotation * center;
-        let depth = -seen.z;
-        if depth <= radius {
-            return if depth < -radius { 0.0 } else { width * height };
+        let shaded = seen + frame.camera.rotation * frame.camera.shade();
+        // Whether the ball is wholly beyond an edge of the picture, wherever it is on the way along its shadow.
+        let beyond = |ways: &[Vec3]| {
+            let [x, y] = [up * width / height, up];
+            [
+                Vec3::new(1.0, 0.0, x),
+                Vec3::new(-1.0, 0.0, x),
+                Vec3::new(0.0, 1.0, y),
+                Vec3::new(0.0, -1.0, y),
+                Vec3::Z,
+            ]
+            .into_iter()
+            .any(|outward| ways.iter().all(|at| outward.dot(*at) > radius * outward.length()))
+        };
+        let distance = match () {
+            () if !beyond(&[seen]) => -seen.z - radius,
+            // Shadows fall on what the camera looks at, more or less.
+            () if !beyond(&[seen, shaded]) => frame.camera.focus,
+            () => return 0.0,
+        };
+        if distance <= 0.0 {
+            return width * height;
         }
-        let beyond = |across: f32, tan: f32| across.abs() - depth * tan > radius * (1.0 + tan * tan).sqrt();
-        if beyond(seen.x, up * width / height) || beyond(seen.y, up) {
-            return 0.0;
-        }
-        let pixels = radius / (depth - radius) * 0.5 * height / up;
+        let pixels = radius / distance * 0.5 * height / up;
         (PI * pixels * pixels).min(width * height)
     }
 }

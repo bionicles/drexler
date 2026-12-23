@@ -1,6 +1,6 @@
 //! Camera work: shots that frame a box, whatever the shape of the screen.
 
-use glam::{Mat3A, Quat, Vec2, Vec3};
+use glam::{Quat, Vec2, Vec3};
 
 use crate::{ease::smoother, factory::Eye, frame::Camera};
 
@@ -103,8 +103,7 @@ impl Shot {
         let look = self.center - up * ((below - above) * tan.y * distance);
         let eye = look + back * distance;
         let camera = Camera::looking(-back, fov, distance);
-        let axes = Mat3A::from_cols(right.into(), up.into(), (-back).into());
-        (eye, camera, Eye { axes, tan_half: tan, height: view.height })
+        (eye, camera, Eye::new(&camera, view.aspect, view.height))
     }
 }
 

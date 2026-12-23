@@ -9,7 +9,7 @@ use apm_scene::{
     factory::{Eye, Factory, Moment, Site},
 };
 use apm_tools::{Picture, Studio, load_library};
-use glam::{Mat3A, Vec2, Vec3};
+use glam::Vec3;
 
 fn main() {
     let args: HashMap<String, String> = std::env::args()
@@ -43,13 +43,7 @@ fn main() {
             let forward = (look - eye).normalize();
             let camera = Camera::looking(forward, (fov as f32).to_radians(), (look - eye).length());
             let mut frame = Frame { camera, ..Default::default() };
-            let tan = (0.5 * camera.fov_y).tan();
-            let right = forward.cross(Vec3::Y).normalize();
-            let view = Eye {
-                axes: Mat3A::from_cols(right.into(), right.cross(forward).into(), forward.into()),
-                tan_half: Vec2::new(tan * size.0 as f32 / size.1 as f32, tan),
-                height: size.1 as f32,
-            };
+            let view = Eye::new(&camera, size.0 as f32 / size.1 as f32, size.1 as f32);
             let clock = Instant::now();
             let moment = Moment { cycles, orders: i64::MAX, stages: 14, zoom, site: Site::default(), eye };
             factory.draw(&library.kits, 0, &moment, view, &mut frame);

@@ -1,7 +1,10 @@
 //! The uniform block shared by every pass (mirrors `Globals` in `common.wgsl`).
 
 use apm_geom::{Paint, recipe::recipe};
-use apm_scene::Frame;
+use apm_scene::{
+    Frame,
+    frame::{SHADOW_REACH, SUN},
+};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, UVec4, Vec3, Vec4};
 
@@ -46,7 +49,7 @@ impl Globals {
         let near = 0.01 * camera.focus;
         let tan_y = (0.5 * camera.fov_y).tan();
         let view_from_world = Mat4::from_quat(camera.rotation);
-        let sun = view_from_world.transform_vector3(frame.sun).normalize();
+        let sun = view_from_world.transform_vector3(SUN).normalize();
         let colors = Colors::at(settings.darkness);
         Self {
             clip_from_view: Mat4::perspective_infinite_reverse_rh(camera.fov_y, width / height, near),
@@ -77,7 +80,7 @@ fn shadow_projection(sun: Vec3, focus: f32, resolution: u32) -> Mat4 {
     let texel = 2.0 * half / resolution as f32;
     let at = turn.transform_point3(center);
     let snapped = Vec3::new((at.x / texel).round() * texel, (at.y / texel).round() * texel, at.z);
-    let depth = 2.0 * half;
+    let depth = SHADOW_REACH * focus;
     Mat4::orthographic_rh(-half, half, -half, half, 0.0, 2.0 * depth)
         * Mat4::from_translation(-(snapped + Vec3::Z * depth))
         * turn

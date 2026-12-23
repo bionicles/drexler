@@ -106,6 +106,12 @@ pub fn frame() -> Vec<Solid> {
 /// How deep the stand-in for a wall of feeder chambers is, as a fraction of their real depth.
 pub const FLAT: f32 = 0.18;
 
+/// Closes a chamber off from what is behind it.
+pub fn shutter() -> Vec<Solid> {
+    let half = v(0.0005, HALF.y, HALF.z - 0.001);
+    vec![Shape::span(v(-0.5, 0.0, 0.0) - half, v(-0.5, 0.0, 0.0) + half, 0.0).painted(Paint::Wall)]
+}
+
 /// Stand-in for a feeder wall whose chambers are too small to draw one by one: their frames, and what is dark
 /// between them. It looks just like the chambers do when they are flattened to [`FLAT`] and lost in haze.
 pub fn mosaic() -> [Vec<Solid>; 2] {

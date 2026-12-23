@@ -19,7 +19,7 @@ use glam::{Affine3A, Mat3A, Vec2, Vec3};
 use crate::{
     arm::{ARMS, Carry, Load, Mount},
     ease::{linstep, ramp},
-    frame::{Frame, Instance, MeshId},
+    frame::{Camera, Frame, Instance, MeshId},
     library::{BlockKit, Cubes, Kits, ProductKit},
 };
 
@@ -82,6 +82,7 @@ mod slot {
     pub const ARMS: u32 = 4;
     /// The two pieces of the stand-in for feeders.
     pub const FEEDERS: u32 = 34;
+    pub const SHUTTER: u32 = 36;
     /// The dock, the door and the hoops of the sleeve, at the outermost chamber only.
     pub const EXIT: u32 = 24;
     /// One for each cell.
@@ -98,9 +99,23 @@ pub struct Eye {
     pub tan_half: Vec2,
     /// Image height, pixels.
     pub height: f32,
+    /// From a thing to the far end of its shadow.
+    pub shade: Vec3,
 }
 
 impl Eye {
+    /// What `camera` sees in a picture `height` pixels high.
+    pub fn new(camera: &Camera, aspect: f32, height: f32) -> Self {
+        let world_from_view = camera.rotation.inverse();
+        let [right, up, forward] = [Vec3::X, Vec3::Y, Vec3::NEG_Z].map(|axis| (world_from_view * axis).into());
+        let tan = (0.5 * camera.fov_y).tan();
+        Self {
+            axes: Mat3A::from_cols(right, up, forward),
+            tan_half: Vec2::new(tan * aspect, tan),
+            height,
+            shade: camera.shade(),
+        }
+    }
     /// Width in pixels of something `size` wide at `at` (relative to the eye).
     pub fn pixels(&self, at: Vec3, size: f32) -> f32 {
         let distance = (at.length() - 0.6 * size).max(0.25 * size);
@@ -114,11 +129,18 @@ impl Eye {
     }
     /// Whether an upright box might be in view: whether it is not wholly beyond one edge of the picture.
     pub fn sees_box(&self, center: Vec3, half: Vec3) -> bool {
+        self.sees_swept_box(center, half, Vec3::ZERO)
+    }
+    /// Whether an upright box, or a shadow that it casts, might be in view.
+    pub fn sees_shade_of_box(&self, center: Vec3, half: Vec3) -> bool {
+        self.sees_swept_box(center, half, self.shade)
+    }
+    fn sees_swept_box(&self, center: Vec3, half: Vec3, sweep: Vec3) -> bool {
         let Vec2 { x, y } = self.tan_half;
         [Vec3::new(1.0, 0.0, -x), Vec3::new(-1.0, 0.0, -x), Vec3::new(0.0, 1.0, -y), Vec3::new(0.0, -1.0, -y)]
             .map(|edge| self.axes * edge)
             .into_iter()
-            .all(|outward| outward.dot(center) < outward.abs().dot(half))
+            .all(|outward| outward.dot(center) + outward.dot(sweep).min(0.0) < outward.abs().dot(half))
     }
     /// Directions towards the corners of the picture.
     fn corners(&self) -> [Vec3; 4] {
@@ -178,11 +200,11 @@ impl Place {
             ray.z < 0.0 && hit.x < 0.5 && hit.y.abs() < 0.5 * HEIGHT
         })
     }
-    /// Whether anything in the chamber might be in view, from `left` to where its products come to rest.
-    fn is_seen(&self, eye: &Eye, left: f32) -> bool {
+    /// The centre of a box around the chamber, from `left` to where its products come to rest, and half its size.
+    fn bounds(&self, left: f32) -> (Vec3, Vec3) {
         let right = STAND + SLIDE + 0.5;
         let half = Vec3::new(0.5 * (right - left), 0.5 * HEIGHT, 0.5 * DEPTH);
-        eye.sees_box(self.point(Vec3::X * 0.5 * (left + right)), half * self.axes().abs())
+        (self.point(Vec3::X * 0.5 * (left + right)), half * self.axes().abs())
     }
     /// Flattened to `stretch` against the wall that its products come out of.
     fn flattened(self, stretch: f32) -> Self {
@@ -530,8 +552,12 @@ impl<'w> Painter<'w> {
     /// Draws a chamber and all behind it. It has dissolved into `haze`, which it comes out of as it gets nearer.
     fn chamber(&mut self, stage: i32, place: Place, haze: f32, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let width = self.eye.pixels(place.at, place.scale);
-        if place.is_seen(&self.eye, -0.5) {
+        let (center, half) = place.bounds(-0.5);
+        if self.eye.sees_box(center, half) {
             self.contents(stage, place, cycles, work, width, haze);
+        } else if self.eye.sees_shade_of_box(center, half) {
+            // Its floor and ceiling keep the light off what is in view.
+            self.hull(place, haze);
         }
         // How wide its feeders are, more or less. All nine appear together.
         let feeders = width / RATIO as f32;
@@ -549,13 +575,21 @@ impl<'w> Painter<'w> {
         let factory = self.factory;
         for hatch in 0..RATIO * RATIO {
             let feeder = place.feeder(hatch).flattened(stretch);
-            if feeder.is_seen(&self.eye, LIMIT.x) {
+            let (center, half) = feeder.bounds(LIMIT.x);
+            if self.eye.sees_box(center, half) {
                 let inner = factory.schedule.feeder(hatch, cycles).0;
                 self.chamber(stage + 1, feeder, haze, inner, &|cycle| {
                     factory.feeder_work(hatch, work, cycle, place.mirrored)
                 });
             }
         }
+    }
+
+    /// The frame and the walls.
+    fn hull(&mut self, place: Place, haze: f32) {
+        let fixtures = &self.kits.fixtures;
+        self.out.draw(fixtures.frame, place.frame());
+        self.out.draw(fixtures.shell, place.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze));
     }
 
     fn contents(
@@ -567,12 +601,11 @@ impl<'w> Painter<'w> {
         width: f32,
         haze: f32,
     ) {
-        let fixtures = &self.kits.fixtures;
-        self.out.draw(fixtures.frame, place.frame());
-        self.out.draw(fixtures.shell, place.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze));
+        self.hull(place, haze);
         if haze >= 1.0 {
             return;
         }
+        let fixtures = &self.kits.fixtures;
         self.out.draw(fixtures.table, place.instance(slot::TABLE, Affine3A::IDENTITY).haze(haze));
         if stage > 0 {
             let exit = Affine3A::from_translation(Vec3::new(0.5, TABLE, 0.0));
@@ -597,6 +630,16 @@ impl<'w> Painter<'w> {
             let bay = place.feeder(hatch).flattened(stretch);
             let width = self.eye.pixels(bay.at, bay.scale);
             let fixtures = &self.kits.fixtures;
+            // The wall behind the first bay rolls up before there is anything to see behind it.
+            let shut = 1.0 - ramp(SMALLEST, 1.6 * SMALLEST, feeders);
+            if shut > 0.0 {
+                let rolled = Affine3A::from_scale_rotation_translation(
+                    Vec3::new(1.0, shut, 1.0),
+                    glam::Quat::IDENTITY,
+                    Vec3::Y * 0.5 * HEIGHT * (1.0 - shut),
+                );
+                self.out.draw(fixtures.shutter, bay.instance(slot::SHUTTER, rolled).haze(1.0));
+            }
             // Deeper bays come out of the haze one after another.
             let haze = |depth: usize| dissolution(feeders / (1.0 + 0.6 * depth as f32));
             for depth in (0..STOCK_BAYS).take_while(|&depth| depth == 0 || haze(depth) < 1.0) {
@@ -832,6 +875,7 @@ mod tests {
             axes: Mat3A::from_cols(glam::Vec3A::X, glam::Vec3A::Y, glam::Vec3A::NEG_Z),
             tan_half: Vec2::new(1.0, 0.5),
             height: 100.0,
+            shade: Vec3::NEG_Y,
         };
         let half = Vec3::splat(0.5);
         assert!(eye.sees_box(Vec3::new(0.0, 0.0, -5.0), half));
@@ -839,6 +883,8 @@ mod tests {
         assert!(!eye.sees_box(Vec3::new(6.1, 0.0, -5.0), half));
         assert!(!eye.sees_box(Vec3::new(0.0, 3.3, -5.0), half));
         assert!(!eye.sees_box(Vec3::new(0.0, 0.0, 5.0), half), "behind the eye");
+        assert!(eye.sees_shade_of_box(Vec3::new(0.0, 3.3, -5.0), half), "above, so its shadow is in view");
+        assert!(!eye.sees_shade_of_box(Vec3::new(0.0, -3.3, -5.0), half), "below");
     }
 
     #[test]

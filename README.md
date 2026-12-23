@@ -40,7 +40,8 @@ Measured in Chrome 159 on Windows, at ten moments of the tour that cover every k
 | RTX 4090, 2560 × 1440, uncapped | 326 | 1,613 |
 | Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz, six moments | 56, with one dip to 45 while it adapted | 57 |
 
-The page draws less finely on slow devices, and leaves out the smallest things. It has not been measured on a real
+These numbers are from before the last round of changes to how the factory is drawn, which left the amount to draw
+about the same. The page draws less finely on slow devices, and leaves out the smallest things. It has not been measured on a real
 phone, or in Safari or Firefox, yet. Repeat it with `cd web && bun run e2e speed`.
 
 ## Run it
@@ -53,8 +54,9 @@ just build    # mesh and carve everything, compile to WebAssembly, bundle the pa
 just serve    # http://localhost:8080
 ```
 
-`just` lists the rest. `just check` runs every test and lint, and `just defects` plays the whole tour and
-looks for sudden jumps in the picture.
+`just` lists the rest. `just check` runs every test and lint, and `just defects` plays the tour and
+looks for sudden jumps in the picture. It takes hours; `just defects from=95 to=97` searches two seconds, and
+`share=0.1` leaves most of the graphics card to others.
 
 ## How the code is laid out
 
