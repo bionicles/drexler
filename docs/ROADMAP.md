@@ -32,7 +32,7 @@ estimates of ours, not quotes.
 
 | | Experiment | Price | Months from now | Chance of bad news | Spent by then |
 | --- | --- | --- | --- | --- | --- |
-| 1 | **Compute how acetylene gets on to the tool**. Barriers for a germanium tool that is pressed on to acetylene, for every hydrogen that then has to go, and for a second molecule that attacks. | $3,000 to $20,000 | 0 to 2 | 16 % | $8,000 |
+| 1 | **Compute how acetylene gets on to the tool**. Barriers for a germanium tool that is pressed on to acetylene, for every hydrogen that then has to go, and for a second molecule that attacks. | $3,000 to $20,000 | 0 to 2 | 16 % | $7,700 |
 | 2 | **Compute how joints tear, at every size**. Elastic blocks from 3 nanometres to a metre, with plain faces, ridges, hooks and latches, and with spots that have not bonded. | $5,000 to $40,000 | 0 to 2 | 30 % | $22,000 |
 | 3 | **Compute how stiff the tool is**. Bend the whole tool sideways with quantum chemistry, and then stiffer ones, held by two bonds or three. So far we have done it for a small piece of one. | $2,000 to $12,000 | 0 to 1 | 51 % | $27,000 |
 | 4 | **Drop keyed parts into place**. Silicon blocks of a millimetre with matching grooves, placed a thousand times by a fast machine, then stacked ten high. | $30,000 to $110,000 | 0 to 6 | 41 % | $84,000 |

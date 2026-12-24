@@ -15,7 +15,7 @@ use apm_core::{
 };
 use apm_geom::{
     Paint,
-    machines::{DEPTH, END_WALL, FLAT, HEIGHT, PORT, PORT_AT, PUSHER, STAND, TABLE},
+    machines::{self, DEPTH, END_WALL, FLAT, HEIGHT, PORT, PORT_AT, PUSHER, STAND, TABLE},
     mill::TIPS_PER_BLOCK,
     recipe::cell_paint,
 };
@@ -833,6 +833,11 @@ fn in_row(turn: f32, phase: f32) -> f32 {
     EXIT_AT as f32 - (turn + 1.0 - ramp(0.6, 1.0, phase)) * QUEUE
 }
 
+/// How much longer blocks in a row seem when they rush past: they run together.
+fn long(blur: f32) -> f32 {
+    1.0 + (QUEUE / PRODUCT_FILL as f32 - 1.0) * blur
+}
+
 /// Where the middle of a `block` is on its way from the works to the hatch, in units of a bay from the middle of the
 /// first, when `made` have been handed on. None once it is with the works.
 fn from_works(made: f64, block: i64) -> Option<f32> {
@@ -1458,17 +1463,28 @@ impl<'w> Painter<'w> {
                 // What stands upright blurs; what runs along with us does not.
                 let [post, rail] = fixtures.passed;
                 self.out.draw(rail, veil(bay.frame()));
-                for (side, slot) in [(-0.5, slot::SHUTTER), (0.5, slot::LEDGE)] {
-                    let thin = Vec3::new(1.0 - 0.9 * self.blur, 1.0, 1.0);
-                    let pose =
-                        Affine3A::from_scale_rotation_translation(thin, glam::Quat::IDENTITY, Vec3::X * side);
+                for (side, slot) in [(-1.0, slot::SHUTTER), (1.0, slot::LEDGE)] {
+                    let thin = 1.0 - 0.9 * self.blur;
+                    let at = Vec3::X * side * 0.5 * (1.0 - machines::BEAM * thin);
+                    let pose = Affine3A::from_translation(at) * Affine3A::from_scale(Vec3::new(thin, 1.0, 1.0));
                     self.out.draw(post, veil(bay.instance(slot, pose)));
                 }
             } else {
                 self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }));
             }
-            let shell = if self.blur > 0.5 { fixtures.bare } else { fixtures.shell[1] };
-            self.out.draw(shell, veil(bay.instance(slot::SHELL, Affine3A::IDENTITY)));
+            let room = veil(bay.instance(slot::SHELL, Affine3A::IDENTITY));
+            self.out.draw(if self.blur > 0.0 { fixtures.bare } else { fixtures.shell[1] }, room);
+            if self.blur > 0.0 && self.blur < 0.9 {
+                // The stripes on its wall get thinner until nothing is left of them.
+                let thin = Vec3::new(1.0 - self.blur / 0.9, 1.0, 1.0);
+                for [low, high] in machines::stripes() {
+                    let size = (high - low) * thin + Vec3::Z * 0.001;
+                    let pose =
+                        Affine3A::from_scale_rotation_translation(size, glam::Quat::IDENTITY, 0.5 * (low + high));
+                    let stripe = veil(bay.instance(slot::SHELL, pose)).paint(Paint::Frame);
+                    self.out.draw(self.kits.mill.slab, stripe);
+                }
+            }
             self.out.draw(fixtures.table, veil(bay.instance(slot::TABLE, table)));
         }
         if row.near < 1.0 {
@@ -1488,8 +1504,7 @@ impl<'w> Painter<'w> {
         let (delivered, phase) = split_cycles(made);
         let seen = self.stretch_in_view(row);
         let first = ((seen[0] - 1.0) / QUEUE).max(0.0) as i64;
-        // Blocks that rush past run together.
-        let long = 1.0 + (QUEUE / PRODUCT_FILL as f32 - 1.0) * self.blur;
+        let long = long(self.blur);
         for turn in first.. {
             let x = if bay.mirrored {
                 Some(in_row(turn as f32, phase)).filter(|x| *x >= -WORKS_AT - 0.5)
@@ -1510,7 +1525,10 @@ impl<'w> Painter<'w> {
             // The works put it down in the middle. It keeps to the back while it passes the reserves. In the recycler, blocks
             // that have failed the check are pushed over to the front.
             let half = 0.5 * PRODUCT_FILL as f32;
-            let aside = ramp(0.0, 0.5, x + WORKS_AT - EXIT_AT as f32) * (1.0 - ramp(half - 0.5, 0.5 - half, x));
+            let from_works = x + WORKS_AT - EXIT_AT as f32;
+            // Its pieces have just been pressed together there.
+            let fresh = if bay.mirrored { 0.0 } else { 1.0 - ramp(0.0, 1.5, from_works) };
+            let aside = ramp(0.0, 0.5, from_works) * (1.0 - ramp(half - 0.5, 0.5 - half, x));
             let failed =
                 if bay.mirrored { check::pushed(check::is_worn(self.worn, number), turn, phase) } else { 0.0 };
             let lane = LANE * (2.0 * failed - aside);
@@ -1521,7 +1539,8 @@ impl<'w> Painter<'w> {
                 let pose = Affine3A::from_translation(ProductKit::STAND + shift)
                     * Affine3A::from_scale(Vec3::new(long, 1.0, 1.0))
                     * whole.home;
-                whole.draw(painter.out, row.bay.instance(slot, pose).seams(1.0 - painter.blur).haze(haze));
+                let seams = (1.0 + (Instance::BOLD - 1.0) * fresh) * (1.0 - painter.blur);
+                whole.draw(painter.out, row.bay.instance(slot, pose).seams(seams).haze(haze));
             };
             put(self, slot::PARTS + count, lane);
             // Those that have failed close up in front of the oven, and wait there for their turn.

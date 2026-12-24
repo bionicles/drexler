@@ -53,11 +53,11 @@ def close(p, q, reach):
 
 sites = lattice(8)
 layer = np.round(sites[:, 2] / RISE).astype(int)
-# The row to be built is the one in layer 1 nearest to y = 0; its pairs follow one another in x.
-row = sites[(layer == 1)]
-middle = min({round(y, 3) for y in row[:, 1]}, key=abs)
-chain = row[np.abs(row[:, 1] - middle - A / 8 * np.sign(row[:, 1].mean() - middle + 1e-9)) < A / 4]
+# The row to be built is a zigzag in layer 1: its atoms stand by turns on one side of the groove between two rows below,
+# and on the other.
+chain = sites[(layer == 1) & (np.abs(sites[:, 1] - 3 * A / 8) < A / 6)]
 chain = chain[np.argsort(chain[:, 0])]
+assert np.allclose(np.linalg.norm(np.diff(chain, axis=0), axis=1), BOND), "neighbours in the row are bonded"
 start = int(np.argmin(np.abs(chain[:, 0])))
 pair_sites = lambda m: chain[start + 2 * m : start + 2 * m + 2]
 centre = pair_sites(0).mean(axis=0)
@@ -116,7 +116,8 @@ while True:
         break
     chosen |= more
 mid = tip[hold].mean(axis=0)
-angle = np.radians(num("turn", 0.0))
+along = np.subtract(*pair_sites(int(num("at", 0)))[::-1])
+angle = np.arctan2(along[1], along[0]) + np.radians(num("turn", 0.0))
 spin = np.array([[np.cos(angle), -np.sin(angle), 0], [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
 target = pair_sites(int(num("at", 0))).mean(axis=0) + [num("dx", 0), num("dy", 0), 0]
 clear = num("clear", 3.0)
@@ -211,6 +212,7 @@ def note(tag, x, **more):
 
 
 places = [int(np.argmin(np.linalg.norm(body - p, axis=1))) for p in pair_sites(int(num("at", 0)))]
+assert places[0] != places[1], "each end has a place of its own"
 print("the pair belongs on", places, flush=True)
 begin = time.time()
 x, e, worst, n = relax(x, role != "held", 250)

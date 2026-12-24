@@ -17,7 +17,7 @@ mod apart;
 pub use apart::CRUMB_LEFT;
 
 use super::{
-    Factory, Kits, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, Row, WORKS_AT, in_row,
+    Factory, Kits, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, Row, WORKS_AT, Work, in_row, long,
     mills::{self, noise},
     split_cycles,
 };
@@ -47,7 +47,7 @@ const LIFE: f32 = 26.0;
 const APART: f32 = 4.0;
 /// How far blocks drift away from the eye in that time, at most. The picture shows a longer stretch of the row there.
 const DRIFT: f32 = 4.0;
-/// The row of blocks is drawn while they are more than so many pixels apart.
+/// The row of blocks is drawn while they are more than so many pixels apart, and is quite clear from twice as many on.
 const THINNEST: f32 = 3.0;
 /// Molecules are drawn from so many pixels a nanometre on.
 const NANOMETRE: f32 = 6.0;
@@ -74,6 +74,13 @@ const fn nanometres(half: Vec3, yaw: [f32; 2], pitch: [f32; 2]) -> Shot {
 pub fn crumb() -> DVec3 {
     PORT + LEFT
 }
+/// How much the row in the wall blurs as we rush past it, seen from a place so far from the port.
+pub fn blur(from_port: f64) -> f32 {
+    // It sets in as soon as we leave the corridor, and lasts until we are nearly there.
+    let from = |ends: [f64; 2]| ramp(ends[0] as f32, ends[1] as f32, from_port as f32);
+    from([1.0, 4.0]) * (1.0 - from([THICK - 2.0, THICK + 1.0]))
+}
+
 /// Where the rotors are that we look at.
 pub fn wheels() -> DVec3 {
     PORT + SORTER + DVec3::Z * f64::from(ROTORS[0]) / WORKS
@@ -88,6 +95,8 @@ pub struct Batch {
     pub half: Vec3,
     /// How far the block that we follow has come apart: see [`apart`].
     pub clock: f32,
+    /// How much the row blurs as we pass it, 0–1.
+    pub blur: f32,
     /// How much of the recording of the last crumb has been shown, 0–1.
     pub dissolved: f32,
 }
@@ -188,6 +197,7 @@ impl<'w> Painter<'w> {
         if pixels < THINNEST {
             return;
         }
+        let fade = 1.0 - ramp(THINNEST, 2.0 * THINNEST, pixels);
         // The stretch that can be seen, from the middle of the first bay.
         let distance = row.at.with_x(0.0).length() / row.scale + DRIFT;
         let reach = 1.3 * self.eye.tan_half.x * distance + 2.0;
@@ -214,6 +224,20 @@ impl<'w> Painter<'w> {
         let first = ((-near) / QUEUE).floor().max(5.0) as i64;
         let count = (2.0 * reach / QUEUE).ceil() as i64 + 2;
         let block = apart::block(batch.half, batch.paint, Vec3::ZERO);
+        // At full speed, single blocks cannot be told apart: there is only the paint of their nine rows of pieces.
+        if batch.blur > 0.95 {
+            let [from, to] = [far, near].map(|x| x.clamp(to_port, -WORKS_AT - 0.5));
+            let warm = RED * ramp(THICK as f32, 0.0, 0.5 * (from + to) - to_port);
+            let piece = 2.0 * batch.half / 3.0;
+            for (y, z) in (0..3).flat_map(|y| (0..3).map(move |z| (y, z))) {
+                let low = Vec3::new(from, TABLE + piece.y * y as f32, piece.z * (z as f32 - 1.5));
+                let high = (low + piece).with_x(to);
+                if let (Work::Cube { paint, .. }, true) = (block.work.contents(3 * (y + 3 * z)), from < to) {
+                    self.slab(&row, low, high, 99, |slab| slab.paint(paint).heat(warm));
+                }
+            }
+            return;
+        }
         for turn in first..first + count {
             let Some(whole) = block.work.lump(self.kits.cubes(0.0)) else { continue };
             let x = in_row(turn as f32, phase);
@@ -225,10 +249,13 @@ impl<'w> Painter<'w> {
             let seed = (delivered + turn).rem_euclid(1 << 20) as u32;
             let warm = RED * ramp(THICK as f32, 0.0, x - to_port).max(ramp(-1.0, 1.0, age));
             let center = Vec3::new(x, TABLE + whole.half.y, 0.0);
-            let look = |slab: Instance| slab.heat(warm);
+            let look = |slab: Instance| slab.heat(warm).fade(fade);
             if age <= 0.0 {
-                let pose = Affine3A::from_translation(center - whole.center) * whole.home;
-                whole.draw(self.out, look(Instance::new(row.put(pose)).tag(NUMBERS + 100 + seed % 4096)));
+                let long = Vec3::new(self::long(batch.blur), 1.0, 1.0);
+                let pose =
+                    Affine3A::from_translation(center - whole.center) * Affine3A::from_scale(long) * whole.home;
+                let slab = Instance::new(row.put(pose)).tag(NUMBERS + 100 + seed % 4096);
+                whole.draw(self.out, look(slab.seams(1.0 - batch.blur)));
                 continue;
             }
             if age > LIFE {

@@ -57,7 +57,7 @@ impl Wearing {
             let p = upright(settled(p).as_vec3().to_array()) / HALF;
             p.abs().powf(SQUARE).element_sum() < 1.0
         };
-        let piece = Carve::new(1.25 * 10.0 * f64::from(HALF.max_element()), inside);
+        let piece = Carve::rough(1.25 * 10.0 * f64::from(HALF.max_element()), inside);
         let is_crumb = |p: DVec3| crumb.iter().filter(carbon).any(|(c, _)| c.distance(settled(p)) < 0.6);
         let mut course = wear(&piece, is_crumb, 1);
         for atom in &mut course.atoms {

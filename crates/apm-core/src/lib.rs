@@ -12,6 +12,7 @@ pub mod factory;
 pub mod gaps;
 pub mod heat;
 pub mod joint;
+pub mod ladder;
 pub mod line;
 pub mod material;
 pub mod mill;

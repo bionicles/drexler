@@ -28,6 +28,10 @@ gaps:
 roadmap:
     cargo run -q -p apm-tools --bin roadmap
 
+# Rewrite docs/ENGINEERING.md: margins, parts, the way up, and prices.
+engineering:
+    cargo run -q -p apm-tools --bin engineering
+
 # Speak the script (only changed lines) and rebuild the timeline. Needs ELEVENLABS_API_KEY.
 narrate *args:
     python3 tools/narrate.py {{args}}

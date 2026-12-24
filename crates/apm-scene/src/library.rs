@@ -367,7 +367,7 @@ impl Library {
 
 /// Blocks a unit wide, from one with sharp edges to one as round as [`wearing::SQUARE`] says.
 fn pebbles() -> impl Iterator<Item = Mesh> {
-    const STEPS: i32 = 16;
+    const STEPS: i32 = 40;
     const SHARP: f32 = 60.0;
     (0..=STEPS).map(|step| {
         let round = step as f32 / STEPS as f32;

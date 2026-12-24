@@ -77,6 +77,14 @@ impl Carve {
     /// two or more carbons point at are filled, so that every dangling bond has room for one
     /// hydrogen.
     pub fn new(reach: f64, inside: impl Fn(DVec3) -> bool) -> Self {
+        let mut carve = Self::rough(reach, inside);
+        carve.repair();
+        carve
+    }
+
+    /// The same without repairing the surface, which would grow flat faces: only what hangs by less than two bonds is
+    /// dropped.
+    pub fn rough(reach: f64, inside: impl Fn(DVec3) -> bool) -> Self {
         let n = (4.0 * reach / LATTICE_CONSTANT).ceil() as i32;
         let mut sites = BTreeSet::new();
         for x in -n..=n {
@@ -90,8 +98,17 @@ impl Carve {
             }
         }
         let mut carve = Self { sites };
-        carve.repair();
+        while carve.drop_sparse() {}
         carve
+    }
+
+    /// Drops all carbons with fewer than two neighbours. Whether there were any.
+    fn drop_sparse(&mut self) -> bool {
+        let sparse: Vec<Site> = self.sites.iter().copied().filter(|&s| self.occupied_neighbours(s) < 2).collect();
+        for site in &sparse {
+            self.sites.remove(site);
+        }
+        !sparse.is_empty()
     }
 
     fn occupied_neighbours(&self, site: Site) -> usize {
@@ -100,18 +117,14 @@ impl Carve {
 
     fn repair(&mut self) {
         loop {
-            let sparse: Vec<Site> =
-                self.sites.iter().copied().filter(|&s| self.occupied_neighbours(s) < 2).collect();
-            for site in &sparse {
-                self.sites.remove(site);
-            }
+            let was_sparse = self.drop_sparse();
             let contested: BTreeSet<Site> = self
                 .sites
                 .iter()
                 .flat_map(|&s| neighbours(s))
                 .filter(|&s| !self.sites.contains(&s) && self.occupied_neighbours(s) >= 2)
                 .collect();
-            if sparse.is_empty() && contested.is_empty() {
+            if !was_sparse && contested.is_empty() {
                 return;
             }
             self.sites.extend(contested);

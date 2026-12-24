@@ -25,9 +25,8 @@ const WEARS: [f32; 2] = [2.7, 4.0];
 pub const CRUMB_LEFT: f32 = 5.0;
 /// The piece in which we end up: in the middle of the front.
 const FOLLOWED: usize = 1 + 3 * (1 + 3 * 2);
-/// Pieces that are not as wide as this, in pixels, are drawn whole, and those that are not as wide as the second number
-/// with sharp corners.
-const SMALLEST: [f32; 2] = [26.0, 40.0];
+/// Worn pieces that are not as wide as this, in pixels, are drawn with sharp corners.
+const SMALLEST: f32 = 40.0;
 
 /// A block, or a piece of one.
 pub(super) struct Piece<'w> {
@@ -45,6 +44,8 @@ pub(super) struct Piece<'w> {
     pub(super) seed: u32,
     /// Whether the picture ends up in it.
     pub(super) is_followed: bool,
+    /// Whether it will be so close to us that we can see it fall apart.
+    pub(super) is_close: bool,
 }
 
 /// How far a block's pieces are apart after `since` steps, as a share of how far they were from the middle of it.
@@ -77,9 +78,7 @@ impl<'w> Painter<'w> {
         if !self.eye.sees(center, radius * (1.0 + spread(since))) {
             return;
         }
-        let width = self.eye.pixels(center, 2.0 * piece.half.x * place.scale);
-        let is_whole = since <= 0.0 || piece.fallen >= falls.min(FALLS);
-        if is_whole || (width < SMALLEST[0] && !piece.is_followed) {
+        if since <= 0.0 || piece.fallen >= falls.min(FALLS) || !piece.is_close {
             return self.whole(place, piece, clock, look);
         }
         let half = piece.half / 3.0;
@@ -104,6 +103,7 @@ impl<'w> Painter<'w> {
                 fallen: piece.fallen + 1,
                 seed,
                 is_followed,
+                is_close: piece.is_followed,
                 ..*piece
             };
             self.apart(place, &child, (clock, falls), look);
@@ -124,7 +124,7 @@ impl<'w> Painter<'w> {
         let instance = look(Instance::new(place.put(pose)).tag(NUMBERS + 20_000 + piece.seed % 60_000));
         let pebbles = &self.kits.pebbles;
         let width = self.eye.pixels(place.point(piece.center), 2.0 * piece.half.x * left * place.scale);
-        if is_from_mill && worn > 0.0 && width > SMALLEST[1] {
+        if is_from_mill && worn > 0.0 && width > SMALLEST {
             let stage = (worn * (pebbles.len() - 1) as f32).round() as usize;
             return self.out.draw(
                 pebbles[stage],
@@ -186,6 +186,7 @@ pub(super) fn block<'w>(half: Vec3, paint: Paint, center: Vec3) -> Piece<'w> {
         fallen: 0,
         seed: 7,
         is_followed: true,
+        is_close: true,
     }
 }
 

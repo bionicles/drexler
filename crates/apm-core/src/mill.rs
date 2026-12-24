@@ -22,7 +22,7 @@ pub const PAIRS_PER_TILE: f64 = 90.0;
 /// See [`TILES`].
 pub const LAYERS: f64 = 54.0;
 /// Tools around a drum, of which one after the other meets the block.
-const TOOLS_AROUND: f64 = 7.0;
+pub const TOOLS_AROUND: f64 = 7.0;
 /// Pairs of carbon atoms in a block as it leaves a mill: 30.6 by 13.6 by 11.1 nm of diamond.
 pub const BLOCK_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * LAYERS;
 /// How much of the back wall belongs to one mill, m².
@@ -56,13 +56,17 @@ impl Purifier {
     }
 }
 
+/// How many mills there are behind a back wall of this height and width.
+pub fn mills([height, width]: [f64; 2]) -> f64 {
+    height * width / MILL_FRONT
+}
+
 /// How often each tool has to act, per second, for all mills behind a back wall of this height and width to make `mass`
 /// kilograms of blocks in so many seconds. Every drum acts once on each tile that passes, so that it does not matter how
 /// many steps a layer takes: more steps take more drums, not faster ones.
-pub fn tool_rate([height, width]: [f64; 2], mass: f64, seconds: f64) -> f64 {
-    let mills = height * width / MILL_FRONT;
+pub fn tool_rate(wall: [f64; 2], mass: f64, seconds: f64) -> f64 {
     let block = 2.0 * BLOCK_PAIRS * crate::material::Element::C.weight() * crate::units::DALTON;
-    let blocks = mass / block / mills / seconds;
+    let blocks = mass / block / mills(wall) / seconds;
     // One more tile for the gap behind each block.
     blocks * (TILES[0] + 1.0) / TOOLS_AROUND
 }

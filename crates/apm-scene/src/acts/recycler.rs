@@ -184,7 +184,10 @@ impl Recycler {
         // It goes on, for what has left by then.
         let clock = clock + 0.3 * (t - self.apart[1]).max(0.0);
         let dissolved = linstep(self.dissolving[0], self.dissolving[1], t);
-        Batch { paint: FOLLOWED, half: self.half, clock, dissolved }
+        // Only on the way in: later, we see all of it from afar.
+        let rushing = self.look(t).filter(|_| t < self.apart[0]);
+        let blur = rushing.map_or(0.0, |look| oven::blur(look.center().x - oven::PORT.x));
+        Batch { paint: FOLLOWED, half: self.half, clock, blur, dissolved }
     }
 
     /// Where the camera is, in words, and how many real seconds pass for each second of watching.

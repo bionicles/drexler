@@ -53,6 +53,17 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 /// neighbours, one chamber's back wall is the other's front. All of it is boxes, which take few triangles; they
 /// may run into each other where nobody can see it.
 pub fn room() -> Vec<Solid> {
+    walls(true)
+}
+
+/// How many stripes there are on the back wall, and from where to where each of them is.
+const STRIPES: i32 = 7;
+fn stripe(i: i32) -> [f32; 2] {
+    [-0.005, 0.005].map(|half| -0.42 + 0.14 * i as f32 + half)
+}
+
+/// See [`room`].
+fn walls(are_striped: bool) -> Vec<Solid> {
     let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
     // Set back a little behind the frame on every side, so that the two never share a plane.
     let out = HALF - 0.002;
@@ -61,7 +72,6 @@ pub fn room() -> Vec<Solid> {
     let board = |from: f32, to: f32, paint: Paint| {
         slab(v(from, -HALF.y + WALL, -out.z), v(to, HALF.y - WALL, -HALF.z + WALL)).painted(paint)
     };
-    let stripe = |i: i32| [-0.005, 0.005].map(|half| -0.42 + 0.14 * i as f32 + half);
     let light = |x: f32| {
         slab(v(x - 0.13, HALF.y - WALL - 0.003, -0.055), v(x + 0.13, HALF.y - WALL + 0.004, 0.055))
             .painted(Paint::Glow)
@@ -75,7 +85,7 @@ pub fn room() -> Vec<Solid> {
         light(0.2),
     ];
     let mut end = -out.x;
-    for [from, to] in (0..7).map(stripe) {
+    for [from, to] in (0..STRIPES).map(stripe).filter(|_| are_striped) {
         solids.extend([board(end, from, Paint::Wall), board(from, to, Paint::Frame)]);
         end = to;
     }
@@ -130,7 +140,7 @@ fn rails() -> [Shape; 4] {
 }
 
 /// Thickness of a frame's beams.
-const BEAM: f32 = 0.020;
+pub const BEAM: f32 = 0.020;
 
 /// A portal frame around x = 0.
 fn portal() -> Shape {
@@ -160,16 +170,17 @@ pub fn frame_in_pieces() -> [Vec<Solid>; 2] {
     [portal(), rail()].map(|shape| vec![shape.painted(Paint::Ivory)])
 }
 
-/// Floor, ceiling and back wall without anything that stands out.
+/// Floor, ceiling and back wall of a room for arms, without the stripes.
 pub fn bare() -> Vec<Solid> {
-    let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
-    let out = HALF - 0.002;
-    vec![
-        slab(-out, v(out.x, -HALF.y + WALL, out.z)).painted(Paint::Floor),
-        slab(v(-out.x, HALF.y - WALL, -out.z), out).painted(Paint::Slate),
-        slab(v(-out.x, -HALF.y + WALL, -out.z), v(out.x, HALF.y - WALL, -HALF.z + WALL)).painted(Paint::Wall),
-        slab(v(-0.5, -HALF.y, HALF.z - 0.02), v(0.5, -HALF.y + 0.024, HALF.z)).painted(Paint::Ivory),
-    ]
+    walls(false).into_iter().chain(rails().map(|rail| rail.painted(Paint::Slate))).collect()
+}
+
+/// The stripes on the back wall: low and high corners.
+pub fn stripes() -> impl Iterator<Item = [Vec3; 2]> {
+    (0..STRIPES).map(|i| {
+        let [from, to] = stripe(i);
+        [v(from, -HALF.y + WALL, 0.002 - HALF.z), v(to, HALF.y - WALL, WALL - HALF.z)]
+    })
 }
 
 /// How deep the stand-in for a wall of feeder chambers is, as a fraction of their real depth.

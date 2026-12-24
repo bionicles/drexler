@@ -8,7 +8,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 - **Demonstrated** (1): done in a laboratory or in industry.
 - **Calculated** (3): follows from established physics, and a test in this repository reproduces it.
 - **Simulated** (3): simulated here with a published model that has known limits.
-- **Assumed** (13): a design choice of ours: plausible, but nobody has built it.
+- **Assumed** (15): a design choice of ours: plausible, but nobody has built it.
 - **Open** (8): unknown: it needs research before anyone could build it.
 
 ## Factory
@@ -40,6 +40,13 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 - **Missing:** Paths are drawn, not driven: vibration, motors and control are not simulated. The garage-sized arms jerk parts of up to 50 kilograms with more than 30 times gravity, for hundredths of a second. That is about as long as such an arm takes to swing once, so it would ring, and the same is true at every size. No motor or grip that is strong enough for it exists at the small sizes. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. With products other than the car, parts and arms can still touch. From the third stage inwards, each block follows the car's surface as a flat cut, not a curved one.
 - **Closes with:** Slower, smoother paths and lighter parts, then a dynamics model of one chamber with flexible links, then a chamber on a bench.
+
+### Keeping the dust out
+
+**Assumed.** The car leaves through a gate no bigger than itself, into a sleeve that seals the gate. The sleeve opens only when the gate has shut. The recycler takes cars in the same way.
+
+- **Missing:** The front of the sleeve is left out, so that you can see the car. Pumps and filters that clean it are not drawn. A used car brings its own dirt, and nothing here washes it. And machines that rub make dust of their own, inside, where no gate helps.
+- **Closes with:** Counting particles in a closed chamber while arms work in it, and a wash for cars that come back.
 
 ### Friction and wear
 
@@ -96,10 +103,10 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### A stockroom that is big enough
 
-**Assumed.** Behind each hatch, a row of six bays holds about fifteen blocks, and the works that make them stand right behind it.
+**Assumed.** Behind every hatch runs a shelf 75 centimetres deep. Together, the shelves hold a whole car's worth of blocks, in the order in which the arms will need them. We ride along one of them, from the hatch to the works that make its blocks.
 
-- **Missing:** That lasts a ten-thousandth of a second. A car in thirty seconds, from mills that make one a day, needs a whole car's worth of blocks in stock: a layer up to 75 centimetres deep behind the back wall, with blocks of every kind, and something to fetch them. We show the short way through, not the store.
-- **Closes with:** A design for the store, and for how blocks travel through it.
+- **Missing:** Only the two ends of the shelf are drawn block by block. What is in between looks alike, so it goes by in a blur. The order on the shelves is that of one kind of car. For any other product, the blocks have to be sorted anew, and we have no machine for that. The few blocks of other kinds that stand beside the row are for show.
+- **Closes with:** A sorting yard for blocks, and a simulation of a day in which orders change.
 
 ## Recycling
 
@@ -108,13 +115,20 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 **Open.** Recycling runs the assembly schedule in reverse, block by block. A shuttle pulls each product in, and arms take the parts to the hatches.
 
 - **Missing:** Opened from one edge, large joints come apart as a crack, and that takes little force: less than a hundredth of what a garage-sized arm can bear. The smaller the joint, the harder it gets. In the last two arm stages it takes one to two times as much as our arms could bear, and in the works below, more. But a car that holds together will need latches, and those have to let go on command. We have not designed that release, nor the shuttle's grip.
-- **Closes with:** A switchable joint: for example, mechanical latches inside the block faces.
+- **Closes with:** A switchable joint. Our best candidate is a set of small bolts that slide from one block into the next. By calculation they would be tough enough. They have not been simulated.
+
+### Finding the damaged blocks
+
+**Assumed.** On its way back to the shelf, every block passes through a gate lined with needles, and a comb checks its two ends. If a needle jumps, a lamp lights up, and a tongue pushes the block over to the lane that leads to the oven.
+
+- **Missing:** We draw a few dozen needles. It takes more than 5,000, one for each row of atoms around the block. When a car is taken apart in thirty seconds, each has to feel almost three billion atoms a second. By our estimate a needle rings ten times as fast as that, so it can keep up, but nobody has built such a row. Needles feel the surface: damage inside a block stays hidden, and motors and computers need a test of their own. Which block fails here is our choice, one in fifty.
+- **Closes with:** A row of needles over diamond with known flaws, and a way to find flaws inside a block.
 
 ### Turning damaged blocks into gas
 
-**Simulated.** Damaged blocks go into hot hydrogen behind a wall a millimetre thick. In our simulation, a crumb of 186 carbon atoms turned to gas in 240 trillionths of a second. 46 % of its carbon ended up as acetylene. It worked in 4 of 4 runs.
+**Simulated.** Damaged blocks go into hot hydrogen behind a wall a millimetre thick. A block falls into the pieces that it was pressed together from. Each piece wears away, and we follow the last one atom by atom, down to a crumb of 186 carbon atoms. That crumb is a recorded simulation: it turned to gas in 240 trillionths of a second, and 46 % of its carbon ended up as acetylene. It worked in 4 of 4 runs.
 
-- **Missing:** To see it happen at all, we made it hotter and far denser than a real oven: 4,000 kelvin at about 5,000 bar. Industrial arcs make acetylene from coal at 1,800 to 3,300 kelvin and 1 bar, in a millisecond or two. More than half the carbon turns into other molecules, which have to go round again. Blocks that contain other elements are not simulated. How the gas is cooled fast enough to keep its acetylene is not designed, and nor is the way through the wall.
+- **Missing:** To see the crumb go at all, we made it hotter and far denser than a real oven: 4,000 kelvin at about 5,000 bar. Industrial arcs make acetylene from coal at 1,800 to 3,300 kelvin and 1 bar, in a millisecond or two. That a block falls apart at its joints first is an assumption. How the last piece wears follows a simple rule: with each neighbour that holds it, an atom stays 14 times longer. In our tests with all forces, pieces of 614 atoms kept their shape at 3,500 kelvin, but at 4,200 they melted before they wore away. Only one in six of the molecules that leave is drawn, and no hydrogen in front of the crumb. More than half the carbon turns into other molecules, which have to go round again. Blocks that contain other elements are not simulated. How the gas is cooled fast enough to keep its acetylene is not designed, and nor is the way through the wall.
 - **Closes with:** A model of the oven with real pressure and cooling, checked against arc reactors in industry.
 
 ### Reuse without wear
@@ -160,7 +174,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Open.** Every atom is put there by a tool. On a belt 0.4 millimetres long, each drum does one thing in one place on every tile of the block: it takes a hydrogen, lays two carbon atoms, or gives a hydrogen back. 434 drums make a layer, and 54 layers a block. The order, and where each atom sits after every step, come from our simulation of a whole tile. At the end, all 180 new carbon atoms have the bonds of diamond.
 
-- **Missing:** That simulation puts in what each step should leave behind, and lets it settle. It does not show that a tool can do it, and next to a finished row, our present tool cannot. In 41 runs, it handed the carbon over in 20, but the new pair never bonded to its neighbours. Taking hydrogen from such a corner failed too, in 4 of 4. We looked for a better way on another face of diamond, in fast, approximate quantum mechanics. All ten pairs bonded to the right atom with one end, but none with both. Of 300 tries to add a pair without a tool, 243 ended well, and we show those. In 91 of the 434 states in between, some atoms are bonded in the wrong way for a moment. The edges of a block are not simulated, and nor are the many steps that make tools ready again.
+- **Missing:** That simulation puts in what each step should leave behind, and lets it settle. It does not show that a tool can do it, and next to a finished row, our present tool cannot. In 41 runs, it handed the carbon over in 20, but the new pair never bonded to its neighbours. Taking hydrogen from such a corner failed too, in 4 of 4. We are looking for a better way on another face of diamond, in fast, approximate quantum mechanics. Our first test there was worthless: it aimed at places that no pair can reach. It is being repeated. Of 300 tries to add a pair without a tool, 243 ended well, and we show those. In 91 of the 434 states in between, some atoms are bonded in the wrong way for a moment. The edges of a block are not simulated, and nor are the many steps that make tools ready again.
 - **Closes with:** A tool for the inner corners, then the whole sequence with tools and in quantum chemistry, and then a scanning probe.
 
 ### Carbon placed by a tool, in a laboratory

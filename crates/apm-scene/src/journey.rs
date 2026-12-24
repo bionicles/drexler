@@ -76,6 +76,11 @@ impl Look {
         Self { center: bay() + at.as_dvec3() / WORKS, ..self }
     }
 
+    /// What is in the middle of it, in lengths of the first chamber of the works.
+    pub fn center(&self) -> DVec3 {
+        self.center
+    }
+
     /// How far into the stockroom the middle of it is, in bays, if it is there: 0 at the hatch, [`STOCK_BAYS`] at the far
     /// end.
     pub fn bays_deep(&self) -> Option<f64> {

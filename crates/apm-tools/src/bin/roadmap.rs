@@ -4,6 +4,7 @@ use apm_core::programme::{
     EXPERIMENTS, Experiment, FINDINGS, LATER, Limit, PRECEDENTS, Plan, Prior, Programme, QUESTIONS, Question,
     Stake, Step,
 };
+use apm_tools::words::{between, dollars, number, one_in, percent};
 
 /// The generated page.
 const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ROADMAP.md");
@@ -20,69 +21,6 @@ that costs, and when to stop. This page does. The app has the same plan under �
 the budget and try out results.
 
 ";
-
-/// Dollars, as people write them.
-fn dollars(sum: f64) -> String {
-    let (value, unit) = match sum {
-        sum if sum >= 1e6 => (sum / 1e6, " million"),
-        sum if sum >= 1e3 => (sum / 1e3, ",000"),
-        _ => (sum, ""),
-    };
-    // Two digits are more than these estimates are worth.
-    let digits = if value < 9.95 && unit != ",000" { 1 } else { 0 };
-    let rounded = if value >= 100.0 { (value / 10.0).round() * 10.0 } else { value };
-    format!("${rounded:.digits$}{unit}")
-}
-
-fn between([low, high]: [f64; 2]) -> String {
-    format!("{} to {}", dollars(low), dollars(high))
-}
-
-fn percent(share: f64) -> String {
-    match share {
-        share if share > 0.99 => "over 99 %".into(),
-        share if share < 0.01 => "under 1 %".into(),
-        _ => format!("{:.0} %", 100.0 * share),
-    }
-}
-
-/// A whole number with commas.
-fn grouped(value: f64) -> String {
-    let digits = format!("{value:.0}");
-    let comma = |i: usize| if i > 0 && (digits.len() - i).is_multiple_of(3) { "," } else { "" };
-    digits.char_indices().map(|(i, digit)| format!("{}{digit}", comma(i))).collect()
-}
-
-/// A number without needless zeros.
-fn number(value: f64) -> String {
-    match value.abs() {
-        size if size >= 1e6 => format!("{} million", value / 1e6),
-        size if size >= 1e3 => grouped(value),
-        size if size >= 1e-3 => format!("{value}"),
-        size => {
-            let power = size.log10().floor();
-            let digits = (value / 10_f64.powf(power) * 10.0).round() / 10.0;
-            format!("{digits} × 10{}", superscript(power as i32))
-        }
-    }
-}
-
-/// Odds of one in so many, with one digit that counts.
-fn one_in(chance: f64) -> String {
-    let size = 10_f64.powf(chance.recip().log10().floor());
-    number((chance.recip() / size).round() * size)
-}
-
-fn superscript(power: i32) -> String {
-    let digit = |c: char| match c {
-        '-' => '⁻',
-        '1' => '¹',
-        '2' => '²',
-        '3' => '³',
-        c => char::from_u32('⁰' as u32 + c.to_digit(10).expect("a digit")).expect("exists"),
-    };
-    power.to_string().chars().map(digit).collect()
-}
 
 fn find(id: &str) -> &'static Experiment {
     EXPERIMENTS.iter().find(|experiment| experiment.id == id).expect("the plan only names what exists")

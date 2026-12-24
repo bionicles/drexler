@@ -360,7 +360,10 @@ fn journey(cues: &Cues, stages: i32, layer: &Layer, [site, gas]: [[Vec3; 2]; 2])
         .at(cues.start("rate") + 3.0, line(beside, 24.0))
         .at(cues.start("alone"), line(beside, 26.0))
         .at(cues.end("alone") - 1.0, line(beside + 3, 100.0))
-        .at(cues.start("pockets") + 2.5, mill(sights::roller(layer), v(6.0, 4.6, 3.0), [26.0, 32.0], [6.0, 8.0]))
+        .along(
+            cues.start("pockets") + 2.5,
+            mill(sights::roller(layer), v(6.0, 4.6, 3.0), [26.0, 32.0], [6.0, 8.0]),
+        )
         .at(cues.end("pockets") - 0.6, mill(sights::roller(layer), v(5.4, 4.2, 3.0), [30.0, 36.0], [8.0, 10.0]))
         .at(cues.start("acetylene") + 2.0, mill(gas[0], v(0.9, 0.55, 0.5), [22.0, 28.0], [8.0, 10.0]))
         .at(cues.end("acetylene") - 1.0, mill(gas[1], v(1.1, 0.7, 0.6), [16.0, 24.0], [6.0, 8.0]))

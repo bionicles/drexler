@@ -9,10 +9,12 @@
 
 mod belief;
 mod data;
+mod design;
 mod plan;
 
 pub use belief::{Belief, Look};
 pub use data::{EXPERIMENTS, LATER, PRECEDENTS, QUESTIONS};
+pub use design::{CHANGES, Change, Design};
 pub use plan::{News, Plan, Programme, Step};
 
 use serde::Serialize;

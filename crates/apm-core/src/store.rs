@@ -78,7 +78,9 @@ mod tests {
         assert!((3e6..3e7).contains(&gate.atoms()), "{} atoms", gate.atoms());
         // A needle as stiff as the mill's tools, 10 N/m, whose tip weighs as much as 10,000 atoms of carbon.
         let ringing = (10.0f64 / (1e4 * 12.0 * 1.66e-27)).sqrt() / std::f64::consts::TAU;
-        assert!(gate.atoms_per_second() < 0.25 * ringing, "{:e} atoms/s, {ringing:e} Hz", gate.atoms_per_second());
+        // What the list of gaps says.
+        assert!((gate.atoms_per_second() / 2.7e9 - 1.0).abs() < 0.02, "{:e} atoms/s", gate.atoms_per_second());
+        assert!(ringing > 10.0 * gate.atoms_per_second(), "{ringing:e} Hz");
     }
 
     /// Why it takes needles, and pressing a block against a perfect face does not do: hardly less of it would hold.
