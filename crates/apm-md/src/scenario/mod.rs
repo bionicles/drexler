@@ -15,6 +15,7 @@ pub mod etch;
 pub mod peel;
 pub mod placement;
 pub mod snap;
+pub mod stiffness;
 
 pub mod tool_run;
 

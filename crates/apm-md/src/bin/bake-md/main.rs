@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run --release --bin bake-md -- [--only NAME]... [--out DIR] [--threads N]
-//!     [--seeds N] [--snap-seeds N] [--peel-seeds N] [--etch-seeds N]
+//!     [--seeds N] [--slow-seeds N] [--snap-seeds N] [--peel-seeds N] [--etch-seeds N]
 //! ```
 //!
 //! The names are `abstract`, `place`, `snap`, `peel` and `etch`; without `--only` all are baked.
@@ -25,7 +25,7 @@ use apm_md::metadata::Metadata;
 use apm_md::scenario::etch::EtchExperiment;
 use apm_md::scenario::peel::{self, PeelExperiment, SPEEDS, Way};
 use apm_md::scenario::snap::SnapExperiment;
-use apm_md::scenario::tool_run::{ToolExperiment, ToolRun};
+use apm_md::scenario::tool_run::{SLOWER, ToolExperiment, ToolRun};
 use apm_md::scenario::{abstraction, placement};
 use apm_md::traj::Trajectory;
 
@@ -37,6 +37,7 @@ struct Options {
     only: Vec<String>,
     out: PathBuf,
     seeds: u64,
+    slow_seeds: u64,
     snap_seeds: u64,
     peel_seeds: u64,
     etch_seeds: u64,
@@ -49,6 +50,7 @@ impl Options {
             only: Vec::new(),
             out: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/assets/md"),
             seeds: 24,
+            slow_seeds: 4,
             snap_seeds: 8,
             peel_seeds: 4,
             etch_seeds: 4,
@@ -62,6 +64,7 @@ impl Options {
                 "--only" => return Err(format!("unknown experiment {value}; there are {NAMES:?}").into()),
                 "--out" => options.out = value.into(),
                 "--seeds" => options.seeds = value.parse()?,
+                "--slow-seeds" => options.slow_seeds = value.parse()?,
                 "--snap-seeds" => options.snap_seeds = value.parse()?,
                 "--peel-seeds" => options.peel_seeds = value.parse()?,
                 "--etch-seeds" => options.etch_seeds = value.parse()?,
@@ -135,18 +138,25 @@ fn perform(
     Ok((runs, chosen))
 }
 
-/// The two reactions. The second goes on where the first ends.
+/// The two reactions. The second goes on where the first successful run of the first ends.
 fn bake_tools(options: &Options) -> Result<(), Box<dyn Error>> {
     let abstract_h = abstraction::experiment();
-    let (runs, chosen) = perform(options, "abstract", &abstract_h)?;
-    if options.wants("abstract") {
+    let slab = if options.wants("abstract") {
+        let (mut runs, chosen) = perform(options, "abstract", &abstract_h)?;
         let metadata = report::abstraction(&abstract_h, &runs, chosen);
         options.save("abstract", &runs[chosen].trajectory, &metadata)?;
-    }
+        runs.swap_remove(chosen)
+    } else {
+        let mut runs = (1..=options.seeds).map(|seed| abstract_h.run(seed));
+        runs.find(|run| run.failure.is_none()).ok_or("abstract: no seed succeeded")?
+    };
     if options.wants("place") {
-        let place_c = placement::experiment(&abstract_h, &runs[chosen]);
+        let place_c = placement::experiment(&abstract_h, &slab);
         let (runs, chosen) = perform(options, "place", &place_c)?;
-        let metadata = report::placement(&place_c, &runs, chosen);
+        let plan: Vec<(f64, u64)> =
+            SLOWER.iter().flat_map(|&speed| (1..=options.slow_seeds).map(move |seed| (speed, seed))).collect();
+        let slow = options.spread(&plan, |&(speed, seed)| (speed, place_c.run_at(seed, speed)));
+        let metadata = report::placement(&place_c, &runs, &slow, chosen);
         options.save("place", &runs[chosen].trajectory, &metadata)?;
     }
     Ok(())

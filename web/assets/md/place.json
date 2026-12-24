@@ -1,6 +1,6 @@
 {
   "title": "Placing a carbon dimer on a radical site of diamond C(111)",
-  "description": "On the slab left by the abstraction, a second tool brings a C₂ group to the radical site. Its outer carbon bonds to the surface, and withdrawing the tool breaks its weaker bond to the payload. The placed group, -C≡C•, keeps one unpaired electron for the next step. Only the handle's path is prescribed.",
+  "description": "On the slab left by the abstraction, a second tool brings a C₂ group to the radical site. Its outer carbon bonds to the surface, and withdrawing the tool breaks its softer bond to the payload. The placed group, -C≡C•, keeps one unpaired electron for the next step. Only the handle's path is prescribed.",
   "potential": "REBO2 (Brenner 2002) with screened C-C range + AIREBO-type dispersion",
   "citation": "Brenner et al., J. Phys.: Condens. Matter 14, 783 (2002); environment-dependent bond range after Pastewka et al., Phys. Rev. B 78, 161402(R) (2008); dispersion: Stuart, Tutein & Harrison, J. Chem. Phys. 112, 6472 (2000); repulsive wall: O'Connor, Andzelm & Robbins, J. Chem. Phys. 142, 024903 (2015)",
   "temperature_k": 300.0,
@@ -22,34 +22,83 @@
   "events": [
     {
       "name": "payload_bonded",
-      "frame": 82
+      "frame": 81
     },
     {
       "name": "tool_released",
-      "frame": 226
+      "frame": 229
     }
   ],
-  "reaction_energy_ev": -1.117,
+  "reaction_energy_ev": -0.195,
   "reaction": "tool-C≡C• + •C(111) → tool• + •C≡C-C(111)",
-  "reaction_energy_kt": -43.2,
+  "reaction_energy_kt": -7.6,
   "surrogate_bonds": [
     {
       "atoms": [
         1054,
         1209
       ],
-      "strength": 0.6878612716763006
+      "strength": 0.94,
+      "stretch": 1.28,
+      "length": 1.896,
+      "reference": 1.54
     }
   ],
   "surrogates": [
-    "The tool's apex atom is carbon standing in for germanium. Its bond to the payload is scaled to 0.688 of a C-C bond, the ratio of the average bond enthalpies of C-Ge (238 kJ/mol) and C-C (346 kJ/mol). Bond length, mass and angular terms are still those of carbon."
+    "The tool's apex atom is carbon standing in for germanium. Its bond to the payload is a C-C bond with 0.94 of the energy, moved out to 1.896 Å and stretched by 1.28, so that it is softer and gives way at a lower force. The energy comes from published calculations of just this bond, the length from microwave spectra, the stretch from the stiffness in our own density functional calculation. The mass and the angular terms are still those of carbon."
   ],
   "caveats": [
     "Classical nuclei: no zero-point motion and no tunnelling, both of which matter for hydrogen.",
     "REBO2 cuts C-H bonds off between 1.3 and 1.8 Å, which exaggerates the force needed to pull one apart. C-C bonds use an environment-dependent range tuned to rupture at about 6.6 nN.",
     "Intermolecular repulsion is switched off for atoms with an unpaired electron, detected from coordination. This is a simplification of AIREBO's bond-order test.",
     "Frames are instantaneous snapshots, not averages, so C-H vibrations (11 fs period) are undersampled.",
-    "The tool moves at 50 m/s so that the event fits in picoseconds. Proposed machines would move at millimetres to centimetres per second, giving the bonds vastly more time to equilibrate.",
-    "The handle is positioned perfectly; the success fraction reflects thermal motion only."
+    "The tool moves at 50 m/s so that the event fits in picoseconds. Proposed machines would move at millimetres to centimetres per second. That cuts both ways: the bonds have far more time to settle, and so has every unwanted reaction. In the 24 runs the reacting atoms are within reach for only 226 ps in all, so an unwanted reaction would have shown up only if its barrier were below about 0.17 eV. Success here does not show that slow tools are free of such reactions.",
+    "The handle is positioned perfectly; the success fraction reflects thermal motion only.",
+    "The bond that forms is hardly stronger than the one that breaks: the step gives off only 0.20 eV. It goes the right way because the tool's bond gives way at a lower force, and only as long as the tool pulls. The margin depends on the breaking forces, which are calculated and have not been measured."
+  ],
+  "tip_stiffness": {
+    "method": "thermal: k_B T divided by the mean square displacement of the atom relative to the handle, per axis, in the free frames of all 24 runs; the error is from the scatter between runs. at_rest: the force on the atom when it is held 0.03 Å to either side and everything but the handle relaxes. The softness is real: for the small model tool (CH3)3C-C≡CH with its methyl groups held, density functional theory gives 9.9 N/m sideways and this potential 11.3 N/m.",
+    "atom": 1210,
+    "free_frames": 45,
+    "thermal": {
+      "sideways": {
+        "value": 5.9,
+        "error": 0.7
+      },
+      "vertical": {
+        "value": 121.4,
+        "error": 11.6
+      }
+    },
+    "recording": [
+      5.2,
+      228.3
+    ],
+    "at_rest": [
+      6.5,
+      141.1
+    ]
+  },
+  "slower": [
+    {
+      "tool_speed_m_per_s": 25.0,
+      "reliability": {
+        "criterion": "At the end, the bonds of the whole system are exactly the starting bonds minus the one meant to break plus the one meant to form.",
+        "runs": 4,
+        "successes": 4,
+        "success_fraction": 1.0,
+        "failures": []
+      }
+    },
+    {
+      "tool_speed_m_per_s": 10.0,
+      "reliability": {
+        "criterion": "At the end, the bonds of the whole system are exactly the starting bonds minus the one meant to break plus the one meant to form.",
+        "runs": 4,
+        "successes": 4,
+        "success_fraction": 1.0,
+        "failures": []
+      }
+    }
   ]
 }

@@ -330,22 +330,24 @@ impl PeelExperiment {
     }
 
     /// The same course without heat and without haste: the grip moves in steps of `step` Å and
-    /// everything else relaxes after each. The block is not lifted after the turn.
+    /// everything else relaxes after each.
     pub fn quasi_static(&self, way: Way, step: f64) -> Resistance {
         let mut potential = potential_for(&self.structure, CUTOFF);
         let mut structure = self.structure.clone();
         let start = settle(&mut structure, &mut potential);
-        let length = match way {
-            Way::Straight => LIFT,
-            Way::FromEdge => OPENING * self.width,
+        let steps = |length: f64| (length / step).round() as usize;
+        let turning = match way {
+            Way::Straight => 0,
+            Way::FromEdge => steps(OPENING * self.width),
         };
         let turn = DQuat::from_axis_angle(self.hinge.axis, step / self.width);
         let (mut travel, mut energies) = (vec![0.0], vec![0.0]);
-        for k in 1..=(length / step).round() as usize {
+        for k in 1..=turning + steps(LIFT) {
             for atom in &mut structure.atoms[self.per_block..] {
-                match way {
-                    Way::Straight => atom.position.z += step,
-                    Way::FromEdge => atom.position = self.hinge.point + turn * (atom.position - self.hinge.point),
+                if k <= turning {
+                    atom.position = self.hinge.point + turn * (atom.position - self.hinge.point);
+                } else {
+                    atom.position.z += step;
                 }
             }
             travel.push(k as f64 * step);

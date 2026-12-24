@@ -24,7 +24,7 @@ fn contact(apothem: f64) -> Structure {
 
 /// The gain from starting at an edge is that of a lever, so it is the same for every size.
 #[test]
-fn opening_from_the_edge_halves_the_force_at_any_size() {
+fn opening_from_the_edge_halves_the_force_at_any_size_but_not_the_work() {
     for apothem in [4.0, 6.5] {
         let experiment = PeelExperiment::new(contact(apothem));
         let [straight, edge] = [Way::Straight, Way::FromEdge].map(|way| experiment.quasi_static(way, 0.2));
@@ -37,8 +37,8 @@ fn opening_from_the_edge_halves_the_force_at_any_size() {
         );
         assert!((0.4..0.55).contains(&(lift / pull)));
         assert!((1.0..2.5).contains(&(pull / experiment.area())), "pressure in GPa");
-        // The far edge still sticks when the turn ends, so part of the work is yet to be done.
-        assert!((0.6..1.0).contains(&(edge.work / straight.work)));
+        // Both ways lead to the same end, so the work is the same.
+        assert!((edge.work / straight.work - 1.0).abs() < 0.03);
     }
 }
 

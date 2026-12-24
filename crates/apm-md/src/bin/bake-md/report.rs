@@ -3,13 +3,16 @@
 use std::f64::consts::PI;
 
 use apm_md::covalent::SurrogateBond;
-use apm_md::metadata::{Census, CensusEntry, Cut, Event, Failure, Metadata, Product, Pull, Reliability};
+use apm_md::metadata::{
+    Census, CensusEntry, Cut, Event, Failure, Metadata, Product, Pull, Reliability, SlowerRuns, TipStiffness,
+};
 use apm_md::molecules::Formula;
 use apm_md::potential;
 use apm_md::scenario::etch::{self, EtchExperiment, EtchRun, GAS_CARBONS, Tally};
 use apm_md::scenario::peel::{self, PeelExperiment, PeelRun, Resistance, Way};
-use apm_md::scenario::placement::GERMANIUM_SURROGATE;
+use apm_md::scenario::placement::GERMANIUM;
 use apm_md::scenario::snap::{self, RELEASE_GAP, SnapExperiment, SnapRun};
+use apm_md::scenario::stiffness::{Measured, Stiffness};
 use apm_md::scenario::tool_run::{self, TOOL_SPEED, ToolExperiment, ToolRun};
 use apm_md::scenario::{COMMON_CAVEATS, TEMPERATURE};
 use apm_md::traj::Trajectory;
@@ -68,6 +71,8 @@ impl Story<'_> {
             container_radius_angstrom: None,
             pulls: Vec::new(),
             census: None,
+            tip_stiffness: None,
+            slower: Vec::new(),
         }
     }
 }
@@ -101,11 +106,23 @@ const DISPERSION_CAVEAT: &str = "Dispersion is a sum over atom pairs with AIREBO
     8.8e-19 J, three times the 3.0e-19 J that Lifshitz theory gives, so the adhesion energy and \
     the pull are overestimated, by up to that factor.";
 
-fn speed_caveat() -> String {
+/// What a fast tool does and does not show, given the time the reacting atoms were in reach of
+/// each other over all runs.
+fn speed_caveat(experiment: &ToolExperiment, runs: usize) -> String {
+    // Attempts of a thermally activated reaction, fs⁻¹, and how many successes have to be expected
+    // for a 95 % chance to see at least one.
+    const ATTEMPTS: f64 = 0.01;
+    const EXPECTED: f64 = 3.0;
+    let time = runs as f64 * experiment.time_in_reach();
+    let barrier = BOLTZMANN * TEMPERATURE * (ATTEMPTS * time / EXPECTED).ln();
     format!(
         "The tool moves at {TOOL_SPEED} m/s so that the event fits in picoseconds. Proposed \
-         machines would move at millimetres to centimetres per second, giving the bonds vastly \
-         more time to equilibrate."
+         machines would move at millimetres to centimetres per second. That cuts both ways: the \
+         bonds have far more time to settle, and so has every unwanted reaction. In the {runs} runs \
+         the reacting atoms are within reach for only {:.0} ps in all, so an unwanted reaction \
+         would have shown up only if its barrier were below about {barrier:.2} eV. Success here \
+         does not show that slow tools are free of such reactions.",
+        time / 1000.0
     )
 }
 
@@ -113,10 +130,31 @@ fn alignment_caveat() -> String {
     "The handle is positioned perfectly; the success fraction reflects thermal motion only.".into()
 }
 
+fn tip_stiffness(experiment: &ToolExperiment, runs: &[ToolRun], chosen: usize) -> TipStiffness {
+    let tidy = |m: Measured| Measured { value: round(m.value, 1), error: round(m.error, 1) };
+    let Stiffness { sideways, vertical } = experiment.stiffness(runs);
+    TipStiffness {
+        method: format!(
+            "thermal: k_B T divided by the mean square displacement of the atom relative to the \
+             handle, per axis, in the free frames of all {} runs; the error is from the scatter \
+             between runs. at_rest: the force on the atom when it is held 0.03 Å to either side \
+             and everything but the handle relaxes. The softness is real: for the small \
+             model tool (CH3)3C-C≡CH with its methyl groups held, density functional theory gives \
+             9.9 N/m sideways and this potential 11.3 N/m.",
+            runs.len()
+        ),
+        atom: experiment.tip,
+        free_frames: experiment.free_frames(),
+        thermal: Stiffness { sideways: tidy(sideways), vertical: tidy(vertical) },
+        recording: experiment.stiffness_in(&runs[chosen]).map(|k| round(k, 1)),
+        at_rest: experiment.stiffness_at_rest().map(|k| round(k, 1)),
+    }
+}
+
 /// Metadata for the hydrogen abstraction runs.
 pub fn abstraction(experiment: &ToolExperiment, runs: &[ToolRun], chosen: usize) -> Metadata {
     let run = &runs[chosen];
-    Story {
+    let metadata = Story {
         title: "Hydrogen abstraction from diamond C(111):H",
         description: "An ethynyl radical (-C≡C•) on a diamondoid tool descends on one hydrogen \
             of a passivated diamond surface, bonds to it, and carries it away, leaving a radical \
@@ -134,19 +172,30 @@ pub fn abstraction(experiment: &ToolExperiment, runs: &[ToolRun], chosen: usize)
         reaction: "tool-C≡C• + H-C(111) → tool-C≡C-H + •C(111)",
         surrogate_bonds: Vec::new(),
         surrogates: Vec::new(),
-        caveats: vec![speed_caveat(), alignment_caveat()],
+        caveats: vec![speed_caveat(experiment, runs.len()), alignment_caveat()],
     }
-    .into_metadata()
+    .into_metadata();
+    Metadata { tip_stiffness: Some(tip_stiffness(experiment, runs, chosen)), ..metadata }
 }
 
 /// Metadata for the carbon placement runs.
-pub fn placement(experiment: &ToolExperiment, runs: &[ToolRun], chosen: usize) -> Metadata {
+pub fn placement(
+    experiment: &ToolExperiment,
+    runs: &[ToolRun],
+    slow: &[(f64, ToolRun)],
+    chosen: usize,
+) -> Metadata {
     let run = &runs[chosen];
-    Story {
+    let energy = experiment.reaction_energy(run);
+    let slower = slow.chunk_by(|(a, _), (b, _)| a == b).map(|same| SlowerRuns {
+        tool_speed_m_per_s: same[0].0,
+        reliability: reliability(BOND_CRITERION, same.iter().map(|(_, r)| (r.seed, &r.failure))),
+    });
+    let metadata = Story {
         title: "Placing a carbon dimer on a radical site of diamond C(111)",
         description: "On the slab left by the abstraction, a second tool brings a C₂ group to \
             the radical site. Its outer carbon bonds to the surface, and withdrawing the tool \
-            breaks its weaker bond to the payload. The placed group, -C≡C•, keeps one unpaired \
+            breaks its softer bond to the payload. The placed group, -C≡C•, keeps one unpaired \
             electron for the next step. Only the handle's path is prescribed."
             .into(),
         thermostat: tool_run::THERMOSTAT,
@@ -157,18 +206,32 @@ pub fn placement(experiment: &ToolExperiment, runs: &[ToolRun], chosen: usize) -
         tool_speed: Some(TOOL_SPEED),
         reliability: reliability(BOND_CRITERION, runs.iter().map(|r| (r.seed, &r.failure))),
         events: vec![("payload_bonded", run.formed), ("tool_released", run.broken)],
-        energy: experiment.reaction_energy(run),
+        energy,
         reaction: "tool-C≡C• + •C(111) → tool• + •C≡C-C(111)",
         surrogate_bonds: experiment.surrogate_bonds.clone(),
         surrogates: vec![format!(
-            "The tool's apex atom is carbon standing in for germanium. Its bond to the payload \
-             is scaled to {GERMANIUM_SURROGATE:.3} of a C-C bond, the ratio of the average bond \
-             enthalpies of C-Ge (238 kJ/mol) and C-C (346 kJ/mol). Bond length, mass and \
-             angular terms are still those of carbon."
+            "The tool's apex atom is carbon standing in for germanium. Its bond to the payload is \
+             a C-C bond with {} of the energy, moved out to {} Å and stretched by {}, so that it is \
+             softer and gives way at a lower force. The energy comes from published calculations of \
+             just this bond, the length from microwave spectra, the stretch from the stiffness in \
+             our own density functional calculation. The mass and the angular terms are still \
+             those of carbon.",
+            GERMANIUM.strength, GERMANIUM.length, GERMANIUM.stretch,
         )],
-        caveats: vec![speed_caveat(), alignment_caveat()],
+        caveats: vec![
+            speed_caveat(experiment, runs.len()),
+            alignment_caveat(),
+            format!(
+                "The bond that forms is hardly stronger than the one that breaks: the step gives off \
+                 only {:.2} eV. It goes the right way because the tool's bond gives way at a lower \
+                 force, and only as long as the tool pulls. The margin depends on the breaking \
+                 forces, which are calculated and have not been measured.",
+                -energy
+            ),
+        ],
     }
-    .into_metadata()
+    .into_metadata();
+    Metadata { tip_stiffness: Some(tip_stiffness(experiment, runs, chosen)), slower: slower.collect(), ..metadata }
 }
 
 /// Metadata for the nanoblock runs.
@@ -230,6 +293,7 @@ fn pull(way: Way, speed: f64, area: f64, runs: &[&Resistance]) -> Pull {
         speed_m_per_s: speed,
         runs: runs.len(),
         peak_nn: round(peak, 2),
+        mean_peak_nn: round(runs.iter().map(|run| run.peak().1).sum::<f64>() / runs.len() as f64, 2),
         peak_range_nn: range(|run| run.peak().1),
         // One nanonewton on a square nanometre is a gigapascal.
         peak_pressure_gpa: round(peak / area, 2),

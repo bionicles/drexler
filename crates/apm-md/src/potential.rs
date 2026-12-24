@@ -93,6 +93,7 @@ impl Potential {
     /// Replaces the set of surrogate bonds.
     pub fn set_surrogates(&mut self, surrogates: Vec<SurrogateBond>) {
         self.table.set_surrogates(surrogates);
+        self.lists.set_bond_range(self.table.longest());
     }
 
     /// Elements of the atoms, in index order.

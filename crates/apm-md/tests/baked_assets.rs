@@ -8,6 +8,7 @@ use apm_md::element::Element;
 use apm_md::metadata::Metadata;
 use apm_md::molecules::{Formula, molecules_at};
 use apm_md::scenario::etch::GAS_CARBONS;
+use apm_md::scenario::stiffness::thermal_once;
 use apm_md::structure::{Motion, Role};
 use apm_md::traj::Trajectory;
 
@@ -74,6 +75,36 @@ fn placement_leaves_the_payload_on_the_workpiece() {
     let surrogate = metadata.surrogate_bonds[0];
     assert!(surrogate.joins(broken[0].0 as usize, broken[0].1 as usize));
     assert!(!metadata.surrogates.is_empty());
+    // It is said to break when it does, and not when a C–C bond of its length would have.
+    let length = |frame: usize| {
+        let [a, b] = surrogate.atoms.map(|i| trajectory.frame(frame)[i as usize]);
+        f64::from(distance(a, b))
+    };
+    let released = event(&metadata, "tool_released");
+    assert!((length(0) - surrogate.length).abs() < 0.2);
+    assert!(surrogate.span(length(released)) > 2.65 && surrogate.span(length(released - 1)) < 2.75);
+    assert!((released + 5..trajectory.frame_count()).all(|frame| length(frame) > 4.0));
+}
+
+/// The recording must show the stiffness given for it, and that must be a likely draw from the
+/// runs that the main value was measured on.
+#[test]
+fn the_recordings_show_the_stiffness_they_claim() {
+    for name in ["abstract", "place"] {
+        let (trajectory, metadata) = load(name);
+        let tip = metadata.tip_stiffness.unwrap();
+        assert!(tip.free_frames < metadata.events[0].frame);
+        let shown = thermal_once(&trajectory, tip.atom, tip.free_frames, metadata.temperature_k);
+        let runs = metadata.reliability.unwrap().runs as f64;
+        let directions = [tip.thermal.sideways, tip.thermal.vertical];
+        for ((shown, claimed), all) in shown.into_iter().zip(tip.recording).zip(directions) {
+            println!("{name}: {shown:.1} N/m, all runs {:.1} ± {:.1} N/m", all.value, all.error);
+            assert!((shown / claimed - 1.0).abs() < 0.02);
+            // Scatter of the mean square displacement between single runs, relative to its mean.
+            let scatter = all.error / all.value * runs.sqrt();
+            assert!((all.value / shown - 1.0).abs() < 3.0 * scatter);
+        }
+    }
 }
 
 #[test]
@@ -113,6 +144,12 @@ fn blocks_part_from_the_edge_without_reacting() {
     let work = f64::from(trajectory.observables[last].handle_work);
     assert!(edge.work_range_ev[0] - 0.01 <= work && work <= edge.work_range_ev[1] + 0.01);
     assert!((0.35..0.6).contains(&(edge.peak_nn / straight.peak_nn)));
+    for pull in &metadata.pulls {
+        let [least, most] = pull.peak_range_nn;
+        assert!((least..=most).contains(&pull.mean_peak_nn));
+        // Whatever the way and the speed, the same bodies end up equally far apart.
+        assert!((pull.work_ev - edge.work_ev).abs() < 0.25);
+    }
     assert!(metadata.description.contains(&format!("{:.1} nN", straight.peak_nn)));
 }
 

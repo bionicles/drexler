@@ -57,7 +57,12 @@ fn forces_are_the_gradient_of_the_energy() {
         let (elements, positions) = distorted_cluster(&mut rng, noise);
         let mut potential = Potential::new(elements, Boundary::Open, Model::full(6.0));
         // Isobutane's central carbon and the methyl radical, 2.4 Å apart.
-        potential.set_surrogates(vec![SurrogateBond { atoms: [0, 17], strength: 0.7 }]);
+        potential.set_surrogates(vec![SurrogateBond {
+            stretch: 1.3,
+            length: 2.4,
+            reference: 1.9,
+            ..SurrogateBond::scaled([0, 17], 0.7)
+        }]);
         let error = relative_error(&mut potential, &positions);
         println!("noise {noise:.2} Å: relative error {error:.1e}");
         assert!(error < 1e-5);

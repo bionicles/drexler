@@ -183,6 +183,8 @@ impl Rows {
 #[derive(Clone, Debug)]
 pub struct NeighborLists {
     skin: f64,
+    /// Longest distance at which two atoms can be bonded, Å.
+    bond_range: f64,
     built_at: Vec<DVec3>,
     covalent: Rows,
     nonbonded: Rows,
@@ -191,7 +193,13 @@ pub struct NeighborLists {
 impl NeighborLists {
     /// Empty lists with the given skin, Å; the first [`NeighborLists::refresh`] fills them.
     pub fn new(skin: f64) -> Self {
-        Self { skin, built_at: Vec::new(), covalent: Rows::default(), nonbonded: Rows::default() }
+        Self {
+            skin,
+            bond_range: MAX_BOND_CUTOFF,
+            built_at: Vec::new(),
+            covalent: Rows::default(),
+            nonbonded: Rows::default(),
+        }
     }
 
     /// Rebuilds the lists if they may have gone stale. Non-bonded pairs are
@@ -211,7 +219,7 @@ impl NeighborLists {
         }
         let n = positions.len();
         let mut pairs = Vec::new();
-        for_each_pair(positions, boundary, MAX_BOND_CUTOFF + self.skin, |i, j| {
+        for_each_pair(positions, boundary, self.bond_range + self.skin, |i, j| {
             pairs.push((i as u32, j as u32));
             pairs.push((j as u32, i as u32));
         });
@@ -227,6 +235,13 @@ impl NeighborLists {
         self.nonbonded = Rows::from_pairs(n, &pairs);
         self.built_at.clear();
         self.built_at.extend_from_slice(positions);
+    }
+
+    /// Lists pairs up to `range` Å apart as possibly bonded. Only surrogate bonds need more than
+    /// [`MAX_BOND_CUTOFF`].
+    pub fn set_bond_range(&mut self, range: f64) {
+        self.bond_range = range;
+        self.invalidate();
     }
 
     /// Forces a rebuild at the next [`NeighborLists::refresh`].

@@ -3,6 +3,7 @@
 
 use glam::DVec3;
 
+use super::stiffness::{self, Stiffness};
 use super::{TEMPERATURE, first_lasting, potential_for, relax_structure};
 use crate::build::Tool;
 use crate::covalent::SurrogateBond;
@@ -10,7 +11,7 @@ use crate::path::{Leg, Path};
 use crate::potential::Potential;
 use crate::simulation::{Config, Simulation};
 use crate::structure::{Motion, Role, Structure};
-use crate::traj::{Observables, Trajectory, bonds};
+use crate::traj::{Observables, Trajectory, bonds_with};
 use crate::units::METRE_PER_SECOND;
 
 /// Integration time step, fs.
@@ -21,6 +22,9 @@ pub const CUTOFF: f64 = 7.0;
 
 /// Cruise speed of the handle, m/s.
 pub const TOOL_SPEED: f64 = 50.0;
+
+/// Slower speeds at which the outcome is checked, too, m/s.
+pub const SLOWER: [f64; 2] = [25.0, 10.0];
 
 /// Time between frames, fs.
 pub const FRAME_INTERVAL: f64 = 70.0;
@@ -39,6 +43,17 @@ const RESERVOIR_FRICTION: f64 = 0.005;
 
 /// Atoms this close to a held or driven atom belong to the heat reservoir, Å.
 const RESERVOIR_DEPTH: f64 = 2.2;
+
+/// Height of the tip above the target atom from which the surface leaves it alone, Å. The
+/// hydrogens of the surface are then no nearer than the distance at which dispersion is
+/// strongest.
+const FREE_HEIGHT: f64 = 4.5;
+
+/// Height of the tip above the target atom below which something can react, Å.
+const REACH: f64 = 3.5;
+
+/// Distance by which the tool is lifted to measure it on its own, Å.
+const OUT_OF_REACH: f64 = 20.0;
 
 /// Text for the metadata.
 pub const THERMOSTAT: &str = "Langevin (BAOAB). While recording, only atoms next to the anchored \
@@ -70,6 +85,8 @@ pub struct ToolExperiment {
     pub structure: Structure,
     /// Index of the first atom that arrives with the tool.
     pub tool_start: usize,
+    /// Index of the outermost atom of the tool.
+    pub tip: usize,
     /// Vertical course of the tool.
     pub approach: Approach,
     /// Bond that must form.
@@ -112,7 +129,8 @@ impl ToolExperiment {
         hanging.translate(DVec3::Z * approach.start - hanging.atoms[tip].position);
         let mut structure = slab;
         let tool_start = structure.append(&hanging);
-        let mut experiment = Self { structure, tool_start, approach, forms, breaks, surrogate_bonds };
+        let tip = tool_start + tip;
+        let mut experiment = Self { structure, tool_start, tip, approach, forms, breaks, surrogate_bonds };
         let mut potential = experiment.potential();
         relax_structure(&mut experiment.structure, &mut potential);
         experiment
@@ -124,16 +142,52 @@ impl ToolExperiment {
         potential
     }
 
-    fn path(&self) -> Path {
-        let speed = TOOL_SPEED * METRE_PER_SECOND;
+    fn path(&self, speed: f64) -> Path {
+        let speed = speed * METRE_PER_SECOND;
         let Approach { start, lowest, end } = self.approach;
         let to = |rise: f64| Leg::Move { by: DVec3::Z * rise, speed };
         Path::new(vec![to(lowest - start), Leg::Hold(DWELL), to(end - lowest)])
     }
 
+    /// Number of frames at [`TOOL_SPEED`] in which the surface does not yet hold the tip.
+    pub fn free_frames(&self) -> usize {
+        let path = self.path(TOOL_SPEED);
+        let height = |frame: &usize| self.approach.start + path.displacement(*frame as f64 * FRAME_INTERVAL).z;
+        (0..).take_while(|frame| height(frame) > FREE_HEIGHT).count()
+    }
+
+    /// Time in one run at [`TOOL_SPEED`] during which the tip is close enough to react, fs.
+    pub fn time_in_reach(&self) -> f64 {
+        let path = self.path(TOOL_SPEED);
+        let steps = (path.duration() / TIME_STEP) as usize;
+        let height = |step: usize| self.approach.start + path.displacement(step as f64 * TIME_STEP).z;
+        (0..steps).filter(|&step| height(step) < REACH).count() as f64 * TIME_STEP
+    }
+
+    /// Stiffness of the tool at its tip, measured on `runs` before the surface comes into play.
+    pub fn stiffness(&self, runs: &[ToolRun]) -> Stiffness {
+        let runs: Vec<&Trajectory> = runs.iter().map(|run| &run.trajectory).collect();
+        stiffness::thermal(&runs, self.tip, self.free_frames(), TEMPERATURE)
+    }
+
+    /// The same from a single run, sideways and vertical, N/m.
+    pub fn stiffness_in(&self, run: &ToolRun) -> [f64; 2] {
+        stiffness::thermal_once(&run.trajectory, self.tip, self.free_frames(), TEMPERATURE)
+    }
+
+    /// Sideways and vertical stiffness of the tool at its tip without heat, N/m.
+    pub fn stiffness_at_rest(&self) -> [f64; 2] {
+        let mut structure = self.structure.clone();
+        for atom in &mut structure.atoms[self.tool_start..] {
+            atom.position.z += OUT_OF_REACH;
+        }
+        stiffness::at_rest(&structure, &mut self.potential(), self.tip)
+    }
+
     /// Bonds the finished experiment should have.
     fn intended_bonds(&self) -> Vec<(u32, u32)> {
-        let mut intended = bonds(&self.structure.elements(), &self.structure.positions());
+        let positions = self.structure.positions();
+        let mut intended = bonds_with(&self.structure.elements(), &positions, &self.surrogate_bonds);
         intended.retain(|&b| b != key(self.breaks));
         intended.push(key(self.forms));
         intended.sort_unstable();
@@ -148,8 +202,13 @@ impl ToolExperiment {
         atoms.iter().map(|a| a.motion == Motion::Free && near(a.position)).collect()
     }
 
-    /// Equilibrates and then performs the experiment.
+    /// Equilibrates and then performs the experiment at [`TOOL_SPEED`].
     pub fn run(&self, seed: u64) -> ToolRun {
+        self.run_at(seed, TOOL_SPEED)
+    }
+
+    /// The same with the tool cruising at `speed` m/s, in about as many frames.
+    pub fn run_at(&self, seed: u64, speed: f64) -> ToolRun {
         let config = Config {
             time_step: TIME_STEP,
             temperature: TEMPERATURE,
@@ -166,12 +225,13 @@ impl ToolExperiment {
         bath.coupled = self.reservoir();
         bath.friction = RESERVOIR_FRICTION;
         simulation.reset_ledger();
-        let path = self.path();
-        let steps_per_frame = (FRAME_INTERVAL / TIME_STEP) as usize;
-        let frames = (path.duration() / FRAME_INTERVAL).ceil() as usize;
+        let path = self.path(speed);
+        let steps_per_frame = (FRAME_INTERVAL * TOOL_SPEED / speed / TIME_STEP) as usize;
+        let interval = steps_per_frame as f64 * TIME_STEP;
+        let frames = (path.duration() / interval).ceil() as usize;
         simulation.follow(path);
 
-        let mut trajectory = Trajectory::new(&self.structure, FRAME_INTERVAL as f32);
+        let mut trajectory = Trajectory::new(&self.structure, interval as f32);
         let reference = simulation.potential_energy().total();
         for frame in 0..=frames {
             if frame > 0 {
@@ -204,11 +264,14 @@ impl ToolExperiment {
         for ((atom, &x), &v) in last.atoms.iter_mut().zip(simulation.positions()).zip(simulation.velocities()) {
             (atom.position, atom.velocity) = (x, v);
         }
-        let bonded = |frame: usize, bond: BondPair| trajectory.bonds(frame).contains(&key(bond));
+        let bonded = |frame: usize, bond: BondPair| {
+            let positions = trajectory.structure(frame).positions();
+            bonds_with(&elements, &positions, &self.surrogate_bonds).contains(&key(bond))
+        };
         let frames = trajectory.frame_count();
         ToolRun {
             seed,
-            failure: self.compare_bonds(&bonds(&elements, &last.positions())),
+            failure: self.compare_bonds(&bonds_with(&elements, &last.positions(), &self.surrogate_bonds)),
             formed: first_lasting(frames, |f| bonded(f, self.forms)),
             broken: first_lasting(frames, |f| !bonded(f, self.breaks)),
             trajectory,

@@ -30,7 +30,7 @@ use std::ops::Range;
 use glam::DVec3;
 
 use crate::bond_table::BondTable;
-use crate::covalent::BondRange;
+use crate::covalent::{BondRange, SurrogateBond};
 use crate::element::Element;
 use crate::neighbor::{Boundary, NeighborLists};
 use crate::structure::{Atom, Motion, Role, Structure};
@@ -188,7 +188,8 @@ impl Trajectory {
         }
     }
 
-    /// Pairs of bonded atoms in one frame, as defined by [`bonds`].
+    /// Pairs of bonded atoms in one frame, as defined by [`bonds`]. A recording does not know of
+    /// surrogate bonds: these are found only as long as a C–C bond of their length would be.
     pub fn bonds(&self, frame: usize) -> Vec<(u32, u32)> {
         let positions: Vec<DVec3> = self.frame(frame).iter().map(|x| to_dvec3(*x)).collect();
         bonds(&self.elements, &positions)
@@ -295,9 +296,16 @@ impl Trajectory {
 /// Pairs of atoms that the potential regards as at least half bonded, see
 /// [`BondTable::formed`]. Takes about a millisecond for a thousand atoms.
 pub fn bonds(elements: &[Element], positions: &[DVec3]) -> Vec<(u32, u32)> {
-    let mut lists = NeighborLists::new(0.0);
-    lists.refresh(positions, Boundary::Open, None, |_, _| false);
+    bonds_with(elements, positions, &[])
+}
+
+/// The same in a system with surrogate bonds, which hold on for longer than C–C bonds.
+pub fn bonds_with(elements: &[Element], positions: &[DVec3], surrogates: &[SurrogateBond]) -> Vec<(u32, u32)> {
     let mut table = BondTable::new(elements.to_vec(), BondRange::Screened);
+    table.set_surrogates(surrogates.to_vec());
+    let mut lists = NeighborLists::new(0.0);
+    lists.set_bond_range(table.longest());
+    lists.refresh(positions, Boundary::Open, None, |_, _| false);
     table.update(positions, Boundary::Open, &lists);
     table.formed()
 }

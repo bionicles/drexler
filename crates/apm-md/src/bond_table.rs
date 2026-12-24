@@ -25,6 +25,10 @@ pub struct Bond {
     pub dw: f64,
     /// Factor on the covalent energy; 1 except for a [`SurrogateBond`].
     pub strength: f64,
+    /// Length at which the pair terms are evaluated, Å; `r` except for a [`SurrogateBond`].
+    pub span: f64,
+    /// `∂span/∂r`.
+    pub d_span: f64,
     /// Index of the same bond seen from the other end.
     pub reverse: usize,
 }
@@ -61,6 +65,8 @@ pub struct BondTable {
     elements: Vec<Element>,
     bond_range: BondRange,
     surrogates: Vec<SurrogateBond>,
+    /// Longest distance at which any two of the atoms can be bonded, Å.
+    longest: f64,
     first: Vec<usize>,
     bonds: Vec<Bond>,
     screens: Vec<Screen>,
@@ -79,6 +85,7 @@ impl BondTable {
             screens: Vec::new(),
             candidates: Vec::new(),
             surrogates: Vec::new(),
+            longest: MAX_BOND_CUTOFF,
             elements,
             bond_range,
         }
@@ -123,7 +130,7 @@ impl BondTable {
         for &atom in neighbours {
             let displacement = boundary.displacement(x, positions[atom as usize]);
             let r2 = displacement.length_squared();
-            if r2 < MAX_BOND_CUTOFF * MAX_BOND_CUTOFF {
+            if r2 < self.longest * self.longest {
                 self.candidates.push(Candidate { atom: atom as usize, displacement, r2 });
                 if r2 < FIRST_SHELL * FIRST_SHELL {
                     let last = self.candidates.len() - 1;
@@ -148,23 +155,28 @@ impl BondTable {
     fn connect(&mut self, i: usize, to: usize, displacement: DVec3) {
         let (owner, element) = (self.elements[i], self.elements[to]);
         let r2 = displacement.length_squared();
-        if r2 >= self.bond_range.longest(owner, element).powi(2) {
+        let surrogate = self.surrogates.iter().find(|s| s.joins(i, to)).copied();
+        let longest = self.bond_range.longest(owner, element);
+        let longest = surrogate.map_or(longest, |s| s.length_at(longest));
+        if r2 >= longest.powi(2) {
             return;
         }
         let r = r2.sqrt();
+        let (strength, span, d_span) =
+            surrogate.map_or((1.0, r, 1.0), |s| (s.strength, s.span(r), 1.0 / s.stretch));
         let first_screen = self.screens.len();
-        let shade = match self.bond_range.can_be_screened(owner, element, r) {
+        let shade = match self.bond_range.can_be_screened(owner, element, span) {
             true => self.screen(to, displacement, r2),
             false => Some((1.0, 0.0)),
         };
         if shade.is_none() {
             self.screens.truncate(first_screen);
-            if self.bond_range.needs_line_of_sight(owner, element, r) {
+            if self.bond_range.needs_line_of_sight(owner, element, span) {
                 return;
             }
         }
         let (shade, d_shade) = shade.unwrap_or((0.0, 0.0));
-        let reach = self.bond_range.reach(owner, element, r);
+        let reach = self.bond_range.reach(owner, element, span);
         let screenable = reach.screenable.0 * shade;
         let w = reach.free.0 + screenable;
         if w <= NEGLIGIBLE {
@@ -174,14 +186,9 @@ impl BondTable {
         for screen in &mut self.screens[first_screen..] {
             screen.gradients = screen.gradients.map(|g| g * screenable);
         }
-        let dw = reach.free.1 + reach.screenable.1 * shade + screenable * d_shade;
-        self.push(i, to, r, displacement / r, w, dw);
-    }
-
-    fn push(&mut self, i: usize, to: usize, r: f64, dir: DVec3, w: f64, dw: f64) {
-        let strength = self.surrogates.iter().find(|s| s.joins(i, to)).map_or(1.0, |s| s.strength);
-        let element = self.elements[to];
-        self.bonds.push(Bond { to, element, r, dir, w, dw, strength, reverse: usize::MAX });
+        let dw = (reach.free.1 + reach.screenable.1 * shade) * d_span + screenable * d_shade;
+        let dir = displacement / r;
+        self.bonds.push(Bond { to, element, r, dir, w, dw, strength, span, d_span, reverse: usize::MAX });
     }
 
     /// Multiplies the shades of all candidates on the bond about to be added. Returns the product
@@ -225,7 +232,14 @@ impl BondTable {
 
     /// Replaces the set of surrogate bonds.
     pub fn set_surrogates(&mut self, surrogates: Vec<SurrogateBond>) {
+        let lengths = surrogates.iter().map(|s| s.length_at(MAX_BOND_CUTOFF));
+        self.longest = lengths.fold(MAX_BOND_CUTOFF, f64::max);
         self.surrogates = surrogates;
+    }
+
+    /// Longest distance at which any two of the atoms can be bonded, Å.
+    pub fn longest(&self) -> f64 {
+        self.longest
     }
 
     /// Elements of the atoms, in index order.

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::covalent::SurrogateBond;
+use crate::scenario::stiffness::Stiffness;
 
 /// Everything a viewer needs to label a trajectory honestly.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,12 +57,45 @@ pub struct Metadata {
     /// Radius of the container around the atoms, centred on the origin, Å.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container_radius_angstrom: Option<f64>,
+    /// How firmly the tool holds its tip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_stiffness: Option<TipStiffness>,
+    /// The same experiment with a slower tool.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slower: Vec<SlowerRuns>,
     /// What it takes to pull the two parts of the system from each other.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pulls: Vec<Pull>,
     /// Which molecules there are, and when.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub census: Option<Census>,
+}
+
+/// Stiffness of the tool at its outermost atom, relative to its handle.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TipStiffness {
+    /// How it was measured.
+    pub method: String,
+    /// Index of the atom.
+    pub atom: usize,
+    /// Number of frames at the start of the recording in which the surface leaves the tip alone.
+    pub free_frames: usize,
+    /// From the thermal motion in those frames, all runs together, N/m.
+    pub thermal: Stiffness,
+    /// The same from this recording alone, sideways and vertical, N/m. One short run gives no
+    /// more than the order of magnitude.
+    pub recording: [f64; 2],
+    /// Sideways and vertical stiffness without heat, N/m.
+    pub at_rest: [f64; 2],
+}
+
+/// Outcome of repeating the experiment at another speed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SlowerRuns {
+    /// Cruise speed of the tool handle, m/s.
+    pub tool_speed_m_per_s: f64,
+    /// How often it worked.
+    pub reliability: Reliability,
 }
 
 /// A frame that does not follow from the one before.
@@ -85,8 +119,12 @@ pub struct Pull {
     pub runs: usize,
     /// Greatest pull in the mean over all runs, nN.
     pub peak_nn: f64,
-    /// Smallest and largest of the greatest pulls in the single runs, nN. These contain more
-    /// thermal noise than the mean, and noise can only raise a peak.
+    /// Mean of the greatest pulls in the single runs, nN. Averaging the curves first, as for
+    /// `peak_nn`, blurs a peak that comes a little earlier or later in each run. The noise of a
+    /// single run, on the other hand, can only raise its peak.
+    #[serde(default)]
+    pub mean_peak_nn: f64,
+    /// Smallest and largest of the greatest pulls in the single runs, nN.
     pub peak_range_nn: [f64; 2],
     /// Greatest pull divided by the area of the contact, GPa.
     pub peak_pressure_gpa: f64,

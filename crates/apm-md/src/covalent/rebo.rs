@@ -43,7 +43,7 @@ impl Rebo {
                     continue;
                 }
                 let ji = bond.reverse;
-                let pair = pair_terms(table.element(i), bond.element, bond.r);
+                let pair = pair_terms(table.element(i), bond.element, bond.span);
                 // dE/db̄
                 let slope = -bond.strength * bond.w * pair.attraction;
                 let mut half = |from, index| self.half_order.eval(table, from, index, 0.5 * slope, gradient);
@@ -54,7 +54,8 @@ impl Rebo {
                 let bare = pair.repulsion - order * pair.attraction;
                 energy += bond.strength * bond.w * bare;
                 gradient.weight[ij] += bond.strength * bare;
-                gradient.length[ij] += bond.strength * bond.w * (pair.d_repulsion - order * pair.d_attraction);
+                let d_bare = (pair.d_repulsion - order * pair.d_attraction) * bond.d_span;
+                gradient.length[ij] += bond.strength * bond.w * d_bare;
             }
         }
         energy
