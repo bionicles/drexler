@@ -330,7 +330,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "pocket-computed",
-        name: "Design a pocket that is always full and a seam that does not leak",
+        name: "Design a pocket that fills and a seam that holds",
         how: "Molecular dynamics of one pocket and one roller, with acetylene and its usual impurities.",
         kind: Computed,
         readings: &[reading("empty-pockets", 0.7), reading("stray-gas", 2.0)],
@@ -366,7 +366,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "silicon-repeated",
-        name: "Repeat the placing of carbon on silicon, in another laboratory",
+        name: "Place carbon on silicon in a second laboratory",
         how: "100 attempts in a row at places chosen beforehand, scored by people who did not do them. At least 80 have to work. Then thousands more, aimed a little off on purpose.",
         kind: Probe,
         readings: &[reading("repeatable", 0.30), reading("tolerance", 0.15), reading("tool-stiffness", 0.15)],

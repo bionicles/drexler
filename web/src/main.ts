@@ -7,6 +7,7 @@ import { find, isControl, press, write } from "./dom";
 import { clamp } from "./ease";
 import { Engine, loadFacts, NARRATION, type Facts, type Status } from "./engine";
 import { Gestures } from "./gestures";
+import { PriceList } from "./pricelist";
 import { Readouts } from "./readouts";
 import { Scrubber } from "./scrubber";
 import { RoadmapSheet } from "./sheets/roadmap";
@@ -32,6 +33,7 @@ class Page {
   private readonly clock: StoryClock;
   private readonly scrubber: Scrubber;
   private readonly captions: Captions;
+  private readonly prices: PriceList;
   private readonly readouts: Readouts;
   private readonly stage: Stage;
   private readonly gestures = new Gestures(canvas);
@@ -50,6 +52,7 @@ class Page {
       find("#caption"),
       chapters.flatMap((chapter) => chapter.lines),
     );
+    this.prices = new PriceList(facts);
     this.readouts = new Readouts(facts.paints);
     const panels = [...document.querySelectorAll<HTMLElement>(".foot, .sheet")];
     this.stage = new Stage(canvas, find("#label"), panels, () => this.scrubber.refresh());
@@ -144,6 +147,7 @@ class Page {
     const t = this.clock.tick(now);
     const status = this.draw(t, elapsed);
     this.captions.update(t);
+    this.prices.update(t, this.mode === "tour");
     if (this.mode === "tour" || this.mode === "ending") this.scrubber.update(t);
     const chapter = this.scrubber.chapterAt(t);
     if (chapter !== this.chapter) this.stage.quality.cut();

@@ -62,3 +62,19 @@
   #place { font-size: 16px; }
   #scale { margin: 2px 0; }
 }
+
+/* The price list lies over the picture while it is talked about, between the labels and the captions. */
+#prices { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 12px var(--right) 12px var(--left); padding: 12px 14px 10px; font-size: 13px; line-height: 1.35; pointer-events: auto; animation: turn 0.4s ease-out; }
+#prices[hidden] { display: none; }
+#prices h2 { font-size: 18px; margin-bottom: 8px; }
+#prices ol { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; list-style-position: inside; }
+#prices li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; border-top: 1px solid var(--line); counter-increment: price; }
+#prices li::before { content: counter(price); flex: none; width: 1.3em; color: var(--quiet); text-align: right; font-variant-numeric: tabular-nums; }
+#prices li span { flex: 1; }
+#prices b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
+#prices > p { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ink); font-weight: 500; }
+@container (min-width: 900px) {
+  #prices { align-self: center; width: min(1240px, 100% - 40px); font-size: 14px; }
+  #prices ol { columns: 2; column-gap: 34px; }
+  #prices li { break-inside: avoid; }
+}

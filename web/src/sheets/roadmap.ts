@@ -3,6 +3,7 @@
 import { make, write } from "../dom";
 import { programme, type Experiment, type Facts, type News, type Programme, type Question } from "../engine";
 import { dollars, percent, quantity, rounded } from "../format";
+import { between } from "../prices";
 import type { Sheet } from "./sheet";
 
 /** Budgets on the slider, as powers of ten of dollars. */
@@ -137,14 +138,13 @@ export class RoadmapSheet {
       button.addEventListener("click", () => this.suppose(experiment.id, news));
       return button;
     });
-    const [low, high] = experiment.cost;
     const [begin, end] = step.when.map(Math.round);
     const element = make(
       "details",
       { "data-experiment": experiment.id },
       make("summary", {}, make("span.title", {}, experiment.name), make("span.mass", {}, dollars(step.price))),
       make("p", {}, experiment.how),
-      make("p", {}, make("small", {}, `${dollars(low)} to ${dollars(high)}. Months ${begin} to ${end}. Chance of bad news: ${chance(step.bad)}.`)),
+      make("p", {}, make("small", {}, `${between(experiment.cost)}. Months ${begin} to ${end}. Chance of bad news: ${chance(step.bad)}.`)),
       ...asked.map(({ question, holds }) => belief(question, holds)),
       make("div.what-if", {}, make("small", {}, "What if it brought"), ...buttons),
     ) as HTMLDetailsElement;

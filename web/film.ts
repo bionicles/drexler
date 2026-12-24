@@ -4,8 +4,10 @@
 
 import { $ } from "bun";
 import timeline from "../narration/timeline.json";
+import init, { facts, programme } from "./pkg/apm_web.js";
 import { type Page, pages } from "./src/captions";
-import type { Line } from "./src/engine";
+import type { Facts, Line } from "./src/engine";
+import { EVERYTHING, mentioned, prices } from "./src/prices";
 
 const root = `${import.meta.dir}/..`;
 const args = new Map(process.argv.slice(2).map((arg) => arg.split("=", 2) as [string, string]));
@@ -16,9 +18,40 @@ const out = args.get("out") ?? `${root}/out/tour.mp4`;
 const tall = height > width;
 const below = args.has("workshop") ? 0 : tall ? 0.2 : 0.14;
 
+/** The price list, while it is talked about: a sheet of paper with two columns, or one in tall pictures. */
+async function priceList(time: (t: number) => string): Promise<string[]> {
+  await init({ module_or_path: Bun.file(`${import.meta.dir}/pkg/apm_web_bg.wasm`).arrayBuffer() });
+  const { experiments } = JSON.parse(facts()) as Facts;
+  const { title, items, total } = prices(JSON.parse(programme(EVERYTHING, "[]")), experiments);
+  const [begins, ends] = mentioned(timeline as unknown as Facts["timeline"]);
+  const say = (style: string, layer: number, text: string) =>
+    `Dialogue: ${layer},${time(begins - from)},${time(ends - from)},${style},,0,0,0,,{\\fad(400,300)}${text}`;
+  const columns = tall ? 1 : 2;
+  const rows = Math.ceil(items.length / columns);
+  const [left, top, right] = [width * 0.03, height * 0.12, width * 0.97];
+  const step = (height * (1 - below) * 0.97 - top) / (rows + 3.4);
+  const wide = (right - left) / columns;
+  const at = (x: number, y: number, side: 4 | 6) => `{\\an${side}\\pos(${Math.round(x)},${Math.round(y)})}`;
+  const bottom = top + step * (rows + 3.4);
+  const sheet = `{\\pos(0,0)\\p1}m ${[left, top].map(Math.round).join(" ")} l ${[right, top, right, bottom, left, bottom].map(Math.round).join(" ")}`;
+  const lines = items.flatMap(({ name, cost }, index) => {
+    const x = left + wide * Math.floor(index / rows);
+    const y = top + step * (2.2 + (index % rows));
+    return [
+      say("Quiet", 2, at(x + step * 1.1, y, 6) + (index + 1)),
+      say("Item", 2, at(x + step * 1.4, y, 4) + name),
+      say("Item", 2, at(x + wide - step * 0.6, y, 6) + cost),
+    ];
+  });
+  const heading = say("Head", 2, at(left + step * 0.6, top + step, 4) + title);
+  const sum = say("Head", 2, at(right - step * 0.6, bottom - step * 0.8, 6) + total);
+  return [say("Sheet", 1, sheet), heading, ...lines, sum];
+}
+
 /** Captions in the Advanced SubStation format. Words are pale until they are spoken. */
-function subtitles(): string {
+async function subtitles(): Promise<string> {
   const letter = Math.round(tall ? width * 0.052 : height * 0.04);
+  const small = tall ? width * 0.019 : height * 0.0222;
   const [ink, pale, paper] = args.get("dark") === "1" ? ["ECE5D9", "8C8A88", "1D2024"] : ["2B2F36", "9A978F", "F1EADC"];
   // Colours are written blue first.
   const colour = (rgb: string) => `&H00${rgb.slice(4)}${rgb.slice(2, 4)}${rgb.slice(0, 2)}`;
@@ -44,15 +77,19 @@ WrapStyle: 0
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
 Style: Said,DejaVu Serif,${letter},${colour(ink)},${colour(pale)},${colour(paper)},${colour(paper)},0,1,${letter * 0.14},0,2,${width * 0.08},${width * 0.08},${Math.round(height * below * 0.3)}
+Style: Sheet,DejaVu Sans,20,&H10${colour(paper).slice(4)},&H00000000,${colour(pale)},&H00000000,0,1,1.5,0,7,0,0,0
+Style: Head,DejaVu Serif,${small * 1.25},${colour(ink)},${colour(ink)},${colour(paper)},&H00000000,0,1,0,0,7,0,0,0
+Style: Item,DejaVu Sans,${small},${colour(ink)},${colour(ink)},${colour(paper)},&H00000000,0,1,0,0,7,0,0,0
+Style: Quiet,DejaVu Sans,${small},${colour(pale)},${colour(pale)},${colour(paper)},&H00000000,0,1,0,0,7,0,0,0
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-${visible.map((page) => event(page, shown.indexOf(page))).join("\n")}
+${[...(await priceList(time)), ...visible.map((page) => event(page, shown.indexOf(page)))].join("\n")}
 `;
 }
 
 const captions = `${root}/out/captions.ass`;
-await Bun.write(captions, subtitles());
+await Bun.write(captions, await subtitles());
 await $`cargo build -q --release -p apm-tools --bin film`.cwd(root);
 
 const passed = [...args].filter(([key]) => key !== "out").map(([key, value]) => `${key}=${value}`);
