@@ -95,6 +95,10 @@ The chance is Laplace's rule: one more success than we saw, out of two more trie
 certainty. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
 month of work, and nothing more.
 
+**The trials on the ridged face are being repeated.** They use a small piece of diamond, closed with hydrogen at its rim. In
+the first set, pairs of these hydrogens were squeezed into one place, some of them close to where the carbon lands. So the
+numbers above are provisional.
+
 Freitas and Merkle published a whole set of tools in 2008, with 65 reactions calculated one by one. We have not put it
 through this test. It would be the obvious next one.
 ",

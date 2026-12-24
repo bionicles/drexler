@@ -9,7 +9,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     units, layers       size of the cluster
     cover=1             hydrogen on the face too, except in the places in use
     at=m, laid=m,m      the pair to lay, and those already there
-    wall=1              a finished row beside this one
+    wall=1, wall=2      a finished row beside this one, or one on both sides
     md=1                run it: down, rest, up. Without it, only relax the start
     lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
     speed, dwell        of the tool, Å/ps and ps
@@ -62,55 +62,55 @@ assert np.allclose(np.linalg.norm(np.diff(chain, axis=0), axis=1), BOND), "neigh
 start = int(np.argmin(np.abs(chain[:, 0])))
 pair_sites = lambda m: chain[start + 2 * m : start + 2 * m + 2]
 centre = pair_sites(0).mean(axis=0)
-walls = int(num("wall", 0))
+walls = [A, -A][: int(num("wall", 0))]
 
 units, layers = num("units", 4), int(num("layers", 3))
 half = units * STEP / 2
-wide = [A * 0.80, A * 0.55, A * 0.80, A * 0.55]
+# The surface is four rows wide, so that a finished row fits on both sides of the new one. Below, the cluster narrows along
+# the facets (111), and it ends at (110): there, no two cut bonds point to the same missing atom, where two hydrogens
+# would share one place.
 inside = np.zeros(len(sites), bool)
 for k in range(layers):
-    y = sites[:, 1] - centre[1]
-    inside |= (layer == -k) & (np.abs(sites[:, 0] - centre[0]) < half - 0.3 * k) & (-wide[k] < y) & (y < wide[k] + walls * A)
-while True:  # nothing may hang by one bond
-    bonds = close(sites[inside], sites[inside], BOND + 0.1).sum(1) - 1
-    if (bonds > 1).all():
-        break
-    inside[np.flatnonzero(inside)[bonds < 2]] = False
+    y = np.abs(sites[:, 1] - centre[1])
+    inside |= (layer == -k) & (np.abs(sites[:, 0] - centre[0]) < half) & (y < (1.70 - 0.5 * k) * A)
+touching = lambda: close(sites, sites[inside], BOND + 0.1).sum(1) - inside
+while (loose := inside & (touching() < 2)).any():  # nothing may hang by one bond
+    inside &= ~loose
+shared = ~inside & (layer <= 0) & (touching() > 1)
+assert not shared.any(), f"{shared.sum()} missing atoms touch two others"
 body = sites[inside]
 atoms, x, role = ["C"] * len(body), list(body), ["held" if z < (1.5 - layers) * RISE else "free" for z in body[:, 2]]
 bonds = close(body, body, BOND + 0.1).sum(1) - 1
+
+# What stands on the surface: pairs laid before, and finished rows, as far as there is diamond under them.
 laid = [int(m) for m in key["laid"].split(",")] if key.get("laid") else []
-# Covered: the face carries hydrogen except where a pair stands or is to stand.
-used = np.concatenate([pair_sites(m) for m in laid + [int(num("at", 0))]])
-opened = close(body, used, BOND + 0.1).any(1) | ("cover" not in key)
-for p, n, bare in zip(body, bonds, opened):
+rows = [chain + [0, shift, 0] for shift in walls]
+rows = [row[close(row, body, BOND + 0.1).any(1)] for row in rows]
+standing = np.concatenate([np.zeros((0, 3)), *map(pair_sites, laid), *rows])
+taken = lambda q: len(standing) > 0 and close(standing, q[None], 0.1).any()
+# Hydrogen closes all bonds that were cut. On the surface, only a covered face has it, except under what stands there and
+# under the pair to come.
+goal = close(body, pair_sites(int(num("at", 0))), BOND + 0.1).any(1)
+for p, n, is_goal in zip(body, bonds, goal):
     for q in sites[(~inside) & close(sites, p[None], BOND + 0.1)[:, 0]]:
         up = q[2] > p[2] + 0.1 and p[2] > -0.1
-        if up and n > 2 and bare:
+        if up and (taken(q) or is_goal or (n > 2 and "cover" not in key)):
             continue
         atoms.append("H")
         x.append(p + (q - p) * CAP["C"] / BOND)
         role.append("free" if up else "held")
 # An odd electron would sit somewhere on the face: close one place at the far rim.
 if "cover" not in key and sum(NUMBER[a] for a in atoms) % 2:
-    face = [i for i, (p, n) in enumerate(zip(body, bonds)) if abs(p[2]) < 0.1 and n > 2]
+    above = lambda p: next(q for q in sites[close(sites, p[None], BOND + 0.1)[:, 0]] if q[2] > 0.1)
+    face = [i for i, n in enumerate(bonds) if abs(body[i][2]) < 0.1 and n > 2 and not goal[i] and not taken(above(body[i]))]
     far = max(face, key=lambda i: np.linalg.norm(body[i][:2] - centre[:2]))
-    q = next(q for q in sites[close(sites, body[far][None], BOND + 0.1)[:, 0]] if q[2] > 0.1)
-    atoms.append("H"), x.append(body[far] + (q - body[far]) * CAP["C"] / BOND), role.append("free")
-for m in laid:
-    for p in pair_sites(m):
-        atoms.append("C"), x.append(p), role.append("free")
-if walls:
-    row = chain + [0, A, 0]
-    # Every atom of the row stands on one that has a bond to spare: those at the rim are closed with hydrogen.
-    stands = close(row, body[bonds > 2], BOND + 0.1).any(1)
-    row = [p for p, on in zip(row, stands) if on]
-    assert np.allclose(np.linalg.norm(np.diff(row, axis=0), axis=1), BOND), "the row has no gaps"
-    for p in row:
-        atoms.append("C"), x.append(p), role.append("free")
-    for p in (row[0] - (row[1] - row[0]) * [1, -1, 0], row[-1] + (row[-1] - row[-2]) * [1, -1, 0]):  # its two ends
-        end = min(row, key=lambda q: np.linalg.norm(q - p))
-        atoms.append("H"), x.append(end + (p - end) * CAP["C"] / BOND), role.append("free")
+    atoms.append("H"), x.append(body[far] + (above(body[far]) - body[far]) * CAP["C"] / BOND), role.append("free")
+for p in standing:
+    atoms.append("C"), x.append(p), role.append("free")
+for row in rows:
+    for end, inner in ((row[0], row[1]), (row[-1], row[-2])):
+        away = (end - inner) * [1, -1, 0]
+        atoms.append("H"), x.append(end + away * CAP["C"] / BOND), role.append("free")
 surface = len(atoms)
 
 # The tip: the holding atoms, two shells of what is behind them, and hydrogen beyond.
