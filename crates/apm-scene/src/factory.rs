@@ -181,6 +181,26 @@ impl Eye {
             .into_iter()
             .all(|outward| outward.dot(center) + outward.dot(sweep).min(0.0) < outward.abs().dot(half))
     }
+    /// The same for a box that is very long along x. Only the part of it that is not off to the side is looked at: the
+    /// whole of it would seem to be in view nearly always.
+    fn sees_long_box(&self, center: Vec3, half: Vec3) -> bool {
+        let [left, right] = self.reach([center.z + half.z, center.z - half.z]);
+        let (from, to) = ((center.x - half.x).max(left), (center.x + half.x).min(right));
+        from < to && self.sees_box(center.with_x(0.5 * (from + to)), half.with_x(0.5 * (to - from)))
+    }
+    /// From where to where the picture reaches, from left to right, between two depths: infinitely far where a side of it
+    /// runs along with x.
+    fn reach(&self, depths: [f32; 2]) -> [f32; 2] {
+        let across = self.corners().map(|ray| {
+            depths.map(|z| match (z < 0.0, ray.z < -1e-3) {
+                (true, true) => ray.x * z / ray.z,
+                (true, false) => ray.x.signum() * f32::INFINITY,
+                (false, _) => 0.0,
+            })
+        });
+        let furthest = |pick: fn(f32, f32) -> f32| across.iter().flatten().copied().fold(0.0, pick);
+        [furthest(f32::min), furthest(f32::max)]
+    }
     /// Directions towards the corners of the picture.
     fn corners(&self) -> [Vec3; 4] {
         let Vec2 { x, y } = self.tan_half;
@@ -1120,7 +1140,7 @@ impl<'w> Painter<'w> {
             // However flat it is, what is behind it goes on to the same wall.
             let far_end = 0.5 - (0.5 - self.far_end(stage + 1)) / feeder.stretch;
             let (center, half) = feeder.bounds(far_end);
-            if self.eye.sees_box(center, half) {
+            if self.eye.sees_long_box(center, half) {
                 let inner = factory.feeder(hatch, cycles);
                 self.chamber(stage + 1, feeder, haze, inner, &|cycle| {
                     factory.feeder_work(hatch, work, cycle, place.mirrored)
@@ -1135,6 +1155,12 @@ impl<'w> Painter<'w> {
         /// Thickness of a floor, and how far it stands out.
         const FLOOR: Vec2 = Vec2::new(0.024, 0.004);
         let Some([wall, mills]) = self.wall else { return };
+        // The wall may be very far away. What is so far outside the picture that not even its shadow falls into it is left
+        // out: there are hundreds of these, one behind another.
+        let ends = [0.5, -0.5].map(|side| chamber.at.z + side * DEPTH * chamber.scale);
+        let [left, right] = self.eye.reach(ends);
+        let spare = self.eye.shade.length() + chamber.scale;
+        let wall = wall.clamp(left - spare, right + spare);
         let from = chamber.point(Vec3::X * (0.5 - depth));
         let onwards = if chamber.mirrored { -1.0 } else { 1.0 };
         let size = Vec3::new((from.x - wall) * onwards, HEIGHT * chamber.scale, DEPTH * chamber.scale);

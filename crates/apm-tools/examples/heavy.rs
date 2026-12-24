@@ -1,4 +1,4 @@
-//! Lists what is heaviest to draw at some moments of the tour: `heavy t=150,180 [size=1440x900] [top=6]`.
+//! Lists what is heaviest to draw at some moments of the tour: `heavy t=150,180 [size=1440x900] [density=1] [effort=1] [top=6]`.
 use std::time::Instant;
 
 use apm_scene::{
@@ -10,7 +10,8 @@ use apm_tools::{Args, load_library};
 
 fn main() {
     let args = Args::read();
-    let view = Viewport::new(args.size("1440x900"), args.number("density", 1.0), [0.0, 0.0], 1.0);
+    let view =
+        Viewport::new(args.size("1440x900"), args.number("density", 1.0), [0.0, 0.0], args.number("effort", 1.0));
     let library = load_library();
     let director = Director::new(library.kits.clone());
     let mut frame = Frame::default();

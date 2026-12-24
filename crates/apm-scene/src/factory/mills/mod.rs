@@ -99,7 +99,7 @@ const LOOSE: f32 = 0.0050;
 /// Below so many pixels a nanometre, parts are drawn as solids: nobody could tell their atoms apart.
 const ATOMS_FROM: f32 = 7.0;
 /// Below the first of these, those solids are rough ones, and below the second hardly more than bars.
-const ROUGH_BELOW: [f32; 2] = [3.2, 1.6];
+const ROUGH_BELOW: [f32; 2] = [3.2, 2.2];
 /// Between these, molecules grow from nothing to their full size. Below, there are none.
 const MOLECULES_FROM: [f32; 2] = [4.0, 7.0];
 /// How many bays to the left of the eye a mill begins to fade into haze, and how many away it is lost.
@@ -332,7 +332,7 @@ impl<'w> Painter<'w> {
         for hatch in (0..super::RATIO).map(|row| row * super::RATIO + super::RATIO - 1) {
             let feeder = place.feeder(hatch);
             let (center, half) = feeder.bounds(self.far_end(stage + 1));
-            if !self.eye.sees_box(center, half) {
+            if !self.eye.sees_long_box(center, half) {
                 continue;
             }
             // The feeder itself is lost in haze, as it is at first when one comes nearer.
@@ -376,7 +376,7 @@ impl<'w> Painter<'w> {
     fn sees_mill(&self, row: &Row) -> bool {
         let half = 0.5 * Vec3::new(1.0 - BEGINNING / BAY, HEIGHT, DEPTH);
         let center = Vec3::X * (0.5 - half.x);
-        self.eye.sees_box(row.bay.point(center), half * row.bay.axes().abs())
+        self.eye.sees_long_box(row.bay.point(center), half * row.bay.axes().abs())
     }
 
     /// How far things at `x` in a mill have dissolved into haze, if there is anything left of them.
@@ -392,18 +392,10 @@ impl<'w> Painter<'w> {
     /// The stretch of a mill that can be seen, nm. If that is none of it, the end that is nearest to the picture.
     fn in_view(&self, row: &Row) -> [f32; 2] {
         let Place { at, scale, .. } = row.bay;
-        // Where the corners of the picture meet the front of the bay and its back.
-        let ends = [0.5, -0.5].map(|side| at.z + side * scale * DEPTH);
-        let across = self.eye.corners().map(|ray| {
-            ends.map(|z| match (z < 0.0, ray.z < -1e-3) {
-                (true, true) => ray.x * z / ray.z,
-                (true, false) => ray.x.signum() * f32::INFINITY,
-                (false, _) => 0.0,
-            })
-        });
-        let reach = |pick: fn(f32, f32) -> f32| across.iter().flatten().copied().fold(0.0, pick);
+        // At the front of the bay, and at its back.
+        let reach = self.eye.reach([0.5, -0.5].map(|side| at.z + side * scale * DEPTH));
         let place = |x: f32| (x - at.x) / row.bay.axes().x * BAY;
-        let ends = [place(reach(f32::min)), place(reach(f32::max))];
+        let ends = reach.map(place);
         [ends[0].min(ends[1]), ends[0].max(ends[1])].map(|x| x.clamp(BEGINNING, HANDED_ON))
     }
 

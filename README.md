@@ -48,17 +48,19 @@ book's claims by number: C1 to C46 in [our paraphrase of the chapter](docs/sourc
 
 ## How fast it is
 
-Measured in Chrome 159 on Windows, at ten moments of the tour that cover every kind of scene:
+Measured in Chrome 159 on Windows, at eighteen moments of the tour that cover every kind of scene, while other programs
+were running:
 
 | | Slowest scene | Fastest scene |
 |---|---|---|
-| RTX 4090, 3840 × 2160, uncapped | 342 frames a second | 1,428 |
-| RTX 4090, 2560 × 1440, uncapped | 326 | 1,613 |
-| Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz, six moments | 56, with one dip to 45 while it adapted | 57 |
+| RTX 4090, 3840 × 2160, uncapped | 227 frames a second | 1,048 |
+| RTX 4090, 2560 × 1440, uncapped | 218 | 1,109 |
+| Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz | 33 | 57 |
 
-These numbers are from before the last round of changes to how the factory is drawn, which left the amount to draw
-about the same. The page draws less finely on slow devices, and leaves out the smallest things. It has not been measured on a real
-phone, or in Safari or Firefox, yet. Repeat it with `cd web && bun run e2e speed`.
+The slowest are the flights along the belt of a mill, with thousands of drums in view. On the built-in graphics, 8 of
+the 18 moments ran below 50 frames a second. The page draws less finely on slow devices, and leaves out the smallest
+things. It has not been measured on a real phone, or in Safari or Firefox, yet. Repeat it with
+`cd web && bun run e2e speed`, or add `card=weak pace=screen` for the slower graphics card.
 
 ## Run it
 
