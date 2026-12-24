@@ -83,6 +83,8 @@ const CAUGHT: f32 = 0.70 * PI;
 const HELD: f32 = (CAUGHT + 0.5 * PI) / STEP;
 /// Beats that a molecule takes from the stream to a pocket.
 const SETTLING: f32 = 2.5;
+/// How far before the axis of its roller that begins, nm.
+const ASIDE: f32 = 4.5;
 /// Beats from roller to block: half a turn of the drum.
 const CARRIED: f32 = TIPS as f32 / 2.0;
 /// Angle from one tool to the next.
@@ -775,8 +777,10 @@ impl<'w> Painter<'w> {
         for tool in 0..TIPS as i64 {
             // Beats since it met the block. The tools on the other half of the drum have yet to meet it.
             let ago = since + tool as f32;
-            let age = if ago < CARRIED { ago } else { ago - TIPS as f32 };
-            let (tag, count) = (number + 97 * (met - tool).rem_euclid(TIPS as i64) as u32, met - tool);
+            // Numbered in the order in which they meet it, so that tools at work at the same time have numbers in a row.
+            let (age, count) =
+                if ago < CARRIED { (ago, met - tool) } else { (ago - TIPS as f32, met - tool + TIPS as i64) };
+            let tag = number + 97 * count.rem_euclid(TIPS as i64) as u32;
             let pose = tool_at(age * STEP);
             for (row, z) in rows().enumerate().filter(|(row, _)| as_atoms(*row)) {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
@@ -907,11 +911,7 @@ impl<'w> Painter<'w> {
             let x = placer(pair);
             // Tools are at the top of their drum half a beat after others meet the block.
             let (met, since) = mill.meets(x - 0.5 * PITCH);
-            // Beats until those are taken from their pocket that are there now.
-            let left = |spot: f32| HELD + SETTLING + arrival(x) - arrival(spot.min(x));
-            let first = if to > x - 0.5 * PAIR { 0 } else { left(to) as i64 - 1 };
-            let last = left(from.min(x)).ceil() as i64 + 1;
-            for (n, row) in (first..=last).flat_map(|n| (0..ROWS as i64).map(move |row| (n, row))) {
+            for (n, row) in on_their_way(x, from, to).flat_map(|n| (0..ROWS as i64).map(move |row| (n, row))) {
                 let (seed, since) = (seed(met + 1 + n, row, pair), since - 1.0 - n as f32);
                 let ago = -since - HELD;
                 if ago < SETTLING || self.eye.sees(mill.point(in_stream(x, ago, seed)), radius) {
@@ -1074,10 +1074,18 @@ fn seed(tool: i64, row: i64, pair: usize) -> u32 {
     (tool * 101 + row * 7 + pair as i64 * 13).rem_euclid(1 << 20) as u32
 }
 
+/// Which molecules for the roller at `x` can be between two places along the duct: 0 is the next to be taken from its
+/// pocket, and one follows each beat.
+fn on_their_way(x: f32, from: f32, to: f32) -> std::ops::RangeInclusive<i64> {
+    let left = |spot: f32| HELD + SETTLING + arrival(x - ASIDE) - arrival(spot.min(x - ASIDE));
+    let first = if to > x - 0.5 * PAIR { 0 } else { left(to) as i64 - 1 };
+    first..=left(from).ceil() as i64 + 1
+}
+
 /// About where a molecule is in the stream, `ago` beats before a pocket of the roller at `x` takes it: first in front of
 /// the rollers or behind them, and between two of them anywhere.
 fn in_stream(x: f32, ago: f32, seed: u32) -> Vec3 {
-    let x = reached(arrival(x - 4.5) - (ago - SETTLING).max(0.0) + (SETTLING - ago).max(0.0) * 0.4);
+    let x = reached(arrival(x - ASIDE) - (ago - SETTLING).max(0.0) + (SETTLING - ago).max(0.0) * 0.4);
     let nearest = FIRST + PAIR * ((x - FIRST) / PAIR).round().max(0.0);
     let open = smoother(((x - nearest).abs() - 3.0) / 8.0);
     let side = if noise(seed, 1) < 0.5 { -1.0 } else { 1.0 };
@@ -1152,6 +1160,23 @@ mod tests {
             let done = (LAYERS - 1 - pair) as f32 * LAYER;
             let top = belt(placer(pair)).0 + done;
             assert!((top - (WORK - LAYER)).abs() < 0.02, "drum {pair}: {top} instead of {}", WORK - LAYER);
+        }
+    }
+
+    #[test]
+    fn no_molecule_is_missing_from_the_picture() {
+        for x in (0..LAYERS).step_by(9).map(placer) {
+            for (from, to) in [(-40.0, 0.0), (-3.0, 30.0), (-200.0, -60.0)].map(|(a, b)| (x + a, x + b)) {
+                let drawn = on_their_way(x, from, to);
+                for (n, since) in (0..2000).flat_map(|n| [0.0, 0.5, 0.999].map(|since| (n, since))) {
+                    let ago = 1.0 + n as f32 - since - HELD;
+                    let is_there = ago >= 0.0 && (from..to).contains(&in_stream(x, ago, 0).x);
+                    assert!(
+                        !is_there || drawn.contains(&n),
+                        "{n} for {x} is between {from} and {to}, not in {drawn:?}"
+                    );
+                }
+            }
         }
     }
 

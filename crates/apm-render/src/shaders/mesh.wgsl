@@ -46,8 +46,9 @@ fn vertex(
   out.normal = (G.view_from_world * vec4f(turn(i, normal.xyz), 0.0)).xyz;
   out.local = shape / info.half;
   let m = axes(i);
-  // Measured from a corner: blocks grow at the other end, and their atoms must stay where they are.
-  out.nanometres = (shape - info.half) * vec3f(length(m[0]), length(m[1]), length(m[2])) * G.grain.x;
+  // Measured from the corner where a block begins: it grows at the other end, and upwards, and its atoms must stay where
+  // they are.
+  out.nanometres = (shape - info.half * vec3f(1.0, -1.0, 1.0)) * vec3f(length(m[0]), length(m[1]), length(m[2])) * G.grain.x;
   out.length = 2.0 * info.half.x * length(m[0]) * G.grain.x;
   out.local_normal = normal.xyz;
   out.instance = index;

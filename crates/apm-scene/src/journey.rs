@@ -95,11 +95,9 @@ impl Look {
     pub fn travel(&self, other: &Self, t: f64) -> Self {
         let half = (self.half.map(f64::ln).lerp(other.half.map(f64::ln), t)).map(f64::exp);
         let ratio = other.half.x / self.half.x;
-        let done = if (ratio.ln() * t).abs() < 1e-3 || (ratio - 1.0).abs() < 1e-3 {
-            t
-        } else {
-            (ratio.powf(t) - 1.0) / (ratio - 1.0)
-        };
+        // (ratio^t - 1) / (ratio - 1), also where both are close to nothing.
+        let growth = ratio.ln();
+        let done = if growth.abs() < 1e-9 { t } else { (growth * t).exp_m1() / growth.exp_m1() };
         let mix = |a: [f32; 2], b: [f32; 2]| [0, 1].map(|n| a[n] + (b[n] - a[n]) * t as f32);
         Self {
             center: self.center + (other.center - self.center) * done,
@@ -242,6 +240,18 @@ mod tests {
             let look = far.travel(&near, f64::from(step) / 100.0);
             let off = ((goal - look.center) / look.half.x).length();
             assert!(off <= start + 1e-6, "{off} at step {step}");
+        }
+    }
+
+    #[test]
+    fn a_zoom_starts_without_a_jerk() {
+        let from = Look::in_mill(&SHOT, STAGES);
+        let to = Look { center: from.center + DVec3::X, half: 0.1 * from.half, ..from };
+        let gone = |t: f64| from.travel(&to, t).center.x - from.center.x;
+        // Twice as long takes it twice as far, however short a time that is.
+        for t in (3..18).map(|n| 0.5f64.powi(n + 4)) {
+            let ratio = gone(2.0 * t) / gone(t);
+            assert!((ratio - 2.0).abs() < 0.05, "from {t} to twice that, it goes {ratio} times as far");
         }
     }
 }
