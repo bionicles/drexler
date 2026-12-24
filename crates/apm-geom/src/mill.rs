@@ -31,10 +31,12 @@ pub const TIPS: usize = 7;
 pub const ROWS: usize = 6;
 /// From one row of tools to the next: nine rows of atoms.
 pub const ROW: f32 = 9.0 * DIAMOND * 0.707_106_77;
-/// Tools that pass while one block does.
+/// Tools that pass while one block does, and the gap behind it.
 pub const TIPS_PER_BLOCK: usize = 15;
-/// From one tool to the next along the block: ten rows of atoms, to within a third of a percent.
-pub const PITCH: f32 = BAY * (3.9 / 6.4 + 0.05) / TIPS_PER_BLOCK as f32;
+/// From one tool to the next along the block: ten rows of atoms.
+pub const PITCH: f32 = 5.0 * DIAMOND * 1.224_744_9;
+/// Steps that a layer takes: a drum of tools for each.
+pub const STEPS: usize = 434;
 /// Radius at which the ends of a drum's tools move just as fast as the block.
 pub const DRUM: f32 = TIPS as f32 * PITCH / std::f32::consts::TAU;
 /// Distance of the centre of a bound molecule from the axis of its roller.
@@ -133,10 +135,16 @@ pub const ROTORS: [f32; 3] = [13.0, 3.5, -6.0];
 
 /// The floor of the duct for the gas: its middle, and half its thickness.
 pub const DUCT: [f32; 2] = [6.75, 0.4];
+/// The same for the floor of the sorting chambers. The belt passes below.
+pub const PASSAGE: [f32; 2] = [1.9, 0.2];
+/// How high the axes of the sorting rotors are.
+pub const AXES: f32 = 7.0;
 
-/// The wall between two sorting chambers, up to the duct above them, with round openings that the rotors nearly fill.
+/// The wall between two sorting chambers, measured from the axes of its rotors, with round openings that they nearly
+/// fill.
 pub fn bulkhead() -> Vec<(Shape, Paint)> {
-    let slab = Shape::span(v(-1.5, -TALL, -DEEP + 0.4), v(1.5, DUCT[0] - DUCT[1], ROTORS[0] + 1.05), 0.0);
+    let (low, high) = (PASSAGE[0] + PASSAGE[1] - AXES, TALL - AXES);
+    let slab = Shape::span(v(-1.5, low, -DEEP + 0.4), v(1.5, high, ROTORS[0] + 1.05), 0.0);
     let openings = ROTORS.map(|z| Shape::rod(Vec3::Z, ROTOR + 0.42, 1.32, 0.0).at(Vec3::Z * z));
     vec![(slab.minus(Shape::union(openings)), Paint::Ivory)]
 }

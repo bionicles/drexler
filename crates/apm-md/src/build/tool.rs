@@ -65,4 +65,13 @@ impl Tool {
         }
         Self { structure, apex, inner, tip: inner + 1 }
     }
+
+    /// The same cone with a hydrogen at its apex instead of C₂.
+    pub fn with_hydrogen() -> Self {
+        let mut tool = Self::new();
+        tool.structure.atoms.truncate(tool.inner);
+        let below = dvec3(0.0, 0.0, -CH_BOND);
+        tool.structure.atoms.push(Atom::at_rest(Element::H, Role::Tool, below));
+        Self { tip: tool.inner, ..tool }
+    }
 }

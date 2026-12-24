@@ -1,16 +1,20 @@
 //! The shipped trajectories must show what their metadata claims.
 #![cfg(feature = "bake")]
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
+use apm_md::build::{PLACES, Place};
 use apm_md::element::Element;
 use apm_md::metadata::Metadata;
 use apm_md::molecules::{Formula, molecules_at};
 use apm_md::scenario::etch::GAS_CARBONS;
+use apm_md::scenario::layer;
+use apm_md::scenario::layer::record::indices;
 use apm_md::scenario::stiffness::thermal_once;
 use apm_md::structure::{Motion, Role};
-use apm_md::traj::Trajectory;
+use apm_md::traj::{Trajectory, bonds_with};
 
 fn load(name: &str) -> (Trajectory, Metadata) {
     let stem = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/assets/md").join(name);
@@ -253,4 +257,122 @@ fn a_live_simulation_can_continue_from_a_frame() {
     let mut simulation = Simulation::from_trajectory_frame(&trajectory, middle, config);
     simulation.step(200);
     assert!(simulation.temperature() < 600.0);
+}
+
+/// Bonds in one frame of the layer, across the edges of the cell as well, between atoms that are
+/// there. An atom is given by its kind and place, hydrogen by its number. Pairs of old surface
+/// atoms are left out: whether they are bonded depends on the atoms below, which are not recorded.
+fn layer_bonds(trajectory: &Trajectory, metadata: &Metadata, frame: usize) -> BTreeSet<[(String, [usize; 2]); 2]> {
+    let atoms = &metadata.layer.as_ref().unwrap().atoms;
+    let there: Vec<usize> =
+        (0..atoms.len()).filter(|&i| (atoms[i].first..=atoms[i].last).contains(&frame)).collect();
+    let positions = trajectory.structure(frame).positions();
+    let elements: Vec<Element> = there.iter().map(|&i| trajectory.elements[i]).collect();
+    let positions: Vec<_> = there.iter().map(|&i| positions[i]).collect();
+    let name = |k: u32| {
+        let i = there[k as usize];
+        (atoms[i].kind.clone(), if atoms[i].kind == "H" { [i, 0] } else { atoms[i].place })
+    };
+    let sorted = |(i, j)| {
+        let mut ends = [name(i), name(j)];
+        // Hydrogen last.
+        ends.sort_by_key(|end| (end.0 == "H", end.clone()));
+        ends
+    };
+    let bonds = bonds_with(&elements, &positions, &[], layer::boundary()).into_iter().map(sorted);
+    bonds.filter(|ends| ends.iter().any(|end| end.0 != "S")).collect()
+}
+
+/// Compared with the lattice itself, not with what the sequence was meant to do.
+#[test]
+fn the_layer_ends_with_exactly_the_bonds_of_diamond() {
+    let (trajectory, metadata) = load("layer");
+    let found = layer_bonds(&trajectory, &metadata, trajectory.frame_count() - 1);
+    let carbon = |kind: &str, place: Place| (kind.to_string(), indices(place));
+    let mut expected = BTreeSet::new();
+    for place in Place::all() {
+        expected.insert([carbon("A", place), carbon("S", place)]);
+        expected.extend(place.uppers().map(|upper| [carbon("A", place), carbon("B", upper)]));
+    }
+    let (hydrogen, carbons): (Vec<_>, Vec<_>) = found.into_iter().partition(|bond| bond[1].0 == "H");
+    let carbons: BTreeSet<_> = carbons.into_iter().collect();
+    let differences: Vec<_> = carbons.symmetric_difference(&expected).collect();
+    assert!(differences.is_empty(), "{differences:?}");
+    let capped: BTreeSet<_> = hydrogen.iter().map(|bond| bond[0].clone()).collect();
+    assert_eq!((hydrogen.len(), capped), (PLACES, Place::all().map(|p| carbon("B", p)).collect()));
+
+    // It is the same surface as before, one bilayer higher and shifted: no stacking fault.
+    let atoms = &metadata.layer.as_ref().unwrap().atoms;
+    let last = trajectory.structure(trajectory.frame_count() - 1);
+    let mean = |ideal: fn(Place) -> glam::DVec3, kind: &str| {
+        let offsets = Place::all().map(|p| {
+            let i = atoms.iter().position(|a| a.kind == kind && a.place == indices(p)).unwrap();
+            layer::boundary().displacement(ideal(p), last.atoms[i].position)
+        });
+        let offsets: Vec<_> = offsets.collect();
+        let mean = offsets.iter().sum::<glam::DVec3>() / PLACES as f64;
+        (mean, offsets.into_iter().map(|d| (d - mean).length()).fold(0.0, f64::max))
+    };
+    for (ideal, kind) in [(Place::surface as fn(_) -> _, "S"), (Place::lower, "A"), (Place::upper, "B")] {
+        let (shift, spread) = mean(ideal, kind);
+        assert!(shift.length() < 0.05 && spread < 0.02, "{kind}: {shift} {spread}");
+    }
+}
+
+#[test]
+fn every_atom_of_the_layer_is_accounted_for() {
+    let (trajectory, metadata) = load("layer");
+    let layer = metadata.layer.as_ref().unwrap();
+    let last = trajectory.frame_count() - 1;
+    assert_eq!((layer.steps.len(), layer.atoms.len()), (last, trajectory.atom_count()));
+    let count = |kind: &str| layer.steps.iter().filter(|s| s.kind == kind).count();
+    let counts = layer.counts;
+    assert_eq!((counts.take, counts.lay, counts.give), (count("take"), count("lay"), count("give")));
+    // Carbon: what is there at the end is the old surface and what was laid.
+    let carbon =
+        |frame: usize| layer.atoms.iter().filter(|a| a.kind != "H" && (a.first..=a.last).contains(&frame)).count();
+    assert_eq!((carbon(0), carbon(last)), (PLACES, PLACES + 2 * counts.lay));
+    assert_eq!(counts.lay, PLACES);
+    // Hydrogen: taken = given + left over from the start, minus what covers the new surface.
+    let hydrogen: Vec<_> = layer.atoms.iter().filter(|a| a.kind == "H").collect();
+    let given = hydrogen.iter().filter(|a| a.first > 0).count();
+    let taken = hydrogen.iter().filter(|a| a.last < last).count();
+    assert_eq!((given, taken), (counts.give, counts.take));
+    assert_eq!(PLACES + given - taken, PLACES);
+
+    for (n, step) in layer.steps.iter().enumerate() {
+        // Each step moves just the atoms it says, and they are parked whenever they are not there.
+        let changed = |a: &apm_md::metadata::LayerAtom| a.first == n + 1 || a.last == n;
+        let moved: BTreeSet<usize> =
+            (0..layer.atoms.len()).filter(|&i| changed(&layer.atoms[i]) && n < last).collect();
+        assert_eq!(step.atoms.iter().copied().collect::<BTreeSet<_>>(), moved, "step {n}");
+        assert_eq!(moved.len(), if step.kind == "lay" { 2 } else { 1 });
+    }
+    for frame in 0..=last {
+        for (atom, x) in layer.atoms.iter().zip(trajectory.frame(frame)) {
+            let there = (atom.first..=atom.last).contains(&frame);
+            assert_eq!(there, f64::from(x[2]) > layer.parked_at_angstrom + 10.0);
+        }
+        // Nothing floats about: every hydrogen that is there sits on a carbon.
+        let held = layer_bonds(&trajectory, &metadata, frame).into_iter().filter(|b| b[1].0 == "H");
+        let held: BTreeSet<_> = held.map(|b| b[1].1).collect();
+        let present = hydrogen.iter().filter(|a| (a.first..=a.last).contains(&frame)).count();
+        assert_eq!(held.len(), present, "frame {frame}");
+    }
+}
+
+/// The numbers in the metadata of the layer agree with each other.
+#[test]
+fn the_layer_reports_its_failures() {
+    let (_, metadata) = load("layer");
+    let layer = metadata.layer.unwrap();
+    let pairs: usize = layer.products.iter().map(|p| p.pairs).sum();
+    assert_eq!(pairs, layer.counts.lay);
+    assert!(layer.products.iter().all(|p| p.pairs <= p.right && p.right <= p.tries));
+    assert!(layer.steps.iter().all(|s| s.lattice_bonds == s.unlike_diamond.is_empty()));
+    assert!(layer.steps.last().unwrap().lattice_bonds);
+    assert!(layer.tools.iter().all(|t| t.right <= t.handed_over && t.handed_over <= t.runs));
+    let runs: usize = layer.tools.iter().map(|t| t.runs).sum();
+    assert!(layer.tools_summary.starts_with(&format!("{runs} runs")));
+    assert!(metadata.reliability.is_none(), "the recording is a choice of successes");
 }

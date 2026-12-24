@@ -16,7 +16,7 @@ yet that it could be the twin of. What to measure first, what that costs and whe
 
 ## What you can do
 
-- **Take the tour.** Seven minutes and not a single cut: from the garage down to one acetylene molecule and back, and
+- **Take the tour.** Eight minutes and not a single cut: from the garage down to one acetylene molecule and back, and
   then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
   word, and a timeline you can drag.
 - **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
@@ -36,8 +36,9 @@ yet that it could be the twin of. What to measure first, what that costs and whe
 |---|---|---|
 | 6 m to 3 µm | 14 nested stages of chambers, each a third the size of the one before | One schedule for 27 parts and four arms, solved once and used at every scale (`apm-core`) |
 | 1.3 µm to 150 nm | Three stages without arms make the microblocks: tongues, presses, pushers | Our design. Tests check that nothing collides, and that rods, tongues and walls are stiff enough by calculation |
-| 50 nm | Blocks grow on a belt, a layer of atoms from each pair of tool drums; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
+| 50 nm | Blocks grow on a belt 0.4 mm long. Every drum of tools does one thing in one place of each tile: it takes a hydrogen, lays two carbons, or gives a hydrogen back. More than 400 drums make a layer; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
 | 2 nm | A hydrogen pulled off diamond, and two carbons put in its place | Reactive molecular dynamics at 300 K, in this repository (`apm-md`), checked against LAMMPS and published tables. The recordings play inside the mill, on the tools of its drums |
+| 2 nm | A whole layer of diamond on one tile: 90 pairs of carbon atoms in 434 steps | The same potential. Each step's product is put in and left to settle at 300 K. It shows an order that ends in diamond, not that tools can do it: next to a finished row, ours failed in all of 41 runs |
 | 20 µm | Heat leaves with a film of water | Conduction and flow, in closed form and simulated (`apm-core`) |
 | 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. Larger joints open as cracks (`apm-core`): most arms are strong enough for that, but such joints are too weak for a car |
 | 1 mm to 2 nm | Damaged blocks turn into gas in an oven. Nearly half the carbon becomes acetylene | Molecular dynamics at 4,000 K, hotter and denser than a real oven, to see it happen in 240 picoseconds |

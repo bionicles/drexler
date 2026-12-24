@@ -1,12 +1,13 @@
 //! What the two tool-tip experiments have in common: a tool on a driven handle approaches an
 //! anchored slab, dwells, and withdraws, and the bonds are inspected afterwards.
 
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 
 use super::stiffness::{self, Stiffness};
-use super::{TEMPERATURE, first_lasting, potential_for, relax_structure};
+use super::{TEMPERATURE, first_lasting, potential_within, relax_structure};
 use crate::build::Tool;
 use crate::covalent::SurrogateBond;
+use crate::neighbor::Boundary;
 use crate::path::{Leg, Path};
 use crate::potential::Potential;
 use crate::simulation::{Config, Simulation};
@@ -78,6 +79,17 @@ pub struct Approach {
     pub end: f64,
 }
 
+/// Where a tool goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aim {
+    /// Position of the target atom, Å.
+    pub target: DVec3,
+    /// Direction from which the tool comes, a unit vector.
+    pub axis: DVec3,
+    /// What surrounds the atoms.
+    pub boundary: Boundary,
+}
+
 /// A fully specified experiment, ready to run with any seed.
 #[derive(Clone, Debug)]
 pub struct ToolExperiment {
@@ -87,8 +99,14 @@ pub struct ToolExperiment {
     pub tool_start: usize,
     /// Index of the outermost atom of the tool.
     pub tip: usize,
-    /// Vertical course of the tool.
+    /// Course of the tool, along [`ToolExperiment::axis`].
     pub approach: Approach,
+    /// Direction from which the tool comes, a unit vector: straight up unless it leans.
+    pub axis: DVec3,
+    /// How far the tool moves aside at its lowest point before it leaves, Å. Zero if it does not.
+    pub swing: DVec3,
+    /// What surrounds the atoms.
+    pub boundary: Boundary,
     /// Bond that must form.
     pub forms: BondPair,
     /// Bond that must break.
@@ -125,19 +143,48 @@ impl ToolExperiment {
         breaks: BondPair,
         surrogate_bonds: Vec<SurrogateBond>,
     ) -> Self {
+        let aim = Aim { target: DVec3::ZERO, axis: DVec3::Z, boundary: Boundary::Open };
+        Self::aimed(slab, tool, aim, approach, forms, breaks, surrogate_bonds)
+    }
+
+    /// The same for any target and direction.
+    pub fn aimed(
+        slab: Structure,
+        tool: Tool,
+        aim: Aim,
+        approach: Approach,
+        forms: BondPair,
+        breaks: BondPair,
+        surrogate_bonds: Vec<SurrogateBond>,
+    ) -> Self {
+        let Aim { target, axis, boundary } = aim;
         let Tool { structure: mut hanging, tip, .. } = tool;
-        hanging.translate(DVec3::Z * approach.start - hanging.atoms[tip].position);
+        if axis != DVec3::Z {
+            hanging.rotate(DQuat::from_rotation_arc(DVec3::Z, axis));
+        }
+        hanging.translate(target + axis * approach.start - hanging.atoms[tip].position);
         let mut structure = slab;
         let tool_start = structure.append(&hanging);
         let tip = tool_start + tip;
-        let mut experiment = Self { structure, tool_start, tip, approach, forms, breaks, surrogate_bonds };
+        let mut experiment = Self {
+            structure,
+            tool_start,
+            tip,
+            approach,
+            axis,
+            swing: DVec3::ZERO,
+            boundary,
+            forms,
+            breaks,
+            surrogate_bonds,
+        };
         let mut potential = experiment.potential();
         relax_structure(&mut experiment.structure, &mut potential);
         experiment
     }
 
     fn potential(&self) -> Potential {
-        let mut potential = potential_for(&self.structure, CUTOFF);
+        let mut potential = potential_within(&self.structure, self.boundary, CUTOFF);
         potential.set_surrogates(self.surrogate_bonds.clone());
         potential
     }
@@ -145,14 +192,20 @@ impl ToolExperiment {
     fn path(&self, speed: f64) -> Path {
         let speed = speed * METRE_PER_SECOND;
         let Approach { start, lowest, end } = self.approach;
-        let to = |rise: f64| Leg::Move { by: DVec3::Z * rise, speed };
-        Path::new(vec![to(lowest - start), Leg::Hold(DWELL), to(end - lowest)])
+        let to = |rise: f64| Leg::Move { by: self.axis * rise, speed };
+        let mut legs = vec![to(lowest - start), Leg::Hold(DWELL)];
+        if self.swing != DVec3::ZERO {
+            legs.extend([Leg::Move { by: self.swing, speed }, Leg::Hold(DWELL)]);
+        }
+        legs.push(to(end - lowest));
+        Path::new(legs)
     }
 
     /// Number of frames at [`TOOL_SPEED`] in which the surface does not yet hold the tip.
     pub fn free_frames(&self) -> usize {
         let path = self.path(TOOL_SPEED);
-        let height = |frame: &usize| self.approach.start + path.displacement(*frame as f64 * FRAME_INTERVAL).z;
+        let height =
+            |frame: &usize| self.approach.start + path.displacement(*frame as f64 * FRAME_INTERVAL).dot(self.axis);
         (0..).take_while(|frame| height(frame) > FREE_HEIGHT).count()
     }
 
@@ -160,7 +213,7 @@ impl ToolExperiment {
     pub fn time_in_reach(&self) -> f64 {
         let path = self.path(TOOL_SPEED);
         let steps = (path.duration() / TIME_STEP) as usize;
-        let height = |step: usize| self.approach.start + path.displacement(step as f64 * TIME_STEP).z;
+        let height = |step: usize| self.approach.start + path.displacement(step as f64 * TIME_STEP).dot(self.axis);
         (0..steps).filter(|&step| height(step) < REACH).count() as f64 * TIME_STEP
     }
 
@@ -187,7 +240,8 @@ impl ToolExperiment {
     /// Bonds the finished experiment should have.
     fn intended_bonds(&self) -> Vec<(u32, u32)> {
         let positions = self.structure.positions();
-        let mut intended = bonds_with(&self.structure.elements(), &positions, &self.surrogate_bonds);
+        let mut intended =
+            bonds_with(&self.structure.elements(), &positions, &self.surrogate_bonds, self.boundary);
         intended.retain(|&b| b != key(self.breaks));
         intended.push(key(self.forms));
         intended.sort_unstable();
@@ -217,7 +271,7 @@ impl ToolExperiment {
             seed,
             surrogate_bonds: self.surrogate_bonds.clone(),
         };
-        let mut simulation = Simulation::new(&self.structure, config);
+        let mut simulation = Simulation::within(&self.structure, self.boundary, config);
         simulation.randomize_velocities();
         simulation.step((EQUILIBRATION / TIME_STEP) as usize);
 
@@ -266,12 +320,17 @@ impl ToolExperiment {
         }
         let bonded = |frame: usize, bond: BondPair| {
             let positions = trajectory.structure(frame).positions();
-            bonds_with(&elements, &positions, &self.surrogate_bonds).contains(&key(bond))
+            bonds_with(&elements, &positions, &self.surrogate_bonds, self.boundary).contains(&key(bond))
         };
         let frames = trajectory.frame_count();
         ToolRun {
             seed,
-            failure: self.compare_bonds(&bonds_with(&elements, &last.positions(), &self.surrogate_bonds)),
+            failure: self.compare_bonds(&bonds_with(
+                &elements,
+                &last.positions(),
+                &self.surrogate_bonds,
+                self.boundary,
+            )),
             formed: first_lasting(frames, |f| bonded(f, self.forms)),
             broken: first_lasting(frames, |f| !bonded(f, self.breaks)),
             trajectory,
@@ -301,7 +360,7 @@ impl ToolExperiment {
     pub fn reaction_energy(&self, run: &ToolRun) -> f64 {
         let mut before = self.structure.clone();
         for atom in &mut before.atoms[self.tool_start..] {
-            atom.position.z += self.approach.end - self.approach.start;
+            atom.position += self.axis * (self.approach.end - self.approach.start);
         }
         let mut after = run.last.clone();
         let mut potential = self.potential();

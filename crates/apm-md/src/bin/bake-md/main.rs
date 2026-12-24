@@ -3,10 +3,14 @@
 //! ```text
 //! cargo run --release --bin bake-md -- [--only NAME]... [--out DIR] [--threads N]
 //!     [--seeds N] [--slow-seeds N] [--snap-seeds N] [--peel-seeds N] [--etch-seeds N]
+//!     [--layer-tries N] [--stages DIR]
 //! ```
 //!
-//! The names are `abstract`, `place`, `snap`, `peel` and `etch`; without `--only` all are baked.
-//! `peel` starts from the end of the `snap.apmt` found in the output folder.
+//! The names are `abstract`, `place`, `snap`, `peel`, `etch`, `layer` and `layer-tools`; without
+//! `--only` all are baked. `peel` starts from the end of the `snap.apmt` found in the output folder.
+//! `layer` takes about 45 minutes with 6 threads. It writes every state to the folder given by
+//! `--stages` and goes on from there when it is started again. `layer-tools` runs a tool in some
+//! places of the layer, keeps the outcome in the same folder, and writes `layer` again with it.
 //!
 //! Every experiment is repeated with seeds `1..=N` (the larger ones run with fewer). The first
 //! successful run is written out, and the success statistics over all runs go into its metadata.
@@ -15,14 +19,19 @@ mod report;
 
 use std::error::Error;
 use std::fs;
+use std::io::Write;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Instant;
 
-use apm_md::metadata::Metadata;
+use apm_md::metadata::{LayerTool, Metadata};
 use apm_md::scenario::etch::EtchExperiment;
+use apm_md::scenario::layer::growth::{self, HALF, Stage};
+use apm_md::scenario::layer::tools::{self, TRIAL_SPEED, Trial};
+use apm_md::scenario::layer::{self, State, record};
 use apm_md::scenario::peel::{self, PeelExperiment, SPEEDS, Way};
 use apm_md::scenario::snap::SnapExperiment;
 use apm_md::scenario::tool_run::{SLOWER, ToolExperiment, ToolRun};
@@ -30,7 +39,19 @@ use apm_md::scenario::{abstraction, placement};
 use apm_md::traj::Trajectory;
 
 /// Everything there is to bake, in this order.
-const NAMES: [&str; 5] = ["abstract", "place", "snap", "peel", "etch"];
+const NAMES: [&str; 7] = ["abstract", "place", "snap", "peel", "etch", "layer", "layer-tools"];
+
+/// What came of one run of a trial.
+struct ToolOutcome {
+    /// Which trial.
+    trial: usize,
+    /// What the tool did wrong.
+    failure: Option<String>,
+    /// How the surface differs from the lattice.
+    faults: Vec<String>,
+    /// See [`tools::nearest_neighbor`].
+    nearest: Option<f64>,
+}
 
 struct Options {
     /// What to bake; everything if empty.
@@ -41,6 +62,8 @@ struct Options {
     snap_seeds: u64,
     peel_seeds: u64,
     etch_seeds: u64,
+    layer_tries: usize,
+    stages: PathBuf,
     threads: usize,
 }
 
@@ -54,6 +77,8 @@ impl Options {
             snap_seeds: 8,
             peel_seeds: 4,
             etch_seeds: 4,
+            layer_tries: 3,
+            stages: std::env::temp_dir().join("apm-layer"),
             threads: thread::available_parallelism()?.get(),
         };
         let mut args = std::env::args().skip(1);
@@ -68,6 +93,8 @@ impl Options {
                 "--snap-seeds" => options.snap_seeds = value.parse()?,
                 "--peel-seeds" => options.peel_seeds = value.parse()?,
                 "--etch-seeds" => options.etch_seeds = value.parse()?,
+                "--layer-tries" => options.layer_tries = value.parse()?,
+                "--stages" => options.stages = value.into(),
                 "--threads" => options.threads = value.parse()?,
                 _ => return Err(format!("unknown option {flag}").into()),
             }
@@ -197,13 +224,100 @@ fn bake_etch(options: &Options) -> Result<(), Box<dyn Error>> {
     options.save("etch", &runs[chosen].trajectory, &metadata)
 }
 
+/// One half of the layer: goes on from the stages found in the file `name`, and adds to it.
+fn grow_half(options: &Options, name: &str, range: Range<usize>) -> Result<Vec<Stage>, String> {
+    let groups = layer::sequence();
+    let path = options.stages.join(name);
+    let mut stages: Vec<Stage> = Vec::new();
+    if let Ok(text) = fs::read_to_string(&path) {
+        for line in text.lines() {
+            stages.push(serde_json::from_str(line).map_err(|e| format!("{}: {e}", path.display()))?);
+        }
+    }
+    let (state, start) = match stages.last() {
+        Some(last) => (State::restore(&last.after), last.group + 1),
+        None => (State::after(&groups[..range.start]), range.start),
+    };
+    let mut file = fs::OpenOptions::new().create(true).append(true).open(&path).map_err(|e| e.to_string())?;
+    let mut failed = None;
+    let threads = options.threads.div_ceil(2);
+    growth::grow(state, &groups[..range.end], start, options.layer_tries, threads, |new| {
+        let lines = new.iter().map(|stage| serde_json::to_string(stage).expect("a stage is plain data") + "\n");
+        failed = file.write_all(lines.collect::<String>().as_bytes()).err().or(failed.take());
+        println!("layer: pair {} of {}, {:?}", new[0].group + 1, groups.len(), new[0].tries);
+        stages.extend_from_slice(new);
+    })?;
+    failed.map_or(Ok(stages), |e| Err(format!("{}: {e}", path.display())))
+}
+
+/// Where the outcome of the tool runs is kept.
+const TOOLS: &str = "layer-tools.json";
+
+/// The whole chain, in two halves at the same time, and by how much they differ where they meet, Å.
+fn grow_layer(options: &Options) -> Result<(Vec<Stage>, f64), Box<dyn Error>> {
+    fs::create_dir_all(&options.stages)?;
+    let groups = layer::sequence();
+    let (first, second) = thread::scope(|scope| {
+        let first = scope.spawn(|| grow_half(options, "layer-1.jsonl", 0..HALF));
+        let second = grow_half(options, "layer-2.jsonl", HALF..groups.len());
+        (first.join().expect("no panic"), second)
+    });
+    let mut stages = first?;
+    let apart = growth::join(&mut stages, &State::after(&groups[..HALF]).snapshot(), second?)?;
+    Ok((stages, apart))
+}
+
+/// The recording of the layer, with the tool runs in its metadata if there are any.
+fn bake_layer(options: &Options) -> Result<(), Box<dyn Error>> {
+    let (stages, apart) = grow_layer(options)?;
+    let (trajectory, mut built) = record::record(&State::bare().snapshot(), &stages);
+    if let Ok(text) = fs::read_to_string(options.stages.join(TOOLS)) {
+        built.tools = serde_json::from_str(&text)?;
+    }
+    options.save("layer", &trajectory, &report::layer(&trajectory, built, apart))
+}
+
+/// Single encounters of the layer with the tool present. Writes the layer again with the outcome.
+fn bake_layer_tools(options: &Options) -> Result<(), Box<dyn Error>> {
+    let (stages, _) = grow_layer(options)?;
+    let groups = layer::sequence();
+    let trials = tools::trials();
+    let ready = options.spread(&trials, |trial| trial.set_up(&groups, &stages));
+    let ready: Vec<_> = ready.into_iter().collect::<Result<_, _>>()?;
+    let seeds = |(t, trial): (usize, &Trial)| (1..=trial.seeds).map(move |seed| (t, seed));
+    let plan: Vec<(usize, u64)> = trials.iter().enumerate().flat_map(seeds).collect();
+    let runs = options.spread(&plan, |&(t, seed)| {
+        let (state, encounter, experiment) = &ready[t];
+        let run = experiment.run_at(seed, TRIAL_SPEED);
+        let faults = tools::result(state, encounter, experiment, &run).faults();
+        println!("layer-tools: {:?} seed {seed}: {:?}; {}", trials[t], run.failure, faults.join("; "));
+        let nearest = tools::nearest_neighbor(state, encounter, experiment, &run);
+        ToolOutcome { trial: t, failure: run.failure, faults, nearest }
+    });
+    let rows = trials.iter().zip(&ready).zip(runs.chunk_by(|a, b| a.trial == b.trial));
+    let report: Vec<LayerTool> = rows
+        .map(|((trial, (_, encounter, experiment)), runs)| {
+            let surrounding = groups[trial.group].surrounding;
+            report::layer_tool(surrounding, encounter, trial.course(experiment), runs)
+        })
+        .collect();
+    fs::write(options.stages.join(TOOLS), serde_json::to_string_pretty(&report)? + "\n")?;
+    bake_layer(options)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let options = Options::parse()?;
     let start = Instant::now();
     if options.wants("abstract") || options.wants("place") {
         bake_tools(&options)?;
     }
-    for (name, bake) in [("snap", bake_snap as fn(&Options) -> _), ("peel", bake_peel), ("etch", bake_etch)] {
+    for (name, bake) in [
+        ("snap", bake_snap as fn(&Options) -> _),
+        ("peel", bake_peel),
+        ("etch", bake_etch),
+        ("layer", bake_layer),
+        ("layer-tools", bake_layer_tools),
+    ] {
         if options.wants(name) {
             bake(&options)?;
         }

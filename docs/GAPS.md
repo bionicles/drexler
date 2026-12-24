@@ -135,9 +135,9 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Handling acetylene
 
-**Assumed.** Acetylene flows over the drums as a gas, as dense as at about 3 bar, and comes in mixed with others at about 6.
+**Assumed.** Acetylene flows over the drums as a gas, as dense as at about 1.5 bar, and comes in mixed with others at about 3. Every section of a mill has gas of its own. By a simple sum, its duct can carry seven thousand times what a car a day takes.
 
-- **Missing:** The duct carries enough for the drums you see. For all the drums that they stand for, it would need about eighty times as much. Pure acetylene can explode above about 2 bar. In channels a few nanometres high it should be safe, because the walls take up heat at once: crystals with pores that small hold it stably. The danger is in the pipes and valves outside.
+- **Missing:** At the book's rate of ten million steps a second, the duct would carry too little. Pure acetylene can explode above about 2 bar, and mixtures at higher pressure. In channels a few nanometres high it should be safe, because the walls take up heat at once: crystals with pores that small hold it stably. The danger is in the pipes and valves outside.
 - **Closes with:** Mixing it with another gas in the supply pipes, and a safety test of the whole line.
 
 ### Molecular machine parts
@@ -158,10 +158,10 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Growing a whole block
 
-**Open.** On a belt, drums add 54 layers of atoms to each block, one after another. Every drum sets down 90 pairs of atoms on a block, but a full layer takes about 7,500. So each drum you see stands for about eighty.
+**Open.** Every atom is put there by a tool. On a belt 0.4 millimetres long, each drum does one thing in one place on every tile of the block: it takes a hydrogen, lays two carbon atoms, or gives a hydrogen back. 434 drums make a layer, and 54 layers a block. The order, and where each atom sits after every step, come from our simulation of a whole tile. At the end, all 180 new carbon atoms have the bonds of diamond.
 
-- **Missing:** Only a single step of each kind is simulated, not a layer, and not how a layer begins, ends or meets an edge. A real layer takes more than the two drums you see: by published reactions, ten to fifteen encounters for each pair of atoms. Some put hydrogen back. Others make the tools ready again. The tools hold hydrogen harder than almost anything does, so the one roller that takes it off here stands for several steps with other tools. One touch is not enough to load carbon either.
-- **Closes with:** A complete reaction sequence for one layer of diamond, simulated step by step, and then tried with a scanning probe.
+- **Missing:** That simulation puts in what each step should leave behind, and lets it settle. It does not show that a tool can do it, and next to a finished row, our present tool cannot. In 41 runs, it handed the carbon over in 20, but the new pair never bonded to its neighbours. Taking hydrogen from such a corner failed too, in 4 of 4. Of 300 tries to add a pair without a tool, 243 ended well, and we show those. In 91 of the 434 states in between, some atoms are bonded in the wrong way for a moment. The edges of a block are not simulated, and nor are the many steps that make tools ready again.
+- **Closes with:** A tool for the inner corners, then the whole sequence with tools and in quantum chemistry, and then a scanning probe.
 
 ### Carbon placed by a tool, in a laboratory
 
@@ -174,7 +174,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Open.** The book's rate for one tool.
 
-- **Missing:** Nothing in a laboratory comes near this rate, and today single bonds are made one tip at a time. But this factory needs it less than we thought. We drew so many tools that ten thousand times a second each would do for a car a day.
+- **Missing:** Nothing in a laboratory comes near this rate, and today single bonds are made one tip at a time. But this factory does not need it. It has so many tools that for a car a day, each has to act about 125 times a second.
 - **Closes with:** Stiff, parallel molecular mechanisms in place of single scanning-probe tips.
 
 ### The first step on the way there
@@ -211,7 +211,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Calculated.** At one car a day, water behind the factory leaves about 9 degrees warmer. If bonding gives off three times as much as the book reckons, as published reactions do, it is 29 degrees. Tests check the sums against a small simulation of heat flow.
 
-- **Missing:** This works because blocks are made ahead of time. At a car every 30 seconds, the mills would give off more than a gigawatt. One film of water could not carry that away, though mills spread out between many could. The pipes to and from the film are not designed. We assume that heat crosses the machines' joints as easily as glass. At one car a day it could be a thousand times worse and still do no harm.
+- **Missing:** This works because blocks are made ahead of time. At a car every 30 seconds, the mills would give off more than a gigawatt. One film of water could not carry that away, though mills spread out between many could. The pipes to and from the film are not designed. We assume that heat crosses the machines' joints as easily as glass. The mills are 0.4 millimetres deep, so their far end is then about 7 degrees hotter than the wall. If heat crossed ten times worse, that would be 70, which is too much, and they would need water between them.
 - **Closes with:** A full reaction sequence, which says how much heat there is. Then a cooled test plate.
 
 ## Beyond

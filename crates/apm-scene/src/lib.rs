@@ -11,6 +11,7 @@ pub mod factory;
 mod file;
 pub mod frame;
 pub mod journey;
+pub mod layer;
 pub mod library;
 pub mod recording;
 pub mod shot;

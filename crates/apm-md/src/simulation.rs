@@ -113,8 +113,13 @@ pub struct Simulation {
 impl Simulation {
     /// Starts from the positions and velocities of `structure`, in vacuum.
     pub fn new(structure: &Structure, config: Config) -> Self {
+        Self::within(structure, Boundary::Open, config)
+    }
+
+    /// The same with the given boundary.
+    pub fn within(structure: &Structure, boundary: Boundary, config: Config) -> Self {
         let atoms = &structure.atoms;
-        let mut potential = Potential::new(structure.elements(), Boundary::Open, Model::full(config.cutoff));
+        let mut potential = Potential::new(structure.elements(), boundary, Model::full(config.cutoff));
         potential.set_rigid_groups(atoms.iter().map(|a| a.motion as u8).collect());
         potential.set_surrogates(config.surrogate_bonds);
         let positions = structure.positions();

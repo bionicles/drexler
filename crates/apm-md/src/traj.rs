@@ -296,17 +296,23 @@ impl Trajectory {
 /// Pairs of atoms that the potential regards as at least half bonded, see
 /// [`BondTable::formed`]. Takes about a millisecond for a thousand atoms.
 pub fn bonds(elements: &[Element], positions: &[DVec3]) -> Vec<(u32, u32)> {
-    bonds_with(elements, positions, &[])
+    bonds_with(elements, positions, &[], Boundary::Open)
 }
 
-/// The same in a system with surrogate bonds, which hold on for longer than C–C bonds.
-pub fn bonds_with(elements: &[Element], positions: &[DVec3], surrogates: &[SurrogateBond]) -> Vec<(u32, u32)> {
+/// The same in a system with surrogate bonds, which hold on for longer than C–C bonds, or in one
+/// that repeats.
+pub fn bonds_with(
+    elements: &[Element],
+    positions: &[DVec3],
+    surrogates: &[SurrogateBond],
+    boundary: Boundary,
+) -> Vec<(u32, u32)> {
     let mut table = BondTable::new(elements.to_vec(), BondRange::Screened);
     table.set_surrogates(surrogates.to_vec());
     let mut lists = NeighborLists::new(0.0);
     lists.set_bond_range(table.longest());
-    lists.refresh(positions, Boundary::Open, None, |_, _| false);
-    table.update(positions, Boundary::Open, &lists);
+    lists.refresh(positions, boundary, None, |_, _| false);
+    table.update(positions, boundary, &lists);
     table.formed()
 }
 

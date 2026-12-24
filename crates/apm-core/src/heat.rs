@@ -74,6 +74,13 @@ impl Jacket {
         self.flux * 2.0 * self.gap / (NUSSELT_ONE_SIDED * WATER_CONDUCTIVITY)
     }
 
+    /// How much hotter the far end of the mills is than the wall, K, if they are `depth` metres deep and conduct heat no
+    /// better than glass, 1 W/(m·K): moving parts touch in few places. They give off heat evenly all the way.
+    pub fn inside(&self, depth: f64) -> f64 {
+        const GLASS: f64 = 1.0;
+        self.flux * depth / (2.0 * GLASS)
+    }
+
     /// Speed of the water `across` the film (0 at the hot wall, 1 at the other), as a multiple of the average.
     pub fn flow(across: f64) -> f64 {
         6.0 * across * (1.0 - across)
@@ -292,7 +299,7 @@ mod tests {
     }
 
     /// Mass of the car in the tour, kg.
-    const CAR: f64 = 1352.0;
+    const CAR: f64 = 1300.0;
 
     #[test]
     fn c45_a_day_is_easy_and_thirty_seconds_is_a_power_station() {
@@ -306,6 +313,8 @@ mod tests {
         let jacket = Jacket::behind([3.2, 3.9], CAR, 86_400.0);
         assert!((8.5..9.5).contains(&jacket.warming()), "{} K", jacket.warming());
         assert!(jacket.film() < 1.0, "{} K", jacket.film());
+        let inside = jacket.inside(0.39e-3);
+        assert!((5.0..10.0).contains(&inside), "{inside} K");
         assert!(jacket.gap < 50e-6, "thinner than a hair");
     }
 

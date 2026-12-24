@@ -124,7 +124,9 @@ mod slot {
     pub const REST: u32 = 74;
     pub const FLOOR: u32 = 75;
     pub const WARM: u32 = 76;
-    pub const COUNT: u32 = 77;
+    /// The stand-ins for a mill.
+    pub const AFAR: u32 = 77;
+    pub const COUNT: u32 = 78;
 }
 
 /// What the eye can see, for skipping the rest.
@@ -750,6 +752,8 @@ struct Row {
     near: f32,
     /// How wide a bay next to the hatches is, more or less, pixels.
     feeders: f32,
+    /// How far things dissolve into haze with distance.
+    mist: f32,
 }
 
 impl Row {
@@ -802,7 +806,7 @@ struct Painter<'a> {
     /// Whether these are the works that make microblocks.
     is_works: bool,
     /// Copies of groups of atoms, gathered so that each group is drawn only once.
-    atoms: Vec<(AtomsId, Vec<Instance>)>,
+    atoms: Gathered,
     /// How clearly the heat of new bonds shows.
     heat: f32,
     /// How far to the right the wall is that everything ends at, seen from the eye, and the first drums of the mills. There
@@ -810,6 +814,8 @@ struct Painter<'a> {
     wall: Option<[f32; 2]>,
     /// The blocks on the belt of the mill that is being drawn.
     on_belt: Vec<mills::OnBelt>,
+    /// Where on them recorded tools are at work.
+    recorded: Vec<Vec2>,
     /// Half the size of a part, in units of the chamber that puts it in its place: the same at every stage.
     half: Vec3,
 }
@@ -981,6 +987,27 @@ impl Factory {
     }
 }
 
+/// Copies of groups of atoms, those that are drawn as balls apart from the others.
+#[derive(Default)]
+struct Gathered(Vec<(AtomsId, [Vec<Instance>; 2])>);
+
+impl Gathered {
+    fn add(&mut self, eye: &Eye, atoms: AtomsId, copies: impl IntoIterator<Item = Instance>) {
+        /// An atom of hydrogen has to be so many pixels wide for anybody to see how bonded atoms cut into each other.
+        const BALLS_FROM: f32 = 5.0;
+        let known = self.0.iter().position(|(group, _)| *group == atoms);
+        let index = known.unwrap_or_else(|| {
+            self.0.push((atoms, Default::default()));
+            self.0.len() - 1
+        });
+        let [near, far] = &mut self.0[index].1;
+        for copy in copies {
+            let is_near = eye.pixels(copy.at(), 0.2 * copy.scale()) >= BALLS_FROM;
+            if is_near { near.push(copy) } else { far.push(copy) }
+        }
+    }
+}
+
 impl<'w> Painter<'w> {
     fn new(
         factory: &'w Factory,
@@ -1005,21 +1032,18 @@ impl<'w> Painter<'w> {
             top: moment.outermost(&eye),
             stages: moment.stages,
             is_works: false,
-            atoms: vec![],
+            atoms: Gathered::default(),
             heat: moment.heat,
             wall: ends.map(|ends| ends.map(|x| works.point(Vec3::X * x).x)),
             on_belt: vec![],
+            recorded: vec![],
             half: product.usual_part(),
         }
     }
 
     /// Draws the atoms that have been gathered.
     fn finish(&mut self) {
-        /// An atom of hydrogen has to be so many pixels wide for anybody to see how bonded atoms cut into each other.
-        const BALLS_FROM: f32 = 5.0;
-        for (atoms, copies) in std::mem::take(&mut self.atoms) {
-            let is_near = |copy: &Instance| self.eye.pixels(copy.at(), 0.2 * copy.scale()) >= BALLS_FROM;
-            let (near, far): (Vec<_>, Vec<_>) = copies.into_iter().partition(is_near);
+        for (atoms, [near, far]) in std::mem::take(&mut self.atoms).0 {
             self.out.draw_atoms(atoms, Form::Ball, near);
             self.out.draw_atoms(atoms, Form::Disc, far);
         }
@@ -1043,10 +1067,7 @@ impl<'w> Painter<'w> {
 
     /// Adds copies of a group of atoms to the picture.
     fn gather(&mut self, atoms: AtomsId, copies: impl IntoIterator<Item = Instance>) {
-        match self.atoms.iter_mut().find(|(group, _)| *group == atoms) {
-            Some((_, all)) => all.extend(copies),
-            None => self.atoms.push((atoms, copies.into_iter().collect())),
-        }
+        self.atoms.add(&self.eye, atoms, copies);
     }
 
     /// Draws something in the works, whose first stage comes after the last with arms.
@@ -1079,6 +1100,10 @@ impl<'w> Painter<'w> {
             let [frames, dark] = self.kits.fixtures.mosaic;
             self.out.draw(frames, place.instance(slot::FEEDERS, Affine3A::IDENTITY));
             self.out.draw(dark, place.instance(slot::FEEDERS + 1, Affine3A::IDENTITY).haze(1.0));
+            // Those that stand behind others are hidden by them.
+            if self.is_works && !place.is_behind {
+                return self.mills_afar(stage, place, cycles, work);
+            }
             return self.rest(&place, 1.0);
         }
         let haze = dissolution(feeders);
@@ -1252,7 +1277,7 @@ impl<'w> Painter<'w> {
         let factory = self.factory;
         for hatch in 0..RATIO * RATIO {
             let bay = place.feeder(hatch).flattened(stretch);
-            let row = Row { hatch, bay, near: dissolution(feeders), feeders };
+            let row = Row { hatch, bay, near: dissolution(feeders), feeders, mist: 1.0 };
             self.shutter(&row);
             self.bays(&row);
             let made = factory.feeder(hatch, cycles);
@@ -1567,7 +1592,7 @@ fn waiting(hatch: usize, part: &Part) -> Vec3 {
 
 #[cfg(test)]
 mod clearance;
-mod jacket;
+pub(crate) mod jacket;
 pub mod joint;
 mod line;
 pub mod mills;

@@ -300,7 +300,7 @@ impl<'w> Painter<'w> {
             let middle = MIRROR * from.sees(wheels() + up);
             if self.eye.sees_box(middle, Vec3::new(3.0, 0.5 * HEIGHT, 0.5 * DEPTH) * bay.scale) {
                 self.sort(
-                    &Row { hatch: 0, bay, near: 0.0, feeders: f32::INFINITY },
+                    &Row { hatch: 0, bay, near: 0.0, feeders: f32::INFINITY, mist: 1.0 },
                     beats + 0.37 * f64::from(level),
                 );
             }

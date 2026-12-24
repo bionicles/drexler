@@ -4,11 +4,14 @@ use std::f64::consts::PI;
 
 use apm_md::covalent::SurrogateBond;
 use apm_md::metadata::{
-    Census, CensusEntry, Cut, Event, Failure, Metadata, Product, Pull, Reliability, SlowerRuns, TipStiffness,
+    Census, CensusEntry, Cut, Event, Failure, Layer, LayerAlternative, LayerCounts, LayerTheory, LayerTool,
+    Metadata, Product, Pull, Reliability, SlowerRuns, TipStiffness,
 };
 use apm_md::molecules::Formula;
 use apm_md::potential;
 use apm_md::scenario::etch::{self, EtchExperiment, EtchRun, GAS_CARBONS, Tally};
+use apm_md::scenario::layer::tools::TRIAL_SPEED;
+use apm_md::scenario::layer::{self, Encounter, Surrounding};
 use apm_md::scenario::peel::{self, PeelExperiment, PeelRun, Resistance, Way};
 use apm_md::scenario::placement::GERMANIUM;
 use apm_md::scenario::snap::{self, RELEASE_GAP, SnapExperiment, SnapRun};
@@ -17,6 +20,8 @@ use apm_md::scenario::tool_run::{self, TOOL_SPEED, ToolExperiment, ToolRun};
 use apm_md::scenario::{COMMON_CAVEATS, TEMPERATURE};
 use apm_md::traj::Trajectory;
 use apm_md::units::{BOLTZMANN, NANONEWTON};
+
+use crate::ToolOutcome;
 
 /// The parts of the metadata that differ between scenarios.
 struct Story<'a> {
@@ -71,6 +76,7 @@ impl Story<'_> {
             container_radius_angstrom: None,
             pulls: Vec::new(),
             census: None,
+            layer: None,
             tip_stiffness: None,
             slower: Vec::new(),
         }
@@ -547,13 +553,219 @@ pub fn etch(experiment: &EtchExperiment, runs: &[EtchRun], chosen: usize) -> Met
     }
 }
 
+/// Metadata for the layer. `apart` is by how much its two halves differ where they meet, Å.
+pub fn layer(trajectory: &Trajectory, mut built: Layer, apart: f64) -> Metadata {
+    built.tools_summary = tools_summary(&built.tools);
+    built.alternatives = alternatives();
+    built.theory = theory();
+    let LayerCounts { take, lay, give } = built.counts;
+    let total = take + lay + give;
+    let (tries, right) = built.products.iter().fold((0, 0), |sum, p| (sum.0 + p.tries, sum.1 + p.right));
+    let energy: f64 = built.steps.iter().map(|s| s.energy_ev).sum();
+    let mut metadata = Story {
+        title: "One layer of diamond, pair by pair",
+        description: format!(
+            "A C(111):H surface that repeats every {:.2} by {:.2} nm gets one more layer: {lay} pairs of \
+             carbon in {total} encounters, one frame each. {take} take a hydrogen off, {lay} set down C₂ and \
+             {give} give a hydrogen, {:.2} encounters per pair. The first row grows out of a single pair, \
+             every other row along the one before, and the last one closes the gap. Every frame is a \
+             relaxed structure.",
+            built.cell_angstrom[0] / 10.0,
+            built.cell_angstrom[1] / 10.0,
+            total as f64 / lay as f64,
+        ),
+        thermostat: "Langevin (BAOAB) on all free atoms for 0.5 ps at 300 K after every encounter, between two \
+            relaxations. The frames show the relaxed structures.",
+        time_step: 0.25,
+        dispersion_cutoff: 7.0,
+        seed: 1,
+        trajectory,
+        tool_speed: None,
+        reliability: reliability("Unused.", std::iter::empty()),
+        events: Vec::new(),
+        energy,
+        reaction: "surface + free atoms → surface one layer higher + free atoms",
+        surrogate_bonds: Vec::new(),
+        surrogates: Vec::new(),
+        caveats: layer_caveats(tries, right, apart),
+    }
+    .into_metadata();
+    metadata.reliability = None;
+    metadata.layer = Some(built);
+    metadata
+}
+
+/// What the tool runs mean for the sequence.
+fn tools_summary(tools: &[LayerTool]) -> String {
+    let sum = |count: fn(&LayerTool) -> usize| tools.iter().map(count).sum::<usize>();
+    let laid: Vec<&LayerTool> = tools.iter().filter(|t| t.step.starts_with("lay")).collect();
+    let lay = |count: fn(&LayerTool) -> usize| laid.iter().map(|t| count(t)).sum::<usize>();
+    let mut text = format!(
+        "{} runs with a tool at {TRIAL_SPEED} m/s, in {} different ways. In {} runs the tool did its own part, \
+         and in {} all bonds were those of the lattice afterwards. C₂ was to be laid in {} of the runs: the tool \
+         handed it over in {}, and in {} it also bonded to its neighbours as it should. So no tool has been shown \
+         to do the sequence of this recording. The tool that gives hydrogen did not even work on the open \
+         surface, so its failures say nothing about the places where it was tried.",
+        sum(|t| t.runs),
+        tools.len(),
+        sum(|t| t.handed_over),
+        sum(|t| t.right),
+        lay(|t| t.runs),
+        lay(|t| t.handed_over),
+        lay(|t| t.right),
+    );
+    let measured: Vec<f64> = laid.iter().filter_map(|t| t.nearest_neighbor_angstrom).collect();
+    if let Some(nearest) = measured.iter().copied().min_by(f64::total_cmp) {
+        text += &format!(
+            " In the {} ways of laying where it was measured, the upper carbon came no nearer than {nearest:.2} Å \
+             to a neighbour. What keeps it \
+             there, a barrier of the potential or the stiffness of the group, and whether it would be the same for \
+             real atoms, has not been examined.",
+            measured.len()
+        );
+    }
+    text
+}
+
+/// What came of one way of doing one encounter with a tool: for every seed the failure of the tool
+/// and what then differed from the lattice.
+pub fn layer_tool(
+    surrounding: Surrounding,
+    encounter: &Encounter,
+    course: String,
+    runs: &[ToolOutcome],
+) -> LayerTool {
+    let mut outcomes: Vec<String> = runs
+        .iter()
+        .map(|ToolOutcome { failure, faults, .. }| match failure {
+            None if faults.is_empty() => "the tool did its part; all bonds as in the lattice".into(),
+            None => format!("the tool did its part; {}", faults.join("; ")),
+            // The hydrogen counts as gone in `faults` even if it is not.
+            Some(failure) if encounter.kind == layer::Kind::Take => {
+                format!("the tool failed: {failure}; the hydrogen is still on the surface")
+            }
+            Some(failure) => format!("the tool failed: {failure}; {}", faults.join("; ")),
+        })
+        .collect();
+    outcomes.sort();
+    outcomes.dedup();
+    LayerTool {
+        surrounding: format!("{surrounding:?}"),
+        step: format!("{:?} {:?}", encounter.kind, encounter.carbon).to_lowercase(),
+        course,
+        tool_speed_m_per_s: TRIAL_SPEED,
+        runs: runs.len(),
+        handed_over: runs.iter().filter(|r| r.failure.is_none()).count(),
+        right: runs.iter().filter(|r| r.failure.is_none() && r.faults.is_empty()).count(),
+        nearest_neighbor_angstrom: runs
+            .iter()
+            .filter_map(|r| r.nearest)
+            .min_by(f64::total_cmp)
+            .map(|r| round(r, 2)),
+        outcome: outcomes.join(" | "),
+    }
+}
+
+/// Sequences that were tried in the small cell of the first trials and not used.
+fn alternatives() -> Vec<LayerAlternative> {
+    let entry = |surrounding: &str, steps: &[&str], outcome: &str| LayerAlternative {
+        surrounding: surrounding.into(),
+        steps: steps.iter().map(|s| s.to_string()).collect(),
+        outcome: outcome.into(),
+    };
+    vec![
+        entry(
+            "RowStart, Corner",
+            &["take H off S", "lay C₂ leaning 30 degrees", "give H to B"],
+            "Three encounters per pair, with the open bonds at the edge left open. No tool, cell of 6 by 6 \
+             places. A row of 5 pairs next to a finished row was tried 3 times. Once all 5 pairs ended with the \
+             bonds of the lattice except for edge atoms that pair up until the next row comes; once a wrong bond \
+             healed by the end of the row; once the last two pairs stayed wrong. A whole layer was not tried.",
+        ),
+        entry(
+            "Corner",
+            &[
+                "take H off S",
+                "lay C₂ upright",
+                "give H to A, on the open edge",
+                "give H to B, on top",
+                "take the edge H off A of the finished row, which then bonds to B",
+                "take the edge H off A of the pair before, which then bonds to B",
+                "give that H back",
+            ],
+            "Seven encounters, with C₂ laid upright as the tool can do it here. No tool, cell of 6 by 6 places. A \
+             search through sequences of up to six encounters found the first six; the seven were then done once \
+             more and ended right. The hydrogens have not been taken or given by a tool. After the fifth, the \
+             second bond to a neighbour did not form by itself in 3 runs of 25 ps at 300 K.",
+        ),
+    ]
+}
+
+/// Energies of single steps, from `scripts/layer_steps.py`. The last pair was not calculated.
+fn theory() -> Vec<LayerTheory> {
+    vec![
+        LayerTheory {
+            surrounding: "Alone".into(),
+            reaction: "(CH3)3C• + •C≡CH → (CH3)3C-C≡CH, with the outer hydrogens held as in the crystal".into(),
+            potential_ev: -5.135,
+            theory_ev: -5.379,
+        },
+        LayerTheory {
+            surrounding: "Corner".into(),
+            reaction: "the surface with both hydrogens gone + HC≡CH → the surface with the pair in place, as \
+                clusters of 8 and 10 carbons. Before, the two open bonds at the edge have paired up, at 1.80 Å in \
+                density functional theory and 1.83 Å in this potential. This potential also has a state in which \
+                they stay apart; from there it gives -6.285 eV"
+                .into(),
+            potential_ev: -5.096,
+            theory_ev: -5.131,
+        },
+    ]
+}
+
+fn layer_caveats(tries: usize, right: usize, apart: f64) -> Vec<String> {
+    vec![
+        "NO TOOL IS PRESENT IN ANY FRAME. Each encounter is replaced by its product: a hydrogen is removed, a \
+         hydrogen is added 1.15 Å from its carbon, or C₂ is put next to the surface. This shows which bonds the \
+         products settle into. It does not show that a tool can bring them there."
+            .into(),
+        "C₂ is put down leaning by 20 to 35 degrees towards the pairs that are there already, with a hydrogen at \
+         its far end in place of the tool, and that hydrogen is then deleted. Upright, the group stays upright."
+            .into(),
+        format!(
+            "Every pair was tried several times, with other random velocities and other leans, and the first try \
+             that ended with the bonds of diamond was kept: {right} of {tries} did. The recording is a choice of \
+             successes."
+        ),
+        "The first pair turns freely about its one bond to the surface. It was turned to a side from which the \
+         second pair can bond to it. In a smaller cell, 144 combinations of that direction and of the lean of the \
+         second pair were tried without a tool, and 3 ended right; the directions and the lean used here come \
+         from there."
+            .into(),
+        format!(
+            "The two halves of the layer were computed at the same time. The second begins with the ideal \
+             structure after five rows, which is what the first half ends with, to {apart:.3} Å."
+        ),
+        "Nothing here says how fast a reaction is. Half a picosecond per encounter shows only reactions with next \
+         to no barrier. In a mill, states with open bonds last many orders of magnitude longer, and side reactions \
+         that are not seen here have time to happen."
+            .into(),
+        "The atoms below the old surface take part but are not recorded. A search for bonds in the recording \
+         therefore finds bonds between neighbouring S, 2.52 Å apart, that do not exist."
+            .into(),
+        "The potential has no electron spin. How it treats open bonds next to each other, as at every edge here, \
+         has been compared with density functional theory in one place only, see `theory`."
+            .into(),
+    ]
+}
+
 /// One line for the console.
 pub fn summary(metadata: &Metadata) -> String {
     let reliability = metadata.reliability.as_ref();
-    let (successes, runs) = reliability.map_or((0, 0), |r| (r.successes, r.runs));
+    let worked = reliability.map_or(String::new(), |r| format!(" {}/{} succeeded,", r.successes, r.runs));
     let events: Vec<String> = metadata.events.iter().map(|e| format!("{} @ {}", e.name, e.frame)).collect();
     format!(
-        "{} atoms, {} frames, seed {}, {successes}/{runs} succeeded, ΔE = {:.3} eV ({:.0} kT), {}",
+        "{} atoms, {} frames, seed {},{worked} ΔE = {:.3} eV ({:.0} kT), {}",
         metadata.atom_count,
         metadata.frame_count,
         metadata.seed,

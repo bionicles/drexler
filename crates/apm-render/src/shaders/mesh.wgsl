@@ -148,7 +148,7 @@ fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
     m = mat3x3f(normalize(m[0]), normalize(m[1]), normalize(m[2]));
     let world = unturned(v.view);
     let pixels = 0.5 * G.viewport.y / (G.lens.y * -v.view.z * G.grain.x);
-    let seen = grain_at(v.nanometres, normalize(world) * m, normalize(v.local_normal), pixels, world);
+    let seen = grain_at(v.nanometres, normalize(world) * m, normalize(v.local_normal), pixels, world, top_of(i.extent));
     if (seen.tint.y < 0.0) { discard; }
     normal = normalize((G.view_from_world * vec4f(m * seen.normal, 0.0)).xyz);
     albedo = mix(albedo, mix(albedo, vec3f(1.0), seen.tint.x) * seen.tint.y, seen.tint.z);

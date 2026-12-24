@@ -5,13 +5,16 @@
 //! * [`snap`]: two passivated nanoblocks pull themselves together by dispersion.
 //! * [`peel`]: the same two blocks are taken apart again, from one edge or all at once.
 //! * [`etch`]: a damaged nanoblock comes apart into small molecules in hot hydrogen.
+//! * [`layer`]: one whole layer of diamond, one pair of atoms after the other.
 //!
 //! In every one, the only things prescribed are the starting structure, the temperature and,
 //! where there is a tool or a grip, the path of its handle. All bond making and breaking follows
-//! from the potential.
+//! from the potential. The exception is [`layer`], which has no tool: there, the atoms that the
+//! tool would bring or take are put in or deleted.
 
 pub mod abstraction;
 pub mod etch;
+pub mod layer;
 pub mod peel;
 pub mod placement;
 pub mod snap;
@@ -51,7 +54,12 @@ pub(crate) fn relax_structure(structure: &mut Structure, potential: &mut Potenti
 
 /// Full potential for `structure` in vacuum.
 pub(crate) fn potential_for(structure: &Structure, cutoff: f64) -> Potential {
-    let mut potential = Potential::new(structure.elements(), Boundary::Open, Model::full(cutoff));
+    potential_within(structure, Boundary::Open, cutoff)
+}
+
+/// The same with the given boundary.
+pub(crate) fn potential_within(structure: &Structure, boundary: Boundary, cutoff: f64) -> Potential {
+    let mut potential = Potential::new(structure.elements(), boundary, Model::full(cutoff));
     potential.set_rigid_groups(structure.atoms.iter().map(|a| a.motion as u8).collect());
     potential
 }

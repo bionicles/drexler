@@ -220,7 +220,7 @@ function notice(text: string): void {
 async function begin(): Promise<void> {
   const page = new Page(await loadFacts());
   await startEngine(page);
-  write(find("#ready"), "Seven minutes, with sound");
+  write(find("#ready"), "Eight minutes, with sound");
   find<HTMLButtonElement>("#start").disabled = false;
 }
 

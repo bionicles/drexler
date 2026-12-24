@@ -29,10 +29,26 @@ fn near_hole(p: vec3f) -> bool {
   return false;
 }
 
+// What the top of a block from a mill looks like while it grows (`Instance::surface`).
+struct Top {
+  shift: f32,    // how far the newest layer is shifted along x, in thirds of the pattern
+  is_bare: bool, // whether every tile has lost the hydrogen of one carbon atom
+  bare: vec2f,   // and where that is, in shares of the tile: across the belt, then along it
+};
+
+fn top_of(extent: u32) -> Top {
+  let code = extent >> 30u;
+  let place = vec2f(f32((extent >> 16u) & 0x3fffu), f32(extent & 0xffffu)) - 1.0;
+  return Top(select(f32(code), -1.0, code == 2u), (extent & 0xffffu) != 0u, place / 16000.0);
+}
+
+// Rows of atoms in the pattern that make up a tile, across the belt and along it: nine and ten, two in each pattern.
+const TILE = vec2f(9.0, 5.0);
+
 // What a line of sight along `ray` meets at `p` on a face with normal `n`. All in the object's axes and nanometres;
 // `pixels` is how many of them a nanometre covers, and `world` is the same place seen from the eye. A negative brightness
 // means that there is nothing here.
-fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f) -> Grain {
+fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: Top) -> Grain {
   let hydrogen = G.radii[HYDROGEN / 4u][HYDROGEN % 4u];
   let carbon = G.radii[CARBON / 4u][CARBON % 4u];
   let clarity = smoothstep(1.0, 3.5, pixels * hydrogen);
@@ -45,8 +61,9 @@ fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f) -> Grain 
   let up = sign(n[axis]);
   // On the face, and away from it.
   let sight = vec3f(ray[u], ray[v], min(ray[axis] * up, -0.08));
-  let start = vec2f(p[u], p[v]);
   let cell = G.facets[axis].cell.xy;
+  let is_top = axis == 1u && up > 0.0;
+  let start = vec2f(p[u], p[v] - select(0.0, top.shift * cell.y / 3.0, is_top));
 
   let holed = axis == 1u && G.grain.z > 0.0;
   if (holed && up < 0.0 && in_hole(world)) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
@@ -67,6 +84,11 @@ fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f) -> Grain 
       let along = deep - f32(look) / f32(looks) * radius / -sight.z;
       let apart = atom.xy - (start + sight.xy * along);
       let flat = apart - cell * round(apart / cell);
+      if (is_top && top.is_bare && atom.w > 0.5) {
+        let away = (start + sight.xy * along + flat) / (cell * TILE) - top.bare;
+        let apart = (away - round(away)) * cell * TILE;
+        if (dot(apart, apart) < 0.0025) { continue; }
+      }
       let middle = vec3f(flat, sight.z * (deep - along));
       let past = dot(middle, sight) / dot(sight, sight);
       let miss = middle - sight * past;

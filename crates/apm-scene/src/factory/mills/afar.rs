@@ -1,0 +1,83 @@
+//! Mills that are too small or too far away for their parts to be told apart: one long shape for each thing that runs
+//! through all of a mill, in its place and its colour.
+
+use super::*;
+
+/// How far things dissolve into haze before these shapes take over from them, and how far the shapes do themselves.
+pub(super) const MIST: f32 = 0.4;
+/// How many pixels long a bay is where even these shapes begin to dissolve, and where nothing is left of them.
+const DISSOLVED: [f32; 2] = [9.0, 4.0];
+
+/// Whether nothing is left of mills whose bays are so many pixels long.
+pub(super) fn is_gone(bays: f32) -> bool {
+    bays <= DISSOLVED[1]
+}
+
+/// What the blocks of a mill look like: their colour, and how many layers they get.
+#[derive(Clone, Copy)]
+pub(super) struct Make {
+    pub paint: Paint,
+    pub layers: usize,
+}
+
+impl Make {
+    /// What a mill makes that gets this `work`.
+    pub(super) fn of(work: &Work) -> Self {
+        match work {
+            // Blocks are as thick as the places in the product that they are for. All in sight are for the same.
+            Work::Cube { half, paint, .. } => {
+                Self { paint: *paint, layers: (tall(*half) / LAYER).round() as usize }
+            }
+            _ => Self { paint: Paint::Ivory, layers: LAYERS },
+        }
+    }
+}
+
+impl Painter<'_> {
+    /// The mill in `row` from `depth` bays on, back to where it begins, and what is behind that.
+    pub(super) fn afar(&mut self, row: &Row, depth: f32, make: Make) {
+        let size = self.eye.pixels(row.bay.at, row.bay.scale);
+        if is_gone(size) {
+            return self.rest(&row.bay, depth);
+        }
+        let gone = ramp(DISSOLVED[0], DISSOLVED[1], size);
+        self.rest(&row.bay, 0.5 - BEGINNING / BAY);
+        let [low, high] = self.in_view(row);
+        let (low, high) = (low.max(BEGINNING), high.min((0.5 - depth) * BAY));
+        if low >= high {
+            return;
+        }
+        let haze = MIST + (1.0 - MIST) * gone;
+        let mesh = self.kits.mill.slab;
+        let mut number = 0;
+        let mut long = |[from, to]: [f32; 2], [bottom, top]: [f32; 2], [back, front]: [f32; 2], paint, heat| {
+            let (from, to) = (from.max(low), to.min(high));
+            number += 1;
+            if from < to && bottom < top {
+                let size = BAY.recip();
+                let shape = span(Vec3::new(from, bottom, back) * size, Vec3::new(to, top, front) * size);
+                let solid = row.bay.instance(slot::AFAR, shape).paint(paint).haze(haze).heat(heat);
+                self.out.draw(mesh, solid);
+            }
+        };
+        let all = [BEGINNING, high];
+        let (tall, deep) = (0.5 * HEIGHT * BAY, 0.5 * DEPTH * BAY);
+        // The wall behind, the floor, the belt's rail, the drums, and the duct above them.
+        long(all, [-tall, tall], [-deep, 0.6 - deep], Paint::Ivory, 0.0);
+        long(all, [-tall, FLOOR - 1.4], [-deep, deep], Paint::Ivory, 0.0);
+        long(all, [DRUMS - 0.6 * DRUM, DRUMS + 0.6 * DRUM], [-6.0, 6.0], Paint::Mustard, 0.0);
+        long(all, [ROLLERS - 0.6, ROLLERS + 0.2], [-deep, deep - 1.0], Paint::Ivory, 0.0);
+        // The blocks: a layer thinner in every section. Several share a shape while that is less than a pixel.
+        let several = (BAY / (LAYER * size)).ceil() as usize;
+        let end = |section: usize| if section == 0 { high } else { LAST - SECTION * section as f32 };
+        let across = 0.5 * apm_geom::mill::ROWS as f32 * apm_geom::mill::ROW;
+        let nearest = ((LAST - high) / SECTION).max(0.0) as usize;
+        for section in (nearest..make.layers).step_by(several).take_while(|section| end(*section) > low) {
+            let next = (section + several).min(make.layers);
+            let top = WORK - LAYER * if section == 0 { 0.0 } else { 1.0 };
+            let thick = (make.layers - (section + next).div_ceil(2)) as f32 * LAYER;
+            let ends = [LAST - SECTION * next as f32, end(section)];
+            long(ends, [top - thick, top], [-across, across], make.paint, 0.5 * self.heat);
+        }
+    }
+}

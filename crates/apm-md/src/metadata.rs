@@ -69,6 +69,166 @@ pub struct Metadata {
     /// Which molecules there are, and when.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub census: Option<Census>,
+    /// What happens in each frame of a layer that is built pair by pair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<Layer>,
+}
+
+/// A layer built one encounter at a time. Frame 0 is the bare surface, and frame `n` is what
+/// encounter `n - 1` of [`Layer::steps`] leaves behind.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Layer {
+    /// How the axes of the recording and those of the places are related.
+    pub axes: String,
+    /// Edges of the cell that repeats, along *x* and *y* of the recording, Å.
+    pub cell_angstrom: [f64; 2],
+    /// Height at which atoms are kept that are not there yet, or gone, Å.
+    pub parked_at_angstrom: f64,
+    /// Number of encounters of each kind.
+    pub counts: LayerCounts,
+    /// The places, with the position of their surface carbon.
+    pub places: Vec<LayerPlace>,
+    /// Every atom of the recording.
+    pub atoms: Vec<LayerAtom>,
+    /// The encounters, in order.
+    pub steps: Vec<LayerStep>,
+    /// What came of putting in the products, by surrounding.
+    pub products: Vec<LayerProducts>,
+    /// What came of encounters with the tool present, failures included.
+    pub tools: Vec<LayerTool>,
+    /// What those runs mean for the sequence.
+    pub tools_summary: String,
+    /// Other sequences that were tried.
+    pub alternatives: Vec<LayerAlternative>,
+    /// The same energies from density functional theory.
+    pub theory: Vec<LayerTheory>,
+}
+
+/// How many encounters of each kind there are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayerCounts {
+    /// Hydrogens taken off.
+    pub take: usize,
+    /// Pairs of carbon set down.
+    pub lay: usize,
+    /// Hydrogens given.
+    pub give: usize,
+}
+
+/// One place of the layer.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerPlace {
+    /// Row of atoms along the belt, 0 to 9.
+    pub i: usize,
+    /// Position within that row, 0 to 8.
+    pub j: usize,
+    /// Position of the surface carbon along the belt, nm.
+    pub x_nm: f64,
+    /// Position of the surface carbon across the belt, nm.
+    pub z_nm: f64,
+}
+
+/// One atom of the recording.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayerAtom {
+    /// `S` in the old surface, `A` below and `B` above in the new layer, or `H`.
+    pub kind: String,
+    /// Its place; for hydrogen, that of the carbon it sits on at first.
+    pub place: [usize; 2],
+    /// First frame in which it exists.
+    pub first: usize,
+    /// Last frame in which it exists.
+    pub last: usize,
+}
+
+/// One encounter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerStep {
+    /// `take` (one hydrogen), `lay` (C₂) or `give` (one hydrogen).
+    pub kind: String,
+    /// The carbon that the tool acts on: `S`, `A` or `B`.
+    pub carbon: String,
+    /// The place of that carbon, `i` and `j`.
+    pub place: [usize; 2],
+    /// Direction from that carbon to the hydrogen, or to where C₂ goes: *x*, *y*, *z* of the
+    /// recording.
+    pub side: [f64; 3],
+    /// The place of the pair that is being built.
+    pub pair: [usize; 2],
+    /// What is around that pair.
+    pub surrounding: String,
+    /// Atoms that come or go.
+    pub atoms: Vec<usize>,
+    /// Change of the potential energy of the relaxed surface, eV. The atoms that come or go count as
+    /// free atoms with no energy, so this is not the energy that the tool has to spend or gains.
+    pub energy_ev: f64,
+    /// Whether the state after this encounter has just the bonds of the lattice between the atoms
+    /// that are there, with the hydrogens it should have.
+    pub lattice_bonds: bool,
+    /// How it differs, if it does. Bonds still to come count.
+    pub unlike_diamond: Vec<String>,
+}
+
+/// How often the products of a group of encounters settle as they should.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerProducts {
+    /// What is around the pair.
+    pub surrounding: String,
+    /// How many pairs of the layer have it.
+    pub pairs: usize,
+    /// Tries, over all these pairs.
+    pub tries: usize,
+    /// Tries that ended with all the bonds of diamond.
+    pub right: usize,
+}
+
+/// Runs of one encounter with the tool present.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerTool {
+    /// What is around the pair.
+    pub surrounding: String,
+    /// Kind of encounter and the carbon.
+    pub step: String,
+    /// State before the run, where it matters, and how the tool moved.
+    pub course: String,
+    /// Speed of the handle, m/s.
+    pub tool_speed_m_per_s: f64,
+    /// Number of runs.
+    pub runs: usize,
+    /// Runs in which the tool did its own part: just the intended bonds formed and broke.
+    pub handed_over: usize,
+    /// Runs after which all bonds were those of diamond.
+    pub right: usize,
+    /// For C₂: the shortest distance in any run between its upper carbon and a neighbour that it
+    /// should bond to, Å, where that was measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nearest_neighbor_angstrom: Option<f64>,
+    /// What happened instead.
+    pub outcome: String,
+}
+
+/// Another way to set down a pair.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerAlternative {
+    /// What is around the pair.
+    pub surrounding: String,
+    /// The encounters, in order.
+    pub steps: Vec<String>,
+    /// How it was tried and how it ended.
+    pub outcome: String,
+}
+
+/// One energy from both methods.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerTheory {
+    /// What is around the pair.
+    pub surrounding: String,
+    /// The reaction.
+    pub reaction: String,
+    /// From the potential, eV.
+    pub potential_ev: f64,
+    /// From density functional theory, eV.
+    pub theory_ev: f64,
 }
 
 /// Stiffness of the tool at its outermost atom, relative to its handle.

@@ -2,9 +2,12 @@
 
 use std::ops::Range;
 
-use apm_geom::{Atom, Mesh, Paint};
+use apm_geom::{
+    Atom, Mesh, Paint,
+    mill::{PITCH, ROW},
+};
 use bytemuck::{Pod, Zeroable};
-use glam::{Affine3A, Mat4, Quat, Vec3};
+use glam::{Affine3A, Mat4, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 /// Handle to an uploaded mesh.
@@ -90,7 +93,8 @@ pub struct Instance {
     /// How far it has dissolved into the shade, or if negative into the backdrop; and extra light, or if negative
     /// heat. Both in [`SHARES`].
     light: [i16; 2],
-    /// For meshes of [`Structure::Cut`]: from where to where the layer to draw reaches.
+    /// For meshes of [`Structure::Cut`]: from where to where the layer to draw reaches. For blocks from a mill: see
+    /// [`Instance::surface`].
     pub extent: [u16; 2],
     /// Bits 0–26: which of 3×3×3 sub-cells to draw (bit `i + 3j + 9k`), or for [`Structure::Cut`] the direction
     /// across the layers; bits 27–31: how visible the seams between blocks are, in 31sts of [`Instance::BOLD`].
@@ -177,6 +181,14 @@ impl Instance {
         let place = |x: f32| ((x.clamp(-2.0, 2.0) + 2.0) / 4.0 * f32::from(u16::MAX)).round() as u16;
         self.extent = [place(from), place(to)];
         self.cells(pack(x) | pack(y) << 13)
+    }
+    /// A block from a mill with so many finished layers, which has lost the hydrogen of one carbon atom on every tile of its
+    /// top, `bare` nanometres from the corner of the tile. See [`crate::layer`].
+    pub fn surface(mut self, layers: usize, bare: Option<Vec2>) -> Self {
+        let share = |part: f32| 1 + (part.clamp(0.0, 1.0) * 16_000.0).round() as u16;
+        let [x, z] = bare.map_or([0; 2], |at| [share(at.x / PITCH), share(at.y / ROW)]);
+        self.extent = [x, z | ((layers % 3) as u16) << 14];
+        self
     }
     /// Showing only some sub-cells.
     pub fn cells(mut self, cells: u32) -> Self {

@@ -45,7 +45,7 @@ impl Director {
         let timeline = Timeline::load();
         let cues = timeline.cues();
         let acts: Vec<Box<dyn Act>> =
-            vec![Box::new(FactoryTour::new(&cues, timeline.duration, &kits.products[0]))];
+            vec![Box::new(FactoryTour::new(&cues, timeline.duration, &kits.products[0], &kits.layer))];
         let mut cast: Vec<(f32, usize)> = acts
             .iter()
             .enumerate()

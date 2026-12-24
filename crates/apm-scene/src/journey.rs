@@ -90,6 +90,41 @@ impl Look {
         Eyepoint { at: self.center + offset.as_dvec3() / scale, scale }
     }
 
+    /// Part `t` of the way from here to `other`: straight there if that is close by, and else in an arc.
+    pub fn onwards(&self, other: &Self, t: f64) -> Self {
+        /// How many pictures away is far.
+        const FAR: f64 = 4.0;
+        let away = (other.center - self.center).length();
+        if away > FAR * 2.0 * self.half.x.max(other.half.x) { self.fly(other, t) } else { self.travel(other, t) }
+    }
+
+    /// The same for a place that is far away, compared to what the picture shows: back until one sees both, and in again.
+    /// This is the way that seems shortest to the viewer, by van Wijk and Nuij, *Smooth and efficient zooming and panning*
+    /// (2003). What passes by quickly is far away and small.
+    fn fly(&self, other: &Self, t: f64) -> Self {
+        /// How much rather to step back than to run past, squared.
+        const RHO: f64 = 1.3;
+        let (from, to) = (2.0 * self.half.x, 2.0 * other.half.x);
+        let away = (other.center - self.center).length();
+        let bend = |wide: f64, sign: f64| {
+            let b = (to * to - from * from + sign * (RHO * away).powi(2)) / (2.0 * wide * RHO * away);
+            -b.asinh()
+        };
+        let (begin, end) = (bend(from, 1.0), bend(to, -1.0));
+        let along = begin + (end - begin) * t;
+        let gone = from / RHO * (begin.cosh() * along.tanh() - begin.sinh());
+        let wide = from * begin.cosh() / along.cosh();
+        // How much wider the picture is than on the direct way. Time runs faster by as much.
+        let straight = self.travel(other, t);
+        let wider = wide / (2.0 * straight.half.x);
+        Self {
+            center: self.center + (other.center - self.center) * (gone / away),
+            half: straight.half * wider,
+            zoom: straight.zoom - wider.ln() / (RATIO as f64).ln(),
+            ..straight
+        }
+    }
+
     /// Part `t` of the way from here to `other`. While the picture shrinks or grows, it closes in on its goal in
     /// proportion, so that what will be in the middle never leaves the picture on the way.
     pub fn travel(&self, other: &Self, t: f64) -> Self {
@@ -177,7 +212,7 @@ impl Journey {
     pub fn view(&self, t: f32) -> Look {
         let next = self.0.partition_point(|(at, _)| *at <= t);
         match (next.checked_sub(1).map(|n| &self.0[n]), self.0.get(next)) {
-            (Some((from, a)), Some((to, b))) => a.travel(b, f64::from(glide(linstep(*from, *to, t)))),
+            (Some((from, a)), Some((to, b))) => a.onwards(b, f64::from(glide(linstep(*from, *to, t)))),
             (Some((_, look)), None) | (None, Some((_, look))) => *look,
             (None, None) => unreachable!("a journey has at least one look"),
         }
@@ -241,6 +276,24 @@ mod tests {
             let look = far.travel(&near, f64::from(step) / 100.0);
             let off = ((goal - look.center) / look.half.x).length();
             assert!(off <= start + 1e-6, "{off} at step {step}");
+        }
+    }
+
+    #[test]
+    fn a_flight_steps_back_and_never_races_past_what_is_close() {
+        let from = Look::in_mill(&Shot { half: Vec3::new(56.0, 20.0, 14.0), ..SHOT }, STAGES);
+        let to = Look { center: from.center - DVec3::X * 5300.0 / WORKS, half: 0.5 * from.half, ..from };
+        let places: Vec<Look> = (0..=1000).map(|n| from.onwards(&to, f64::from(n) / 1000.0)).collect();
+        let (first, last) = (places[0], places[1000]);
+        assert!(first.center.distance(from.center) < 1e-6 && last.center.distance(to.center) < 1e-6);
+        assert!((first.half.x / from.half.x - 1.0).abs() < 1e-6 && (last.half.x / to.half.x - 1.0).abs() < 1e-6);
+        let widest = places.iter().map(|look| 2.0 * look.half.x * WORKS).fold(0.0, f64::max);
+        assert!((2000.0..5000.0).contains(&widest), "{widest} nm");
+        for pair in places.windows(2) {
+            // In a flight of five seconds, a thousandth takes a seventh of a frame of film.
+            let gone = pair[0].center.distance(pair[1].center) * WORKS * 6.7;
+            let bay = f64::from(BAY) / (2.0 * pair[0].half.x * WORKS) * 1280.0;
+            assert!(gone < 0.4 * f64::from(BAY) || bay < 60.0, "{gone} nm a frame, where a bay has {bay} pixels");
         }
     }
 

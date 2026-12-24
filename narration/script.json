@@ -25,24 +25,28 @@
     { "id": "blocks", "title": "Microblocks", "lines": [
       { "id": "smallest", "text": "Fourteen layers in, the whole chamber is four thousandths of a millimetre long. This is as small as robot arms go. Any smaller, and the computer that steers the arm would be far bigger than the arm.", "pause": 0.8 },
       { "id": "electron", "text": "The blocks they hold are about half a micron across, close to the wavelength of light. To see one clearly, you would need an electron microscope.", "pause": 0.8 },
-      { "id": "kinds", "text": "Some blocks are plain structure. Others are motors, computers, batteries, or wires. The book keeps them in stock, made somewhere else. We'll follow the row back to where that is.", "pause": 1.2 }
+      { "id": "kinds", "text": "Some blocks are plain structure. Others are motors, computers, batteries, or wires. The book keeps them in stock, made somewhere else. We'll follow a computer block back to where that is.", "pause": 1.2 }
     ] },
     { "id": "works", "title": "Machines without minds", "lines": [
       { "id": "motion", "text": "There are no arms here, and no computers. These machines know one motion, and repeat it. Tongues bring the pieces out, and presses close them up.", "pause": 0.8 },
+      { "id": "pieces", "text": "The block has a pale frame, logic along its sides, and a wire through the middle. Every hatch delivers just one of these, and so do all the machines behind it.", "pause": 0.8 },
       { "id": "snap", "text": "At this size, two clean, matching faces pull each other in. No glue, and no bonds needed.", "pause": 0.8 },
       { "id": "grain", "text": "Three layers on, you can see what it is all made of. Every wall, every machine and every block is atoms, each one in its place.", "pause": 1.0 }
     ] },
     { "id": "mill", "title": "Atom by atom", "lines": [
-      { "id": "belt", "text": "Behind the last hatch, a belt carries blocks that aren't finished. Follow it back, and they get thinner, a layer of atoms at a time.", "pause": 2.6 },
-      { "id": "abstract", "text": "Two drums stand for each layer; a real mill would need more. The tools on the first one come down on the diamond, and each pulls away a single hydrogen atom.", "pause": 1.4 },
+      { "id": "belt", "text": "Behind the last hatch, a belt carries blocks that aren't finished. Follow it back, and the top layer opens up. First there are gaps, and then only rows of atoms.", "pause": 1.0 },
+      { "id": "drums", "text": "Every drum does one small thing, in one place on each tile of the block. A single layer takes more than four hundred of them. Here, at the first, it has not even begun.", "pause": 1.4 },
+      { "id": "abstract", "text": "The tools on this drum come down on the diamond, and each pulls away a single hydrogen atom.", "pause": 1.4 },
       { "id": "place", "text": "That leaves an open bond. The next drum brings two carbon atoms on every tool, and the surface takes them.", "pause": 1.6 },
-      { "id": "rate", "text": "The book reckons that one tool could do this ten million times a second. Nobody has come close. But for one car a day, ten thousand times would be enough.", "pause": 0.7 },
+      { "id": "guard", "text": "Others put hydrogen back. Without it, open bonds along an edge can pair up, and the next atoms may go in wrong. So no atom appears by itself. There's a tool for every one.", "pause": 0.8 },
+      { "id": "order", "text": "We simulated the whole order, atom by atom, and it does end in diamond. But not yet with a tool. Beside a finished row, the carbon that ours set down never bonded to its neighbours. A tool that can do that still has to be invented.", "pause": 1.0 },
+      { "id": "rate", "text": "The book reckons that one tool could do this ten million times a second. Nobody has come close. But there are so many here that for one car a day, two hundred times would be plenty.", "pause": 0.7 },
       { "id": "alone", "text": "Even at full speed, one tool alone would need trillions of years to build a car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.0 }
     ] },
     { "id": "molecules", "title": "Sorting molecules", "lines": [
       { "id": "pockets", "text": "The carbon comes from above. A roller holds molecules in pockets, turned the right way, and hands them to the tools.", "pause": 0.8 },
       { "id": "acetylene", "text": "This is acetylene: two carbon atoms, two hydrogens. The jiggling is heat. That is what warmth is: atoms in motion. The warmer they are, the harder they shake.", "pause": 0.8 },
-      { "id": "sort", "text": "At the far end, the gas comes in from outside, still mixed. These wheels have pockets shaped to fit acetylene, and very little else. Each row cuts the impurities by a constant factor. A few in a row, and the stream is as good as perfect.", "pause": 1.0 }
+      { "id": "sort", "text": "Every layer has gas of its own. It comes in from outside, still mixed. These wheels have pockets shaped to fit acetylene, and very little else. Each row cuts the impurities by a constant factor. A few in a row, and the stream is as good as perfect.", "pause": 1.0 }
     ] },
     { "id": "heat", "title": "Getting the heat out", "lines": [
       { "id": "spent", "text": "Every new bond lets go of energy, and it ends up as heat. The book reckons with thirty million joules for each kilogram, much like burning coal. The reactions published so far would give off three times that.", "pause": 0.9 },
@@ -63,7 +67,9 @@
     ] },
     { "id": "real", "title": "What's real?", "lines": [
       { "id": "honest", "text": "Nobody has built this. The scaling laws are solid. One laboratory has placed carbon on silicon, a few atoms at a time, near absolute zero. On diamond, as far as we know, nobody has. The rest is still to be invented, and we've marked exactly where.", "pause": 0.8 },
-      { "id": "next", "text": "So what would it take to find out? We've ranked the experiments by how much they tell for each dollar. The first three should cost less than a new car.", "pause": 0.9 },
+      { "id": "next", "text": "So what would it take to find out? Here are twenty-two experiments, ranked by how much they tell for each dollar.", "pause": 0.9 },
+      { "id": "cheap", "text": "The first three are sums for a computer. Together, they should cost less than a new car.", "pause": 0.7 },
+      { "id": "total", "text": "All of them together would cost between six and twenty million dollars, and take about five years. Then we'd know whether to go on.", "pause": 1.6 },
       { "id": "yours", "text": "Now it's your turn. Pick something else to build.", "pause": 1.5 }
     ] }
   ]

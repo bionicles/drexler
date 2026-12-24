@@ -44,6 +44,15 @@ fn cartesian(site: Site) -> DVec3 {
     DVec3::new((y - x) / 2f64.sqrt(), (2.0 * z - x - y) / 6f64.sqrt(), (x + y + z) / 3f64.sqrt())
 }
 
+/// Whether a carbon atom of perfect diamond belongs at `position`, in the axes of [`cartesian`].
+#[cfg(test)]
+pub(super) fn belongs(position: DVec3) -> bool {
+    let DVec3 { x, y, z } = position * 4.0 / LATTICE_CONSTANT;
+    let (x, y, z) = (x / 2f64.sqrt(), y / 6f64.sqrt(), z / 3f64.sqrt());
+    let site = [z - y - x, z - y + x, z + 2.0 * y].map(|c| c.round() as i32);
+    is_site(site) && cartesian(site).distance(position) < 1e-6
+}
+
 /// The carbon skeleton of a passivated piece of diamond.
 ///
 /// The origin is a lattice site whose fourth bond points along +z, the kind of site that carries

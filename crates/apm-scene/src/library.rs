@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cut::{Fill, Layers};
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
+use crate::layer::{Grown, Layer};
 use crate::recording::{Dissolving, Footage, Recording};
 
 /// Largest product footprint in chamber units.
@@ -264,6 +265,8 @@ pub struct Kits {
     pub cubes: [Cubes; 2],
     /// The molecular mill.
     pub mill: MillKit,
+    /// What it does to a block, for one layer.
+    pub layer: Layer,
     /// Distance from the origin to the farthest point of each atom group, by [`AtomsId`].
     pub reach: Vec<f32>,
     /// Recorded molecular dynamics.
@@ -315,9 +318,9 @@ pub struct Library {
 }
 
 impl Library {
-    /// Builds everything from scratch, around footage of `tools` at work and of a `crumb` that dissolves. Native
+    /// Builds everything from scratch, around footage of `tools` at work, of a `layer` that grows, and of a `crumb` that dissolves. Native
     /// only: it uses threads.
-    pub fn build(tools: Vec<Footage>, crumb: Footage) -> Self {
+    pub fn build(tools: Vec<Footage>, layer: &Grown, crumb: Footage) -> Self {
         let mut assets = Assets::default();
         let arms = [
             Detail::light(0.0030),
@@ -332,12 +335,13 @@ impl Library {
         let sharp = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Block, &[]);
         let cubes = [machines::block(), sharp].map(|mesh| Cubes::build(&mut assets, &mesh));
         let mill = MillKit::build(&mut assets);
+        let layer = Layer::build(&mut assets, layer);
         let crumb = Dissolving::new(&mut assets, crumb);
         let lab = tools.into_iter().map(|footage| Recording::new(&mut assets, footage)).collect();
         let products =
             Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make())).collect();
         let reach = assets.atoms.iter().map(|group| reach(group)).collect();
-        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, reach, lab, crumb, products } }
+        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, layer, reach, lab, crumb, products } }
     }
 }
 
@@ -720,6 +724,7 @@ pub(crate) mod tests {
             sticks: [id; 2],
             cubes: [Cubes { full: id, cut: id }; 2],
             mill,
+            layer: Layer::default(),
             reach: vec![],
             lab: vec![],
             crumb: Dissolving::default(),

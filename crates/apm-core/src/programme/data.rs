@@ -91,7 +91,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: AtMost(9.1),
         stake: Redesign,
         otherwise: "Each step adds its own mistakes, so more than half of the blocks have a flaw, even with the best steps on paper. Smaller blocks from the mill would help.",
-        basis: "Our count of published steps gives about fourteen. A rule of thumb says ten for each atom, and half that with pairs.",
+        basis: "Our count of published steps gives about fourteen. A rule of thumb says ten for each atom, and half that with pairs. Our own simulated layer takes 4.8 on the surface, but that leaves out everything that makes tools ready again, and no tool has done all of them yet.",
     },
     Question {
         id: "loading",
@@ -302,7 +302,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "layer-computed",
         name: "Compute one whole layer of diamond, step by step",
-        how: "Every reaction from acetylene to a finished layer: how it begins, ends and meets an edge, and how each tool is made ready again, with all unwanted reactions beside it. A second group checks it without seeing the first one's numbers.",
+        how: "Every reaction from acetylene to a finished layer: how it begins, ends and meets an edge, and how each tool is made ready again, with all unwanted reactions beside it. Our order of 434 steps is a start: its products hold together, but our tools fail in the corners. A second group checks it without seeing the first one's numbers.",
         kind: Computed,
         readings: &[
             reading("side-reactions", 0.10),

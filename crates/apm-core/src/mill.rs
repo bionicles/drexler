@@ -14,8 +14,19 @@ pub const MACHINE_ATOMS: f64 = 1e7;
 pub const ATOMS_PER_MONOMER: f64 = 2.0;
 /// Atoms in the nanoscale components a microblock is made of (C39).
 pub const COMPONENT_ATOMS: f64 = 1000.0;
-/// Pairs of carbon atoms in a block as it leaves a mill: 30.2 by 13.5 by 11.1 nm of diamond.
-pub const BLOCK_PAIRS: f64 = 0.5 * 176.2 * 30.2 * 13.5 * 11.1;
+/// Tiles on the top of a block, one for each tool that a drum puts to it; the pairs of carbon atoms that a layer takes on
+/// every tile; and the layers in a block.
+pub const TILES: [f64; 2] = [14.0, 6.0];
+/// See [`TILES`].
+pub const PAIRS_PER_TILE: f64 = 90.0;
+/// See [`TILES`].
+pub const LAYERS: f64 = 54.0;
+/// Tools around a drum, of which one after the other meets the block.
+const TOOLS_AROUND: f64 = 7.0;
+/// Pairs of carbon atoms in a block as it leaves a mill: 30.6 by 13.6 by 11.1 nm of diamond.
+pub const BLOCK_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * LAYERS;
+/// How much of the back wall belongs to one mill, m².
+const MILL_FRONT: f64 = 24.78e-9 * 30.2e-9;
 /// Hamaker constant of diamond across vacuum, J (typical literature value ≈ 3 × 10⁻¹⁹).
 pub const HAMAKER_DIAMOND: f64 = 3.0e-19;
 
@@ -43,6 +54,26 @@ impl Purifier {
     pub fn stages_for(&self, target: f64) -> u32 {
         ((target / self.inlet).ln() / self.leak.ln()).ceil().max(0.0) as u32
     }
+}
+
+/// How often each tool has to act, per second, for all mills behind a back wall of this height and width to make `mass`
+/// kilograms of blocks in so many seconds. Every drum acts once on each tile that passes, so that it does not matter how
+/// many steps a layer takes: more steps take more drums, not faster ones.
+pub fn tool_rate([height, width]: [f64; 2], mass: f64, seconds: f64) -> f64 {
+    let mills = height * width / MILL_FRONT;
+    let block = 2.0 * BLOCK_PAIRS * crate::material::Element::C.weight() * crate::units::DALTON;
+    let blocks = mass / block / mills / seconds;
+    // One more tile for the gap behind each block.
+    blocks * (TILES[0] + 1.0) / TOOLS_AROUND
+}
+
+/// Molecules per second that diffuse along a flat duct from a full end to an empty one. They hit its walls more often than
+/// each other. `pressure` in Pa, lengths in m, `mass` of a molecule in Da.
+pub fn duct_flow(pressure: f64, [height, width, length]: [f64; 3], mass: f64) -> f64 {
+    let thermal = thermal_energy(T_ROOM);
+    let speed = (8.0 * thermal / (PI * mass * crate::units::DALTON)).sqrt();
+    let diffusion = speed * height / 3.0;
+    diffusion * pressure / thermal * height * width / length
 }
 
 /// Seconds for a molecular mill to put out its own mass (C35).
@@ -120,6 +151,28 @@ mod tests {
     #[test]
     fn c35_a_mill_makes_its_own_mass_in_about_a_second() {
         assert!((0.1..=2.0).contains(&self_mass_time()));
+    }
+
+    #[test]
+    fn a_car_a_day_leaves_the_tools_plenty_of_time() {
+        let rate = tool_rate([3.2, 3.9], 1300.0, 86_400.0);
+        assert!((100.0..150.0).contains(&rate), "{rate} times a second");
+        // The other way round: all pairs of the car, shared by all tools that lay them.
+        let pairs = 1300.0 / (2.0 * 12.011 * crate::units::DALTON);
+        let tools = 3.2 * 3.9 / MILL_FRONT * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
+        let each = pairs / tools / 86_400.0;
+        assert!((each * (TILES[0] + 1.0) / TILES[0] / rate - 1.0).abs() < 0.01, "{each} {rate}");
+        assert!((BLOCK_PAIRS / (0.5 * 176.2 * 30.58 * 13.62 * 11.12) - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_duct_carries_what_a_layer_takes() {
+        // Every section has gas of its own for one tool in each of its rows, at each of the drums that lay carbon.
+        let taken = |rate: f64| PAIRS_PER_TILE * TILES[1] * rate;
+        let carried = duct_flow(1.5e5, [4.5e-9, 28e-9, 7.2e-6], 26.0);
+        let enough = carried / taken(tool_rate([3.2, 3.9], 1300.0, 86_400.0));
+        assert!((6.5e3..8e3).contains(&enough), "{enough} times");
+        assert!(carried < taken(1e7), "at the book's rate, it takes more openings");
     }
 
     #[test]

@@ -36,7 +36,7 @@ narrate *args:
 wasm:
     cargo build -q -p apm-web --profile wasm --target wasm32-unknown-unknown
     wasm-bindgen target/wasm32-unknown-unknown/wasm/apm_web.wasm --target web --out-dir web/pkg
-    cd web && bunx wasm-opt pkg/apm_web_bg.wasm -O3 --enable-bulk-memory --enable-nontrapping-float-to-int \
+    cd web && bunx wasm-opt pkg/apm_web_bg.wasm -O3 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int \
         --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue -o pkg/apm_web_bg.wasm
     @ls -l web/pkg/apm_web_bg.wasm | awk '{printf "%.2f MB of wasm\n", $5 / 1e6}'
 
