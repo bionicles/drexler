@@ -182,6 +182,7 @@ impl Workshop {
             let moment = Moment {
                 cycles: bench.cycles,
                 orders: bench.orders(backwards),
+                collected: i64::MIN,
                 stages: model.stages as i32,
                 zoom,
                 site: Site { origin: Vec3::NEG_Y * BELOW * place as f32, ..Site::default() },

@@ -269,13 +269,17 @@ impl<'w> Painter<'w> {
             .zip(0u32..)
             .filter_map(|(home, seed)| {
                 let nudge = Vec3::from_array([6, 7, 8].map(|stream| noise(seed, stream) - 0.5));
-                let at = home + 0.6 * nudge + 0.45 * mills::drift(seed, 5.0 * clock);
+                let home = home + 0.6 * nudge;
+                // Each of them stays outside all the time, or it would vanish at the wall.
+                let at = home + 0.45 * mills::drift(seed, 5.0 * clock);
+                let at = at * (CONTAINER / at.length().max(1e-3)).max(1.0);
                 let pose = Affine3A::from_scale_rotation_translation(
                     Vec3::splat(large),
                     mills::tumble(seed, 9.0 * clock),
                     at,
                 );
-                (at.length() > CONTAINER).then(|| Instance::of_atoms(place.put(pose), 0.0, NUMBERS + 5000 + seed))
+                (home.length() > CONTAINER)
+                    .then(|| Instance::of_atoms(place.put(pose), 0.0, NUMBERS + 5000 + seed))
             })
             .collect();
         self.gather(self.kits.mill.hydrogen, gas);

@@ -27,8 +27,9 @@ use crate::{
 pub const SITE: Site = Site { origin: Vec3::new(1.65, 0.0, 0.0), mirrored: true };
 /// How much faster than real time the car is taken apart.
 pub const SPEED: f64 = 1.5;
-/// Cycle count at which it has yet to open its door.
+/// Cycle count at which it has yet to open its door, and how long it takes to open, s.
 const DOOR_SHUT: f64 = 1.06;
+const OPENING: f32 = 1.2;
 /// How long the chambers on our way have to be busy, in cycles of the outermost one. We are there for much less.
 const SPELL: f64 = 1e-3;
 
@@ -39,11 +40,16 @@ pub const BLOCK: Paint = Paint::Ivory;
 pub const ARRIVING: Shot =
     Shot::new(Vec3::new(1.40, -0.02, 0.0), Vec3::new(0.80, 0.26, 0.30), [-20.0, -48.0], [11.0, 15.0]);
 /// The recycler at work.
-const UNDONE: Shot =
+pub const UNDONE: Shot =
     Shot::new(Vec3::new(1.72, -0.03, 0.0), Vec3::new(0.58, 0.22, 0.26), [-34.0, -56.0], [14.0, 17.0]);
 /// Both machines, from the front.
 pub const BOTH: Shot =
     Shot::new(Vec3::new(0.825, 0.0, 0.0), Vec3::new(1.35, 0.30, 0.30), [18.0, 42.0], [16.0, 24.0]);
+
+/// When the camera sets out into it.
+pub fn enters(cues: &Cues) -> f32 {
+    cues.start("reverse") + 7.5
+}
 
 /// A shot of the recycler, given one as if it were not mirrored, or the other way round.
 fn reflected(shot: Shot) -> Shot {
@@ -75,7 +81,7 @@ impl Recycler {
     pub fn new(cues: &Cues, duration: f32, model: &Model, factory: &Factory, car: &ProductKit) -> Self {
         let stages = model.stages as i32;
         let last = model.stages - 1;
-        let inside = [cues.start("reverse") + 7.5, cues.start("honest") + 5.0];
+        let inside = [enters(cues), cues.start("honest") + 5.0];
         // Where we look, there has to be a block of a seat: what wears out first.
         let car_only = (1, true);
         let wanted = 0.5 * SPELL
@@ -186,8 +192,12 @@ impl Recycler {
     pub fn moment(&self, t: f32, moment: Moment) -> Moment {
         // The door opens first. Then the car starts where the factory left it, just outside, and is unmade in reverse
         // order. From then on the car is the recycler's, however little of it has been undone.
-        let latest = if t > self.from { 1f64.next_down() } else { DOOR_SHUT };
-        let cycles = if t > self.from { (1.0 - self.undone(t)).min(latest) } else { latest };
+        let opened = f64::from(ramp(self.from - OPENING, self.from, t));
+        let cycles = if t > self.from {
+            (1.0 - self.undone(t)).min(1f64.next_down())
+        } else {
+            DOOR_SHUT + (1.0 - DOOR_SHUT) * opened
+        };
         Moment { cycles, orders: 1, site: SITE, about: None, heat: 0.0, ..moment }
     }
 }

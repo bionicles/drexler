@@ -60,6 +60,7 @@ fn main() {
             let moment = Moment {
                 cycles,
                 orders: i64::MAX,
+                collected: i64::MIN,
                 stages: 14,
                 zoom,
                 site: Site::default(),

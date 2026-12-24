@@ -131,7 +131,8 @@ impl Look {
 
     /// What is in the factory at that moment, seen from `eye`.
     pub fn moment(&self, cycles: f64, orders: i64, stages: i32, eye: Vec3) -> Moment {
-        Moment { cycles, orders, stages, zoom: self.zoom, site: Site::default(), eye, about: None, heat: 0.0 }
+        let (site, collected) = (Site::default(), i64::MIN);
+        Moment { cycles, orders, collected, stages, zoom: self.zoom, site, eye, about: None, heat: 0.0 }
     }
 }
 

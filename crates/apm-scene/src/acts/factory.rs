@@ -99,7 +99,7 @@ impl FactoryTour {
             zooms: vec![
                 (cues.start("follow") - 0.8, cues.start("third"), 0.0, 1.0),
                 (cues.end("third") - 4.2, cues.end("length") + 0.5, 1.0, deepest),
-                (deep[1], deep[1] + 1e-3, deepest, 0.0),
+                (deep[1], deep[1] + 1.0, 0.0, 0.0),
             ],
             journey: journey(cues, stages, [[Vec3::ZERO; 2]; 2]),
             deep,
@@ -270,9 +270,13 @@ fn reel(cues: &Cues) -> Reel {
         .at(cues.start("smallest"), NESTED)
         .at(cues.start("electron") + 1.0, GRIP)
         .at(cues.end("rise") + 3.0, NESTED)
-        .at(cues.start("once") + 3.0, PARKED)
+        // The last car is finished, and rolls out.
+        .at(cues.start("once") + 2.5, bench)
+        .at(cues.start("once") + 4.0, bench)
+        .at(cues.start("once") + 6.5, PARKED)
         .at(cues.start("reverse"), PARKED)
         .at(cues.start("reverse") + 4.0, recycler::ARRIVING)
+        .at(recycler::enters(cues), recycler::UNDONE)
         // From here on, the camera is with the recycler.
         .at(cues.start("honest") + 5.0, recycler::BOTH)
 }
@@ -388,7 +392,9 @@ impl Act for FactoryTour {
         // While the recycler is magnified, everything grows away from what we look at.
         let about = (inside.is_some()).then(|| recycler::SITE.limit());
         let site = Site::default();
-        let moment = Moment { cycles: self.cycles_at(t), orders, stages, zoom, site, eye, about, heat };
+        // Whoever ordered the one before the last has come for it while we were inside.
+        let collected = if t >= self.deep[1] - 4.0 { self.last - 1 } else { i64::MIN };
+        let moment = Moment { cycles: self.cycles_at(t), orders, collected, stages, zoom, site, eye, about, heat };
         if inside.is_none() || zoom < NEARBY {
             self.factory.draw(kits, 0, &moment, seen, out);
         }
@@ -397,7 +403,9 @@ impl Act for FactoryTour {
             self.factory.draw(kits, 0, &moment, seen, out);
             if let Some(look) = inside {
                 let flip = Vec3::new(-1.0, 1.0, 1.0);
-                let from = look.eye(flip * (eye - shot.center), stages);
+                // Not the eye less the centre: at this magnification, both are too large for that.
+                let (offset, ..) = Shot { center: Vec3::ZERO, ..shot }.frame(view, orbit);
+                let from = look.eye(flip * offset, stages);
                 let batch = self.recycler.batch(t);
                 self.factory.draw_oven(kits, &kits.products[0], batch, &moment, (from, seen), out);
             }
@@ -507,6 +515,7 @@ mod tests {
                 let moment = Moment {
                     cycles: 0.0,
                     orders: 1,
+                    collected: i64::MIN,
                     stages: 14,
                     zoom: tour.zoom(t),
                     site: Site::default(),

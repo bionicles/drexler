@@ -147,7 +147,7 @@ const HASTE: f32 = 0.3;
 /// How long the light of a new joint lasts, in periods.
 const GLOW: f32 = 0.10;
 /// Where a finished product has gone from view: it leaves over the dock.
-const GONE: [f32; 2] = [0.87, 1.22];
+pub(super) const GONE: [f32; 2] = [0.87, 1.22];
 
 /// Pushers go round: down at the exit, back under the table, and up behind the next product but a few.
 fn pusher_number(product: i64) -> u32 {

@@ -623,6 +623,8 @@ pub struct Moment {
     pub cycles: f64,
     /// How many products to make in total.
     pub orders: i64,
+    /// Finished products before this one have been taken away from the dock.
+    pub collected: i64,
     /// Number of arm-built stages. Behind the last one is the stockpile of microblocks.
     pub stages: i32,
     /// Magnification, in stages: 2.0 means the view is scaled to the second stage in.
@@ -810,7 +812,7 @@ impl Factory {
         if top == 0 {
             painter.door(&place, moment.cycles, &outermost);
             if !moment.site.mirrored {
-                painter.delivery(&place, moment.cycles, &outermost);
+                painter.delivery(&place, moment, &outermost);
             }
         }
     }
@@ -971,7 +973,6 @@ impl<'w> Painter<'w> {
     ) -> Self {
         // Where everything ends, and where the mills begin. The recycler has none, and ends with its stockroom.
         let ends = match (&factory.works, moment.site.mirrored) {
-            _ if moment.about.is_some() => None,
             (None, _) => None,
             (Some(_), false) => Some([jacket::WALL[0], mills::start_in_works()]),
             (Some(_), true) => Some([-0.5; 2]),
@@ -1210,7 +1211,9 @@ impl<'w> Painter<'w> {
         if up <= 0.0 {
             return;
         }
-        let sunk = Vec3::NEG_Y * (PUSHER.y + 0.001) * (1.0 - up);
+        // Deep enough for nobody to see it through a gap.
+        const DEEP: f32 = 0.03;
+        let sunk = Vec3::NEG_Y * (PUSHER.y + DEEP) * (1.0 - up);
         let pose = Affine3A::from_scale_rotation_translation(
             Vec3::splat(emergence(width).max(1e-3)),
             glam::Quat::IDENTITY,
@@ -1364,7 +1367,8 @@ impl<'w> Painter<'w> {
     }
 
     /// The receiving area: the dock, the sleeve that keeps the clean side clean, and the product.
-    fn delivery(&mut self, place: &Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
+    fn delivery(&mut self, place: &Place, moment: &Moment, work: &dyn Fn(i64) -> Work<'w>) {
+        let cycles = moment.cycles;
         let (cycle, phase) = split_cycles(cycles);
         let (leaving, left) = (is_real(work(cycle)), is_real(work(cycle - 1)));
         let at = |number: usize, x: f32, y: f32| {
@@ -1392,12 +1396,15 @@ impl<'w> Painter<'w> {
         if on_line {
             return self.leaving(place, cycles, work);
         }
-        // The last product rests on the dock until the next one needs the space.
-        if left && phase < EXIT[0] - 0.05 {
+        // The last product rests on the dock until the next one needs the space. Then it leaves.
+        let away = ramp(EXIT[0] - 0.17, EXIT[0] - 0.05, phase);
+        if left && cycle > moment.collected && away < 1.0 {
+            let x = SLIDE + (line::GONE[1] - STAND - SLIDE) * away;
+            let fade = ramp(line::GONE[0], line::GONE[1], STAND + x);
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], false) else { continue };
-                let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::X * SLIDE) * part.home;
-                part.draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0));
+                let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::X * x) * part.home;
+                part.draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0).fade(fade));
             }
         }
     }
