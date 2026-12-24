@@ -19,10 +19,16 @@ block in the factory, from more than a metre down to 30 nanometres.
 | **Pads on stalks**. The face is split into pads on thin stalks, like the foot of a gecko. A crack has to stretch every stalk before its pad lets go. | 0.10 times what it takes | 0.41 times what it takes | 8 of 17 | Long stalks stick to each other, and buckle when the joint is pressed. |
 | **Bolts on sliding rails**. Bolts with a head reach through slots into the next block. They hang on rails. When a key pushes the rails by two nanometres, every head stands under a wide hole, and all let go at once. | 1.22 times what it takes | 1.77 times what it takes | 17 of 17 | Every face needs millions of them, all without a flaw. The rails have to move after years at rest. And a crack may run through the hollow block beside the joint. |
 | **Faces that grow together**. The hydrogen is taken off both faces just before they meet. Then they bond like one crystal. | 1.27 times what it takes | never | 0 of 17 | It never opens again. The car would be one piece, and recycling would mean the oven. |
+| **Faces that grow together in dots**. The hydrogen is taken off a quarter of both faces, in a pattern of dots. To open the joint, an arm tears the dots apart. | 0.65 times what it takes | 0.02 times what it takes | 0 of 17 | Torn dots leave open bonds, which grab whatever comes next. And the tear may leave the joint and run into the block. |
+| **Glue of long molecules**. Chains of a hundred carbon atoms bridge the joint, one on each square nanometre. A crack has to stretch a whole chain before it breaks. Each chain has a weak link that ultraviolet light cuts, and diamond lets that light through. | 0.51 times what it takes | 1.77 times what it takes | 0 of 17 | Chains would have to be four times longer, and the layer of glue ten nanometres thick. Every joint needs new glue each time. Light has to reach all of it, but daylight must not. |
 | **Charged plates**. Thin plates in both faces carry opposite charges. Without the charge, they let go. | 0.06 times what it takes | 1.77 times what it takes | 0 of 17 | Charge leaks away, and then the car falls apart. |
 
 The bolts were simulated atom by atom (`cargo run --release -p apm-md --example bolt`). One bolt bore 137
 nanonewtons before its neck broke, and took 3 to slide out. Each takes up 18 square nanometres of the joint.
+
+**Perhaps the best answer is a mix.** Nobody ever takes the smallest blocks apart: a damaged one goes to the oven as a whole.
+So the pieces inside them could grow together for good, where they are pressed, and only blocks that arms handle would need
+bolts. That would save the smallest and most numerous latches. We have not worked it out.
 
 The other faces of a block need latches, too. While the block is lifted, their heads have to get out of the way. So their
 holes have to be longer, and the block has to go up, then to the left, and then away from the last neighbour, by a few

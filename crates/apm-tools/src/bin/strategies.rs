@@ -78,6 +78,10 @@ block in the factory, from more than a metre down to 30 nanometres.
 The bolts were simulated atom by atom (`cargo run --release -p apm-md --example bolt`). One bolt bore {force:.0}
 nanonewtons before its neck broke, and took {slides:.0} to slide out. Each takes up {area:.0} square nanometres of the joint.
 
+**Perhaps the best answer is a mix.** Nobody ever takes the smallest blocks apart: a damaged one goes to the oven as a whole.
+So the pieces inside them could grow together for good, where they are pressed, and only blocks that arms handle would need
+bolts. That would save the smallest and most numerous latches. We have not worked it out.
+
 The other faces of a block need latches, too. While the block is lifted, their heads have to get out of the way. So their
 holes have to be longer, and the block has to go up, then to the left, and then away from the last neighbour, by a few
 nanometres each. A test checks that these ways are free for all 27 parts, and that a key can reach the rails. We have not

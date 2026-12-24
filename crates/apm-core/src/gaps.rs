@@ -122,7 +122,7 @@ pub const GAPS: &[Gap] = &[
         title: "A car that holds together",
         chapter: "Microblocks",
         evidence: Evidence::Simulated,
-        shown: "Blocks are latched, with bolts on rails that slide. We watch one such joint open, drawn to scale. In our simulation, one bolt bore 137 billionths of a newton before its neck broke. By calculation, a face full of them stops a crack a millimetre wide in a hard stop, with a fifth to spare. Four other ideas failed the same test.",
+        shown: "Blocks are latched, with bolts on rails that slide. We watch one such joint open, drawn to scale. In our simulation, one bolt bore 137 billionths of a newton before its neck broke. By calculation, a face full of them stops a crack a millimetre wide in a hard stop, with a fifth to spare. Six other ideas failed the same test, glue among them.",
         missing: "We pulled a single bolt, far faster than any real crash. A crack that runs from one bolt to the next may find it easier, and so may one that runs through the hollow inside of a block, beside the joint. The bolts are drawn in one joint only, but every joint needs them. Nobody has built one. And whether they stick, or slide by themselves, after years on the road, nobody knows yet.",
         closes_with: "Simulating a crack along a whole row of bolts. Then etching larger ones into silicon and tearing them.",
     },

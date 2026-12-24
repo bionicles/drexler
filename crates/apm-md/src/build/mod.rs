@@ -1,6 +1,7 @@
 //! Builders for diamond workpieces and mechanosynthesis tools.
 
 mod lattice;
+pub mod ridges;
 mod terrace;
 mod tool;
 mod workpiece;

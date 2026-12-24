@@ -9,7 +9,7 @@ use crate::{
     joint::{DIAMOND_MODULUS, Faces, arm_falls_short},
     ladder,
     material::MaterialId,
-    units::EV,
+    units::{EV, T_ROOM, thermal_energy},
 };
 
 /// What a joint has to bear in a hard stop, Pa.
@@ -90,11 +90,15 @@ struct Stalks;
 struct Bolts;
 /// Both faces stripped of hydrogen, so that they grow together.
 struct Weld;
+/// The same, but only in a pattern of dots.
+struct Dots;
+/// Long molecules, each with a weak link that light can cut.
+struct Chains;
 /// Plates with opposite charges.
 struct Charge;
 
 /// All ideas so far.
-pub const LATCHES: &[&dyn Latch] = &[&Plain, &Stalks, &Bolts, &Weld, &Charge];
+pub const LATCHES: &[&dyn Latch] = &[&Plain, &Stalks, &Bolts, &Weld, &Dots, &Chains, &Charge];
 
 /// Clean faces of which only a `share` touches.
 fn touching(share: f64) -> Faces {
@@ -214,6 +218,75 @@ impl Latch for Weld {
     }
 }
 
+impl Dots {
+    /// Share of the face that is bare. The rest keeps its hydrogen.
+    const BARE: f64 = 0.25;
+}
+
+impl Latch for Dots {
+    fn name(&self) -> &'static str {
+        "Faces that grow together in dots"
+    }
+    fn how(&self) -> &'static str {
+        "The hydrogen is taken off a quarter of both faces, in a pattern of dots. To open the joint, an arm tears the dots apart."
+    }
+    fn shut(&self, block: f64) -> Faces {
+        let (weld, pads) = (Weld.shut(block), touching(1.0 - Self::BARE));
+        Faces {
+            energy: Self::BARE * weld.energy + pads.energy,
+            strength: Self::BARE * weld.strength + pads.strength,
+        }
+    }
+    fn open(&self, block: f64) -> Option<Faces> {
+        // Nothing weakens them first.
+        Some(self.shut(block))
+    }
+    fn doubt(&self) -> &'static str {
+        "Torn dots leave open bonds, which grab whatever comes next. And the tear may leave the joint and run into the block."
+    }
+}
+
+impl Chains {
+    /// Chains on a square metre: one for each square nanometre.
+    const COUNT: f64 = 1e18;
+    /// Carbon atoms along each chain.
+    const LONG: f64 = 100.0;
+    /// Force at which the weak link breaks, N. An ordinary bond bears about twice as much.
+    const FORCE: f64 = 2.5e-9;
+
+    /// Work to stretch a chain until its weak link breaks, J for each of its atoms.
+    fn stored() -> f64 {
+        // Pull that would double the length of a straight chain: 250 GPa on 0.18 nm².
+        const STIFF: f64 = 45e-9;
+        const PER_ATOM: f64 = 0.127e-9;
+        // And before that, to pull it straight against the heat that coils it up: ten atoms turn as one, and lose the
+        // freedom to point anywhere.
+        const JOINT: f64 = 10.0;
+        let heat = thermal_energy(T_ROOM);
+        let straighten = heat * ((Self::FORCE * JOINT * PER_ATOM / heat).ln() - 1.0) / JOINT;
+        Self::FORCE * Self::FORCE * PER_ATOM / (2.0 * STIFF) + straighten
+    }
+}
+
+impl Latch for Chains {
+    fn name(&self) -> &'static str {
+        "Glue of long molecules"
+    }
+    fn how(&self) -> &'static str {
+        "Chains of a hundred carbon atoms bridge the joint, one on each square nanometre. A crack has to stretch a whole chain before it breaks. Each chain has a weak link that ultraviolet light cuts, and diamond lets that light through."
+    }
+    fn shut(&self, _: f64) -> Faces {
+        Faces { energy: Self::COUNT * Self::LONG * Self::stored(), strength: Self::COUNT * Self::FORCE }
+    }
+    fn open(&self, _: f64) -> Option<Faces> {
+        // The chains keep the faces apart, so that little is left to hold them.
+        Some(touching(0.1))
+    }
+    fn doubt(&self) -> &'static str {
+        "Chains would have to be four times longer, and the layer of glue ten nanometres thick. Every joint needs new glue each time. Light has to reach all of it, but daylight must not."
+    }
+}
+
 impl Latch for Charge {
     fn name(&self) -> &'static str {
         "Charged plates"
@@ -262,9 +335,22 @@ mod tests {
         }
         let count = |latch: &dyn Latch| passed(latch).iter().filter(|&&is_passed| is_passed).count();
         assert_eq!(count(&Bolts), 17, "bolts do at every size");
-        for latch in [&Plain as &dyn Latch, &Stalks, &Weld, &Charge] {
+        for latch in [&Plain as &dyn Latch, &Stalks, &Weld, &Dots, &Chains, &Charge] {
             assert!(count(latch) < 17, "{}", latch.name());
         }
+    }
+
+    /// What it takes to make the ideas work that come close.
+    #[test]
+    fn what_would_be_enough() {
+        let needed = 4.3;
+        // Chains so long, and a layer so thick: each atom of a chain takes up 0.027 nm³.
+        let long = needed / (Chains::COUNT * Chains::stored());
+        assert!((3.0..5.0).contains(&(long / Chains::LONG)), "{long} atoms");
+        assert!((8.0..13.0).contains(&(0.027 * long)), "{} nm", 0.027 * long);
+        // The share of bare dots.
+        let share = needed / Weld.shut(1.0).energy;
+        assert!((0.55..0.68).contains(&share), "{share}");
     }
 
     /// What the list of gaps says.
