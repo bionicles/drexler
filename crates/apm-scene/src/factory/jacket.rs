@@ -17,8 +17,12 @@ const FILM: f32 = (20e-6 / (WORKS * 1e-9)) as f32;
 const OUTER: f32 = 1.2;
 /// Stripes of water, each as warm as the simulation says.
 const STRIPES: usize = 96;
-/// Specks that drift with the water.
+/// Specks that drift with the water: so many in each stretch of this length. It must not depend on the view. The water has
+/// come so far that all of them would change places with the slightest change.
 const SPECKS: u32 = 260;
+const STRETCH: f64 = 24.0;
+/// They are drawn if the film is so many pixels thick.
+const SPECKS_FROM: [f32; 2] = [60.0, 140.0];
 /// The film is drawn from so many pixels on.
 const THINNEST: [f32; 2] = [5.0, 16.0];
 /// It is left out if its near edge is further to the side than this, compared to how far away it is.
@@ -45,7 +49,7 @@ impl Painter<'_> {
         let mut draw = |from: f32, to: f32, y: [f32; 2], z: [f32; 2], look: &dyn Fn(Instance) -> Instance| {
             let (low, high) = (Vec3::new(to, y[0], z[0]), Vec3::new(from, y[1], z[1]));
             let pose = Affine3A::from_scale_rotation_translation(high - low, Quat::IDENTITY, 0.5 * (low + high));
-            self.out.draw(slab, look(Instance::new(works.put(pose))).fade(fade));
+            self.out.draw(slab, look(Instance::new(works.put(pose)).fade(fade)));
         };
         let sheet = ([middle - tall, middle + tall], [0.5 * DEPTH - deep, 0.5 * DEPTH]);
         let tag = |number: u32, paint: Paint| move |i: Instance| i.tag(7_000_000 + number).paint(paint);
@@ -64,18 +68,48 @@ impl Painter<'_> {
         // Real time, as the clock of a factory for cars tells it.
         let seconds = cycles * apm_core::Factory::demo().stage(0).period;
         let speed = 0.5 / (WORKS * 1e-9);
-        let lap = f64::from(2.0 * tall);
-        for speck in 0..SPECKS {
+        let faint = fade.max(1.0 - ramp(SPECKS_FROM[0], SPECKS_FROM[1], width));
+        let specks = if faint < 1.0 { 0..SPECKS } else { 0..0 };
+        for speck in specks {
             let random = |stream: u32| mills::noise(speck, stream);
             let across = 0.03 + 0.94 * random(1);
-            let gone = seconds * speed * Jacket::flow(f64::from(across));
-            let y = (f64::from(random(2)) * lap + gone).rem_euclid(lap) as f32 + middle - tall;
+            let flow = Jacket::flow(f64::from(across));
+            let gone = seconds * speed * flow + f64::from(random(2)) * STRETCH;
             let x = hot - FILM * across;
             // Drawn out as far as they move in a moment.
-            let long = 0.05 + 0.32 * Jacket::flow(f64::from(across)) as f32;
-            let size = [0.05, long];
+            let size = [0.05, 0.05 + 0.32 * flow as f32];
             let z = [cut[1], cut[1] + 0.03];
-            draw(x, x - size[0], [y, y + size[1]], z, &tag(100 + speck, Paint::Hydrogen));
+            for (number, y) in in_sight(gone, sheet.0) {
+                let look = tag(100 + speck + SPECKS * number, Paint::Hydrogen);
+                draw(x, x - size[0], [y, y + size[1]], z, &|i| look(i).fade(faint));
+            }
         }
+    }
+}
+
+/// Where in the picture the copies of a speck are, one in each stretch of water, when it has `gone` so far. Each has a
+/// number that it keeps.
+fn in_sight(gone: f64, [low, high]: [f32; 2]) -> impl Iterator<Item = (u32, f32)> {
+    let first = ((f64::from(low) - gone) / STRETCH).ceil() as i64;
+    (first..)
+        .map(move |n| (n.rem_euclid(1 << 10) as u32, (gone + n as f64 * STRETCH) as f32))
+        .take_while(move |(_, y)| *y < high)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn specks_stay_where_they_are_when_the_view_changes() {
+        // About as far as the water has come when we look at it in the tour.
+        let gone = 14_355_962.424;
+        let seen = |half: f32| in_sight(gone, [-half, half]).collect::<Vec<_>>();
+        let wide = seen(100.0);
+        for half in (1..100).map(|n| n as f32) {
+            assert!(seen(half).iter().all(|speck| wide.contains(speck)), "{half}");
+        }
+        let count = wide.len() as f64;
+        assert!((count * STRETCH - 200.0).abs() <= STRETCH, "{count}");
     }
 }

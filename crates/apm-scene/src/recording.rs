@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     ease::ramp,
     frame::{Assets, AtomsId},
-    library::{CAP, capped, tool_at_rest, upright},
+    library::{CAP, capped, catch_at_rest, tool_at_rest, upright},
 };
 
 /// A molecular dynamics run as the simulator leaves it.
@@ -39,7 +39,7 @@ pub struct Recording {
     pub events: Vec<(String, f32)>,
     /// Which atoms to show: all but those so far from the middle that the drawn surface takes over.
     shown: Vec<u32>,
-    /// Where the atoms of the drawn tool are, for those of the recorded one, in the order of `shown`. Nothing for the rest.
+    /// Where the atoms of the drawn tool are, with what it carries, in the order of `shown`. Nothing for the rest.
     drawn: Vec<Option<Vec3>>,
     /// How far the tool is above its lowest place in every frame, nm.
     rise: Vec<f32>,
@@ -74,10 +74,16 @@ impl Recording {
         // A carbon pair that is placed comes with the tool; a hydrogen that is pulled off does not.
         let of_tool = |index: usize| run.roles[index] == Role::Tool || (name == "place" && moves(index));
         let mut rest = tool_at_rest().into_iter();
-        let drawn: Vec<_> = shown.iter().map(|&n| of_tool(n as usize).then(|| rest.next()).flatten()).collect();
+        let drawn = |&n: &u32| match n as usize {
+            index if of_tool(index) => rest.next(),
+            index => moves(index).then(catch_at_rest),
+        };
+        let drawn: Vec<_> = shown.iter().map(drawn).collect();
         assert!(rest.next().is_none(), "{name}: the recorded tool lacks atoms of the drawn one");
         // Each atom of the one has to turn into the same atom of the other, or the change would show.
-        let away = |(&n, drawn): (&u32, &Option<Vec3>)| drawn.map(|drawn| first[n as usize] - drawn);
+        let away = |(&n, drawn): (&u32, &Option<Vec3>)| {
+            drawn.filter(|_| of_tool(n as usize)).map(|drawn| first[n as usize] - drawn)
+        };
         let shifts: Vec<Vec3> = shown.iter().zip(&drawn).filter_map(away).collect();
         let shift = shifts.iter().sum::<Vec3>() / shifts.len() as f32;
         let furthest = shifts.iter().map(|other| other.distance(shift)).fold(0.0, f32::max);
@@ -94,6 +100,14 @@ impl Recording {
     pub fn event(&self, name: &str) -> f32 {
         let found = self.events.iter().find(|(event, _)| event == name);
         found.unwrap_or_else(|| panic!("{} has no event {name}", self.name)).1
+    }
+
+    /// How much of what moves from one to the other belongs to the tool at moment `t01`, 0–1: carbon until it has bonded
+    /// to the surface, and hydrogen from when it has let go of it.
+    fn carried(&self, t01: f32) -> f32 {
+        const HANDING_OVER: f32 = 0.04;
+        let since = |event: &str| ramp(0.0, HANDING_OVER, t01 - self.event(event));
+        if self.name == "place" { 1.0 - since("payload_bonded") } else { since("h_transfer") }
     }
 
     /// The moment at which the tool is `rise` nanometres above its lowest place, on its way down or on its way up. While
@@ -128,12 +142,14 @@ impl Recording {
     pub fn atoms_at(&self, t01: f32, paint: Paint, instead: Option<(Affine3A, f32)>) -> Vec<Atom> {
         let mut positions = Vec::with_capacity(self.run.atom_count());
         self.run.sample(t01, &mut positions);
+        let carried = self.carried(t01);
         let atom = |(&index, drawn): (&u32, &Option<Vec3>)| {
             let index = index as usize;
             let (element, role) = (self.run.elements[index], self.run.roles[index]);
             let mut position = upright(positions[index]);
             if let (Some((pose, share)), Some(drawn)) = (instead, drawn) {
-                position = pose.transform_point3(*drawn).lerp(position, share);
+                let of_tool = if role == Role::Payload { carried } else { 1.0 };
+                position = position.lerp(pose.transform_point3(*drawn), (1.0 - share) * of_tool);
             }
             let (own, owner) = match role {
                 Role::Payload => (Paint::Coral, Paint::Coral),
@@ -245,6 +261,43 @@ mod tests {
         }
         let cuts = vec![(10, 50.0), (20, 70.0)];
         Dissolving::new(&mut Assets::default(), Footage { name: "etch".into(), run, events: vec![], cuts })
+    }
+
+    fn recorded(name: &str, run: &[u8], about: &str) -> Recording {
+        let about: serde_json::Value = serde_json::from_str(about).unwrap();
+        let event = |event: &serde_json::Value| {
+            (event["name"].as_str().unwrap().into(), event["frame"].as_u64().unwrap() as usize)
+        };
+        let events = about["events"].as_array().unwrap().iter().map(event).collect();
+        let run = Trajectory::from_bytes(run).unwrap();
+        Recording::new(&mut Assets::default(), Footage { name: name.into(), run, events, cuts: vec![] })
+    }
+
+    /// Also while the tool is drawn as it is elsewhere, and not as it was recorded.
+    #[test]
+    fn carbon_stays_on_the_surface_and_hydrogen_leaves_with_the_tool() {
+        let place = recorded(
+            "place",
+            include_bytes!("../../../web/assets/md/place.apmt"),
+            include_str!("../../../web/assets/md/place.json"),
+        );
+        let pull = recorded(
+            "abstract",
+            include_bytes!("../../../web/assets/md/abstract.apmt"),
+            include_str!("../../../web/assets/md/abstract.json"),
+        );
+        let tool = Affine3A::from_translation(Vec3::Y);
+        let heights = |recording: &Recording, t01: f32, share: f32| -> Vec<f32> {
+            let atoms = recording.atoms_at(t01, Paint::Block, Some((tool, share)));
+            let carried = |atom: &&Atom| atom.look[0] == Paint::Coral as u8;
+            atoms.iter().filter(carried).map(|atom| atom.position[1]).collect()
+        };
+        for share in [0.0, 0.5, 1.0] {
+            assert!(heights(&place, 1.0, share).iter().all(|height| (0.0..0.4).contains(height)), "{share}");
+            assert!(heights(&pull, 0.0, share).iter().all(|height| (0.0..0.2).contains(height)), "{share}");
+        }
+        assert_eq!((heights(&place, 0.0, 0.0).len(), heights(&pull, 1.0, 0.0).len()), (2, 1));
+        assert!(heights(&place, 0.0, 0.0).iter().chain(&heights(&pull, 1.0, 0.0)).all(|height| *height > 0.8));
     }
 
     #[test]

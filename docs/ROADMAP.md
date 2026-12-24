@@ -11,16 +11,16 @@ the budget and try out results.
 - **All 22 experiments cost $5.6 million to $20 million** and take about 5 years. None of them needs a factory.
 - **Most of the knowledge is cheap.** The table shows what each budget buys.
 - **Expect bad news.** By our own numbers, the chance that this design can live with all 24 answers is about 1 in
-  20 million. So whatever gets built one day won't be what we drew. The money is for finding out early, while it is
+  80 million. So whatever gets built one day won't be what we drew. The money is for finding out early, while it is
   cheap, what has to change, and whether something can't be changed at all.
 
 | Budget | Experiments | Months | Uncertainty cleared up | Chance to find something that has to change | Chance to find something that we know no way round |
 | --- | --- | --- | --- | --- | --- |
-| $30,000 | 3 | 2 | 9 % | 43 % | 30 % |
-| $100,000 | 4 | 6 | 12 % | 66 % | 30 % |
-| $300,000 | 7 | 12 | 20 % | 91 % | 38 % |
-| $1.0 million | 14 | 12 | 30 % | 99 % | 45 % |
-| $3.0 million | 19 | 26 | 41 % | over 99 % | 67 % |
+| $30,000 | 3 | 2 | 8 % | 71 % | 30 % |
+| $100,000 | 4 | 6 | 11 % | 83 % | 30 % |
+| $300,000 | 7 | 12 | 19 % | 95 % | 38 % |
+| $1.0 million | 14 | 12 | 30 % | over 99 % | 45 % |
+| $3.0 million | 19 | 26 | 40 % | over 99 % | 67 % |
 | $10 million | 21 | 40 | 50 % | over 99 % | 76 % |
 
 “Uncertainty cleared up” counts how much less open the questions below will be, on average, weighed by what is at stake.
@@ -33,8 +33,8 @@ estimates of ours, not quotes.
 | | Experiment | Price | Months from now | Chance of bad news | Spent by then |
 | --- | --- | --- | --- | --- | --- |
 | 1 | **Compute how acetylene gets on to the tool**. Barriers for a germanium tool that is pressed on to acetylene, for every hydrogen that then has to go, and for a second molecule that attacks. | $3,000 to $20,000 | 0 to 2 | 16 % | $8,000 |
-| 2 | **Compute how stiff the tool is**. Bend the tool sideways with quantum chemistry instead of our approximate force field, and compare the two. | $2,000 to $12,000 | 0 to 1 | 4 % | $13,000 |
-| 3 | **Compute how joints tear, at every size**. Elastic blocks from 3 nanometres to a metre, with plain faces, ridges, hooks and latches, and with spots that have not bonded. | $5,000 to $40,000 | 0 to 2 | 30 % | $27,000 |
+| 2 | **Compute how joints tear, at every size**. Elastic blocks from 3 nanometres to a metre, with plain faces, ridges, hooks and latches, and with spots that have not bonded. | $5,000 to $40,000 | 0 to 2 | 30 % | $22,000 |
+| 3 | **Compute how stiff the tool is**. Bend the whole tool sideways with quantum chemistry, and then stiffer ones, held by two bonds or three. So far we have done it for a small piece of one. | $2,000 to $12,000 | 0 to 1 | 51 % | $27,000 |
 | 4 | **Drop keyed parts into place**. Silicon blocks of a millimetre with matching grooves, placed a thousand times by a fast machine, then stacked ten high. | $30,000 to $110,000 | 0 to 6 | 41 % | $84,000 |
 | 5 | **Design a pocket that is always full and a seam that does not leak**. Molecular dynamics of one pocket and one roller, with acetylene and its usual impurities. | $20,000 to $80,000 | 0 to 5 | 4 % | $120,000 |
 | 6 | **Design the controller of the smallest arm**. Write the smallest circuit that makes one arm do its movements, with and without feedback, and simulate its size and power. | $10,000 to $50,000 | 0 to 3 | 59 % | $150,000 |
@@ -50,7 +50,7 @@ estimates of ours, not quotes.
 | 16 | **Simulate mistakes that happen once in a billion times**. Train a fast model on the layer's reactions, then sample rare events with it at the speed of a real machine. | $80,000 to $300,000 | 14 to 26 | 49 % | $1.7 million |
 | 17 | **Test a motor with gaps of 50 nanometres**. Order electrostatic motors from a foundry, and raise the voltage in vacuum until they spark. | $60,000 to $220,000 | 0 to 11 | 39 % | $1.8 million |
 | 18 | **Build one working chamber the size of a matchbox**. Four small arms put 27 silicon parts together, up to 55 times a second, for 100,000 rounds. | $180,000 to $600,000 | 6 to 23 | 58 % | $2.2 million |
-| 19 | **Repeat the placing of carbon on silicon, in another laboratory**. 100 attempts in a row at places chosen beforehand, scored by people who did not do them. At least 80 have to work. Then thousands more, aimed a little off on purpose. | $900,000 to $3.0 million | 0 to 17 | 59 % | $3.8 million |
+| 19 | **Repeat the placing of carbon on silicon, in another laboratory**. 100 attempts in a row at places chosen beforehand, scored by people who did not do them. At least 80 have to work. Then thousands more, aimed a little off on purpose. | $900,000 to $3.0 million | 0 to 17 | 73 % | $3.8 million |
 | 20 | **Measure whether gas creeps through a flat contact**. Tiny wells with a flat lid pressed on. If gas leaks in, a thin membrane above bulges. | $150,000 to $500,000 | 5 to 20 | 6 % | $4.1 million |
 | 21 | **Take single hydrogen atoms off diamond**. 100 places chosen beforehand, on three samples, at 77 kelvin or below. At least 90 have to lose just one atom. The first hurdle is a surface that is flat and clean enough to see atoms on. | $1.5 million to $5.0 million | 17 to 40 | 23 % | $6.8 million |
 | 22 | **Put carbon on diamond with a tool**. 100 places chosen beforehand. At least 80 have to hold a pair of carbon atoms afterwards, and a second laboratory has to repeat it. | $2.0 million to $7.0 million | 40 to 66 | 61 % | $11 million |
@@ -74,7 +74,7 @@ range that we give. Most limits follow from the model behind the simulation, and
 | Can a tool take a chosen hydrogen atom off diamond? | open. Done on silicon at 4 K. A British group spent ten months on diamond, got no more than a few poor images, and went on with silicon. | yes | 60 % | Everything. Diamond is then the wrong material to build with. |
 | Can a tool put carbon on diamond, where we choose? | open. Only computed so far, as far as we know. The chance holds if hydrogen can be taken off. | yes | 55 % | Everything. Diamond is then the wrong material to build with. |
 | How far ahead of the worst unwanted reaction is the wanted one? | 0.33 eV (from 0.15 to 0.6). The one complete set of tools on paper asks for 0.40 eV and lists several reactions with less. The closest relative of our own step has 0.33 eV. | at least 0.4 eV | 34 % | Everything. More than half of the blocks from the mill have a flaw. Working at 80 kelvin would allow 0.11 eV, but costs three to seven watts of cooling for every watt of heat. |
-| How stiff is the tip of the tool? | 15 N/m (from 6 to 35). 7.5 in our own simulation, which may be too soft; about 26 from quantum chemistry on a smaller model. | at least 8.1 N/m | 87 % | A redesign. Heat shakes the tool on to the wrong atom too often. Tools held by two bonds would be stiffer. |
+| How stiff is the tip of the tool? | 6 N/m (from 4 to 10). 7.3 and 5.9 in our own simulation, for the two tools. Quantum chemistry on a small piece of one gives 9.9 where our force field gives 11.3, so they really are that soft. | at least 8.1 N/m | 17 % | A redesign. Heat shakes the tool on to the wrong atom too often. Tools held by two bonds would be stiffer. |
 | How far may the tool be off? | 0.5 Å (from 0.3 to 1). Computed for a related tool: 0.5 to 1.0 for a lone pair of atoms, 0.3 between two others. | at least 0.7 Å | 25 % | A redesign. Even the stiffest tool of this kind misses too often at room temperature. It takes tools with two bonds, guides, or cold. |
 | How often is a tool in a state in which it does not react? | 1 × 10⁻⁷ per step (from 1 × 10⁻¹² to 8 × 10⁻⁴). Up to 0.08 % of these tools are in an excited state at room temperature. Nobody has computed how fast they leave it. | at most 1.7 × 10⁻⁷ per step | 53 % | Speed or cost. Tools have to wait at each atom until they have calmed down: ten thousand steps a second instead of ten million. |
 | How many steps does it take to add two carbon atoms? | 14 steps (from 6 to 40). Our count of published steps gives about fourteen. A rule of thumb says ten for each atom, and half that with pairs. | at most 9.1 steps | 19 % | A redesign. Each step adds its own mistakes, so more than half of the blocks have a flaw, even with the best steps on paper. Smaller blocks from the mill would help. |

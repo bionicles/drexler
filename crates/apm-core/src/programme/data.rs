@@ -57,11 +57,11 @@ pub const QUESTIONS: &[Question] = &[
         id: "tool-stiffness",
         ask: "How stiff is the tip of the tool?",
         unit: "N/m",
-        prior: Decades([6.0, 15.0, 35.0]),
+        prior: Decades([4.0, 6.0, 10.0]),
         limit: AtLeast(8.1),
         stake: Redesign,
         otherwise: "Heat shakes the tool on to the wrong atom too often. Tools held by two bonds would be stiffer.",
-        basis: "7.5 in our own simulation, which may be too soft; about 26 from quantum chemistry on a smaller model.",
+        basis: "7.3 and 5.9 in our own simulation, for the two tools. Quantum chemistry on a small piece of one gives 9.9 where our force field gives 11.3, so they really are that soft.",
     },
     Question {
         id: "tolerance",
@@ -266,7 +266,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "stiffness-computed",
         name: "Compute how stiff the tool is",
-        how: "Bend the tool sideways with quantum chemistry instead of our approximate force field, and compare the two.",
+        how: "Bend the whole tool sideways with quantum chemistry, and then stiffer ones, held by two bonds or three. So far we have done it for a small piece of one.",
         kind: Computed,
         readings: &[reading("tool-stiffness", 0.10)],
         chance: 0.95,
@@ -629,7 +629,7 @@ mod tests {
         energy::published_steps,
         heat::{Slab, load, power_density},
         joint::{DIAMOND_MODULUS, Faces},
-        mill::{BLOCK_PAIRS, stiffness_for},
+        mill::{BLOCK_PAIRS, HALFWAY, stiffness_for},
         units::{EV, T_ROOM, thermal_energy},
     };
 
@@ -663,7 +663,7 @@ mod tests {
         agrees("idle-tools", per_step);
         agrees("stray-gas", per_pair);
         agrees("empty-pockets", per_pair.cbrt());
-        agrees("tool-stiffness", stiffness_for(per_step, 1.26e-10));
+        agrees("tool-stiffness", stiffness_for(per_step, HALFWAY));
         agrees("side-reactions", thermal_energy(T_ROOM) / EV * per_step.recip().ln());
         agrees("steps-per-pair", per_pair * (limit("side-reactions") * EV / thermal_energy(T_ROOM)).exp());
         // Water comes in at 25 °C and must not boil.

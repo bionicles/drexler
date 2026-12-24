@@ -84,6 +84,12 @@ pub fn misplacement_probability(stiffness: f64, reach: f64, temperature: f64) ->
     (-reach * reach / (2.0 * sigma * sigma)).exp()
 }
 
+/// Sideways stiffness of the simulated tools at the tip, N/m: the one that takes hydrogen off, and the one that places
+/// carbon. From their thermal motion; see `tip_stiffness` in the recordings.
+pub const TIP_STIFFNESS: [f64; 2] = [7.3, 5.9];
+/// Halfway from one place for a carbon atom to the next on the face where diamond grows, m.
+pub const HALFWAY: f64 = 1.26e-10;
+
 /// Chance that `steps` consecutive steps all succeed (C32).
 pub fn yield_after(steps: f64, error: f64) -> f64 {
     (steps * (-error).ln_1p()).exp()
@@ -162,5 +168,27 @@ mod tests {
         let stiffness = stiffness_for(error, 0.77e-10);
         assert!((20.0..60.0).contains(&stiffness), "{stiffness}");
         assert!((misplacement_probability(stiffness, 0.77e-10, T_ROOM) / error - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn simulated_tools_miss_too_often() {
+        // Half of the blocks from the mill have to be good.
+        let allowed = error_budget(BLOCK_PAIRS, 0.5);
+        let [abstracting, placing] = TIP_STIFFNESS.map(|k| misplacement_probability(k, HALFWAY, T_ROOM));
+        assert!((70e3..100e3).contains(&placing.recip()), "one in {}", placing.recip());
+        assert!((50.0..100.0).contains(&(placing / (allowed / 10.0))), "{}", placing / (allowed / 10.0));
+        assert!((2.0..10.0).contains(&(abstracting / (allowed / 10.0))), "{}", abstracting / (allowed / 10.0));
+    }
+
+    #[test]
+    fn stiffness_is_that_of_the_recordings() {
+        let recordings = [
+            include_str!("../../../web/assets/md/abstract.json"),
+            include_str!("../../../web/assets/md/place.json"),
+        ];
+        for (stiffness, recording) in TIP_STIFFNESS.into_iter().zip(recordings) {
+            let data: serde_json::Value = serde_json::from_str(recording).unwrap();
+            assert_eq!(data["tip_stiffness"]["thermal"]["sideways"]["value"].as_f64(), Some(stiffness));
+        }
     }
 }

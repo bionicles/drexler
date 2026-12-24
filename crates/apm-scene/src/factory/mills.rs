@@ -92,7 +92,7 @@ const STEP: f32 = TAU / TIPS as f32;
 /// Beats from the block to the roller that takes hydrogen off the tools: 265 degrees round the drum, on its upstream side.
 const GIVEN: f32 = 265.0 / 360.0 * TIPS as f32;
 /// How far behind the axis of a drum its layer begins to be drawn: behind the tool that is just leaving.
-const EDGE: f32 = 1.9;
+const EDGE: f32 = 1.7;
 
 /// From so many pixels a nanometre on, the tools in the front row are the recorded ones.
 const RECORDED_FROM: f32 = 26.0;
@@ -879,7 +879,8 @@ impl<'w> Painter<'w> {
         let spots = TOP.atoms.iter().filter(|atom| atom.hydrogen).map(|atom| near(&atom.at));
         let gap = |spot: &Vec2| spot.distance(Vec2::new(wanted.y, wanted.x));
         let spot = spots.min_by(|a, b| gap(a).total_cmp(&gap(b)))?;
-        let top = block.top + if at > block.step { LAYER } else { 0.0 };
+        // It stays in the layer that the drum came down on, also when the next one has covered it.
+        let top = block.top + if x > block.step { LAYER } else { 0.0 };
         let on_block = Vec3::new(spot.y + corner.x, top - SUNK, spot.x + corner.y);
         Some((block.pose * Affine3A::from_translation(on_block), block.paint))
     }

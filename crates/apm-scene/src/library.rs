@@ -221,6 +221,12 @@ pub(crate) fn tool_at_rest() -> Vec<Vec3> {
     tool.structure.atoms.iter().map(|atom| in_mill(&tool, atom.position)).collect()
 }
 
+/// Where a hydrogen is that it has pulled off.
+pub(crate) fn catch_at_rest() -> Vec3 {
+    let tool = Tool::new();
+    in_mill(&tool, tool.structure.atoms[tool.tip].position - DVec3::Z * 1.06)
+}
+
 /// That tool. The two carbon atoms at its end are there if they have a paint, and may hold a hydrogen.
 fn tool_atoms(end: Option<Paint>, hydrogen: bool) -> Vec<Atom> {
     let tool = Tool::new();
@@ -234,8 +240,7 @@ fn tool_atoms(end: Option<Paint>, hydrogen: bool) -> Vec<Atom> {
         atoms.extend(paint.map(|paint| capped(in_mill(&tool, atom.position), paint, Paint::Tool)));
     }
     if hydrogen {
-        let tip = tool.structure.atoms[tool.tip].position;
-        atoms.push(Atom::new(in_mill(&tool, tip - DVec3::Z * 1.06), Paint::Hydrogen));
+        atoms.push(Atom::new(catch_at_rest(), Paint::Hydrogen));
     }
     atoms
 }

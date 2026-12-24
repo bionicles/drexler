@@ -153,7 +153,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Simulated.** One tool pulls a hydrogen off diamond, and another leaves two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature.
 
-- **Missing:** The force field approximates quantum mechanics. The tools are aligned perfectly, and one carbon atom stands in for germanium. They move at 50 m/s, far faster than real ones. That leaves unwanted reactions, which take time, no chance to show up. With 24 runs, a failure rate of up to about 12 % could go unseen.
+- **Missing:** The force field approximates quantum mechanics. The tools are aligned perfectly, and a carbon atom, with its bond made as long and as soft as that of germanium, stands in for it. They move at 50 m/s, far faster than real ones. That leaves unwanted reactions, which take time, no chance to show up. With 24 runs, a failure rate of up to about 12 % could go unseen.
 - **Closes with:** Quantum-chemistry checks of each step, then experiments on diamond.
 
 ### Growing a whole block
@@ -188,7 +188,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Open.** Billions of atoms in a row, without a mistake.
 
-- **Missing:** If bad blocks from the mill are sorted out, one mistake in six million steps still leaves half of them good. In the laboratory, it is about one in ten. Our own simulated tool is too soft: by its thermal motion alone, it would reach the wrong atom several times too often. The best published set of reactions just meets the limit, on paper. Excited tools, empty pockets and stray molecules add to it.
+- **Missing:** If bad blocks from the mill are sorted out, one mistake in six million steps still leaves half of them good. In the laboratory, it is about one in ten. Our own simulated tools are too soft. By thermal motion alone, the one that places carbon would reach the wrong atom about once in 80,000 steps. That is some seventy times too often, give or take a factor of four. Quantum chemistry on a small piece of it confirms that it is so soft. The best published set of reactions just meets the limit, on paper. Excited tools, empty pockets and stray molecules add to it.
 - **Closes with:** Quantum chemistry of every step and its side reactions, then error rates measured over long sequences.
 
 ## Energy

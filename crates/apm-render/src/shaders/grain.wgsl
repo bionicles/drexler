@@ -10,12 +10,12 @@ struct Grain {
 };
 
 // Whether something at `p`, seen from the eye, is where recorded atoms take the place of the pattern: in a hexagon with
-// two sides across z, in the top of a block.
+// two sides across z, in the top of a block, but not in the next layer above.
 fn in_hole(p: vec3f) -> bool {
   for (var i = 0u; i < u32(G.grain.z); i++) {
     let away = (p - G.holes[i].xyz) * G.grain.x;
     let across = max(abs(away.z), abs(away.x) * 0.8660254 + abs(away.z) * 0.5);
-    if (across < G.holes[i].w && abs(away.y) < 0.6) { return true; }
+    if (across < G.holes[i].w && abs(away.y) < 0.1) { return true; }
   }
   return false;
 }
