@@ -15,6 +15,7 @@ import { Sheet } from "./sheets/sheet";
 import { fillTruth } from "./sheets/truth";
 import { Sound } from "./sound";
 import { Stage } from "./stage";
+import { showStill } from "./still";
 import { Theme } from "./theme";
 import { Workshop } from "./workshop";
 
@@ -195,7 +196,7 @@ async function startEngine(page: Page): Promise<void> {
     document.body.dataset.picture = "live";
   } catch (reason) {
     console.warn("There is no moving picture:", reason);
-    document.body.dataset.picture = "still";
+    showStill(find("#picture"), [...document.querySelectorAll<HTMLElement>(".foot")]);
     notice(`${explain(reason)} You can still listen and read along.`);
   }
 }

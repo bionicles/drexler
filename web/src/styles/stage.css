@@ -17,7 +17,7 @@
 #canvas:focus-visible { outline-offset: -4px; }
 [data-picture="live"] #canvas { opacity: 1; }
 
-[data-picture="still"] #picture { background: url("poster-light.webp") 68% 20% / cover; }
+[data-picture="still"] #picture { background: url("poster-light.webp") 68% 60% / cover; }
 @media (prefers-color-scheme: dark) {
   [data-picture="still"] #picture { background-image: url("poster-dark.webp"); }
 }

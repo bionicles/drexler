@@ -59,7 +59,8 @@ were running:
 
 The slowest are the flights along the belt of a mill, with thousands of drums in view. On the built-in graphics, 9 of
 the 18 moments ran below 50 frames a second, one of them only until the page had adapted: it draws less finely on slow
-devices, and leaves out the smallest things. It has not been measured on a real phone, or in Safari or Firefox, yet. Repeat it with
+devices, and leaves out the smallest things. It has not been measured on a real phone, or in Safari or Firefox, yet. In Firefox 162 and WebKit 27.2 on Linux, neither of which
+gave us WebGPU, only the page without the moving picture is tested: its layout, the captions, the controls and the list of gaps. Repeat it with
 `cd web && bun run e2e speed`, or add `card=weak pace=screen` for the slower graphics card.
 
 ## Run it

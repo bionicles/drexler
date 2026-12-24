@@ -328,9 +328,12 @@ export async function checks(browser: Browser, url: string): Promise<number> {
     async (visit) => {
       const text = await visit.tab.run<string>(`document.querySelector("#notice").innerText`);
       expect(/Safari 26.*Chrome/.test(text), `the notice reads "${text}"`);
+      const hidden = `document.querySelector("#picture").getBoundingClientRect().bottom - document.querySelector("#" + document.body.dataset.mode).getBoundingClientRect().top`;
+      expect(Math.abs(await visit.tab.run<number>(hidden)) < 1, "the text covers the picture before the tour");
       await visit.click("#start");
       await Bun.sleep(3000);
       expect((await visit.time()) >= 2, "the tour does not run");
+      expect(Math.abs(await visit.tab.run<number>(hidden)) < 1, "the text covers the picture during the tour");
       expect(!(await visit.tab.run<boolean>(`document.querySelector("#to-workshop").checkVisibility()`)), "free play is offered but cannot work");
     },
   );
