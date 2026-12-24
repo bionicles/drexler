@@ -38,6 +38,8 @@ pub const PORT: DVec3 = DVec3::new(-0.5 - GAP - THICK, 0.0, 0.0);
 const STRIPES: usize = 28;
 /// How many blocks further on a block is all gone.
 const LIFE: f32 = 26.0;
+/// How far blocks drift away from the eye in that time, at most. The picture shows a longer stretch of the row there.
+const DRIFT: f32 = 4.0;
 /// The row of blocks is drawn while they are more than so many pixels apart.
 const THINNEST: f32 = 3.0;
 /// Molecules are drawn from so many pixels a nanometre on.
@@ -171,7 +173,8 @@ impl<'w> Painter<'w> {
             return;
         }
         // The stretch that can be seen, from the middle of the first bay.
-        let reach = 1.3 * self.eye.tan_half.x * row.at.with_x(0.0).length() / row.scale + 2.0;
+        let distance = row.at.with_x(0.0).length() / row.scale + DRIFT;
+        let reach = 1.3 * self.eye.tan_half.x * distance + 2.0;
         let middle = row.at.x / row.scale;
         let (near, far) = (middle + reach, middle - reach);
         let to_port = (PORT.x - f64::from(WORKS_AT)) as f32;

@@ -41,6 +41,8 @@ pub const HERO: usize = 5;
 const SLIDE: f32 = 0.825 - STAND;
 /// Chambers narrower than this many pixels are left out; the wall's relief stands in for them.
 const SMALLEST: f32 = 32.0;
+/// In chambers wider than this many pixels, one would miss the shadows of single things.
+const CASTS: f32 = 400.0;
 /// The feeders of a chamber that stands behind another can only be seen through two hatches in a row. They count as so
 /// much narrower than they are.
 const SECLUDED: f32 = 0.3;
@@ -751,15 +753,17 @@ impl Moment {
 }
 
 /// The shuttle that takes products out of a chamber with arms: how far it has gone, from 0 at the stand to 1 outside,
-/// and how far it is up. It rises behind the finished product, goes out with it, and returns below the table, where it
-/// is in nobody's way.
+/// and how far it is up. It rises behind the finished product, goes out with it, comes back in through the hatch, and
+/// sinks into the table there. It returns below that, where it is in nobody's way.
 fn shuttle(leaving: bool, left: bool, phase: f32) -> Option<(f32, f32)> {
+    /// How far it has to come back until there is table under it.
+    const INSIDE: f32 = 0.09 / SLIDE;
     let rising = ramp(EXIT[0] - LIFT, EXIT[0], phase);
-    let sinking = 1.0 - ramp(0.0, LIFT, phase);
+    let sinking = 1.0 - ramp(LIFT, 2.0 * LIFT, phase);
     if leaving && rising > 0.0 {
         Some((ramp(EXIT[0], EXIT[1], phase), rising))
     } else {
-        (left && sinking > 0.0).then_some((1.0, sinking))
+        (left && sinking > 0.0).then_some((1.0 - INSIDE * ramp(0.0, LIFT, phase), sinking))
     }
 }
 
@@ -781,6 +785,12 @@ impl Row {
     fn bay(&self, depth: f32) -> Place {
         self.bay.beyond(depth)
     }
+}
+
+/// How far behind the first block of a row its pusher stays towards the end, in the same units, and how far it is up. It
+/// sinks into the table, so it must not follow the block out over the ledge.
+fn let_go(phase: f32) -> (f32, f32) {
+    (0.12 * ramp(0.86, 0.94, phase), 1.0 - ramp(0.94, 1.0, phase))
 }
 
 /// Where the middle of the `turn`th block in a row is, in units of a bay from the middle of the first.
@@ -1111,8 +1121,12 @@ impl<'w> Painter<'w> {
         if self.eye.sees_box(center, half) {
             self.contents(stage, place, cycles, work, width, haze);
         } else if self.eye.sees_shade_of_box(center, half) {
-            // Its floor and ceiling keep the light off what is in view.
-            self.hull(place, haze);
+            // Its floor and ceiling keep the light off what is in view. In a large one, everything does.
+            if width > CASTS {
+                self.contents(stage, place, cycles, work, width, haze);
+            } else {
+                self.hull(place, haze);
+            }
         }
         // How wide its feeders are, more or less. All nine appear together: later, if there is little to see of them.
         let feeders = width / RATIO as f32 * if place.is_behind { SECLUDED } else { 1.0 };
@@ -1181,7 +1195,9 @@ impl<'w> Painter<'w> {
         if heat > 0.0 && warm > 0.0 {
             // A little larger, so that no two faces are in the same place.
             let size = size.with_x(warm) + Vec3::new(0.5, 0.0, 1.0) * 0.5 * thick.y;
-            fill(slot::WARM, size, center.with_x(wall + 0.5 * size.x), 0.8, 0.6 * heat);
+            // Nothing is left of it when the last heat is gone.
+            let haze = 1.0 - 0.2 * heat.min(1.0);
+            fill(slot::WARM, size, center.with_x(wall + 0.5 * size.x), haze, 0.6 * heat);
         }
         let lower = center - Vec3::Y * 0.5 * size.y;
         fill(slot::FLOOR, Vec3::new(size.x, thick.x, size.z + thick.y), lower, 0.45, 0.0);
@@ -1407,9 +1423,9 @@ impl<'w> Painter<'w> {
             let count = (delivered + turn).rem_euclid(RATIO.pow(3) as i64) as u32;
             let pose = Affine3A::from_translation(ProductKit::STAND + shift) * whole.home;
             whole.draw(self.out, bay.instance(slot::PARTS + count, pose).haze(haze));
-            // Behind each goes a pusher, which sinks into the table when its block has been handed on.
-            let up = if turn == 0 { 1.0 - ramp(0.95, 1.0, phase) } else { 1.0 };
-            let rear = home(&whole) - Vec3::X * whole.half.x + shift;
+            // Behind each goes a pusher. When its block is as good as handed on, it lets go, and is above the table still.
+            let (back, up) = if turn == 0 { let_go(phase) } else { (0.0, 1.0) };
+            let rear = home(&whole) - Vec3::X * (whole.half.x + back) + shift;
             let bay = Place { number: bay.number.wrapping_add(10 * (1 + count / 4)), ..bay };
             self.pusher(&bay, count % 4, Vec2::new(rear.x, rear.z), up, width, |part| part.haze(haze));
         }
@@ -1722,6 +1738,20 @@ mod tests {
             way.windows(2).all(|x| (-1e-6..3e-3).contains(&(x[1] - x[0]))),
             "it only ever moves up, and steadily"
         );
+    }
+
+    #[test]
+    fn pushers_sink_into_the_table_and_not_beside_it() {
+        // The table ends at the hatch.
+        let inside = |rear: f32| rear < 0.5 - PUSHER.x;
+        let half = 0.5 * PRODUCT_FILL as f32;
+        for phase in (0..=1000).map(|step| step as f32 / 1000.0) {
+            if let Some((gone, up)) = shuttle(true, true, phase) {
+                assert!(up == 1.0 || inside(STAND - half + SLIDE * gone), "the shuttle sinks outside at {phase}");
+            }
+            let (back, up) = let_go(phase);
+            assert!(up == 1.0 || inside(in_row(0.0, phase) - half - back), "a pusher sinks outside at {phase}");
+        }
     }
 
     #[test]

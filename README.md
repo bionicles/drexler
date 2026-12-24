@@ -53,13 +53,13 @@ were running:
 
 | | Slowest scene | Fastest scene |
 |---|---|---|
-| RTX 4090, 3840 × 2160, uncapped | 227 frames a second | 1,048 |
-| RTX 4090, 2560 × 1440, uncapped | 218 | 1,109 |
+| RTX 4090, 3840 × 2160, uncapped | 226 frames a second | 1,060 |
+| RTX 4090, 2560 × 1440, uncapped | 219 | 1,119 |
 | Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz | 33 | 57 |
 
-The slowest are the flights along the belt of a mill, with thousands of drums in view. On the built-in graphics, 8 of
-the 18 moments ran below 50 frames a second. The page draws less finely on slow devices, and leaves out the smallest
-things. It has not been measured on a real phone, or in Safari or Firefox, yet. Repeat it with
+The slowest are the flights along the belt of a mill, with thousands of drums in view. On the built-in graphics, 9 of
+the 18 moments ran below 50 frames a second, one of them only until the page had adapted: it draws less finely on slow
+devices, and leaves out the smallest things. It has not been measured on a real phone, or in Safari or Firefox, yet. Repeat it with
 `cd web && bun run e2e speed`, or add `card=weak pace=screen` for the slower graphics card.
 
 ## Run it

@@ -399,11 +399,12 @@ impl<'w> Painter<'w> {
         [ends[0].min(ends[1]), ends[0].max(ends[1])].map(|x| x.clamp(BEGINNING, HANDED_ON))
     }
 
-    /// The same without what is lost in haze further on: the stretch in which there are things to draw one by one.
+    /// The same without what is lost in haze further on: the stretch in which there are things to draw one by one. The
+    /// first bay never is: the chamber in front takes its blocks from there. See [`Self::misty`].
     fn in_sight(&self, row: &Row) -> [f32; 2] {
         let lost = -BAY * (FADE[1] + row.bay.at.x / row.bay.axes().x);
         let [low, high] = self.in_view(row);
-        [low.max(lost), high]
+        [low.max(lost.min(-BAY)), high]
     }
 
     /// Where along the mill the middle of the picture is, at the depth of `at`.
