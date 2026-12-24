@@ -18,7 +18,7 @@ const TILES_FROM: f32 = 5.0;
 /// A plate of the belt: half its size. They are about twice the pitch apart.
 const PLATE: Vec3 = Vec3::new(1.85, 0.25, 1.6);
 /// From so many pixels a nanometre on, one can tell them apart.
-const PLATES_FROM: f32 = 2.4;
+const PLATES_FROM: f32 = 3.2;
 /// How far behind the blocks the belt runs back.
 const BACK: f32 = 11.0;
 /// Behind the last drum, blocks come down to the table while their middles go from here to here.

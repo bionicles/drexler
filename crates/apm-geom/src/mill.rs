@@ -126,6 +126,35 @@ pub fn roller() -> Vec<(Shape, Paint)> {
     vec![(body.minus(Shape::union(pockets)), Paint::Ivory)]
 }
 
+/// What is left of a drum from very far away: a core, and a ridge for every row of tools along it.
+pub fn drum_afar() -> Mesh {
+    let mut drum = journals_afar(Paint::Coral);
+    drum.append(&bar(LONG, CORE, 10, Paint::Coral));
+    drum.append(&bar(LONG - 0.3, CORE + 0.26, 10, Paint::Mustard));
+    let mut ridges = tools(0.0, 3);
+    for vertex in &mut ridges.vertices {
+        vertex.position[2] *= LONG / 0.70;
+    }
+    drum.append(&ridges);
+    drum
+}
+
+/// The same for a roller.
+pub fn roller_afar() -> Mesh {
+    let mut roller = journals_afar(Paint::Ivory);
+    roller.append(&bar(LONG, DRUM - 0.02, 12, Paint::Ivory));
+    roller
+}
+
+fn journals_afar(paint: Paint) -> Mesh {
+    bar(LONG + JOURNAL[0], JOURNAL[1], 6, paint)
+}
+
+/// A bar along z, `half` as long, with so many sides. Its rear end, which nobody sees, is open.
+fn bar(half: f32, radius: f32, sides: u32, paint: Paint) -> Mesh {
+    Mesh::spike([Vec3::NEG_Z * half, Vec3::Z * half], [radius; 2], sides, paint)
+}
+
 /// Half the depth of a bay.
 const DEEP: f32 = 0.5 * crate::machines::DEPTH * BAY;
 /// Half the height of the space in a bay.

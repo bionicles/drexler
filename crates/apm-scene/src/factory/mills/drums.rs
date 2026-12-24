@@ -142,6 +142,9 @@ impl Painter<'_> {
     /// What holds the journals of something that turns, with this axis. Bearings stand on the back wall. Those at the
     /// front are cut away, like the wall they stand on.
     fn bearing(&mut self, mill: &Mill, drum: &Drum, axis: Vec3) {
+        if self.sharpness(mill, axis) < ROUGH_BELOW[1] {
+            return; // Behind the drum, nobody would see it.
+        }
         const HALF: f32 = JOURNAL[1] + 0.45;
         let (wall, near) = (0.8 - 0.5 * DEPTH * BAY, axis.z - LONG - 0.5 * JOURNAL[0]);
         let half = Vec3::new(HALF, HALF, 0.0);
@@ -158,8 +161,10 @@ impl Painter<'_> {
         let (met, since) = mill.meets(drum.step, axis.x);
         let turn = -0.5 * PI + mill.turned(drum.step, axis.x);
         let sharp = self.sharpness(mill, axis);
-        if sharp < ROUGH_BELOW {
-            return self.solid(mill, kit.drum.meshes[1], None, number, turned(turn, axis));
+        // The rough ones have their tools.
+        let rough = roughness(sharp);
+        if rough > 0 {
+            return self.solid(mill, kit.drum.meshes[rough], None, number, turned(turn, axis));
         }
         // Row by row, solids turn into atoms, and then the drum itself: all at once, it would show.
         let as_atoms = |part: usize| sharp >= ATOMS_FROM * (1.0 + 0.04 * part as f32);

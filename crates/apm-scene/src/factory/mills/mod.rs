@@ -98,8 +98,8 @@ const LOOSE: f32 = 0.0050;
 
 /// Below so many pixels a nanometre, parts are drawn as solids: nobody could tell their atoms apart.
 const ATOMS_FROM: f32 = 7.0;
-/// Below this, those solids are rough ones.
-const ROUGH_BELOW: f32 = 3.2;
+/// Below the first of these, those solids are rough ones, and below the second hardly more than bars.
+const ROUGH_BELOW: [f32; 2] = [3.2, 1.6];
 /// Between these, molecules grow from nothing to their full size. Below, there are none.
 const MOLECULES_FROM: [f32; 2] = [4.0, 7.0];
 /// How many bays to the left of the eye a mill begins to fade into haze, and how many away it is lost.
@@ -123,6 +123,11 @@ pub(super) fn end_in_works() -> f32 {
 /// Where the drum for a step of the last layer is.
 pub fn drum(step: usize) -> f32 {
     FIRST + GAP * step as f32
+}
+
+/// Which of a part's solids to draw where a nanometre covers so many pixels.
+fn roughness(sharp: f32) -> usize {
+    ROUGH_BELOW.iter().filter(|below| sharp < **below).count()
 }
 
 /// How tall a finished block is that is made of parts of this size.
@@ -305,7 +310,7 @@ impl<'w> Painter<'w> {
             if row.near >= 1.0 || !self.sees_mill(&row) {
                 continue;
             }
-            let is_front = hatch % super::RATIO == super::RATIO - 1;
+            let is_front = !bay.is_behind;
             let beats = made * TIPS_PER_BLOCK as f64;
             let (number, layers, section, origin) = (bay.number, make.layers, 0, 0.0);
             let mill = Mill { row: &row, beats, number, is_front, layers, section, origin };
@@ -367,11 +372,11 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// Whether anything in a mill is in view, or casts a shadow on what is.
+    /// Whether anything in a mill is in view. Shadows stay in its own rooms: there are floors and walls between them.
     fn sees_mill(&self, row: &Row) -> bool {
         let half = 0.5 * Vec3::new(1.0 - BEGINNING / BAY, HEIGHT, DEPTH);
         let center = Vec3::X * (0.5 - half.x);
-        self.eye.sees_shade_of_box(row.bay.point(center), half * row.bay.axes().abs())
+        self.eye.sees_box(row.bay.point(center), half * row.bay.axes().abs())
     }
 
     /// How far things at `x` in a mill have dissolved into haze, if there is anything left of them.
@@ -477,7 +482,10 @@ impl<'w> Painter<'w> {
 
     /// Pixels that a nanometre covers at `at`.
     fn sharpness(&self, mill: &Mill, at: Vec3) -> f32 {
-        self.eye.pixels(mill.point(at), mill.row.bay.scale / BAY)
+        /// Of mills behind others there is little to see. They count as so much smaller.
+        const BEHIND: f32 = 0.4;
+        let size = if mill.is_front { 1.0 } else { BEHIND };
+        self.eye.pixels(mill.point(at), size * mill.row.bay.scale / BAY)
     }
 
     /// Draws copies of a group of atoms, each with its number, where they are in view and big enough.
@@ -527,7 +535,7 @@ impl<'w> Painter<'w> {
     fn part_of_mill(&mut self, mill: &Mill, part: Part, number: u32, pose: Affine3A) {
         match self.sharpness(mill, pose.translation.into()) {
             sharp if sharp >= ATOMS_FROM => self.group(mill, part.atoms, [(number, pose)], SOLID),
-            sharp => self.solid(mill, part.meshes[usize::from(sharp < ROUGH_BELOW)], None, number, pose),
+            sharp => self.solid(mill, part.meshes[roughness(sharp)], None, number, pose),
         }
     }
 }

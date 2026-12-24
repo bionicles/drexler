@@ -11,7 +11,7 @@ const SIZES: Record<string, Screen> = {
   "desktop 1920×1080 @2": { width: 1920, height: 1080, density: 2, touch: false },
 };
 /** Where to start measuring, s: one moment for each kind of scene. Must be multiples of five. */
-const MOMENTS = [10, 45, 90, 130, 150, 180, 190, 200, 215, 230, 245, 270, 290, 305, 320, 360, 400];
+const MOMENTS = [10, 45, 90, 130, 150, 185, 190, 215, 240, 245, 255, 270, 290, 305, 320, 335, 375, 420];
 
 /** Keeps the graphics device within reach, and notes how long each frame keeps the processor busy, and the card. */
 const WATCH = `
@@ -43,9 +43,9 @@ const measure = (spell: number) => `(async () => {
   return { fps: frames / seconds, cpu, gpu };
 })()`;
 
-/** If `gentle`, the browser must keep to the pace of the screen. */
-export async function speed(browser: Browser, url: string, gentle: boolean, moments = MOMENTS): Promise<void> {
-  const sizes = Object.entries(SIZES).slice(0, gentle ? 2 : undefined);
+/** If `gentle`, the browser must keep to the pace of the screen. Measures all sizes, or those with `named` in their name. */
+export async function speed(browser: Browser, url: string, gentle: boolean, moments = MOMENTS, named = ""): Promise<void> {
+  const sizes = Object.entries(SIZES).slice(0, gentle ? 2 : undefined).filter(([name]) => name.includes(named));
   for (const [name, screen] of sizes) {
     const visit = await Visit.open(browser, url, { screen, before: WATCH });
     const { product } = (await visit.tab.send("Browser.getVersion")) as { product: string };

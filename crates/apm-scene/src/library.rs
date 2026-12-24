@@ -126,8 +126,8 @@ pub struct ProductKit {
 pub struct Part {
     /// Its atoms.
     pub atoms: AtomsId,
-    /// The solid, and a rough one for when it is small itself.
-    pub meshes: [MeshId; 2],
+    /// The solid, a rough one for when it is small itself, and what is left of it when it is tiny.
+    pub meshes: [MeshId; 3],
 }
 
 /// The states of the tools on the drums, each pointing down with its end at the origin.
@@ -149,7 +149,7 @@ pub struct Tools {
 pub struct MillKit {
     pub rotor: Part,
     pub axle: Part,
-    /// Without its tools, except for the rougher of the two solids.
+    /// Without its tools, except for the rougher solids.
     pub drum: Part,
     /// One row of its tools, as a solid.
     pub spikes: MeshId,
@@ -176,8 +176,15 @@ impl MillKit {
         };
         // Solids for when atoms are too small to be seen.
         let levels = [Detail { cell: 0.30, tolerance: 0.15 }, Detail { cell: 0.45, tolerance: 0.40 }];
-        let mut meshes = near.map(|parts| levels.map(|detail| mesh_of(parts.clone(), detail)));
+        let mut meshes = near.map(|parts| {
+            let [fine, rough] = levels.map(|detail| mesh_of(parts.clone(), detail));
+            let tiny = rough.clone();
+            [fine, rough, tiny]
+        });
         const DRUM: usize = 2;
+        const ROLLER: usize = 3;
+        meshes[DRUM][2] = mill::drum_afar();
+        meshes[ROLLER][2] = mill::roller_afar();
         // From afar, the sockets are hidden under the tools.
         meshes[DRUM][1] = mesh_of(mill::drum()[..1].to_vec(), levels[1]);
         mill::rows().for_each(|z| meshes[DRUM][1].append(&mill::tools(z, 4)));

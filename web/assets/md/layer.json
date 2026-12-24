@@ -16286,6 +16286,7 @@
         "runs": 1,
         "handed_over": 1,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.79,
         "outcome": "the tool did its part; A(4, 7)-A(5, 7) is wrong; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16296,6 +16297,7 @@
         "runs": 1,
         "handed_over": 1,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.66,
         "outcome": "the tool did its part; A(4, 7)-A(5, 7) is wrong; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16306,6 +16308,7 @@
         "runs": 1,
         "handed_over": 0,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.57,
         "outcome": "the tool failed: missing [C46 (Workpiece)-C986 (Payload)]; extra [C830 (Tool)-C985 (Payload)]; A(4, 7)-A(5, 7) is wrong; S(5, 8)-A(5, 8) is missing; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16316,6 +16319,7 @@
         "runs": 1,
         "handed_over": 1,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.63,
         "outcome": "the tool did its part; A(4, 7)-A(5, 7) is wrong; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16326,6 +16330,7 @@
         "runs": 1,
         "handed_over": 0,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.64,
         "outcome": "the tool failed: missing [C46 (Workpiece)-C986 (Payload)]; extra [C830 (Tool)-C985 (Payload)]; A(4, 7)-A(5, 7) is wrong; S(5, 8)-A(5, 8) is missing; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16347,6 +16352,7 @@
         "runs": 1,
         "handed_over": 1,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.45,
         "outcome": "the tool did its part; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16357,6 +16363,7 @@
         "runs": 1,
         "handed_over": 0,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.52,
         "outcome": "the tool failed: missing [C46 (Workpiece)-C987 (Payload)]; extra [C831 (Tool)-C986 (Payload)]; S(5, 8)-A(5, 8) is missing; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16400,6 +16407,7 @@
         "runs": 1,
         "handed_over": 1,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.41,
         "outcome": "the tool did its part; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16410,6 +16418,7 @@
         "runs": 1,
         "handed_over": 1,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.32,
         "outcome": "the tool did its part; A(5, 7)-B(5, 8) is missing; A(4, 7)-B(5, 8) is missing"
       },
       {
@@ -16541,6 +16550,7 @@
         "runs": 1,
         "handed_over": 0,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.71,
         "outcome": "the tool failed: missing [C13 (Workpiece)-C1052 (Payload), C639 (Payload)-H640 (Payload)]; extra [H640 (Payload)-C1052 (Payload), C896 (Tool)-C1051 (Payload)]; S(9, 5)-B(0, 5) is wrong; S(9, 5)-A(9, 5) is missing; A(9, 5)-B(0, 5) is missing; A(8, 4)-B(9, 5) is missing; B(0, 5) has 0 H, not 1"
       },
       {
@@ -16551,6 +16561,7 @@
         "runs": 1,
         "handed_over": 0,
         "right": 0,
+        "nearest_neighbor_angstrom": 2.86,
         "outcome": "the tool failed: missing [C13 (Workpiece)-C1052 (Payload), C639 (Payload)-H640 (Payload)]; extra [H640 (Payload)-C1052 (Payload), C896 (Tool)-C1051 (Payload)]; S(9, 5)-B(0, 5) is wrong; S(9, 5)-A(9, 5) is missing; A(9, 5)-B(0, 5) is missing; A(8, 4)-B(9, 5) is missing; B(0, 5) has 0 H, not 1"
       },
       {
@@ -16636,7 +16647,7 @@
         "outcome": "the tool failed: missing [C823 (Payload)-H988 (Payload)]; extra [C833 (Tool)-H988 (Payload)]; A(5, 8) has 0 H, not 1; a hydrogen has 0 bonds"
       }
     ],
-    "tools_summary": "49 runs with a tool at 100 m/s, in 43 different ways. In 21 runs the tool did its own part, and in 1 all bonds were those of the lattice afterwards. C₂ was to be laid in 41 of the runs: the tool handed it over in 20, and in 0 it also bonded to its neighbours as it should. So no tool has been shown to do the sequence of this recording. The tool that gives hydrogen did not even work on the open surface, so its failures say nothing about the places where it was tried. In the 24 ways of laying where it was measured, the upper carbon came no nearer than 2.21 Å to a neighbour. What keeps it there, a barrier of the potential or the stiffness of the group, and whether it would be the same for real atoms, has not been examined.",
+    "tools_summary": "49 runs with a tool at 100 m/s, in 43 different ways. In 21 runs the tool did its own part, and in 1 all bonds were those of the lattice afterwards. C₂ was to be laid in 41 of the runs: the tool handed it over in 20, and in 0 it also bonded to its neighbours as it should. So no tool has been shown to do the sequence of this recording. The tool that gives hydrogen did not even work on the open surface, so its failures say nothing about the places where it was tried. In the 35 ways of laying where it was measured, the upper carbon came no nearer than 2.21 Å to a neighbour. What keeps it there, a barrier of the potential or the stiffness of the group, and whether it would be the same for real atoms, has not been examined.",
     "alternatives": [
       {
         "surrounding": "RowStart, Corner",
