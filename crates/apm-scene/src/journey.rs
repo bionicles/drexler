@@ -8,7 +8,9 @@ use glam::{DVec3, Vec3};
 
 use crate::{
     ease::linstep,
-    factory::{HERO, LIMIT, Moment, RATIO, Site, WORKS_STAGES, feeder_center, works_center, works_zoom},
+    factory::{
+        HERO, LIMIT, Moment, RATIO, STOCK_BAYS, Site, WORKS_STAGES, feeder_center, works_center, works_zoom,
+    },
     shot::Shot,
 };
 
@@ -72,6 +74,14 @@ impl Look {
     /// The same with another place in the mill in the middle, in nanometres.
     pub fn centered_in_mill(self, at: Vec3) -> Self {
         Self { center: bay() + at.as_dvec3() / WORKS, ..self }
+    }
+
+    /// How far into the stockroom the middle of it is, in bays, if it is there: 0 at the hatch, [`STOCK_BAYS`] at the far
+    /// end.
+    pub fn bays_deep(&self) -> Option<f64> {
+        // The works' first chamber is the bay after the last.
+        let deep = STOCK_BAYS as f64 - self.center.x;
+        (-0.5..STOCK_BAYS as f64 - 0.5).contains(&deep).then_some(deep)
     }
 
     /// The same with `center` in the middle, in lengths of the works' first chamber.
@@ -167,7 +177,19 @@ impl Look {
     /// What is in the factory at that moment, seen from `eye`.
     pub fn moment(&self, cycles: f64, orders: i64, stages: i32, eye: Vec3) -> Moment {
         let (site, collected) = (Site::default(), i64::MIN);
-        Moment { cycles, orders, collected, stages, zoom: self.zoom, site, eye, about: None, heat: 0.0 }
+        Moment {
+            cycles,
+            orders,
+            collected,
+            stages,
+            zoom: self.zoom,
+            site,
+            eye,
+            about: None,
+            heat: 0.0,
+            blur: 0.0,
+            worn: None,
+        }
     }
 }
 
@@ -196,24 +218,45 @@ pub fn window() -> f64 {
     0.5 * f64::from(DEPTH)
 }
 
+/// How to get to a look.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    /// Straight if it is close by, or else in an arc: [`Look::onwards`].
+    Shortest,
+    /// Without stepping back, however far it is: [`Look::travel`].
+    Alongside,
+}
+
 /// Looks at points in time, with even moves between them.
 #[derive(Clone, Debug, Default)]
-pub struct Journey(Vec<(f32, Look)>);
+pub struct Journey(Vec<(f32, Look, Way)>);
 
 impl Journey {
     /// Adds a look that is reached at time `t`.
-    pub fn at(mut self, t: f32, look: Look) -> Self {
-        assert!(self.0.last().is_none_or(|(last, _)| *last <= t), "looks must be in order: {t}");
-        self.0.push((t, look));
+    pub fn at(self, t: f32, look: Look) -> Self {
+        self.with(t, look, Way::Shortest)
+    }
+
+    /// The same, but the camera stays as close as it is, and runs along what is between here and there.
+    pub fn along(self, t: f32, look: Look) -> Self {
+        self.with(t, look, Way::Alongside)
+    }
+
+    fn with(mut self, t: f32, look: Look, way: Way) -> Self {
+        assert!(self.0.last().is_none_or(|(last, ..)| *last <= t), "looks must be in order: {t}");
+        self.0.push((t, look, way));
         self
     }
 
     /// The view at time `t`.
     pub fn view(&self, t: f32) -> Look {
-        let next = self.0.partition_point(|(at, _)| *at <= t);
+        let next = self.0.partition_point(|(at, ..)| *at <= t);
         match (next.checked_sub(1).map(|n| &self.0[n]), self.0.get(next)) {
-            (Some((from, a)), Some((to, b))) => a.onwards(b, f64::from(glide(linstep(*from, *to, t)))),
-            (Some((_, look)), None) | (None, Some((_, look))) => *look,
+            (Some((from, a, _)), Some((to, b, way))) => {
+                let gone = f64::from(glide(linstep(*from, *to, t)));
+                if *way == Way::Shortest { a.onwards(b, gone) } else { a.travel(b, gone) }
+            }
+            (Some((_, look, _)), None) | (None, Some((_, look, _))) => *look,
             (None, None) => unreachable!("a journey has at least one look"),
         }
     }

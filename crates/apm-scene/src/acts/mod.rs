@@ -3,6 +3,7 @@
 mod clock;
 pub mod factory;
 mod recycler;
+mod store;
 
 use apm_geom::Paint;
 

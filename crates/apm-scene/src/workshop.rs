@@ -189,6 +189,8 @@ impl Workshop {
                 eye,
                 about: None,
                 heat: 0.0,
+                blur: 0.0,
+                worn: None,
             };
             bench.factory.draw(kits, product, &moment, seen, out);
         }

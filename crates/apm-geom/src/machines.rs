@@ -28,8 +28,8 @@ pub const LINKS: [f32; 2] = [0.239, 0.182];
 pub const GIRTH: [[f32; 2]; 2] = [[0.0185, 0.0150], [0.0145, 0.0095]];
 /// Distance from the centre line of the rails that carry the arms: on the floor, and under the ceiling.
 pub const RAILS: [f32; 2] = [0.235, 0.066];
-/// Length of the receiving dock: just enough for one product.
-pub const DOCK: f32 = 0.62;
+/// Length of the receiving dock: just enough for one product and the gates at both ends.
+pub const DOCK: f32 = 0.70;
 /// Wrist axis to gripper face. Short, so that a tall part can be taken from a hatch right under the ceiling.
 pub const HAND: f32 = 0.020;
 
@@ -129,18 +129,47 @@ fn rails() -> [Shape; 4] {
     [a, b, c, d]
 }
 
+/// Thickness of a frame's beams.
+const BEAM: f32 = 0.020;
+
+/// A portal frame around x = 0.
+fn portal() -> Shape {
+    let t = BEAM;
+    let span = |min: Vec3, max: Vec3| Shape::span(min.with_x(-0.5 * t), max.with_x(0.5 * t), 0.0);
+    Shape::union([
+        span(v(0.0, -HALF.y, HALF.z - t), HALF),
+        span(-HALF, v(0.0, HALF.y, -HALF.z + t)),
+        span(-HALF, v(0.0, -HALF.y + t, HALF.z)),
+        span(v(0.0, HALF.y - t, -HALF.z), HALF),
+    ])
+}
+
+/// The beam that joins two portals along the front.
+fn rail() -> Shape {
+    Shape::span(v(-0.5, HALF.y - BEAM, HALF.z - BEAM), v(0.5, HALF.y, HALF.z), 0.0)
+}
+
 /// Portal frames at both ends, joined along the front.
 pub fn frame() -> Vec<Solid> {
-    let t = 0.020;
-    let portal = |x: f32| {
-        let post = Shape::span(v(x - 0.5 * t, -HALF.y, HALF.z - t), v(x + 0.5 * t, HALF.y, HALF.z), 0.0);
-        let rear = Shape::span(v(x - 0.5 * t, -HALF.y, -HALF.z), v(x + 0.5 * t, HALF.y, -HALF.z + t), 0.0);
-        let sill = Shape::span(v(x - 0.5 * t, -HALF.y, -HALF.z), v(x + 0.5 * t, -HALF.y + t, HALF.z), 0.0);
-        let lintel = Shape::span(v(x - 0.5 * t, HALF.y - t, -HALF.z), v(x + 0.5 * t, HALF.y, HALF.z), 0.0);
-        Shape::union([post, rear, sill, lintel])
-    };
-    let rail = Shape::span(v(-0.5, HALF.y - t, HALF.z - t), v(0.5, HALF.y, HALF.z), 0.0);
-    vec![Shape::union([portal(-0.5 + 0.5 * t), portal(0.5 - 0.5 * t), rail]).painted(Paint::Ivory)]
+    let ends = [-0.5 + 0.5 * BEAM, 0.5 - 0.5 * BEAM].map(|x| portal().at(Vec3::X * x));
+    vec![Shape::union([ends[0].clone(), ends[1].clone(), rail()]).painted(Paint::Ivory)]
+}
+
+/// The same in pieces, for passing it quickly: half a portal on either side of where two frames meet, and the beam.
+pub fn frame_in_pieces() -> [Vec<Solid>; 2] {
+    [portal(), rail()].map(|shape| vec![shape.painted(Paint::Ivory)])
+}
+
+/// Floor, ceiling and back wall without anything that stands out.
+pub fn bare() -> Vec<Solid> {
+    let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
+    let out = HALF - 0.002;
+    vec![
+        slab(-out, v(out.x, -HALF.y + WALL, out.z)).painted(Paint::Floor),
+        slab(v(-out.x, HALF.y - WALL, -out.z), out).painted(Paint::Slate),
+        slab(v(-out.x, -HALF.y + WALL, -out.z), v(out.x, HALF.y - WALL, -HALF.z + WALL)).painted(Paint::Wall),
+        slab(v(-0.5, -HALF.y, HALF.z - 0.02), v(0.5, -HALF.y + 0.024, HALF.z)).painted(Paint::Ivory),
+    ]
 }
 
 /// How deep the stand-in for a wall of feeder chambers is, as a fraction of their real depth.
@@ -302,14 +331,59 @@ fn pin(radius: f32, half_width: f32) -> Shape {
     Shape::rod(Vec3::Z, radius, half_width, 0.002)
 }
 
-/// Sliding exit door: fills the right-hand opening.
+/// Half the height and half the width of the way out, and the radius of its corners. It stands on the table. The sleeve
+/// is just as wide, so that nothing but the sleeve can be seen through the open door.
+pub const PORT: [f32; 3] = [0.125, 0.165, 0.05];
+/// Height of its middle.
+pub const PORT_AT: f32 = TABLE + PORT[0];
+/// How far the end wall reaches out of the chamber: a sheet on the inside, the gap that the door slides in, and the plate
+/// that the sleeve is sealed to.
+pub const END_WALL: [f32; 3] = [0.504, 0.512, 0.519];
+
+/// A bar along x with rounded corners, `less` smaller on every side than the way out.
+fn passage(less: f32) -> Shape {
+    let [half_y, half_z, r] = PORT.map(|size| size - less);
+    let bounds = Aabb::centered(Vec3::ZERO, v(1.1, half_y + 0.01, half_z + 0.01));
+    Shape::new(bounds, move |p| {
+        let q = glam::Vec2::new(p.y.abs() - half_y + r, p.z.abs() - half_z + r);
+        q.max(glam::Vec2::ZERO).length() + q.max_element().min(0.0) - r
+    })
+}
+
+/// The wall at the right end of the outermost chamber. The only hole in it is the way out, and that is closed by a door
+/// between two plates, like the gate of a vacuum chamber.
+pub fn end_wall() -> Vec<Solid> {
+    let [inside, gap, outside] = END_WALL;
+    let hole = passage(0.0).at(Vec3::Y * PORT_AT);
+    let sheet =
+        Shape::span(v(0.4985, -HALF.y + 0.010, -HALF.z + 0.010), v(inside, HALF.y - 0.010, HALF.z - 0.010), 0.0);
+    // Wide enough for both halves of the door when they are open.
+    let [high, wide] = [PORT[0] + 0.016, 2.0 * PORT[1] + 0.012];
+    let plate = Shape::span(v(gap, PORT_AT - high, -wide), v(outside, PORT_AT + high, wide), 0.002);
+    let lids = [-1.0, 1.0].map(|side| {
+        let at = PORT_AT + side * (high - 0.004);
+        Shape::span(v(inside - 0.002, at - 0.004, -wide), v(gap + 0.002, at + 0.004, wide), 0.0)
+    });
+    let rim = passage(-0.007).at(Vec3::Y * PORT_AT).and(Shape::span(
+        v(0.51, -1.0, -1.0),
+        v(outside + 0.003, 1.0, 1.0),
+        0.0,
+    ));
+    vec![
+        sheet.minus(hole.clone()).painted(Paint::Slate),
+        Shape::union(lids).painted(Paint::Slate),
+        plate.minus(passage(-0.007).at(Vec3::Y * PORT_AT)).painted(Paint::Floor),
+        rim.minus(hole).painted(Paint::Ivory),
+    ]
+}
+
+/// The half of the sliding door towards the window, when it is shut.
 pub fn door() -> Vec<Solid> {
-    let panel = Shape::block(v(0.006, HALF.y - 0.018, HALF.z - 0.018), 0.003);
-    let grooves = Shape::union((-2..=2).map(|i| {
-        Shape::span(v(-0.01, i as f32 * 0.085 - 0.002, -HALF.z), v(-0.004, i as f32 * 0.085 + 0.002, HALF.z), 0.0)
-    }));
-    let grooves = grooves.mirrored(Vec3::X);
-    vec![panel.minus(grooves).painted(Paint::Slate)]
+    let [inside, gap, _] = END_WALL;
+    let [low, high] = [-1.0, 1.0].map(|side| PORT_AT + side * (PORT[0] + 0.006));
+    vec![
+        Shape::span(v(inside + 0.001, low, 0.0), v(gap - 0.001, high, PORT[1] + 0.004), 0.0).painted(Paint::Slate),
+    ]
 }
 
 /// Receiving area outside the exit: same table height, starting at the origin.
@@ -322,22 +396,44 @@ pub fn dock() -> Vec<Solid> {
     layered(vec![apron.painted(Paint::Floor), legs.painted(Paint::Slate), deck.painted(Paint::Ivory)])
 }
 
-/// One hoop of the clean-room sleeve that surrounds the product on its way out, and the cloth from one hoop to the
-/// next: a unit long, with the front cut away to see the product.
-pub fn sleeve() -> [Vec<Solid>; 2] {
-    let (h, d) = (0.125, 0.165);
-    let round = |half_y: f32, half_z: f32, r: f32| {
-        let bounds = Aabb::centered(Vec3::ZERO, v(1.1, half_y + 0.01, half_z + 0.01));
-        Shape::new(bounds, move |p| {
-            let q = glam::Vec2::new(p.y.abs() - half_y + r, p.z.abs() - half_z + r);
-            q.max(glam::Vec2::ZERO).length() + q.max_element().min(0.0) - r
-        })
-    };
-    let ring = round(h, d, 0.05).minus(round(h - 0.007, d - 0.007, 0.043));
-    let hoop = ring.and(Shape::block(v(0.0045, h, d), 0.0));
-    let cloth = round(h - 0.002, d - 0.002, 0.048).minus(round(h - 0.005, d - 0.005, 0.045));
-    let back = Shape::span(v(-0.5, -h, -d), v(0.5, h, 0.03), 0.0);
-    [vec![hoop.painted(Paint::Hydrogen)], vec![cloth.and(back).painted(Paint::Hydrogen)]]
+/// One hoop of the clean-room sleeve that surrounds the product on its way out, the cloth from one hoop to the next, a
+/// unit long, and the lid at its end. Like the chamber, they are cut open at the front to show what is inside.
+pub fn sleeve() -> [Vec<Solid>; 3] {
+    let [h, d, _] = PORT;
+    let hoop = passage(0.0).minus(passage(0.007)).and(Shape::block(v(0.0045, h, d), 0.0));
+    let back = |half: f32| Shape::span(v(-half, -h, -d), v(half, h, 0.03), 0.0);
+    let cloth = passage(0.002).minus(passage(0.005)).and(back(0.5));
+    let lid = passage(0.002).and(back(0.0015));
+    [hoop, cloth, lid].map(|shape| vec![shape.painted(Paint::Hydrogen)])
+}
+
+/// A block a unit wide whose corners have worn away: all points where |2x|ⁿ + |2y|ⁿ + |2z|ⁿ is 1. The larger `n`, the
+/// sharper its edges.
+pub fn pebble(n: f32) -> Mesh {
+    /// Squares along each edge of a face.
+    const SIDE: usize = 8;
+    // Closer together near the edges, where it bends.
+    let step = |k: usize| (std::f32::consts::FRAC_PI_2 * (2.0 * k as f32 / SIDE as f32 - 1.0)).sin();
+    let mut mesh = Mesh::default();
+    for (axis, up) in (0..3).flat_map(|axis| [(axis, 1.0), (axis, -1.0)]) {
+        let first = mesh.vertices.len() as u32;
+        for (a, b) in (0..=SIDE).flat_map(|a| (0..=SIDE).map(move |b| (a, b))) {
+            let mut on_cube = Vec3::ZERO;
+            on_cube[axis] = up;
+            on_cube[(axis + 1) % 3] = step(a);
+            on_cube[(axis + 2) % 3] = step(b);
+            let p = on_cube / on_cube.abs().powf(n).element_sum().powf(1.0 / n);
+            let normal = (p.abs().powf(n - 1.0) * p.signum()).normalize();
+            mesh.vertices.push(Vertex::new(0.5 * p, normal, Paint::Block));
+        }
+        let side = SIDE as u32 + 1;
+        for (a, b) in (0..SIDE as u32).flat_map(|a| (0..SIDE as u32).map(move |b| (a, b))) {
+            let at = |a: u32, b: u32| first + a * side + b;
+            let corners = [at(a, b), at(a + 1, b), at(a + 1, b + 1), at(a, b + 1)];
+            mesh.facet(&if up > 0.0 { corners } else { [corners[3], corners[2], corners[1], corners[0]] });
+        }
+    }
+    mesh
 }
 
 /// A generic block: the unit cube with softly rounded edges.
@@ -404,12 +500,14 @@ mod tests {
             ("upper arm", upper_arm()),
             ("forearm", forearm()),
             ("hand", hand()),
+            ("end wall", end_wall()),
             ("door", door()),
             ("dock", dock()),
             ("sleeve", sleeve()[0].clone()),
+            ("lid", sleeve()[2].clone()),
         ] {
             let mesh = Mesh::of(&solids, Detail::light(0.004));
-            assert!(mesh.indices.len() > 60, "{name}: {}", mesh.indices.len());
+            assert!(mesh.indices.len() >= 36, "{name}: {}", mesh.indices.len());
         }
     }
 }

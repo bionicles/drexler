@@ -11,6 +11,7 @@ use crate::{
     ease::ramp,
     frame::{Assets, AtomsId},
     library::{CAP, capped, catch_at_rest, tool_at_rest, upright},
+    wearing::Wearing,
 };
 
 /// A molecular dynamics run as the simulator leaves it.
@@ -174,11 +175,16 @@ impl Recording {
 pub struct Dissolving {
     /// The atoms.
     pub atoms: AtomsId,
+    /// The atoms of the piece of a block that wears down to the crumb.
+    pub piece: AtomsId,
     /// The stretches: their frames, and the time at the first one, ps.
     stretches: Vec<(Range<usize>, f32)>,
     /// Every position at every moment. Stored apart from the other handles.
     #[serde(skip)]
     pub run: Arc<Trajectory>,
+    /// How that piece wears away. Worked out from the recording.
+    #[serde(skip)]
+    pub wearing: Arc<Wearing>,
 }
 
 /// A moment of [`Dissolving`].
@@ -191,6 +197,9 @@ pub struct Scene {
     pub size: f32,
 }
 
+/// Gas is left out if it is nearer to the window than this, nm from the middle, unless it touches what is left.
+pub const CUT: f32 = 0.3;
+
 impl Dissolving {
     /// Share of a stretch in which atoms grow, and in which they shrink again.
     const BLINK: f32 = 0.07;
@@ -200,11 +209,21 @@ impl Dissolving {
         let ends = cuts.iter().map(|(frame, _)| *frame).chain([run.frame_count()]);
         let stretches = starts().zip(ends).map(|((from, time), to)| (from..to, time)).collect();
         let atoms = assets.atoms(vec![Atom::new(Vec3::ZERO, Paint::Carbon); run.atom_count()]);
-        Self { atoms, stretches, run: Arc::new(run) }
+        let piece = assets.atoms(Wearing::room());
+        let mut dissolving = Self { atoms, piece, stretches, run: Arc::new(run), wearing: Arc::default() };
+        dissolving.prepare();
+        dissolving
+    }
+
+    /// Works out what comes before the recording.
+    pub(crate) fn prepare(&mut self) {
+        self.wearing = Arc::new(Wearing::around(&self.run));
     }
 
     /// What there is at `t01` of the way (0–1) through all stretches, with atoms `large` times their real size or less.
-    pub fn at(&self, t01: f32, large: f32) -> Scene {
+    /// Of the gas that was let in, there is only a share of `gas` of that size, and none that would hide the rest. Carbon has the `paint` of the block while
+    /// it is held by three others or more.
+    pub fn at(&self, t01: f32, large: f32, gas: f32, paint: Paint) -> Scene {
         let count = self.stretches.len();
         let (number, within) = self.locate(t01);
         let frames = &self.stretches[number].0;
@@ -215,11 +234,36 @@ impl Dissolving {
 
         let mut positions = Vec::with_capacity(self.run.atom_count());
         self.run.sample(frame / (self.run.frame_count() - 1) as f32, &mut positions);
+        let carbons: Vec<Vec3> = (positions.iter().zip(&self.run.elements))
+            .filter(|(_, element)| **element == Element::C)
+            .map(|(p, _)| Vec3::from(*p))
+            .collect();
+        /// Å.
+        const BOND: f32 = 1.9;
+        /// How far from any carbon gas may be in front of it, Å.
+        const CLEAR: f32 = 2.6;
+        let near = |p: Vec3, reach: f32| carbons.iter().filter(move |q| q.distance_squared(p) < reach * reach);
+        let is_held = |p: Vec3| near(p, BOND).count() > 3;
         let atom = |(index, p): (usize, &[f32; 3])| {
-            let paint = if self.run.elements[index] == Element::H { Paint::Hydrogen } else { Paint::Carbon };
             // What was let in as gas is not part of the block.
-            let owner = if self.run.roles[index] == Role::Payload { Paint::Hydrogen } else { Paint::Carbon };
-            capped(upright(*p) / size, paint, owner)
+            let is_gas = self.run.roles[index] == Role::Payload;
+            let is_in_the_way = is_gas && upright(*p).z > CUT && near(Vec3::from(*p), CLEAR).next().is_none();
+            if is_gas && gas <= 0.0 || is_in_the_way {
+                return Atom::new(Vec3::ZERO, Paint::Carbon);
+            }
+            let kind = match self.run.elements[index] {
+                Element::H => Paint::Hydrogen,
+                _ if is_held(Vec3::from(*p)) => paint,
+                _ => Paint::Carbon,
+            };
+            // Å.
+            const CAPPED: f32 = 1.4;
+            let owner = match near(Vec3::from(*p), CAPPED).next() {
+                Some(carbon) if is_held(*carbon) => paint,
+                _ if is_gas => Paint::Hydrogen,
+                _ => Paint::Carbon,
+            };
+            capped(upright(*p) / size, kind, owner)
         };
         Scene { atoms: positions.iter().enumerate().map(atom).collect(), size }
     }
@@ -304,7 +348,7 @@ mod tests {
     fn nothing_moves_across_a_cut_while_it_can_be_seen() {
         let run = dissolving();
         let height = |scene: &Scene| scene.atoms[0].position[1] * scene.size;
-        let scenes: Vec<Scene> = (0..=3000).map(|n| run.at(n as f32 / 3000.0, 1.0)).collect();
+        let scenes: Vec<Scene> = (0..=3000).map(|n| run.at(n as f32 / 3000.0, 1.0, 1.0, Paint::Block)).collect();
         for pair in scenes.windows(2) {
             let moved = (height(&pair[1]) - height(&pair[0])).abs();
             assert!(

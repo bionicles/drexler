@@ -61,3 +61,4 @@ pub mod switching;
 pub mod thermostat;
 pub mod traj;
 pub mod units;
+pub mod wear;

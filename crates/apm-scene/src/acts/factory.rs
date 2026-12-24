@@ -12,11 +12,12 @@ use super::{
     Act, FOLLOWED,
     clock::{Beats, Clock, Hurry, told, untold},
     recycler::{self, Recycler},
+    store,
 };
 use crate::{
     ease::{linstep, ramp},
     factory::{
-        Factory, LIMIT, Moment, RATIO, Site, WORKS_STAGES, jacket,
+        Factory, LIMIT, Moment, RATIO, STOCK_BAYS, Site, WORKS_STAGES, jacket,
         mills::{drum, sights},
     },
     frame::Frame,
@@ -299,7 +300,7 @@ const NESTED: Shot =
     Shot::new(Vec3::new(-0.38, 0.0, 0.12), Vec3::new(0.52, 0.26, 0.24), [26.0, 48.0], [9.0, 11.0]);
 const GRIP: Shot = Shot::new(Vec3::new(-0.22, 0.0, 0.05), Vec3::new(0.26, 0.17, 0.20), [38.0, 52.0], [12.0, 14.0]);
 const PARKED: Shot =
-    Shot::new(Vec3::new(0.82, -0.10, 0.0), Vec3::new(0.38, 0.16, 0.22), [28.0, 34.0], [13.0, 16.0]);
+    Shot::new(Vec3::new(0.86, -0.10, 0.0), Vec3::new(0.38, 0.16, 0.22), [28.0, 34.0], [13.0, 16.0]);
 
 /// From the stockroom to the molecules, and back to the car. `chases`: where the things that the camera moves along with
 /// are when it joins them, and when it leaves them.
@@ -307,8 +308,11 @@ fn journey(cues: &Cues, stages: i32, layer: &Layer, [site, gas]: [[Vec3; 2]; 2])
     let v = Vec3::new;
     let last = f64::from(stages - 1);
     let arms = |shot: &Shot| Look::at_stage(last, shot, stages);
-    let shelves = Shot::new(v(-0.52, 0.0, 0.12), v(0.46, 0.22, 0.22), [30.0, 46.0], [10.0, 12.0]);
-    let row = Shot::new(v(-1.45, 0.0, 0.14), v(0.46, 0.22, 0.22), [24.0, 40.0], [9.0, 11.0]);
+    // The row of blocks behind the hatch, so many bays from it. The picture stays as wide as it is around the gripper, or
+    // gets a little closer: never wider.
+    let shelf = |bays: f32| {
+        Shot::new(v(-0.5 - (bays + 0.5) / 3.0, 0.0, 0.10), v(0.25, 0.165, 0.19), [34.0, 46.0], [10.0, 12.0])
+    };
     // A chamber of the works, `stage` stages in.
     let works = |stage: i32, shot: &Shot| {
         let shrink = (RATIO as f32).powi(-stage);
@@ -331,10 +335,11 @@ fn journey(cues: &Cues, stages: i32, layer: &Layer, [site, gas]: [[Vec3; 2]; 2])
     let film = jacket::WALL[0];
     Journey::default()
         .at(cues.start("kinds") - 0.5, arms(&GRIP))
-        .at(cues.start("kinds") + 3.0, arms(&shelves))
-        .at(cues.end("kinds") - 2.2, arms(&shelves))
-        .at(cues.end("kinds") - 0.2, arms(&row))
-        .at(cues.start("motion") + 2.6, works(0, &NESTED))
+        .at(cues.end("kinds") - 3.0, arms(&GRIP))
+        .along(cues.start("store") + 1.5, arms(&shelf(0.9)))
+        .along(cues.end("store") - 1.0, arms(&shelf(3.0)))
+        .along(cues.end("source") + 1.2, arms(&shelf(STOCK_BAYS as f32 - 1.5)))
+        .along(cues.start("motion") + 2.6, works(0, &NESTED))
         .at(cues.end("pieces") - 0.5, works(0, &NESTED))
         .at(cues.start("snap") + 1.5, works(1, &press))
         .at(cues.end("snap"), works(1, &press))
@@ -424,7 +429,10 @@ impl Act for FactoryTour {
         let site = Site::default();
         // Whoever ordered the one before the last has come for it while we were inside.
         let collected = if t >= self.deep[1] - 4.0 { self.last - 1 } else { i64::MIN };
-        let moment = Moment { cycles: self.cycles_at(t), orders, collected, stages, zoom, site, eye, about, heat };
+        let blur =
+            inside.or(is_deep.then(|| self.look(t))).and_then(|look| look.bays_deep()).map_or(0.0, store::blur);
+        let cycles = self.cycles_at(t);
+        let moment = Moment { cycles, orders, collected, stages, zoom, site, eye, about, heat, blur, worn: None };
         if inside.is_none() || zoom < NEARBY {
             self.factory.draw(kits, 0, &moment, seen, out);
         }
@@ -452,10 +460,14 @@ impl FactoryTour {
         let unit = self.model.chamber[0] * (RATIO as f64).powf(-zoom);
         let width = f64::from(2.0 * (0.5 * camera.fov_y).tan() * view.aspect * camera.focus) * unit;
         let recycling = t > self.recycler.from;
+        let is_deep = (self.deep[0]..self.deep[1]).contains(&t);
+        let bays = is_deep.then(|| self.look(t).bays_deep()).flatten();
+        let stock = bays.map(|bays| store::whereabouts(bays, self.model.stage(arms).chamber[0]));
         let in_mill = !recycling && zoom > f64::from(DEEPEST) + 0.6;
         let (place, clock) = match depth {
             _ if recycling => self.recycler.whereabouts(t, arms, &kits.crumb),
             _ if in_mill => ("Molecular mill".into(), self.clock.rate(t) * self.model.stage(0).period),
+            _ if stock.is_some() => (stock.unwrap_or_default(), self.slowdown(t)),
             depth if depth < arms => (format!("Stage {} of {arms}", depth + 1), self.slowdown(t)),
             depth => {
                 let stage = (depth + 1 - arms).min(WORKS_STAGES as u32);
@@ -552,6 +564,8 @@ mod tests {
                     eye,
                     about: None,
                     heat: 0.0,
+                    blur: 0.0,
+                    worn: None,
                 };
                 assert!(!moment.leaves_gaps(&seen), "{size:?} looks past the factory at {t}");
             }

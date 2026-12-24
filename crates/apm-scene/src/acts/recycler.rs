@@ -14,11 +14,11 @@ use super::{
 use crate::{
     ease::{linstep, ramp},
     factory::{
-        Factory, Moment, RATIO, Site,
+        DOCKED, Factory, HERO, Moment, RATIO, STOCK_BAYS, Site, check, feeder_center,
         joint::Seam,
         oven::{self, Batch},
     },
-    journey::{Journey, Look},
+    journey::{Journey, Look, glide},
     library::ProductKit,
     recording::Dissolving,
     shot::Shot,
@@ -26,24 +26,25 @@ use crate::{
 };
 
 /// Where it stands.
-pub const SITE: Site = Site { origin: Vec3::new(1.65, 0.0, 0.0), mirrored: true };
+pub const SITE: Site = Site { origin: Vec3::new(2.0 * DOCKED, 0.0, 0.0), mirrored: true };
 /// How much faster than real time the car is taken apart.
 pub const SPEED: f64 = 1.5;
-/// Cycle count at which it has yet to open its door, and how long it takes to open, s.
-const DOOR_SHUT: f64 = 1.06;
-const OPENING: f32 = 1.2;
+/// Cycle count at which its sleeve is still folded up, and how long it takes to unfold it over the car, seal it and open
+/// the door, s.
+const DOOR_SHUT: f64 = 1.19;
+const OPENING: f32 = 4.0;
 /// How long the chambers on our way have to be busy, in cycles of the outermost one. We are there for much less.
 const SPELL: f64 = 1e-3;
 
 /// The car on its way in.
 pub const ARRIVING: Shot =
-    Shot::new(Vec3::new(1.40, -0.02, 0.0), Vec3::new(0.80, 0.26, 0.30), [-20.0, -48.0], [11.0, 15.0]);
+    Shot::new(Vec3::new(1.47, -0.02, 0.0), Vec3::new(0.80, 0.26, 0.30), [-20.0, -48.0], [11.0, 15.0]);
 /// The recycler at work.
 pub const UNDONE: Shot =
-    Shot::new(Vec3::new(1.72, -0.03, 0.0), Vec3::new(0.58, 0.22, 0.26), [-34.0, -56.0], [14.0, 17.0]);
+    Shot::new(Vec3::new(1.80, -0.03, 0.0), Vec3::new(0.58, 0.22, 0.26), [-34.0, -56.0], [14.0, 17.0]);
 /// Both machines, from the front.
 pub const BOTH: Shot =
-    Shot::new(Vec3::new(0.825, 0.0, 0.0), Vec3::new(1.35, 0.30, 0.30), [18.0, 42.0], [16.0, 24.0]);
+    Shot::new(Vec3::new(DOCKED, 0.0, 0.0), Vec3::new(1.35, 0.30, 0.30), [18.0, 42.0], [16.0, 24.0]);
 
 /// When the camera sets out into it.
 pub fn enters(cues: &Cues) -> f32 {
@@ -66,6 +67,10 @@ pub struct Recycler {
     journey: Journey,
     inside: [f32; 2],
     hurry: Option<Hurry>,
+    /// When the block that we follow falls apart, until only a crumb is left of it.
+    apart: [f32; 2],
+    /// Half the size of the blocks.
+    half: Vec3,
     /// When the recorded crumb dissolves.
     dissolving: [f32; 2],
     /// When we are in the oven, and at the wheels that sort its gas.
@@ -73,6 +78,8 @@ pub struct Recycler {
     wheels: [f32; 2],
     /// How many cycles of the outermost chamber have been undone.
     undone: Clock,
+    /// The block that fails the check before our eyes.
+    worn: i64,
 }
 
 impl Recycler {
@@ -94,32 +101,49 @@ impl Recycler {
             journey: journey(cues, stages, &seam, inside),
             inside,
             hurry: None,
-            dissolving: [cues.start("etch") + 1.0, cues.end("etch") + 1.0],
+            apart: apart(cues),
+            half: seam.half * RATIO as f32,
+            dissolving: [apart(cues)[1], cues.end("etch") + 1.0],
             oven: [cues.start("oven") + 2.0, cues.start("pure") + 2.5],
             wheels: [cues.start("pure") + 2.5, cues.end("pure") + 0.5],
             undone: Clock::default(),
+            worn: 0,
         };
 
-        // The part above the seam comes off while the narrator speaks of it.
+        // The part above the seam comes off while the narrator speaks of it. Then blocks pass the gate one by one, and the
+        // last that we see is one that fails.
         let arrival = cues.start("joints") + 2.0;
         let cycle = factory.hero_cycles(wanted, last).floor();
-        let when = |lift: f32| cycle + f64::from(factory.parted(&seam, lift));
-        let within = |share: f32| cues.start("joints") + share * (cues.end("joints") - cues.start("joints"));
+        let when = |lift: f32| factory.handed_on(cycle + f64::from(factory.parted(&seam, lift)));
+        let within = |line: &str, share: f32| cues.start(line) + share * (cues.end(line) - cues.start(line));
+        let first = when(0.0036).floor() as i64 + check::BEHIND - 1;
+        let worn = first - 3;
         let beats = Beats {
             keys: vec![
-                (arrival, when(0.0) + 0.02),
-                (within(0.35).max(arrival + 0.5), when(0.0) + 0.001),
-                (within(0.55), when(0.0008)),
-                (within(0.95), when(0.0032)),
+                (arrival, when(0.0) + 0.06),
+                (within("joints", 0.35).max(arrival + 0.5), when(0.0) + 0.003),
+                (within("joints", 0.55), when(0.0008)),
+                (within("joints", 0.95), when(0.0032)),
                 (cues.end("joints") + 1.0, when(0.0036)),
+                (within("check", 0.22), check::passing(first, 0.0)),
+                (within("check", 0.85), check::passing(first, 0.95)),
+                (within("shelf", 0.10), check::passing(first - 1, 0.0)),
+                (within("shelf", 0.35), check::passing(first - 1, 1.0)),
+                (within("shelf", 0.60), check::passing(first - 2, 0.0)),
+                (within("shelf", 0.90), check::passing(first - 2, 1.0)),
+                (within("worn", 0.02), check::passing(worn, 0.0)),
+                (within("worn", 0.30), check::passing(worn, 0.95)),
+                (within("worn", 0.62), check::pushing(worn, 0.0)),
+                (within("worn", 0.76), check::pushing(worn, 1.0)),
             ],
         };
-        let reading = |cycles: f64| 1.0 - factory.outermost_cycles(cycles, last);
+        let reading = |blocks: f64| 1.0 - factory.handed_on_inverse(blocks, model.stages);
         let due = reading(beats.keys[0].1);
         let hurry = Hurry::just_in_time([recycler.from + 0.5, arrival], [0.05, 20.0], |hurry| {
             Self { hurry: Some(hurry), ..recycler.clone() }.run(duration, untold).at(arrival) < due
         });
         recycler.hurry = Some(hurry);
+        recycler.worn = worn;
         recycler.undone = recycler.run(duration, told(&beats, reading));
         recycler
     }
@@ -155,7 +179,12 @@ impl Recycler {
 
     /// What is in the oven at `t`.
     pub fn batch(&self, t: f32) -> Batch {
-        Batch { paint: FOLLOWED, dissolved: linstep(self.dissolving[0], self.dissolving[1], t) }
+        // The picture gets narrower at the same pace.
+        let clock = oven::CRUMB_LEFT * glide(linstep(self.apart[0], self.apart[1], t));
+        // It goes on, for what has left by then.
+        let clock = clock + 0.3 * (t - self.apart[1]).max(0.0);
+        let dissolved = linstep(self.dissolving[0], self.dissolving[1], t);
+        Batch { paint: FOLLOWED, half: self.half, clock, dissolved }
     }
 
     /// Where the camera is, in words, and how many real seconds pass for each second of watching.
@@ -197,8 +226,13 @@ impl Recycler {
         } else {
             DOOR_SHUT + (1.0 - DOOR_SHUT) * opened
         };
-        Moment { cycles, orders: 1, site: SITE, about: None, heat: 0.0, ..moment }
+        Moment { cycles, orders: 1, site: SITE, about: None, heat: 0.0, worn: Some(self.worn), ..moment }
     }
+}
+
+/// When the block falls apart that we follow.
+fn apart(cues: &Cues) -> [f32; 2] {
+    [cues.start("apart") - 0.8, cues.start("etch") + 3.4]
 }
 
 /// Into the recycler, down to a joint between two blocks, along the row to the oven, and out again.
@@ -207,12 +241,24 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
     let last = f64::from(stages - 1);
     let arms = |shot: &Shot| Look::at_stage(last, shot, stages);
     let bench = Shot::new(v(0.02, -0.04, 0.0), v(0.44, 0.20, 0.26), [28.0, 50.0], [13.0, 17.0]);
+    let within = |line: &str, share: f32| cues.start(line) + share * (cues.end(line) - cues.start(line));
     let joint = |wide: f32| {
         let center = seam.hinge + v(0.62 * wide, 0.0, 0.0);
         arms(&Shot::new(center, v(1.0, 0.56, 0.3) * wide, [14.0, 18.0], [5.0, 7.0]))
             .as_magnified_as_it_looks(stages)
     };
-    let row = Shot::new(v(-1.45, 0.0, 0.14), v(0.46, 0.22, 0.22), [24.0, 40.0], [9.0, 11.0]);
+    // So many bays behind the hatch, and how wide.
+    let shelf = |bays: f32, wide: f32| {
+        let center = v(-0.5 - (bays + 0.5) / RATIO as f32, -0.01, 0.10);
+        arms(&Shot::new(center, v(1.0, 0.66, 0.76) * wide, [16.0, 26.0], [15.0, 18.0]))
+    };
+    let gate = -check::place();
+    // The front corner of the block that is in the gate, at its upper edge.
+    let needles = |wide: f32| {
+        let corner = check::corner(seam.half * RATIO as f32) + v(-0.03, -0.045, 0.0);
+        let center = feeder_center(HERO) + corner / RATIO as f32;
+        arms(&Shot::new(center, v(1.0, 0.56, 0.5) * wide, [25.0, 31.0], [10.0, 12.0]))
+    };
     let at = |x: f64, half: Vec3, yaw: [f32; 2], pitch: [f32; 2]| {
         Look::in_works(&Shot::new(Vec3::ZERO, half, yaw, pitch), stages).centered(oven::PORT + glam::DVec3::X * x)
     };
@@ -222,12 +268,19 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
         .at(cues.end("reverse") + 0.5, arms(&bench))
         .at(cues.start("joints") + 3.5, joint(0.0045))
         .at(cues.end("joints") + 0.3, joint(0.0058))
-        .at(cues.start("loop") + 3.0, arms(&row))
-        .at(cues.end("loop") - 0.3, at(oven::THICK + 7.4, v(2.4, 1.1, 0.9), [24.0, 34.0], [9.0, 11.0]))
-        .at(cues.start("oven") + 3.5, whole)
-        .at(cues.end("oven") - 2.5, whole)
-        .at(cues.end("oven") + 0.3, at(-4.5, v(6.5, 3.2, 1.6), [18.0, 28.0], [7.0, 9.0]))
-        .at(cues.start("etch") + 2.5, Look::in_works(&oven::CRUMB, stages).centered(oven::crumb()))
+        .along(cues.start("check") + 0.9, joint(0.045))
+        .along(within("check", 0.36), needles(0.052))
+        .at(cues.end("check") - 0.5, needles(0.057))
+        .along(within("shelf", 0.35), shelf(gate + 0.55, 0.16))
+        .along(cues.end("shelf"), shelf(gate + 0.50, 0.16))
+        .along(within("worn", 0.12), shelf(gate + 0.22, 0.16))
+        .along(within("worn", 0.55), shelf(gate + 0.26, 0.16))
+        .along(within("worn", 0.80), shelf(gate + 0.45, 0.17))
+        .along(cues.start("oven") + 1.0, shelf(STOCK_BAYS as f32 - 1.0, 0.18))
+        .along(within("oven", 0.35), at(oven::THICK + 1.0, v(0.54, 0.36, 0.41), [28.0, 38.0], [10.0, 12.0]))
+        .along(within("oven", 0.72), at(0.9, v(0.60, 0.40, 0.45), [20.0, 28.0], [8.0, 10.0]))
+        .along(apart(cues)[0], Look::in_works(&oven::BLOCK, stages).centered(oven::crumb()))
+        .along(apart(cues)[1], Look::in_works(&oven::CRUMB, stages).centered(oven::crumb()))
         .at(cues.end("etch"), Look::in_works(&oven::CRUMB, stages).centered(oven::crumb()))
         .at(cues.start("pure") + 1.8, whole)
         .at(cues.start("pure") + 4.6, Look::in_works(&oven::WHEELS, stages).centered(oven::wheels()))

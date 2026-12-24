@@ -39,7 +39,7 @@ fn part(half: Vec3, cell: usize) -> Part {
 pub struct Seam {
     task: Task,
     /// Half the size of the part.
-    half: Vec3,
+    pub half: Vec3,
     /// The corner that it tips over, in units of the chamber.
     pub hinge: Vec3,
 }

@@ -17,6 +17,7 @@ use crate::cut::{Fill, Layers};
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
 use crate::layer::{Grown, Layer};
 use crate::recording::{Dissolving, Footage, Recording};
+use crate::wearing;
 
 /// Largest product footprint in chamber units.
 const FIT: Vec3 = Vec3::new(3.9 / 6.4, 0.30, 0.34);
@@ -57,12 +58,18 @@ pub struct Fixtures {
     pub table: MeshId,
     /// Where a finished part waits.
     pub ledge: MeshId,
-    /// Exit door of the outermost chamber.
+    /// A frame in pieces, a portal and a beam, and the bare room in it, for passing them quickly.
+    pub passed: [MeshId; 2],
+    /// See [`passed`](Self::passed).
+    pub bare: MeshId,
+    /// Wall at the exit of the outermost chamber.
+    pub end_wall: MeshId,
+    /// Half of the door in it.
     pub door: MeshId,
     /// Receiving area.
     pub dock: MeshId,
-    /// Clean-room sleeve segment.
-    pub sleeve: [MeshId; 2],
+    /// Clean-room sleeve: a hoop, the cloth up to the next, and the lid.
+    pub sleeve: [MeshId; 3],
     /// What moves finished products out of a chamber.
     pub pusher: MeshId,
 }
@@ -270,6 +277,8 @@ pub struct Kits {
     pub sticks: [MeshId; 2],
     /// Generic blocks: with rounded edges, and with sharp ones for where nobody can tell.
     pub cubes: [Cubes; 2],
+    /// Blocks that wear away, more and more round.
+    pub pebbles: Vec<MeshId>,
     /// The molecular mill.
     pub mill: MillKit,
     /// What it does to a block, for one layer.
@@ -341,6 +350,7 @@ impl Library {
         let sticks = machines::sticks().map(|stick| assets.plain(Mesh::of(&[stick], Detail::light(0.01))));
         let sharp = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Block, &[]);
         let cubes = [machines::block(), sharp].map(|mesh| Cubes::build(&mut assets, &mesh));
+        let pebbles = pebbles().map(|mesh| assets.mesh(pebble(mesh))).collect();
         let mill = MillKit::build(&mut assets);
         let layer = Layer::build(&mut assets, layer);
         let crumb = Dissolving::new(&mut assets, crumb);
@@ -348,8 +358,25 @@ impl Library {
         let products =
             Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make())).collect();
         let reach = assets.atoms.iter().map(|group| reach(group)).collect();
-        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, layer, reach, lab, crumb, products } }
+        Self {
+            assets,
+            kits: Kits { arms, fixtures, sticks, cubes, pebbles, mill, layer, reach, lab, crumb, products },
+        }
     }
+}
+
+/// Blocks a unit wide, from one with sharp edges to one as round as [`wearing::SQUARE`] says.
+fn pebbles() -> impl Iterator<Item = Mesh> {
+    const STEPS: i32 = 16;
+    const SHARP: f32 = 60.0;
+    (0..=STEPS).map(|step| {
+        let round = step as f32 / STEPS as f32;
+        machines::pebble(SHARP.powf(1.0 - round) * wearing::SQUARE.powf(round))
+    })
+}
+
+fn pebble(mesh: Mesh) -> MeshAsset {
+    MeshAsset { mesh, half: Vec3::splat(0.5), structure: Structure::Blocks { bevelled: false } }
 }
 
 /// Distance from the origin to the farthest point of a group of atoms, none of which is wider than half a nanometre.
@@ -378,7 +405,10 @@ impl Fixtures {
             press: machines::press().map(|solids| plain(solids, 0.006)),
             table: plain(machines::table(), 0.006),
             ledge: plain(machines::ledge(), 0.006),
-            door: plain(machines::door(), 0.006),
+            passed: machines::frame_in_pieces().map(|solids| plain(solids, 0.006)),
+            bare: plain(machines::bare(), 0.006),
+            end_wall: plain(machines::end_wall(), 0.004),
+            door: plain(machines::door(), 0.004),
             dock: plain(machines::dock(), 0.006),
             sleeve: machines::sleeve().map(|solids| plain(solids, 0.003)),
             pusher: plain(machines::pusher(), 0.006),
@@ -723,13 +753,17 @@ pub(crate) mod tests {
                 press: [id; 2],
                 table: id,
                 ledge: id,
+                passed: [id; 2],
+                bare: id,
+                end_wall: id,
                 door: id,
                 dock: id,
-                sleeve: [id; 2],
+                sleeve: [id; 3],
                 pusher: id,
             },
             sticks: [id; 2],
             cubes: [Cubes { full: id, cut: id }; 2],
+            pebbles: vec![id],
             mill,
             layer: Layer::default(),
             reach: vec![],

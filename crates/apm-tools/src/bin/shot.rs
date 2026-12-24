@@ -67,6 +67,8 @@ fn main() {
                 eye,
                 about: None,
                 heat: 0.0,
+                blur: 0.0,
+                worn: None,
             };
             factory.draw(&library.kits, 0, &moment, view, &mut frame);
             let drawn: usize = frame

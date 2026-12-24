@@ -89,16 +89,19 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
     // Bold seams stand for real gaps, which never fade out. How strong they look from afar was measured: like this,
     // the picture changes least when 27 blocks become one.
     let real = select(0.0, 0.75 * clamp(strength - 1.0, 0.0, 1.0), level == 0);
-    let visible = min(strength, 1.0) * max(coarse, real);
-    if (visible <= 0.0 || structure == 0.0 || (G.grain.x > 0.0 && size * G.grain.x < n * G.grain.y)) { break; }
+    let painted = max(coarse, real);
+    let visible = min(strength, 1.0) * painted;
+    if (painted <= 0.0 || structure == 0.0 || (G.grain.x > 0.0 && size * G.grain.x < n * G.grain.y)) { break; }
 
     let cell = vec3u(q);
     if (G.grain.w > 0.0 && abs(log(size * 3.0 / (n * G.grain.w))) < 0.5 * log(3.0)) {
       let middles = select(vec2u(0u), vec2u(1u), cell.yz % 3u == vec2u(1u));
       let sort = middles.x + middles.y;
       kind = (G.recipes[kind / 4u][kind % 4u] >> (8u * sort)) & 0xffu;
-      color = mix(color, G.palette[kind].rgb, visible);
+      color = mix(color, G.palette[kind].rgb, painted);
     }
+    // Without seams, there is only the paint, which is the same all along the block.
+    if (visible <= 0.0) { break; }
     color *= 1.0 + (hash31(cell) - 0.5) * visible * 0.09 / f32(level + 1);
 
     let px = abs(fract(q - 0.5) - 0.5) / max(width, vec3f(1e-6));

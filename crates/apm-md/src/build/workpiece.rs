@@ -36,6 +36,19 @@ pub fn slab(apothem: f64, bilayers: usize) -> Structure {
     slab
 }
 
+/// Free-standing brick of diamond centred on the origin, `long` × `wide` Å and `bilayers` high. Top and bottom are
+/// C(111):H and the long sides C(112):H, on which hydrogens stand close together; the ends are C(110):H.
+pub fn brick(long: f64, wide: f64, bilayers: usize) -> Structure {
+    let depth = (bilayers as f64 - 0.5) * BILAYER;
+    let mut brick = Carve::new(0.6 * long.hypot(wide) + depth, |p| {
+        (-depth..0.1).contains(&p.z) && p.x.abs() < 0.5 * long && p.y.abs() < 0.5 * wide
+    })
+    .passivated(Role::Workpiece);
+    let centre = brick.positions().iter().sum::<DVec3>() / brick.atoms.len() as f64;
+    brick.translate(-centre);
+    brick
+}
+
 /// Free-standing diamond block centred on the origin, with C(111):H top and bottom faces.
 pub fn block(apothem: f64, bilayers: usize) -> Structure {
     let mut block = prism(apothem, bilayers);

@@ -17,6 +17,7 @@ pub mod recording;
 pub mod shot;
 pub mod story;
 pub mod timeline;
+pub mod wearing;
 pub mod workshop;
 
 pub use frame::{Assets, AtomsId, Camera, Form, Frame, Instance, MeshId, Structure};

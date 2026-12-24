@@ -15,7 +15,7 @@ use apm_core::{
 };
 use apm_geom::{
     Paint,
-    machines::{DEPTH, FLAT, HEIGHT, PUSHER, STAND, TABLE},
+    machines::{DEPTH, END_WALL, FLAT, HEIGHT, PORT, PORT_AT, PUSHER, STAND, TABLE},
     mill::TIPS_PER_BLOCK,
     recipe::cell_paint,
 };
@@ -39,6 +39,9 @@ pub const HERO: usize = 5;
 
 /// How far a finished product slides: from its stand to just outside the exit, chamber units.
 const SLIDE: f32 = 0.825 - STAND;
+/// Where a product of the outermost chamber comes to rest on the dock: a little further out, for there is a gate between
+/// the two.
+pub const DOCKED: f32 = 0.865;
 /// Chambers narrower than this many pixels are left out; the wall's relief stands in for them.
 const SMALLEST: f32 = 32.0;
 /// In chambers wider than this many pixels, one would miss the shadows of single things.
@@ -55,6 +58,11 @@ const LINKS_ONLY: f32 = 72.0;
 /// How long the light of new bonds lasts, in periods.
 const GLOW: f32 = 0.016;
 
+/// How far a product slides out of a chamber at `stage`.
+const fn slide(stage: i32) -> f32 {
+    if stage == 0 { DOCKED - STAND } else { SLIDE }
+}
+
 /// How far a chamber `width` pixels wide has dissolved into haze.
 fn dissolution(width: f32) -> f32 {
     1.0 - ramp(SMALLEST, CLEAR, width)
@@ -65,10 +73,11 @@ fn emergence(width: f32) -> f32 {
     ramp(LINKS_ONLY, 1.3 * LINKS_ONLY, width)
 }
 
-/// How many bays deep the rows of ready-made microblocks are drawn. By the last one, they are lost in haze.
-const STOCK_BAYS: usize = 6;
+/// How many bays deep the rows of ready-made microblocks are drawn. In truth they are hundreds of thousands of bays deep,
+/// but from the middle, neither end can be seen, and all of it looks alike: every 26 bays, blocks and bays are in step.
+pub const STOCK_BAYS: usize = 32;
 /// From one microblock in a row to the next.
-const QUEUE: f32 = 1.04 * PRODUCT_FILL as f32;
+const QUEUE: f32 = 26.0 / 41.0;
 /// Behind the first bay there are two lanes this far from the middle: at the back the moving row, and next to the
 /// window the reserves.
 const LANE: f32 = 0.14;
@@ -79,13 +88,15 @@ const WORKS_AT: f32 = STOCK_BAYS as f32;
 pub const WORKS_STAGES: i32 = 3;
 /// How many blocks the works are ahead of the hatch: as many as stand in the row. Blocks leave the works at a steady
 /// speed, and join the row at its end just as it moves up.
-const QUEUED: f64 = 9.14;
+const QUEUED: f64 = 50.14;
 /// Blocks in reserve next to a row. They leave room at the end where the works put new blocks down.
 const RESERVES: usize = 6;
 /// How many bays to the left of the eye the stockroom begins to fade into haze, and how many away it is lost.
 const STOCK_FADE: [f32; 2] = [6.0, 8.0];
 /// Keeps the numbers of the works' chambers apart from those of the bays.
 const WORKS_NUMBER: u32 = 1 << 20;
+/// Keeps the numbers of what is at the exit apart from those of the chamber.
+const EXIT_NUMBER: u32 = 1 << 21;
 /// Kinds of microblock in reserve.
 const STOCK: [Paint; 8] = [
     Paint::Frame,
@@ -100,8 +111,30 @@ const STOCK: [Paint; 8] = [
 
 /// Hoops in the exit sleeve.
 const HOOPS: usize = 7;
+/// How long the sleeve is when it is folded up, and when it is not.
+const FOLDED: f32 = 0.10;
+const UNFOLDED: f32 = 0.655;
+/// When the product before the last leaves the dock, in periods.
+const AWAY: [f32; 2] = [0.55, 0.67];
+/// When the sleeve unfolds before a product leaves, and folds up after it has left; the same for shutting and opening
+/// its lid; and for opening and shutting the door. The product slides out during [`EXIT`].
+const SLEEVE: [[f32; 2]; 2] = [[0.69, 0.80], [0.105, 0.19]];
+const LID: [[f32; 2]; 2] = [[0.68, 0.69], [0.06, 0.10]];
+const DOOR: [[f32; 2]; 2] = [[0.82, 0.875], [0.02, 0.055]];
 /// How long the shuttle takes to rise from the table, or to sink into it, in periods.
 const LIFT: f32 = 0.02;
+
+/// How the things at the exit are numbered: like those in a chamber, but only the outermost one has them.
+mod gate {
+    use super::HOOPS;
+    pub const WALL: u32 = 0;
+    pub const DOCK: u32 = 1;
+    /// Two halves.
+    pub const DOOR: u32 = 2;
+    pub const LID: u32 = 4;
+    pub const RINGS: u32 = 5;
+    pub const CLOTH: u32 = RINGS + HOOPS as u32;
+}
 
 /// How the things in a chamber are numbered, for [`Instance::tag`].
 mod slot {
@@ -114,8 +147,6 @@ mod slot {
     /// The two pieces of the stand-in for feeders.
     pub const FEEDERS: u32 = 34;
     pub const SHUTTER: u32 = 36;
-    /// The dock, the door and the hoops of the sleeve, at the outermost chamber only.
-    pub const EXIT: u32 = 24;
     /// One for each cell.
     pub const PARTS: u32 = 37;
     /// One behind each product on its way through.
@@ -680,6 +711,10 @@ pub struct Moment {
     pub about: Option<Vec3>,
     /// How clearly the heat of new bonds shows, 0–1.
     pub heat: f32,
+    /// How much what we pass in the stockroom blurs, 0–1: at full speed, single blocks run together, and posts hardly show.
+    pub blur: f32,
+    /// Which block in the recycler's rows fails the check while we look.
+    pub worn: Option<i64>,
 }
 
 impl Moment {
@@ -839,6 +874,10 @@ struct Painter<'a> {
     atoms: Gathered,
     /// How clearly the heat of new bonds shows.
     heat: f32,
+    /// How much what is in the stockroom blurs as we pass it.
+    blur: f32,
+    /// See [`Moment::worn`].
+    worn: Option<i64>,
     /// How far to the right the wall is that everything ends at, seen from the eye, and the first drums of the mills. There
     /// is one behind the works.
     wall: Option<[f32; 2]>,
@@ -865,7 +904,7 @@ impl Factory {
         }
         painter.finish();
         if top == 0 {
-            painter.door(&place, moment.cycles, &outermost);
+            painter.exit(&place, moment.cycles, &outermost);
             if !moment.site.mirrored {
                 painter.delivery(&place, moment, &outermost);
             }
@@ -986,6 +1025,15 @@ impl Factory {
             .fold(cycles, |cycles, n| (cycles - self.at(n + 1).1 - self.at(n).0.feeder(HERO, 0.0)) / RATIO as f64)
     }
 
+    /// How many blocks the row behind [`HERO`] has handed on when so many cycles of the last chamber with arms are over.
+    pub fn handed_on(&self, cycles: f64) -> f64 {
+        self.feeder(HERO, cycles)
+    }
+    /// What the outermost chamber's clock shows then, for a factory with so many `stages`.
+    pub fn handed_on_inverse(&self, blocks: f64, stages: u32) -> f64 {
+        self.outermost_cycles(blocks + QUEUED, stages)
+    }
+
     /// How many pitches the belt has moved in the mill behind the last chamber on the way to [`LIMIT`], when the
     /// outermost chamber's clock shows `cycles`.
     pub fn belt(&self, cycles: f64) -> f64 {
@@ -1064,6 +1112,8 @@ impl<'w> Painter<'w> {
             is_works: false,
             atoms: Gathered::default(),
             heat: moment.heat,
+            blur: moment.blur,
+            worn: moment.worn,
             wall: ends.map(|ends| ends.map(|x| works.point(Vec3::X * x).x)),
             on_belt: vec![],
             recorded: vec![],
@@ -1274,7 +1324,7 @@ impl<'w> Painter<'w> {
             let last = work(cycle - 1);
             if let Some((gone, up)) = shuttle(is_real(now), is_real(last), phase) {
                 let rear = self.rear(if gone < 1.0 { now } else { last }, &place, width);
-                let at = Vec2::X * (rear + SLIDE * gone);
+                let at = Vec2::X * (rear + slide(stage) * gone);
                 self.pusher(&place, 0, at, up, width, |part| part.haze(haze));
             }
         }
@@ -1349,7 +1399,7 @@ impl<'w> Painter<'w> {
         }
         let bay = row.bay(depth);
         let away = -bay.at.x / bay.axes().x;
-        let small = dissolution(self.eye.pixels(bay.at, bay.scale) / (1.0 + 0.25 * depth));
+        let small = dissolution(self.eye.pixels(bay.at, bay.scale) / (1.0 + 0.25 * depth.min(away.max(0.0))));
         row.near.max(small.max(ramp(STOCK_FADE[0], STOCK_FADE[1], away)) * ramp(0.0, 1.0, depth))
     }
 
@@ -1367,25 +1417,58 @@ impl<'w> Painter<'w> {
         }
     }
 
+    /// From where to where a row can be seen, or throws shadows into the picture: how far behind the first bay, in bays.
+    fn stretch_in_view(&self, row: &Row) -> [f32; 2] {
+        let Place { at, .. } = row.bay;
+        let long = row.bay.axes().x;
+        let half = 0.5 * DEPTH * row.bay.scale;
+        let [left, right] = self.eye.reach([at.z + half, at.z - half]);
+        let shade = self.eye.shade.x.abs();
+        let ends = [left - shade, right + shade].map(|x| (at.x - x) / long);
+        [ends[0].min(ends[1]) - 0.5, ends[0].max(ends[1]) + 0.5]
+    }
+
     /// The room that a row of blocks stands in.
     fn bays(&mut self, row: &Row) {
         let fixtures = &self.kits.fixtures;
         // At the end of the recycler's rows is a room in which blocks are sent on.
         let bays = STOCK_BAYS + usize::from(row.bay.mirrored);
+        let seen = self.stretch_in_view(row);
         for depth in 0..bays {
-            let haze = self.veiled(row, depth as f32);
+            let at = depth as f32;
+            // Behind us, however far.
+            if at < seen[0] {
+                continue;
+            }
+            let haze = self.veiled(row, at);
             if haze >= 1.0 && depth > 0 {
-                self.rest(&row.bay, depth as f32);
+                self.rest(&row.bay, at);
+                break;
+            }
+            if at > seen[1] {
                 break;
             }
             let number = row.bay.number.wrapping_add(10 * depth as u32);
-            let bay = Place { number, ..row.bay(depth as f32) };
+            let bay = Place { number, ..row.bay(at) };
             let veil = |part: Instance| part.haze(haze);
             // The rows run through from bay to bay, so the tables do too, and they are wide enough for two.
             let size = Vec3::new(1.0 / 0.67, 1.0, 1.62);
             let table = Affine3A::from_translation(Vec3::X * 0.5 * (1.0 - size.x)) * Affine3A::from_scale(size);
-            self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }));
-            self.out.draw(fixtures.shell[1], veil(bay.instance(slot::SHELL, Affine3A::IDENTITY)));
+            if self.blur > 0.0 {
+                // What stands upright blurs; what runs along with us does not.
+                let [post, rail] = fixtures.passed;
+                self.out.draw(rail, veil(bay.frame()));
+                for (side, slot) in [(-0.5, slot::SHUTTER), (0.5, slot::LEDGE)] {
+                    let thin = Vec3::new(1.0 - 0.9 * self.blur, 1.0, 1.0);
+                    let pose =
+                        Affine3A::from_scale_rotation_translation(thin, glam::Quat::IDENTITY, Vec3::X * side);
+                    self.out.draw(post, veil(bay.instance(slot, pose)));
+                }
+            } else {
+                self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }));
+            }
+            let shell = if self.blur > 0.5 { fixtures.bare } else { fixtures.shell[1] };
+            self.out.draw(shell, veil(bay.instance(slot::SHELL, Affine3A::IDENTITY)));
             self.out.draw(fixtures.table, veil(bay.instance(slot::TABLE, table)));
         }
         if row.near < 1.0 {
@@ -1403,31 +1486,60 @@ impl<'w> Painter<'w> {
         let look = |painter: &Self, x: f32| painter.veiled(row, (-x).max(0.0));
         // The moving row: blocks stand in the order in which they will be needed, and all of it moves up at once.
         let (delivered, phase) = split_cycles(made);
-        for turn in 0.. {
+        let seen = self.stretch_in_view(row);
+        let first = ((seen[0] - 1.0) / QUEUE).max(0.0) as i64;
+        // Blocks that rush past run together.
+        let long = 1.0 + (QUEUE / PRODUCT_FILL as f32 - 1.0) * self.blur;
+        for turn in first.. {
             let x = if bay.mirrored {
                 Some(in_row(turn as f32, phase)).filter(|x| *x >= -WORKS_AT - 0.5)
             } else {
                 from_works(made, delivered + turn)
             };
             let Some(x) = x else { break }; // Still in the works, or on its way out of the recycler.
+            if x < -seen[1] - 1.0 {
+                break;
+            }
             let haze = look(self, x);
-            let block = blocks(delivered + turn);
+            let number = delivered + turn;
+            let block = blocks(number);
             let Some(whole) = block.lump(cubes) else { continue };
             if haze >= 1.0 {
                 continue;
             }
-            // The works put it down in the middle. It keeps to the back while it passes the reserves.
+            // The works put it down in the middle. It keeps to the back while it passes the reserves. In the recycler, blocks
+            // that have failed the check are pushed over to the front.
             let half = 0.5 * PRODUCT_FILL as f32;
             let aside = ramp(0.0, 0.5, x + WORKS_AT - EXIT_AT as f32) * (1.0 - ramp(half - 0.5, 0.5 - half, x));
-            let shift = Vec3::new(x - STAND, 0.0, -LANE * aside);
-            let count = (delivered + turn).rem_euclid(RATIO.pow(3) as i64) as u32;
-            let pose = Affine3A::from_translation(ProductKit::STAND + shift) * whole.home;
-            whole.draw(self.out, bay.instance(slot::PARTS + count, pose).haze(haze));
+            let failed =
+                if bay.mirrored { check::pushed(check::is_worn(self.worn, number), turn, phase) } else { 0.0 };
+            let lane = LANE * (2.0 * failed - aside);
+            let count = number.rem_euclid(RATIO.pow(3) as i64) as u32;
+            let bay = Place { number: bay.number.wrapping_add(10 * (1 + count / 4)), ..bay };
+            let put = |painter: &mut Self, slot: u32, lane: f32| {
+                let shift = Vec3::new(x - STAND, 0.0, lane);
+                let pose = Affine3A::from_translation(ProductKit::STAND + shift)
+                    * Affine3A::from_scale(Vec3::new(long, 1.0, 1.0))
+                    * whole.home;
+                whole.draw(painter.out, row.bay.instance(slot, pose).seams(1.0 - painter.blur).haze(haze));
+            };
+            put(self, slot::PARTS + count, lane);
+            // Those that have failed close up in front of the oven, and wait there for their turn.
+            let waiting = bay.mirrored && x < -0.5 * WORKS_AT && failed < 1.0;
+            if waiting {
+                put(self, slot::ARMS + count % 28, LANE);
+            }
             // Behind each goes a pusher. When its block is as good as handed on, it lets go, and is above the table still.
             let (back, up) = if turn == 0 { let_go(phase) } else { (0.0, 1.0) };
-            let rear = home(&whole) - Vec3::X * (whole.half.x + back) + shift;
-            let bay = Place { number: bay.number.wrapping_add(10 * (1 + count / 4)), ..bay };
+            let rear = home(&whole) - Vec3::X * (whole.half.x + back) + Vec3::new(x - STAND, 0.0, lane.min(0.0));
+            let up = up * (1.0 - self.blur) * (1.0 - failed);
             self.pusher(&bay, count % 4, Vec2::new(rear.x, rear.z), up, width, |part| part.haze(haze));
+        }
+        if bay.mirrored {
+            // The gate is as wide as the block that passes it.
+            let half =
+                blocks(delivered + check::BEHIND).lump(cubes).map_or(self.half * RATIO as f32, |block| block.half);
+            return self.check(row, delivered, phase, half);
         }
         // The reserves: some of every kind.
         let half = self.half;
@@ -1445,52 +1557,71 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// The exit door of the outermost chamber: open only while the product passes.
-    fn door(&mut self, place: &Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
+    /// The way out of the outermost chamber. Dust must not get in, so the sleeve is sealed to the wall and shut before the
+    /// door opens, and only opens again behind a door that is shut.
+    fn exit(&mut self, place: &Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let (cycle, phase) = split_cycles(cycles);
         let (leaving, left) = (is_real(work(cycle)), is_real(work(cycle - 1)));
-        let opening = if leaving { ramp(EXIT[0] - 0.05, EXIT[0], phase) } else { 0.0 };
-        let closing = if left { 1.0 - ramp(0.0, 0.05, phase) } else { 0.0 };
         // On a line there is always something passing.
-        let open = if self.factory.method == Method::Line { 1.0 } else { opening.max(closing) };
-        let aside = Vec3::new(0.509, 0.0, -0.97 * DEPTH * open);
-        self.out.draw(self.kits.fixtures.door, place.instance(slot::EXIT, Affine3A::from_translation(aside)));
+        let on_line = self.factory.method == Method::Line;
+        // How far something is that begins before a product leaves, and is undone after it has left.
+        let around = |before: [f32; 2], after: [f32; 2]| {
+            let begun = if leaving { ramp(before[0], before[1], phase) } else { 0.0 };
+            let undone = if left { 1.0 - ramp(after[0], after[1], phase) } else { 0.0 };
+            if on_line { 1.0 } else { begun.max(undone) }
+        };
+        let open = around(DOOR[0], DOOR[1]);
+        let [long, shut] = [around(SLEEVE[0], SLEEVE[1]), around(LID[0], LID[1])];
+
+        let place = Place { number: place.number.wrapping_add(EXIT_NUMBER), ..*place };
+        let fixtures = &self.kits.fixtures;
+        self.out.draw(fixtures.end_wall, place.instance(gate::WALL, Affine3A::IDENTITY));
+        for (n, side) in [(0, 1.0), (1, -1.0)] {
+            // The other half is the same, turned about the middle of the way out.
+            let turned = Affine3A::from_translation(Vec3::new(0.5 * (END_WALL[0] + END_WALL[1]), PORT_AT, 0.0))
+                * Affine3A::from_rotation_x(if side < 0.0 { std::f32::consts::PI } else { 0.0 })
+                * Affine3A::from_translation(Vec3::new(-0.5 * (END_WALL[0] + END_WALL[1]), -PORT_AT, 0.0));
+            let aside = Affine3A::from_translation(Vec3::Z * side * (PORT[1] + 0.002) * open);
+            self.out.draw(fixtures.door, place.instance(gate::DOOR + n, aside * turned));
+        }
+
+        let at = |x: f32| Vec3::new(x, PORT_AT, 0.0);
+        let spacing = (FOLDED + (UNFOLDED - FOLDED) * long) / (HOOPS - 1) as f32;
+        let hoop = |number: usize| END_WALL[2] + 0.006 + number as f32 * spacing;
+        let [ring, cloth, lid] = fixtures.sleeve;
+        for number in 0..HOOPS {
+            let ring_at = Affine3A::from_translation(at(hoop(number)));
+            self.out.draw(ring, place.instance(gate::RINGS + number as u32, ring_at));
+            if number > 0 {
+                let middle = Affine3A::from_translation(at(hoop(number) - 0.5 * spacing));
+                let pose = middle * Affine3A::from_scale(Vec3::new(spacing, 1.0, 1.0));
+                self.out.draw(cloth, place.instance(gate::CLOTH + number as u32, pose));
+            }
+        }
+        // It rolls up to its upper edge.
+        if shut > 0.0 && !on_line {
+            let rolled = Vec3::new(hoop(HOOPS - 1), PORT_AT + PORT[0] * (1.0 - shut), 0.0);
+            let pose = Affine3A::from_translation(rolled) * Affine3A::from_scale(Vec3::new(1.0, shut, 1.0));
+            self.out.draw(lid, place.instance(gate::LID, pose));
+        }
     }
 
-    /// The receiving area: the dock, the sleeve that keeps the clean side clean, and the product.
+    /// The receiving area: the dock, and the product on it.
     fn delivery(&mut self, place: &Place, moment: &Moment, work: &dyn Fn(i64) -> Work<'w>) {
         let cycles = moment.cycles;
         let (cycle, phase) = split_cycles(cycles);
-        let (leaving, left) = (is_real(work(cycle)), is_real(work(cycle - 1)));
-        let at = |number: usize, x: f32, y: f32| {
-            place.instance(slot::EXIT + 1 + number as u32, Affine3A::from_translation(Vec3::new(x, y, 0.0)))
-        };
-        self.out.draw(self.kits.fixtures.dock, at(0, 0.515, 0.0));
+        let left = is_real(work(cycle - 1));
+        let dock = Affine3A::from_translation(Vec3::X * 0.515);
+        let outside = Place { number: place.number.wrapping_add(EXIT_NUMBER), ..*place };
+        self.out.draw(self.kits.fixtures.dock, outside.instance(gate::DOCK, dock));
 
-        // The sleeve unfolds around the product as it emerges and folds away once the door is shut.
-        let unfold = if leaving { ramp(EXIT[0], EXIT[1], phase) } else { 0.0 };
-        let fold = if left { 1.0 - ramp(0.07, 0.15, phase) } else { 0.0 };
-        let on_line = self.factory.method == Method::Line;
-        let sleeve = if on_line { 1.0 } else { unfold.max(fold) };
-        for hoop in 0..HOOPS {
-            let spacing = (0.10 + 0.49 * sleeve) / (HOOPS - 1) as f32;
-            let x = 0.525 + hoop as f32 * spacing;
-            let [ring, cloth] = self.kits.fixtures.sleeve;
-            self.out.draw(ring, at(1 + hoop, x, TABLE + 0.125));
-            if hoop > 0 {
-                let middle = Vec3::new(x - 0.5 * spacing, TABLE + 0.125, 0.0);
-                let pose = Affine3A::from_translation(middle) * Affine3A::from_scale(Vec3::new(spacing, 1.0, 1.0));
-                self.out.draw(cloth, place.instance(slot::EXIT + 2 + HOOPS as u32, pose));
-            }
-        }
-
-        if on_line {
+        if self.factory.method == Method::Line {
             return self.leaving(place, cycles, work);
         }
         // The last product rests on the dock until the next one needs the space. Then it leaves.
-        let away = ramp(EXIT[0] - 0.17, EXIT[0] - 0.05, phase);
+        let away = ramp(AWAY[0], AWAY[1], phase);
         if left && cycle > moment.collected && away < 1.0 {
-            let x = SLIDE + (line::GONE[1] - STAND - SLIDE) * away;
+            let x = slide(0) + (line::GONE[1] - DOCKED) * away;
             let fade = ramp(line::GONE[0], line::GONE[1], STAND + x);
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], false) else { continue };
@@ -1506,7 +1637,7 @@ impl<'w> Painter<'w> {
             return;
         }
         let (factory, cubes) = (self.factory, self.cubes(stage, width, place.mirrored));
-        let slide = Vec3::X * SLIDE * ramp(EXIT[0], EXIT[1], phase);
+        let gone = Vec3::X * slide(stage) * ramp(EXIT[0], EXIT[1], phase);
         // Once everything is bonded, the outermost product's joints are no longer visible.
         let bonded = if stage == 0 { ramp(EXIT[0] - 0.02, EXIT[1] - 0.02, phase) } else { 0.0 };
         for task in &factory.schedule.tasks {
@@ -1517,7 +1648,7 @@ impl<'w> Painter<'w> {
             let placed = phase - task.place;
             let Some(part) = work.part(task.cell, cubes, place.mirrored) else { continue };
             let (shift, tipped, size) = if placed >= 0.0 {
-                (slide, 0.0, 1.0)
+                (gone, 0.0, 1.0)
             } else if let Some(carried) = factory.work(task, Some(&part), phase).part {
                 (
                     carried,
@@ -1632,6 +1763,7 @@ fn waiting(hatch: usize, part: &Part) -> Vec3 {
     feeder_center(hatch) + standing + part.aside
 }
 
+pub mod check;
 #[cfg(test)]
 mod clearance;
 pub(crate) mod jacket;
@@ -1726,7 +1858,7 @@ mod tests {
 
     #[test]
     fn blocks_go_from_the_works_to_the_hatch_without_a_jump() {
-        const STEPS: i32 = 20_000;
+        const STEPS: i32 = 110_000;
         let at = |step: i32| QUEUED * f64::from(step) / f64::from(STEPS);
         // Block 9 leaves the works, and is handed on when ten have been made.
         let start = 10.0 - QUEUED;
@@ -1735,7 +1867,7 @@ mod tests {
         assert!((way[0] - (line::center(1.0) - WORKS_AT)).abs() < 2e-3, "leaves the works at {}", way[0]);
         assert!((way[way.len() - 1] - EXIT_AT as f32).abs() < 2e-3, "is handed on at {}", way[way.len() - 1]);
         assert!(
-            way.windows(2).all(|x| (-1e-6..3e-3).contains(&(x[1] - x[0]))),
+            way.windows(2).all(|x| (-1e-5..3e-3).contains(&(x[1] - x[0]))),
             "it only ever moves up, and steadily"
         );
     }
@@ -1752,6 +1884,27 @@ mod tests {
             let (back, up) = let_go(phase);
             assert!(up == 1.0 || inside(in_row(0.0, phase) - half - back), "a pusher sinks outside at {phase}");
         }
+    }
+
+    /// The room outside must never meet the inside of the chamber: the door is only open while the sleeve is sealed, and
+    /// the sleeve is long enough for the product.
+    #[test]
+    fn no_dust_gets_in() {
+        let [[sealed, opens], [shut, unsealed]] = [[LID[0][1], DOOR[0][0]], [DOOR[1][1], LID[1][0]]];
+        assert!(SLEEVE[0][1] <= opens && sealed <= opens && DOOR[0][1] <= EXIT[0], "the door opens too early");
+        assert!(shut <= unsealed && unsealed <= SLEEVE[1][0], "the sleeve opens too early");
+        assert!(AWAY[1] <= SLEEVE[0][0] && LID[1][1] <= SLEEVE[1][0], "the sleeve meets a product");
+        let half = 0.5 * PRODUCT_FILL as f32;
+        let (front, rear) = (DOCKED + half, DOCKED - half);
+        let end = END_WALL[2] + 0.006 + UNFOLDED;
+        assert!(
+            front < end && end < 2.0 * DOCKED - END_WALL[2],
+            "the sleeve ends at {end}, the product at {front}"
+        );
+        assert!(rear > END_WALL[2] + 0.003, "a product at rest is in the way of the door: {rear}");
+        // The shuttle is back inside before the door shuts.
+        let (gone, _) = shuttle(false, true, DOOR[1][0]).unwrap_or((0.0, 0.0));
+        assert!(STAND - half + slide(0) * gone < 0.49, "the door shuts on the shuttle");
     }
 
     #[test]

@@ -91,6 +91,7 @@ impl Library {
             let bytes = take(&mut rest, length as usize)?;
             *run = Arc::new(Trajectory::from_bytes(bytes).map_err(|error| error.to_string())?);
         }
+        header.kits.crumb.prepare();
         Ok(Self { assets, kits: header.kits })
     }
 }

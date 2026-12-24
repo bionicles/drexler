@@ -1,6 +1,6 @@
 //! Hydrogen-passivated pieces of diamond, carved with the [111] axis along +z.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use glam::DVec3;
 
@@ -62,6 +62,15 @@ pub struct Carve {
     sites: BTreeSet<Site>,
 }
 
+/// A carbon atom in a piece of diamond.
+#[derive(Clone, Copy, Debug)]
+pub struct Node {
+    /// Where it is, Å.
+    pub position: DVec3,
+    /// Where its four neighbours are or would be, and their numbers if they are there.
+    pub bonds: [(DVec3, Option<usize>); 4],
+}
+
 impl Carve {
     /// Keeps the lattice sites within `reach` Å of the origin that satisfy `inside`, then repairs
     /// the surface: carbons with fewer than two carbon neighbours are dropped and vacancies that
@@ -107,6 +116,13 @@ impl Carve {
             }
             self.sites.extend(contested);
         }
+    }
+
+    /// The carbon atoms and who is bonded to whom.
+    pub fn network(&self) -> Vec<Node> {
+        let numbers: BTreeMap<Site, usize> = self.sites.iter().copied().zip(0..).collect();
+        let bonds = |site: Site| neighbours(site).map(|n| (cartesian(n), numbers.get(&n).copied()));
+        self.sites.iter().map(|&site| Node { position: cartesian(site), bonds: bonds(site) }).collect()
     }
 
     /// Emits the atoms: carbons first, then one hydrogen for every dangling bond.
