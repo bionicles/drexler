@@ -173,6 +173,11 @@ impl Mill<'_> {
         let met = met(self.beats, x);
         (met.floor() as i64, met.rem_euclid(1.0) as f32)
     }
+    /// How far the drum at `x` has turned since a certain one of its tools met a block. Its atoms do not look the same from
+    /// tool to tool, so it matters which.
+    fn turned(&self, x: f32) -> f32 {
+        met(self.beats, x).rem_euclid(TIPS as f64) as f32 * STEP
+    }
 }
 
 /// How many tools of the drum at `x` have met a block when the belt has moved so many pitches. Tools meet a block at
@@ -706,8 +711,7 @@ impl<'w> Painter<'w> {
             self.drum(mill, x - 0.5 * PAIR, DRUMS + 0.5 * LAYER, number + 4, used, GIVEN);
 
             // The roller turns against the drum below it, pocket on tool: half a beat after another tool met the block.
-            let (_, since) = mill.meets(x);
-            let roll = -0.5 * PI - (since - 0.5) * STEP;
+            let roll = -0.5 * PI + 0.5 * STEP - mill.turned(x);
             let axis = Vec3::new(x, ROLLERS, 0.0);
             self.part_of_mill(mill, kit.roller, number + 8, turned(roll, axis));
             // Bearings on the back wall hold the drums and the roller. Those at the front are cut away, like the wall
@@ -743,32 +747,48 @@ impl<'w> Painter<'w> {
         let kit = self.kits.mill;
         let axis = Vec3::new(x, y, 0.0);
         let (met, since) = mill.meets(x);
-        let turn = -0.5 * PI + since * STEP;
+        let turn = -0.5 * PI + mill.turned(x);
         let sharp = self.sharpness(mill, axis);
-        if sharp < ATOMS_FROM {
-            let mesh = kit.drum.meshes[usize::from(sharp < ROUGH_BELOW)];
-            return self.solid(mill, mesh, None, number, turned(turn, axis));
+        if sharp < ROUGH_BELOW {
+            return self.solid(mill, kit.drum.meshes[1], None, number, turned(turn, axis));
         }
-        self.group(mill, kit.drum.atoms, [(number, turned(turn, axis))], SOLID);
+        // Row by row, solids turn into atoms, and then the drum itself: all at once, it would show.
+        let as_atoms = |part: usize| sharp >= ATOMS_FROM * (1.0 + 0.04 * part as f32);
+        for (row, z) in rows().enumerate().filter(|(row, _)| !as_atoms(*row)) {
+            let pose = turned(turn, axis + Vec3::Z * z);
+            self.solid(mill, kit.spikes, None, number + 1 + 1000 * (1 + row as u32), pose);
+        }
+        if as_atoms(ROWS) {
+            self.group(mill, kit.drum.atoms, [(number, turned(turn, axis))], SOLID);
+        } else {
+            self.solid(mill, kit.drum.meshes[0], None, number, turned(turn, axis));
+        }
+        if !as_atoms(0) {
+            return;
+        }
         let front = ROWS - 1;
-        let recorded = self.sharpness(mill, axis + Vec3::Z * front as f32 * 0.5 * ROW) >= RECORDED_FROM
-            && (self.looks_at(mill, axis + Vec3::Z * front as f32 * 0.5 * ROW) - x).abs() < 0.45 * PAIR;
+        let nearest = axis + Vec3::Z * front as f32 * 0.5 * ROW;
+        // How much the tools there look as they were recorded: all of it, if they are close and in the middle of the view.
+        let close = ramp(RECORDED_FROM, 1.3 * RECORDED_FROM, self.sharpness(mill, nearest));
+        let aside = (self.looks_at(mill, nearest) - x).abs() / PAIR;
+        let recorded = close * (1.0 - ramp(0.35, 0.45, aside));
         for tool in 0..TIPS as i64 {
             // Beats since it met the block. The tools on the other half of the drum have yet to meet it.
             let ago = since + tool as f32;
             let age = if ago < CARRIED { ago } else { ago - TIPS as f32 };
             let (tag, count) = (number + 97 * (met - tool).rem_euclid(TIPS as i64) as u32, met - tool);
             let pose = tool_at(age * STEP);
-            for (row, z) in rows().enumerate() {
+            for (row, z) in rows().enumerate().filter(|(row, _)| as_atoms(*row)) {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
-                if !(recorded && row == front && self.at_work(mill, x, y, z, age, count)) {
+                let is_recorded = recorded > 0.0 && row == front;
+                if !(is_recorded && self.at_work(mill, Vec3::new(x, y, z), (age, count), shift * pose, recorded)) {
                     let look = tools[usize::from(ago < beats)];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
                 }
                 self.stem(mill, age * STEP, shift, 40_000 + tag + 11 * row as u32);
             }
         }
-        if recorded && y > DRUMS {
+        if recorded > 0.0 && y > DRUMS {
             self.opened(mill, x);
         }
     }
@@ -787,9 +807,19 @@ impl<'w> Painter<'w> {
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, shift * rod);
     }
 
-    /// Shows a tool of the drum at `x` as it was recorded, together with the surface under it, `age` beats after it met
-    /// the block. False if that is not when it is at work. `count` numbers the tools in the order in which they come.
-    fn at_work(&mut self, mill: &Mill, x: f32, y: f32, z: f32, age: f32, count: i64) -> bool {
+    /// Shows a tool as it was recorded, together with the surface under it. It is in row z of the drum with this `axis`, met
+    /// the block `age` beats ago, and is the one numbered `count`. False if that is not when it is at work. Over the first
+    /// part of its way down, and the last of its way up, it turns from the drawn tool, which is at `pose`, into the
+    /// recorded one and back; and so it does as `recorded` goes from 0 to 1.
+    fn at_work(
+        &mut self,
+        mill: &Mill,
+        axis: Vec3,
+        (age, count): (f32, i64),
+        pose: Affine3A,
+        recorded: f32,
+    ) -> bool {
+        let [x, y, z] = axis.to_array();
         // Around its lowest point, a tool on a drum hardly moves up or down. That is when the recorded one rests.
         const REST: f32 = 0.05;
         let name = if y > DRUMS { "abstract" } else { "place" };
@@ -798,8 +828,10 @@ impl<'w> Painter<'w> {
         let dwell = (age + REST) / (2.0 * REST);
         let Some(moment) = recording.moment(rise, age < 0.0, dwell) else { return false };
         let Some((site, paint)) = self.site(x, z, age) else { return false };
-        let atoms = recording.atoms[count.rem_euclid(2) as usize];
-        self.out.atom_updates.push((atoms, recording.atoms_at(moment, paint)));
+        let atoms = recording.atoms[count.rem_euclid(3) as usize];
+        let share = recorded * (1.0 - ramp(0.6 * recording.height(), recording.height(), rise));
+        let instead = (site.inverse() * pose, share);
+        self.out.atom_updates.push((atoms, recording.atoms_at(moment, paint, Some(instead))));
         self.hole(mill, site);
         // The recording trembles by itself.
         self.group(mill, atoms, [(1, site)], 0.0);
@@ -901,7 +933,8 @@ impl<'w> Painter<'w> {
         let meeting = GIVEN * STEP + 0.5 * PI;
         let (tool, since) = mill.meets(drum + GIVEN * PITCH);
         let kit = self.kits.mill;
-        self.part_of_mill(mill, kit.roller, number, turned(meeting - since * STEP, axis));
+        let roll = meeting - mill.turned(drum + GIVEN * PITCH);
+        self.part_of_mill(mill, kit.roller, number, turned(roll, axis));
         self.bearing(mill, axis.x, [axis.y; 2], number);
         let (wall, front) = (0.8 - 0.5 * DEPTH * BAY, LONG + 0.3);
         let half = DRUM - 0.02;

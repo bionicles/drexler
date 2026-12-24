@@ -150,7 +150,10 @@ pub struct Tools {
 pub struct MillKit {
     pub rotor: Part,
     pub axle: Part,
+    /// Without its tools, except for the rougher of the two solids.
     pub drum: Part,
+    /// One row of its tools, as a solid.
+    pub spikes: MeshId,
     pub roller: Part,
     pub tools: Tools,
     pub bulkhead: MeshId,
@@ -166,18 +169,20 @@ impl MillKit {
     fn build(assets: &mut Assets) -> Self {
         let near = [mill::rotor(), mill::axle(), mill::drum(), mill::roller()];
         let groups = parallel((0..near.len()).collect(), |n| carve_all(near[n].clone()));
+        /// Shapes say where the middles of atoms may be. From afar, it is their outsides that one sees.
+        const ATOM: f32 = 0.10;
         let mesh_of = |parts: Vec<(Shape, Paint)>, detail: Detail| {
-            Mesh::of(&layered(parts.into_iter().map(|(shape, paint)| shape.painted(paint)).collect()), detail)
+            let parts = parts.into_iter().map(|(shape, paint)| (shape.swell(ATOM), paint));
+            Mesh::of(&layered(parts.map(|(shape, paint)| shape.painted(paint)).collect()), detail)
         };
-        // Solids for when atoms are too small to be seen, and how many sides the tools of the drum have there.
-        let levels = [(Detail { cell: 0.30, tolerance: 0.15 }, 7), (Detail { cell: 0.45, tolerance: 0.40 }, 4)];
-        let mut meshes = near.map(|parts| levels.map(|(detail, _)| mesh_of(parts.clone(), detail)));
+        // Solids for when atoms are too small to be seen.
+        let levels = [Detail { cell: 0.30, tolerance: 0.15 }, Detail { cell: 0.45, tolerance: 0.40 }];
+        let mut meshes = near.map(|parts| levels.map(|detail| mesh_of(parts.clone(), detail)));
         const DRUM: usize = 2;
-        // The sockets are hidden under the tools.
-        meshes[DRUM][1] = mesh_of(mill::drum()[..1].to_vec(), levels[1].0);
-        for (mesh, (_, sides)) in meshes[DRUM].iter_mut().zip(levels) {
-            mill::tools(sides).for_each(|tool| mesh.append(&tool));
-        }
+        // From afar, the sockets are hidden under the tools.
+        meshes[DRUM][1] = mesh_of(mill::drum()[..1].to_vec(), levels[1]);
+        mill::rows().for_each(|z| meshes[DRUM][1].append(&mill::tools(z, 4)));
+        let spikes = assets.plain(mill::tools(0.0, 7));
         let meshes = meshes.map(|levels| levels.map(|mesh| assets.plain(mesh)));
         let bulkhead = assets.plain(mesh_of(mill::bulkhead(), Detail { cell: 0.4, tolerance: 0.14 }));
         let half = Vec3::splat(0.5);
@@ -195,7 +200,7 @@ impl MillKit {
             loaded: assets.atoms(tool_atoms(Some(Paint::Coral), false)),
             bare: assets.atoms(tool_atoms(None, false)),
         };
-        Self { rotor, axle, drum, roller, tools, bulkhead, slab, acetylene, hydrogen, impurities }
+        Self { rotor, axle, drum, spikes, roller, tools, bulkhead, slab, acetylene, hydrogen, impurities }
     }
 }
 
@@ -205,12 +210,20 @@ pub(crate) fn upright([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(-y, z, -x) * 0.1
 }
 
-/// The tool of the simulations, pointing down, with its outermost carbon at the origin. The two carbon atoms at its
-/// end are there if they have a paint, and may hold a hydrogen.
+/// How the tool of the simulations stands in the mill: pointing down, with its outermost carbon at the origin.
+fn in_mill(tool: &Tool, p: DVec3) -> Vec3 {
+    upright((p - tool.structure.atoms[tool.tip].position).as_vec3().to_array())
+}
+
+/// Where the atoms of that tool are, in the order in which recordings have them.
+pub(crate) fn tool_at_rest() -> Vec<Vec3> {
+    let tool = Tool::new();
+    tool.structure.atoms.iter().map(|atom| in_mill(&tool, atom.position)).collect()
+}
+
+/// That tool. The two carbon atoms at its end are there if they have a paint, and may hold a hydrogen.
 fn tool_atoms(end: Option<Paint>, hydrogen: bool) -> Vec<Atom> {
     let tool = Tool::new();
-    let tip = tool.structure.atoms[tool.tip].position;
-    let place = |p: DVec3| upright((p - tip).as_vec3().to_array());
     let mut atoms: Vec<Atom> = Vec::new();
     for (index, atom) in tool.structure.atoms.iter().enumerate() {
         let paint = if index >= tool.inner {
@@ -218,21 +231,18 @@ fn tool_atoms(end: Option<Paint>, hydrogen: bool) -> Vec<Atom> {
         } else {
             Some(if atom.element == Element::H { Paint::Hydrogen } else { Paint::Tool })
         };
-        atoms.extend(paint.map(|paint| capped(place(atom.position), paint, Paint::Tool)));
+        atoms.extend(paint.map(|paint| capped(in_mill(&tool, atom.position), paint, Paint::Tool)));
     }
     if hydrogen {
-        atoms.push(Atom::new(place(tip - DVec3::Z * 1.06), Paint::Hydrogen));
+        let tip = tool.structure.atoms[tool.tip].position;
+        atoms.push(Atom::new(in_mill(&tool, tip - DVec3::Z * 1.06), Paint::Hydrogen));
     }
     atoms
 }
 
 /// An atom; if it is a hydrogen, it takes on some of the paint of what it caps.
 pub(crate) fn capped(position: Vec3, paint: Paint, owner: Paint) -> Atom {
-    let mut atom = Atom::new(position, paint);
-    if paint == Paint::Hydrogen {
-        atom.look[3] = owner as u8;
-    }
-    atom
+    if paint == Paint::Hydrogen { Atom::cap(position, owner) } else { Atom::new(position, paint) }
 }
 
 /// How far hydrogens stand above the carbon they cap, nm.

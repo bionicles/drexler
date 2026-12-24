@@ -25,7 +25,8 @@ const OCCLUSION_REACH: f32 = 0.55;
 pub struct Atom {
     /// Position, nm.
     pub position: [f32; 3],
-    /// Paint index; openness to the outside (0–255); facing, see `facing`; for hydrogen, the paint of its owner.
+    /// Paint index; openness to the outside (0–255); facing, see `facing`; for a hydrogen, one more than the paint
+    /// of what it belongs to, or 0 if that is nothing.
     pub look: [u8; 4],
 }
 
@@ -33,6 +34,12 @@ impl Atom {
     /// An unoccluded atom.
     pub fn new(position: Vec3, paint: Paint) -> Self {
         Self { position: position.into(), look: [paint as u8, 255, ANYWHERE, 0] }
+    }
+    /// A hydrogen that caps something painted like `owner`, and takes on some of that paint.
+    pub fn cap(position: Vec3, owner: Paint) -> Self {
+        let mut atom = Self::new(position, Paint::Hydrogen);
+        atom.look[3] = 1 + owner as u8;
+        atom
     }
 }
 
@@ -126,14 +133,14 @@ pub fn carve(shape: &Shape, paint: Paint) -> Vec<Atom> {
         if degree == 4 && shape.distance(position) < -VISIBLE_DEPTH {
             continue;
         }
-        let mut add = |position: Vec3, paint: Paint, owner: u8| {
-            let look = [paint as u8, 255, facing(shape, position), owner];
-            atoms.push(Atom { position: position.into(), look });
+        let mut add = |mut atom: Atom| {
+            atom.look[2] = facing(shape, atom.position.into());
+            atoms.push(atom);
         };
-        add(position, paint, 0);
+        add(Atom::new(position, paint));
         for bond in bonds(site) {
             if !kept.contains_key(&(site + bond)) {
-                add(position + bond.as_vec3().normalize() * CH_BOND, Paint::Hydrogen, paint as u8);
+                add(Atom::cap(position + bond.as_vec3().normalize() * CH_BOND, paint));
             }
         }
     }

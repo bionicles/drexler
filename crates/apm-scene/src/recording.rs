@@ -4,13 +4,13 @@ use std::{ops::Range, sync::Arc};
 
 use apm_geom::{Atom, Paint};
 use apm_md::{element::Element, structure::Role, traj::Trajectory};
-use glam::Vec3;
+use glam::{Affine3A, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     ease::ramp,
     frame::{Assets, AtomsId},
-    library::{CAP, capped, upright},
+    library::{CAP, capped, tool_at_rest, upright},
 };
 
 /// A molecular dynamics run as the simulator leaves it.
@@ -31,14 +31,16 @@ pub struct Footage {
 pub struct Recording {
     /// What it shows: `abstract` or `place`.
     pub name: String,
-    /// The atoms, twice: tools follow each other so closely that two are at work at once.
-    pub atoms: [AtomsId; 2],
+    /// The atoms, three times: tools follow each other so closely that this many can be at work at once.
+    pub atoms: [AtomsId; 3],
     /// The surface as the recording leaves it, without the tool.
     pub after: AtomsId,
     /// Named moments, as fractions of the whole.
     pub events: Vec<(String, f32)>,
     /// Which atoms to show: all but those so far from the middle that the drawn surface takes over.
     shown: Vec<u32>,
+    /// Where the atoms of the drawn tool are, for those of the recorded one, in the order of `shown`. Nothing for the rest.
+    drawn: Vec<Option<Vec3>>,
     /// How far the tool is above its lowest place in every frame, nm.
     rise: Vec<f32>,
     /// Every position at every moment. Stored apart from the other handles.
@@ -46,8 +48,9 @@ pub struct Recording {
     pub run: Arc<Trajectory>,
 }
 
-/// Half the width of the hexagon of recorded surface that is shown, nm.
-pub const PATCH: f32 = 1.05;
+/// Half the width of the hexagon in which recorded atoms take the place of the drawn surface, nm: the one that the tool
+/// meets and its six neighbours. Those further out hardly move.
+pub const PATCH: f32 = 0.30;
 
 impl Recording {
     pub(crate) fn new(assets: &mut Assets, Footage { name, run, events, .. }: Footage) -> Self {
@@ -67,10 +70,22 @@ impl Recording {
         let rise = heights.iter().map(|height| height - lowest).collect();
 
         // Room for the atoms; their positions are filled in as they move.
-        let atoms = [0, 1].map(|_| assets.atoms(vec![Atom::new(Vec3::ZERO, Paint::Carbon); shown.len()]));
-        let mut recording = Self { name, atoms, after: AtomsId(0), events, shown, rise, run: Arc::new(run) };
+        let atoms = [0, 1, 2].map(|_| assets.atoms(vec![Atom::new(Vec3::ZERO, Paint::Carbon); shown.len()]));
+        // A carbon pair that is placed comes with the tool; a hydrogen that is pulled off does not.
+        let of_tool = |index: usize| run.roles[index] == Role::Tool || (name == "place" && moves(index));
+        let mut rest = tool_at_rest().into_iter();
+        let drawn: Vec<_> = shown.iter().map(|&n| of_tool(n as usize).then(|| rest.next()).flatten()).collect();
+        assert!(rest.next().is_none(), "{name}: the recorded tool lacks atoms of the drawn one");
+        // Each atom of the one has to turn into the same atom of the other, or the change would show.
+        let away = |(&n, drawn): (&u32, &Option<Vec3>)| drawn.map(|drawn| first[n as usize] - drawn);
+        let shifts: Vec<Vec3> = shown.iter().zip(&drawn).filter_map(away).collect();
+        let shift = shifts.iter().sum::<Vec3>() / shifts.len() as f32;
+        let furthest = shifts.iter().map(|other| other.distance(shift)).fold(0.0, f32::max);
+        assert!(furthest < 0.12, "{name}: an atom of the tool starts {furthest} nm from where it is drawn");
+        let mut recording =
+            Self { name, atoms, after: AtomsId(0), events, shown, drawn, rise, run: Arc::new(run) };
         let surface = |atom: &Atom| atom.position[1] < 0.35 && atom.look[0] != Paint::Tool as u8;
-        let left: Vec<Atom> = recording.atoms_at(1.0, Paint::Block).into_iter().filter(surface).collect();
+        let left: Vec<Atom> = recording.atoms_at(1.0, Paint::Block, None).into_iter().filter(surface).collect();
         recording.after = assets.atoms(left);
         recording
     }
@@ -102,15 +117,24 @@ impl Recording {
         Some((after as f32 - 1.0 + (rise - a) / (b - a)) / whole)
     }
 
+    /// How far the tool comes down in the recording, nm.
+    pub fn height(&self) -> f32 {
+        self.rise[0].min(self.rise[self.rise.len() - 1])
+    }
+
     /// The atoms at moment `t01` (0–1), nm, on a block of the given `paint`. The carbon in the middle of the surface is at
-    /// the origin.
-    pub fn atoms_at(&self, t01: f32, paint: Paint) -> Vec<Atom> {
+    /// the origin. A drawn tool, given by its pose, turns into the recorded one as the share that comes with it goes from 0
+    /// to 1.
+    pub fn atoms_at(&self, t01: f32, paint: Paint, instead: Option<(Affine3A, f32)>) -> Vec<Atom> {
         let mut positions = Vec::with_capacity(self.run.atom_count());
         self.run.sample(t01, &mut positions);
-        let atom = |&index: &u32| {
+        let atom = |(&index, drawn): (&u32, &Option<Vec3>)| {
             let index = index as usize;
-            let (position, element, role) =
-                (upright(positions[index]), self.run.elements[index], self.run.roles[index]);
+            let (element, role) = (self.run.elements[index], self.run.roles[index]);
+            let mut position = upright(positions[index]);
+            if let (Some((pose, share)), Some(drawn)) = (instead, drawn) {
+                position = pose.transform_point3(*drawn).lerp(position, share);
+            }
             let (own, owner) = match role {
                 Role::Payload => (Paint::Coral, Paint::Coral),
                 Role::Tool => (Paint::Tool, Paint::Tool),
@@ -125,7 +149,7 @@ impl Recording {
             }
             atom
         };
-        self.shown.iter().map(atom).collect()
+        self.shown.iter().zip(&self.drawn).map(atom).collect()
     }
 }
 

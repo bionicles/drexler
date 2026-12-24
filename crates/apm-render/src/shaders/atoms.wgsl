@@ -1,7 +1,7 @@
 // Atoms as one camera-facing square each, ray-traced per pixel: as exact spheres (`ball`), or as discs
 // with the same shading (`disc`), which lets the graphics card skip whatever is hidden behind them.
 
-struct Atom { position: vec3f, look: u32 }; // look: paint, openness, facing, owner's paint
+struct Atom { position: vec3f, look: u32 }; // look: paint, openness, facing, 1 + owner's paint
 struct Batch { atom_base: u32, atom_count: u32, instance_base: u32 };
 
 @group(1) @binding(0) var<storage, read> instances: array<Instance>;
@@ -18,6 +18,7 @@ struct Varying {
   @location(3) @interpolate(flat) albedo: vec3f,
   @location(4) @interpolate(flat) misc: vec4f, // glow, paint, id, haze
   @location(5) @interpolate(flat) tiny: f32, // 1: too small on screen for its roundness to be seen
+  @location(6) @interpolate(flat) outward: vec3f, // which way the surface that it belongs to faces, or 0 if unknown
 };
 
 // Smooth pseudo-random motion with unit variance per axis: three incommensurate waves.
@@ -32,13 +33,12 @@ fn wander(seed: u32, clock: f32) -> vec3f {
   return sum * 0.8165; // three unit sines have variance 3/2
 }
 
-// Whether an atom sits on the far side of its part. `facing` is 0 if unknown, or 1 + an octahedral map in
-// 15 × 15 steps. The margin allows for atoms near edges, which can be seen from a little way round.
-fn hidden(i: Instance, facing: u32, forward: vec3f) -> bool {
-  if (facing == 0u) { return false; }
+// Which way an atom's part faces where it sits, seen from the eye. `facing` is 0 if unknown, or 1 + an octahedral map in
+// 15 × 15 steps.
+fn outward_of(i: Instance, facing: u32) -> vec3f {
+  if (facing == 0u) { return vec3f(0.0); }
   let n = unpack_normal(vec2f(f32((facing - 1u) % 15u), f32((facing - 1u) / 15u)) / 7.0 - 1.0);
-  let world = vec3f(dot(i.row0.xyz, n), dot(i.row1.xyz, n), dot(i.row2.xyz, n));
-  return dot((G.view_from_world * vec4f(world, 0.0)).xyz, forward) > 0.45 * length(world);
+  return normalize((G.view_from_world * vec4f(turn(i, n), 0.0)).xyz);
 }
 
 fn sphere(vertex_index: u32, index: u32) -> Varying {
@@ -50,7 +50,10 @@ fn sphere(vertex_index: u32, index: u32) -> Varying {
   var v: Varying;
   // Decide first, from the atom's place at rest: about half of them need no more work than this.
   let rest = (G.view_from_world * vec4f(place(i, a.position), 1.0)).xyz;
-  if (hidden(i, (a.look >> 16u) & 0xffu, rest / max(length(rest), 1e-6))) {
+  let outward = outward_of(i, (a.look >> 16u) & 0xffu);
+  // Not if it sits on the far side of its part. The margin allows for atoms near edges, which can be seen from a little way
+  // round.
+  if (dot(outward, rest / max(length(rest), 1e-6)) > 0.45) {
     v.clip = vec4f(0.0, 0.0, -1.0, 1.0);
     return v;
   }
@@ -77,20 +80,27 @@ fn sphere(vertex_index: u32, index: u32) -> Varying {
   let reach = v.radius / sqrt(1.0 - sine * sine);
   let corner = vec2f(f32(vertex_index & 1u), f32(vertex_index >> 1u)) * 2.0 - 1.0;
   v.ray = v.center + (right * corner.x + up * corner.y) * reach;
+  v.outward = outward;
   v.clip = G.clip_from_view * vec4f(v.ray, 1.0);
   if (v.center.z > -G.lens.z - v.radius) { v.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
 
   let override_paint = i.paint & 0xffu;
   let main_paint = select(paint, override_paint, override_paint != 0xffu && paint != HYDROGEN);
   var color = G.palette[main_paint].rgb;
+  // From afar, the solid that stands for a part has one plain colour, and so do its atoms.
+  var plain = color;
+  var belongs_to = main_paint;
   let owner = a.look >> 24u;
   if (paint == HYDROGEN && owner > 0u) {
     // Hydrogen caps take a pale version of the part they belong to, so machines read as one colour.
-    let part = select(owner, override_paint, override_paint != 0xffu);
-    color = mix(G.palette[part].rgb, vec3f(1.0), 0.30);
+    let part = select(owner - 1u, override_paint, override_paint != 0xffu);
+    plain = G.palette[part].rgb;
+    // Or there would be a line around every one of them.
+    belongs_to = part;
+    color = mix(plain, vec3f(1.0), 0.30);
   }
-  v.albedo = color * openness;
-  v.misc = vec4f(glow_of(i), f32(main_paint), identity(i), haze_of(i));
+  v.albedo = mix(color * openness, plain, v.tiny);
+  v.misc = vec4f(glow_of(i), f32(belongs_to), identity(i), haze_of(i));
   return v;
 }
 
@@ -108,8 +118,10 @@ fn trace(v: Varying) -> Hit {
   let inside = v.radius * v.radius - dot(miss, miss);
   if (inside < 0.0) { discard; }
   let position = ray * (along - sqrt(inside));
-  // Crowds of tiny spheres would shimmer, and shade each other black. From afar, a sphere is a dot.
-  let normal = normalize(mix((position - v.center) / v.radius, -ray, v.tiny));
+  // Crowds of tiny spheres would shimmer, and shade each other black. From afar, a sphere is a dot on the surface that it
+  // belongs to.
+  let afar = select(-ray, v.outward, dot(v.outward, v.outward) > 0.5);
+  let normal = normalize(mix((position - v.center) / v.radius, afar, v.tiny));
   return Hit(surface(v.albedo, v.misc.x, normal, u32(v.misc.y), v.misc.z, v.misc.w), position);
 }
 

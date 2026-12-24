@@ -195,6 +195,11 @@ impl Shape {
 
     // ---- placement --------------------------------------------------------------------------
 
+    /// Larger by `margin` on every side.
+    pub fn swell(self, margin: f32) -> Self {
+        Self::new(self.bounds().grow(margin), move |p| self.distance(p) - margin)
+    }
+
     /// Moved by `offset`.
     pub fn at(self, offset: Vec3) -> Self {
         let bounds = Aabb { min: self.bounds.min + offset, max: self.bounds.max + offset };

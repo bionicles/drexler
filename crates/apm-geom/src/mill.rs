@@ -100,15 +100,16 @@ pub fn drum() -> Vec<(Shape, Paint)> {
     vec![(body, Paint::Coral), (Shape::union(sockets), Paint::Mustard)]
 }
 
-/// The tools of a drum as simple spikes with so many sides, for when nobody can see their atoms.
-pub fn tools(sides: u32) -> impl Iterator<Item = Mesh> {
-    let around = (0..TIPS).map(|tip| Vec2::from_angle(TAU * tip as f32 / TIPS as f32).extend(0.0));
-    around.flat_map(move |out| {
-        rows().map(move |z| {
-            let ends = [DRUM - TOOL - 0.15, DRUM].map(|reach| out * reach + Vec3::Z * z);
-            Mesh::spike(ends, [0.80, 0.14], sides, Paint::Tool)
-        })
-    })
+/// The tools in one row of a drum, `z` from its middle, as simple spikes with so many sides, for when nobody can see their
+/// atoms.
+pub fn tools(z: f32, sides: u32) -> Mesh {
+    let mut row = Mesh::default();
+    for tip in 0..TIPS {
+        let out = Vec2::from_angle(TAU * tip as f32 / TIPS as f32).extend(0.0);
+        let ends = [DRUM - TOOL + 0.12, DRUM].map(|reach| out * reach + Vec3::Z * z);
+        row.append(&Mesh::spike(ends, [0.70, 0.10], sides, Paint::Tool));
+    }
+    row
 }
 
 /// A roller that takes molecules from the duct, axis along z. Its pockets are snug around a molecule lying along the
