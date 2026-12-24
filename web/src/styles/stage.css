@@ -64,17 +64,28 @@
 }
 
 /* The price list lies over the picture while it is talked about, between the labels and the captions. */
-#prices { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 12px var(--right) 12px var(--left); padding: 12px 14px 10px; font-size: 13px; line-height: 1.35; pointer-events: auto; animation: turn 0.4s ease-out; }
+#prices { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 12px var(--right) var(--veil) var(--left); padding: 12px 14px 10px; font-size: 13px; line-height: 1.35; pointer-events: auto; animation: turn 0.4s ease-out; }
 #prices[hidden] { display: none; }
 #prices h2 { font-size: 18px; margin-bottom: 8px; }
-#prices ol { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; list-style-position: inside; }
+/* It scrolls by itself, and by finger. A bar would lie over the prices. */
+#prices ol { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; list-style-position: inside; }
 #prices li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; border-top: 1px solid var(--line); counter-increment: price; }
 #prices li::before { content: counter(price); flex: none; width: 1.3em; color: var(--quiet); text-align: right; font-variant-numeric: tabular-nums; }
 #prices li span { flex: 1; }
 #prices b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
 #prices > p { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ink); font-weight: 500; }
+/* In two columns if there is room: down the first, and then down the second. */
+@container (min-width: 640px) {
+  #prices ol { display: grid; grid: repeat(var(--rows), auto) / auto-flow 1fr; column-gap: 34px; }
+}
 @container (min-width: 900px) {
   #prices { align-self: center; width: min(1240px, 100% - 40px); font-size: 14px; }
-  #prices ol { columns: 2; column-gap: 34px; }
-  #prices li { break-inside: avoid; }
+}
+/* On phones on their side, it takes the place of the labels. */
+@media (max-height: 480px) {
+  #frame:has(#prices:not([hidden])) #head { display: none; }
+  #frame { --veil: 24px; }
+  #prices { margin-block: max(12px, env(safe-area-inset-top)) var(--veil); padding: 8px 14px; }
+  #prices h2 { font-size: 16px; margin-bottom: 4px; }
+  #prices > p { margin-top: 4px; padding-top: 4px; }
 }

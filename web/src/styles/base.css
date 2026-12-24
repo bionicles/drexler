@@ -22,6 +22,8 @@
   --change: 0.3s;
   --left: max(20px, env(safe-area-inset-left));
   --right: max(20px, env(safe-area-inset-right));
+  /* Height of the veil above the notes, in which the picture fades into the paper. */
+  --veil: 56px;
   --bottom: max(14px, env(safe-area-inset-bottom));
   transition: --paper var(--change), --ink var(--change), --quiet var(--change), --line var(--change);
 }

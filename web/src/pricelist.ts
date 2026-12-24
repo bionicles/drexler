@@ -18,7 +18,7 @@ export class PriceList {
     const { title, items, total } = prices(programme(EVERYTHING, []), experiments);
     this.list = make(
       "ol",
-      { tabindex: "0", "aria-label": title },
+      { tabindex: "0", "aria-label": title, style: `--rows: ${Math.ceil(items.length / 2)}` },
       ...items.map(({ name, cost }) => make("li", {}, make("span", {}, name), make("b", {}, cost))),
     );
     this.box.append(make("h2", {}, title), this.list, make("p", {}, total));

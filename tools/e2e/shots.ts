@@ -33,22 +33,10 @@ const style = (index: number) =>
 
 export const SCENES: Record<string, Scene> = {
   intro: () => Bun.sleep(1300),
-  t10: tour(10),
-  t45: tour(45),
-  t62: tour(62),
-  t90: tour(90),
-  t130: tour(130),
-  t161: tour(161),
-  t178: tour(178),
-  t197: tour(197),
-  t236: tour(236),
-  t250: tour(250),
-  t270: tour(270),
-  t310: tour(310),
-  t328: tour(328),
-  t344: tour(344),
-  t360: tour(360),
-  t372: tour(372),
+  // One for each kind of scene in the tour.
+  ...Object.fromEntries(
+    [10, 45, 62, 90, 130, 161, 178, 206, 212, 232, 247, 290, 306, 320, 335, 353, 375, 400, 425, 470].map((t) => [`t${t}`, tour(t)]),
+  ),
   ending: async (visit) => {
     await visit.goTo(0);
     await visit.key("End");
