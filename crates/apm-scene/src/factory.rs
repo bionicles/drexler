@@ -856,8 +856,8 @@ struct Handling {
     size: f32,
     /// How long ago its feeder presented it, in periods of a chamber with arms.
     waited: f32,
-    /// Whether it is in its place, where it is shown as it will look in the finished block.
-    settled: bool,
+    /// How long ago it was put in its place, where it is shown as it will look in the finished block. Negative before.
+    placed: f32,
     /// Light of new bonds.
     glow: f32,
     /// How far its joints have disappeared.
@@ -883,6 +883,8 @@ struct Painter<'a> {
     blur: f32,
     /// See [`Moment::worn`].
     worn: Option<i64>,
+    /// The chamber of the last stage with arms that we look into.
+    followed: u32,
     /// How far to the right the wall is that everything ends at, seen from the eye, and the first drums of the mills. There
     /// is one behind the works.
     wall: Option<[f32; 2]>,
@@ -1119,6 +1121,7 @@ impl<'w> Painter<'w> {
             heat: moment.heat,
             blur: moment.blur,
             worn: moment.worn,
+            followed: moment.place(moment.stages - 1).number,
             wall: ends.map(|ends| ends.map(|x| works.point(Vec3::X * x).x)),
             on_belt: vec![],
             recorded: vec![],
@@ -1682,7 +1685,7 @@ impl<'w> Painter<'w> {
             // Bonds light up as the surfaces meet, but not when they part.
             let bonding = if place.mirrored { 0.0 } else { 1.0 };
             let glow = bonding * linstep(-0.004, 0.0, placed) * (1.0 - linstep(0.0, GLOW, placed));
-            let handling = Handling { shift, tipped, size, waited, settled: placed >= 0.0, glow, bonded };
+            let handling = Handling { shift, tipped, size, waited, placed, glow, bonded };
             self.part(stage, place, work, (task.cell, part), handling, width, haze);
         }
     }
@@ -1695,11 +1698,11 @@ impl<'w> Painter<'w> {
         place: &Place,
         work: Work<'_>,
         (cell, part): (usize, Part),
-        Handling { shift, tipped, size, waited, settled, glow, bonded }: Handling,
+        Handling { shift, tipped, size, waited, placed, glow, bonded }: Handling,
         width: f32,
         haze: f32,
     ) {
-        let part = work.settled(cell, place.mirrored).filter(|_| settled).unwrap_or(part);
+        let part = work.settled(cell, place.mirrored).filter(|_| placed >= 0.0).unwrap_or(part);
         // A part fresh from its feeder still looks the way it did there.
         let fresh = 1.0 - ramp(0.0, 0.03, waited);
         let feeders = width / RATIO as f32;
@@ -1708,14 +1711,15 @@ impl<'w> Painter<'w> {
         // In chambers too small for that to be seen, things grow and shrink where they are held.
         let hold = part.center + part.grip;
         let foot = Affine3A::from_translation(part.center.with_y(part.center.y - part.half.y));
-        let pose = Affine3A::from_translation(ProductKit::STAND + shift)
+        let carried = Affine3A::from_translation(ProductKit::STAND + shift)
             * foot
             * Affine3A::from_rotation_z(tipped)
             * foot.inverse()
             * Affine3A::from_translation(hold)
             * Affine3A::from_scale(Vec3::splat(size.max(1e-3)))
-            * Affine3A::from_translation(-hold)
-            * part.home;
+            * Affine3A::from_translation(-hold);
+        let trimmed = self.latch(stage, place, (cell, &part), carried, placed, haze);
+        let pose = carried * trimmed * part.home;
         let look = place
             .instance(slot::PARTS + cell as u32, pose)
             .haze(haze.max(fresh * dissolution(feeders)))
@@ -1787,6 +1791,7 @@ pub mod check;
 mod clearance;
 pub(crate) mod jacket;
 pub mod joint;
+pub mod latch;
 mod line;
 pub mod mills;
 pub mod oven;

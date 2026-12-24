@@ -32,6 +32,10 @@ roadmap:
 engineering:
     cargo run -q -p apm-tools --bin engineering
 
+# Rewrite docs/STRATEGIES.md: rival ideas for the latch and for laying carbon.
+strategies:
+    cargo run -q -p apm-tools --bin strategies
+
 # Speak the script (only changed lines) and rebuild the timeline. Needs ELEVENLABS_API_KEY.
 narrate *args:
     python3 tools/narrate.py {{args}}

@@ -9,6 +9,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     units, layers       size of the cluster
     cover=1             hydrogen on the face too, except in the places in use
     at=m, laid=m,m      the pair to lay, and those already there
+    wall=1              a finished row beside this one
     md=1                run it: down, rest, up. Without it, only relax the start
     lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
     speed, dwell        of the tool, Å/ps and ps
@@ -61,13 +62,15 @@ assert np.allclose(np.linalg.norm(np.diff(chain, axis=0), axis=1), BOND), "neigh
 start = int(np.argmin(np.abs(chain[:, 0])))
 pair_sites = lambda m: chain[start + 2 * m : start + 2 * m + 2]
 centre = pair_sites(0).mean(axis=0)
+walls = int(num("wall", 0))
 
 units, layers = num("units", 4), int(num("layers", 3))
 half = units * STEP / 2
 wide = [A * 0.80, A * 0.55, A * 0.80, A * 0.55]
 inside = np.zeros(len(sites), bool)
 for k in range(layers):
-    inside |= (layer == -k) & (np.abs(sites[:, 0] - centre[0]) < half - 0.3 * k) & (np.abs(sites[:, 1] - centre[1]) < wide[k])
+    y = sites[:, 1] - centre[1]
+    inside |= (layer == -k) & (np.abs(sites[:, 0] - centre[0]) < half - 0.3 * k) & (-wide[k] < y) & (y < wide[k] + walls * A)
 while True:  # nothing may hang by one bond
     bonds = close(sites[inside], sites[inside], BOND + 0.1).sum(1) - 1
     if (bonds > 1).all():
@@ -97,6 +100,17 @@ if "cover" not in key and sum(NUMBER[a] for a in atoms) % 2:
 for m in laid:
     for p in pair_sites(m):
         atoms.append("C"), x.append(p), role.append("free")
+if walls:
+    row = chain + [0, A, 0]
+    # Every atom of the row stands on one that has a bond to spare: those at the rim are closed with hydrogen.
+    stands = close(row, body[bonds > 2], BOND + 0.1).any(1)
+    row = [p for p, on in zip(row, stands) if on]
+    assert np.allclose(np.linalg.norm(np.diff(row, axis=0), axis=1), BOND), "the row has no gaps"
+    for p in row:
+        atoms.append("C"), x.append(p), role.append("free")
+    for p in (row[0] - (row[1] - row[0]) * [1, -1, 0], row[-1] + (row[-1] - row[-2]) * [1, -1, 0]):  # its two ends
+        end = min(row, key=lambda q: np.linalg.norm(q - p))
+        atoms.append("H"), x.append(end + (p - end) * CAP["C"] / BOND), role.append("free")
 surface = len(atoms)
 
 # The tip: the holding atoms, two shells of what is behind them, and hydrogen beyond.

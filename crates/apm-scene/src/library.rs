@@ -4,7 +4,7 @@
 //! ([`Library::from_bytes`]).
 
 use apm_geom::{
-    Aabb, Atom, BlockGrid, Detail, Mesh, Paint, Product, Shape, Solid,
+    Aabb, Atom, BlockGrid, Detail, Mesh, Paint, Product, Shape, Solid, latch,
     machines::{self, GRIPPER, STAND, TABLE},
     mill::{self, Molecule},
     shape::layered,
@@ -14,6 +14,7 @@ use glam::{DVec3, UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::cut::{Fill, Layers};
+use crate::factory::latch::KEY;
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
 use crate::layer::{Grown, Layer};
 use crate::recording::{Dissolving, Footage, Recording};
@@ -72,6 +73,8 @@ pub struct Fixtures {
     pub sleeve: [MeshId; 3],
     /// What moves finished products out of a chamber.
     pub pusher: MeshId,
+    /// The latch between two blocks, in nanometres: see [`apm_geom::latch::parts`].
+    pub latch: [MeshId; 4],
 }
 
 /// Mesh handles for blocks that are made of blocks.
@@ -395,6 +398,7 @@ impl ArmKit {
 
 impl Fixtures {
     fn build(assets: &mut Assets) -> Self {
+        let latch = latch::parts(KEY[0]).map(|mesh| assets.plain(mesh));
         let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
         Self {
             shell: [false, true].map(|rails| plain(machines::shell(rails), 0.006)),
@@ -412,6 +416,7 @@ impl Fixtures {
             dock: plain(machines::dock(), 0.006),
             sleeve: machines::sleeve().map(|solids| plain(solids, 0.003)),
             pusher: plain(machines::pusher(), 0.006),
+            latch,
         }
     }
 }
@@ -760,6 +765,7 @@ pub(crate) mod tests {
                 dock: id,
                 sleeve: [id; 3],
                 pusher: id,
+                latch: [id; 4],
             },
             sticks: [id; 2],
             cubes: [Cubes { full: id, cut: id }; 2],

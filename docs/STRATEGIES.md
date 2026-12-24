@@ -1,0 +1,49 @@
+# Two inventions that are missing
+
+<!-- Generated from crates/apm-core/src/strategy by `just strategies`. Edit those files, not this one. -->
+
+This factory needs two things that nobody has: a latch that holds blocks together and lets go when it is told to, and a way
+to lay carbon next to carbon that is already there. For each, this page lists rival ideas and puts all of them through the
+same test. In the code, each idea is a few lines behind a trait. If you have a better one, add it, and the test will say how
+it compares.
+
+## 1. A latch
+
+**The test.** The joint has to stop a crack one millimetre wide when the car brakes hard, at 4 megapascals. When
+told to open, it must need less force than the arm has that takes the block away. And it has to do both at every size of
+block in the factory, from more than a metre down to 30 nanometres.
+
+| Idea | Stops the crack with, at worst | Opens with, at worst | Sizes passed | Doubt |
+| --- | --- | --- | --- | --- |
+| **Clean faces**. Flat faces with hydrogen on them touch, and hold by the weak attraction between all atoms. | 0.14 times what it takes | 0.22 times what it takes | 0 of 17 | One particle of dust keeps a whole joint open. |
+| **Pads on stalks**. The face is split into pads on thin stalks, like the foot of a gecko. A crack has to stretch every stalk before its pad lets go. | 0.10 times what it takes | 0.41 times what it takes | 8 of 17 | Long stalks stick to each other, and buckle when the joint is pressed. |
+| **Bolts on sliding rails**. Bolts with a head reach through slots into the next block. They hang on rails. When a key pushes the rails by two nanometres, every head stands under a wide hole, and all let go at once. | 1.22 times what it takes | 1.77 times what it takes | 17 of 17 | Every face needs millions of them, all without a flaw. The rails have to move after years at rest. And a crack may run through the hollow block beside the joint. |
+| **Faces that grow together**. The hydrogen is taken off both faces just before they meet. Then they bond like one crystal. | 1.27 times what it takes | never | 0 of 17 | It never opens again. The car would be one piece, and recycling would mean the oven. |
+| **Charged plates**. Thin plates in both faces carry opposite charges. Without the charge, they let go. | 0.06 times what it takes | 1.77 times what it takes | 0 of 17 | Charge leaks away, and then the car falls apart. |
+
+The bolts were simulated atom by atom (`cargo run --release -p apm-md --example bolt`). One bolt bore 137
+nanonewtons before its neck broke, and took 3 to slide out. Each takes up 18 square nanometres of the joint.
+
+The other faces of a block need latches, too. While the block is lifted, their heads have to get out of the way. So their
+holes have to be longer, and the block has to go up, then to the left, and then away from the last neighbour, by a few
+nanometres each. A test checks that these ways are free for all 27 parts, and that a key can reach the rails. We have not
+simulated it.
+
+## 2. A way to lay carbon
+
+**The test.** Two carbon atoms have to end up next to two others that a tool has laid before, each bonded to its own place
+on the diamond, and the tool has to let go. The first pair of a row is easier or harder, so it is listed as well.
+
+| Idea | Steps per pair | First pair of a row | Next to another pair | Chance that the next try works | Doubt |
+| --- | --- | --- | --- | --- | --- |
+| **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 1 of 2, simulated, with fast, approximate quantum mechanics | 2 of 2, simulated, with fast, approximate quantum mechanics | 75 % | Every place of a bare face takes whatever hits it. The vacuum has to be ten times better. |
+| **Pairs on the ridged face, covered**. The same face and the same tool, but hydrogen stays on the face, except in the two places where the pair goes. | 3 | 2 of 2, simulated, with fast, approximate quantum mechanics | 0 of 2, simulated, with fast, approximate quantum mechanics | 25 % | The second pair of a row bonded to the first one instead of the diamond. |
+| **One carbon at a time**. A tool sets down one carbon with two hydrogens. Another takes one of these off, and the next carbon goes there. | 6 | 5 of 5, simulated, with fast, approximate quantum mechanics | 0 of 5, simulated, with fast, approximate quantum mechanics | 14 % | The second carbon went to the wrong place every time. |
+| **Pairs on the flat face, covered**. Diamond's flat face (111) stays covered with hydrogen. One tool takes hydrogens off where they are in the way, the next lays a pair, and others put hydrogen back. | 5 | 24 of 24, simulated, with a force field | 0 of 41, simulated, with a force field | 2 % | Beside a finished row, there is no room for the tool. |
+
+The chance is Laplace's rule: one more success than we saw, out of two more tries. So two of two count for 75 %, and not for
+certainty. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
+month of work, and nothing more.
+
+Freitas and Merkle published a whole set of tools in 2008, with 65 reactions calculated one by one. We have not put it
+through this test. It would be the obvious next one.

@@ -12,8 +12,8 @@ use super::{Belief, Limit, Prior, QUESTIONS, Question};
 use crate::{
     energy::{BONDING_PER_KG, HAND_SPEED},
     factory::{Factory, GARAGE_PERIOD},
-    joint::DIAMOND_MODULUS,
     mill::BLOCK_PAIRS,
+    strategy::latch::BOLT,
     units::{EV, KWH, T_ROOM, thermal_energy},
 };
 
@@ -39,8 +39,8 @@ pub struct Design {
     pub mills: f64,
     /// How many times longer each tool may take to get ready, on a belt of its own beside the drum.
     pub queue: f64,
-    /// Length of the bolts that latch large blocks together, m. None: plain faces.
-    pub bolts: Option<f64>,
+    /// Whether bolts latch the blocks together.
+    pub is_bolted: bool,
     /// How far tapered keys pull a part into place, m.
     pub keys: f64,
     /// Share of the way that parts slide in bearings, instead of rolling.
@@ -92,9 +92,9 @@ pub const CHANGES: &[Change] = &[
     },
     Change {
         name: "Latch the blocks with bolts",
-        how: "Small bolts of diamond slide from one block into the next, and are drawn back to take them apart. A crack then has to pull every bolt out or break it. Faces touch only on raised pads, so most dust falls between them.",
-        price: "A tenth of each face, and moving parts in every block above ten microns.",
-        make: |design| design.bolts = Some(1e-6),
+        how: "Bolts ten nanometres long reach into the next block, on rails that a key pushes aside. In our simulation, tearing them takes half as much energy again as a hard stop needs. Faces touch only on raised pads, so most dust falls between them.",
+        price: "A tenth of each face, and moving parts in every block.",
+        make: |design| design.is_bolted = true,
     },
     Change {
         name: "Give each tool a queue",
@@ -149,7 +149,7 @@ impl Design {
             steps: 10.0,
             mills: 1.0,
             queue: 1.0,
-            bolts: None,
+            is_bolted: false,
             keys: 2e-7,
             sliding: 1.0,
             repairs: 52.0 / 12.0,
@@ -190,14 +190,6 @@ impl Design {
         // Up to full speed and back within half the length of the chamber.
         let push = HAND_SPEED.powi(2) / (0.25 * Factory::demo().chamber[0]) * 3f64.powi(LARGE);
         slower.powi(2) + (1.0 - slower.powi(2)) * GRAVITY / push
-    }
-
-    /// Energy to pull bolts of this length out of a joint or break them, J/m²: what they store when they are stretched to a
-    /// fifth of what perfect diamond bears, with a tenth of the face taken up by them.
-    pub fn bolted(length: f64) -> f64 {
-        const SHARE: f64 = 0.1;
-        const STRESS: f64 = 0.2 * 90e9;
-        SHARE * STRESS * STRESS / (2.0 * DIAMOND_MODULUS) * length
     }
 
     /// What it costs to cool the mills, dollars for each kilogram of product that gives off `heat` J/kg.
@@ -263,15 +255,15 @@ impl Design {
             "heat-per-kilogram" => (ratio(&|design| design.mills), None),
             "tough-joints" => (
                 1.0,
-                self.bolts.map(|length| {
-                    let holds = Self::bolted(length);
-                    // The unknown: how good the bolts are, and how many of them hold.
-                    Prior::Decades([0.2 * holds, holds, 3.0 * holds])
+                self.is_bolted.then(|| {
+                    // One bolt was simulated. A crack that runs along a row of them may find it easier.
+                    let simulated = BOLT.work / BOLT.area;
+                    Prior::Decades([0.3 * simulated, 0.8 * simulated, 1.2 * simulated])
                 }),
             ),
             // Bolts pull the faces together, whatever their attraction, and most dust falls between the pads.
-            "adhesion" if self.bolts.is_some() => (0.01, None),
-            "dirt" if self.bolts.is_some() => (1000.0, None),
+            "adhesion" if self.is_bolted => (0.01, None),
+            "dirt" if self.is_bolted => (1000.0, None),
             "seating" => (ratio(&|design| design.keys), None),
             "friction" => (ratio(&pace) / self.sliding.max(0.1), None),
             "wear" => (self.sliding, None),
@@ -339,15 +331,5 @@ mod tests {
             .collect();
         println!("{steps:?}");
         assert!(steps.windows(2).all(|pair| pair[1].1 > pair[0].1 && pair[1].2 > pair[0].2));
-    }
-
-    #[test]
-    fn bolts_of_a_micron_are_tough_enough() {
-        // More than a hard stop asks for, with a spot of a millimetre that has not bonded.
-        let needed = match QUESTIONS.iter().find(|question| question.id == "tough-joints").unwrap().limit {
-            Limit::AtLeast(least) => least,
-            _ => unreachable!(),
-        };
-        assert!(Design::bolted(1e-6) > 3.0 * needed, "{} against {needed}", Design::bolted(1e-6));
     }
 }

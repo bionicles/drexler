@@ -10,7 +10,7 @@
       { "id": "wait", "text": "At first, nothing seems to happen. The smallest machines are already working, but it takes fifteen seconds for the parts to reach us.", "pause": 4.8 }
     ] },
     { "id": "build", "title": "Thirty seconds", "lines": [
-      { "id": "arrive", "text": "Here they come. Four arms lift the parts from the wall, and snap them together. No welds, no bolts, no glue.", "pause": 0.8 },
+      { "id": "arrive", "text": "Here they come. Four arms lift the parts from the wall, and snap them together. No welds, no screws, no glue.", "pause": 0.8 },
       { "id": "inside", "text": "Watch the cut faces as they go in: battery, motors, seats, frame. Every part arrives finished, inside and out.", "pause": 0.8 },
       { "id": "thirty", "text": "Each arm places a part every few seconds. Thirty seconds, and there it is: one car.", "pause": 1.1 },
       { "id": "exit", "text": "The way out is a gate no bigger than the car, and behind it waits a sealed sleeve. Only when the gate has shut again does the sleeve open, and fold away. So no dust gets in.", "pause": 1.4 }
@@ -59,7 +59,7 @@
     ] },
     { "id": "recycle", "title": "Run it backwards", "lines": [
       { "id": "reverse", "text": "When you're done with the car, run the factory backwards. A shuttle pulls it in, the arms take it apart, and smaller chambers do the same with the pieces, all the way down to microblocks.", "pause": 0.8 },
-      { "id": "joints", "text": "Small joints hold as hard as steel. Large ones don't. Once a crack has started, it runs on, more easily than in glass. That makes the car easy to take apart. But for it to stay in one piece on the road, its joints will need latches that let go on command. Those have yet to be invented.", "pause": 0.8 },
+      { "id": "joints", "text": "Small joints hold by themselves. In large ones, a crack would run on, more easily than through glass. So the blocks are latched, with rows of bolts a few millionths of a millimetre long. A key pushes all of them aside at once, and the block comes off. Nobody has built such a latch. But in our simulation, the bolts hold until the diamond itself breaks.", "pause": 0.8 },
       { "id": "check", "text": "Every block that comes back is checked. It passes through a gate lined with needles, each as fine as an atom. They run over every face, like the needle of a record player. One atom out of place, and the needle jumps.", "pause": 0.8 },
       { "id": "shelf", "text": "Good blocks go back on the shelf. When it is full, this machine can run forwards again, and build the next car from them.", "pause": 0.8 },
       { "id": "worn", "text": "Perhaps two in a hundred fail. Radiation has knocked atoms out of place, or something has stuck to them. Nobody can mend a block that small. But its atoms are as good as new. So it is pushed aside, and goes on to the far end.", "pause": 0.8 }

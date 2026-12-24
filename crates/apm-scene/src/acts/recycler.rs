@@ -121,8 +121,11 @@ impl Recycler {
         let beats = Beats {
             keys: vec![
                 (arrival, when(0.0) + 0.06),
-                (within("joints", 0.35).max(arrival + 0.5), when(0.0) + 0.003),
-                (within("joints", 0.55), when(0.0008)),
+                // The key comes, pushes the rails, and the block is lifted.
+                (within("joints", 0.42).max(arrival + 0.5), when(0.0) + 0.0062),
+                (within("joints", 0.52), when(0.0) + 0.0023),
+                (within("joints", 0.61), when(0.0) + 0.0001),
+                (within("joints", 0.76), when(0.0008)),
                 (within("joints", 0.95), when(0.0032)),
                 (cues.end("joints") + 1.0, when(0.0036)),
                 (within("check", 0.22), check::passing(first, 0.0)),
@@ -269,8 +272,8 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
     Journey::default()
         .at(inside[0], Look::at_stage(0.0, &reflected(UNDONE), stages))
         .at(cues.end("reverse") + 0.5, arms(&bench))
-        .at(cues.start("joints") + 3.5, joint(0.0045))
-        .at(cues.end("joints") + 0.3, joint(0.0058))
+        .at(cues.start("joints") + 3.5, joint(0.0056))
+        .at(cues.end("joints") + 0.3, joint(0.0068))
         .along(cues.start("check") + 0.9, joint(0.045))
         .along(within("check", 0.36), needles(0.052))
         .at(cues.end("check") - 0.5, needles(0.057))

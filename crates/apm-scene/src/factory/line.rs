@@ -208,15 +208,8 @@ impl Painter<'_> {
             let glow = joined(phase).map(light).into_iter().fold(0.0, f32::max);
             // Once everything is bonded, the outermost product's joints are no longer visible.
             let bonded = if stage == 0 { ramp(0.25, 0.60, center(phase)) } else { 0.0 };
-            let handling = Handling {
-                shift,
-                tipped: 0.0,
-                size: 1.0,
-                waited: waited * HASTE,
-                settled: x >= BARS,
-                glow,
-                bonded,
-            };
+            let handling =
+                Handling { shift, tipped: 0.0, size: 1.0, waited: waited * HASTE, placed: x - BARS, glow, bonded };
             self.part(stage, place, work, (cell, kit), handling, width, haze);
         }
     }

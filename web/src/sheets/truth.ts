@@ -4,6 +4,8 @@ import { make } from "../dom";
 import type { Evidence, Gap } from "../engine";
 import type { Sheet } from "./sheet";
 
+const REPOSITORY = "https://github.com/bionicles/drexler";
+
 /** Levels of support, strongest first: how full the mark is, and what the word means. */
 const LEVELS: Record<Evidence, [share: number, meaning: string]> = {
   Demonstrated: [1, "Done in a laboratory or in industry."],
@@ -41,7 +43,13 @@ export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
       "footer",
       {},
       make("p", {}, "After K. Eric Drexler, ", make("em", {}, "Radical Abundance"), " (2013), chapter 10."),
-      make("p", {}, make("a", { href: "https://github.com/bionicles/drexler" }, "Source code and calculations")),
+      ...(
+        [
+          ["/blob/main/docs/ENGINEERING.md", "Can it be made? Margins, parts, the way up, and prices"],
+          ["/blob/main/docs/STRATEGIES.md", "Two inventions that are missing, and rival ideas for them"],
+          ["", "Source code and calculations"],
+        ] as const
+      ).map(([path, title]) => make("p", {}, make("a", { href: REPOSITORY + path }, title))),
     ),
   );
 }

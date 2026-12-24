@@ -101,6 +101,21 @@ mod tests {
         }
     }
 
+    /// The key that opens the latches pushes their rails from in front or from behind, whichever is free. Then the part
+    /// moves up and to the left, away from what it was latched to.
+    #[test]
+    fn a_key_can_reach_every_part() {
+        let factory = Factory::default();
+        let place = |cell: usize| factory.schedule.tasks.iter().find(|task| task.cell == cell).unwrap().place;
+        for cell in 0..super::super::RATIO.pow(3) {
+            let [left, up, back] = split(cell);
+            let gone = |neighbour: usize| place(neighbour) > place(cell);
+            assert!(left == 0 || gone(cell - 1), "nothing on the left of {cell}");
+            assert!(up == 2 || gone(cell + 3), "nothing on top of {cell}");
+            assert!(back == 0 || back == 2 || gone(cell - 9) || gone(cell + 9), "a free end of {cell}");
+        }
+    }
+
     #[test]
     fn a_joint_opens_a_little_at_a_time() {
         let factory = Factory::default();

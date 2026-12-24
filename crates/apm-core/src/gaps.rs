@@ -121,10 +121,10 @@ pub const GAPS: &[Gap] = &[
     Gap {
         title: "A car that holds together",
         chapter: "Microblocks",
-        evidence: Evidence::Open,
-        shown: "Blocks hold by their clean faces alone, all through the car.",
-        missing: "Pulled straight, a small joint bears about 600 megapascals, like good steel. Large joints don't. A crack that has started runs on, more easily than in window glass. One spot of a millimetre that has not bonded is enough: then a joint between frame blocks holds about half a megapascal. That is no way to build a car. Real faces need latches or bonds across them that stop cracks. We have not designed them.",
-        closes_with: "Computing how latched faces tear, at every size, and then tearing real ones.",
+        evidence: Evidence::Simulated,
+        shown: "Blocks are latched, with bolts on rails that slide. We watch one such joint open, drawn to scale. In our simulation, one bolt bore 137 billionths of a newton before its neck broke. By calculation, a face full of them stops a crack a millimetre wide in a hard stop, with a fifth to spare. Four other ideas failed the same test.",
+        missing: "We pulled a single bolt, far faster than any real crash. A crack that runs from one bolt to the next may find it easier, and so may one that runs through the hollow inside of a block, beside the joint. The bolts are drawn in one joint only, but every joint needs them. Nobody has built one. And whether they stick, or slide by themselves, after years on the road, nobody knows yet.",
+        closes_with: "Simulating a crack along a whole row of bolts. Then etching larger ones into silicon and tearing them.",
     },
     Gap {
         title: "Works that make the blocks",
@@ -146,9 +146,9 @@ pub const GAPS: &[Gap] = &[
         title: "Taking blocks apart again",
         chapter: "Recycling",
         evidence: Evidence::Open,
-        shown: "Recycling runs the assembly schedule in reverse, block by block. A shuttle pulls each product in, and arms take the parts to the hatches.",
-        missing: "Opened from one edge, large joints come apart as a crack, and that takes little force: less than a hundredth of what a garage-sized arm can bear. The smaller the joint, the harder it gets. In the last two arm stages it takes one to two times as much as our arms could bear, and in the works below, more. But a car that holds together will need latches, and those have to let go on command. We have not designed that release, nor the shuttle's grip.",
-        closes_with: "A switchable joint. Our best candidate is a set of small bolts that slide from one block into the next. By calculation they would be tough enough. They have not been simulated.",
+        shown: "Recycling runs the assembly schedule in reverse, block by block. A key pushes the rails in a joint aside by two nanometres, so that every bolt stands under a wide hole. Then an arm lifts the block. A shuttle pulls each product in, and arms take the parts to the hatches.",
+        missing: "In our simulation, a bolt slides out with 3 billionths of a newton, a fortieth of what it holds. But a block is latched on up to five more faces. There, the holes have to be longer, and the block has to go up, to the left, and away from its last neighbour, a few nanometres each. A test checks that these ways are free, and that a key can reach all rails, but we show only the lower face. Nothing holds the rails in place yet while nobody pushes them. The shuttle's grip is not designed.",
+        closes_with: "Simulating a whole block that is latched on all sides, and a catch for the rails.",
     },
     Gap {
         title: "Finding the damaged blocks",

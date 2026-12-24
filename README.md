@@ -13,7 +13,8 @@ Nobody has built this factory. Every part of the simulation says how sure we are
 [What's real?](docs/GAPS.md), which the app shows too. It is a model on paper, not a digital twin: there is no machine
 yet that it could be the twin of. What to measure first, what that costs and when to stop is in
 [What would it take?](docs/ROADMAP.md) How the design has to change to have margins, who could build which part today, and
-what a car would cost is in [Can it be made?](docs/ENGINEERING.md)
+what a car would cost is in [Can it be made?](docs/ENGINEERING.md) Two inventions are missing, a latch and a way to lay
+carbon. Rival ideas for both go through the same tests in [Two inventions that are missing](docs/STRATEGIES.md).
 
 ## What you can do
 
@@ -41,7 +42,8 @@ what a car would cost is in [Can it be made?](docs/ENGINEERING.md)
 | 2 nm | A hydrogen pulled off diamond, and two carbons put in its place | Reactive molecular dynamics at 300 K, in this repository (`apm-md`), checked against LAMMPS and published tables. The recordings play inside the mill, on the tools of its drums |
 | 2 nm | A whole layer of diamond on one tile: 90 pairs of carbon atoms in 434 steps | The same potential. Each step's product is put in and left to settle at 300 K. It shows an order that ends in diamond, not that tools can do it: next to a finished row, ours failed in all of 41 runs |
 | 20 µm | Heat leaves with a film of water | Conduction and flow, in closed form and simulated (`apm-core`) |
-| 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. Larger joints open as cracks (`apm-core`): most arms are strong enough for that, but such joints are too weak for a car |
+| 10 nm | Bolts on rails latch blocks together. A key pushes the rails aside, and the block comes off | Our design. One bolt was pulled until it broke, and slid out of its slot, in molecular dynamics (`cargo run --release -p apm-md --example bolt`) |
+| 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. Larger joints open as cracks (`apm-core`): most arms are strong enough for that, but without latches such joints are too weak for a car |
 | 800 nm to 10 nm | Damaged blocks fall into the pieces they were pressed together from | Drawn. That they come apart at their joints is an assumption |
 | 10 nm to 1 nm | The last piece wears away, corners first | Kinetic Monte Carlo on the lattice: the fewer neighbours hold an atom, the sooner it leaves |
 | 1 nm | The last crumb boils. Nearly half its carbon becomes acetylene | Molecular dynamics at 4,000 K, hotter and denser than a real oven, to see it happen in 240 picoseconds |

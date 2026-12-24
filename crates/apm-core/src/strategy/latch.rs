@@ -1,0 +1,276 @@
+//! How blocks hold on to each other, and let go when they are asked to.
+
+use std::f64::consts::PI;
+
+use serde::Serialize;
+
+use crate::{
+    Factory,
+    joint::{DIAMOND_MODULUS, Faces, arm_falls_short},
+    ladder,
+    material::MaterialId,
+    units::EV,
+};
+
+/// What a joint has to bear in a hard stop, Pa.
+pub const NEEDED: f64 = 4e6;
+/// The widest spot that may have failed to bond, m.
+const FLAW: f64 = 1e-3;
+/// Pull at which diamond without flaws breaks within a hard stop, Pa: what the neck of a bolt bore in our molecular
+/// dynamics (`bolt` in `apm-md`), before something else broke.
+const BREAKS: f64 = 76e9;
+/// Energy to tear a hollow block itself, J/m². Its struts are single crystals about 20 nm long. A joint can't be tougher
+/// than what it is anchored in.
+const HOLLOW: f64 = 7.0;
+
+/// One idea for a latch. All of it is for a square metre of joint between blocks that are `block` metres long.
+pub trait Latch: Sync {
+    /// What it is called.
+    fn name(&self) -> &'static str;
+    /// How it works.
+    fn how(&self) -> &'static str;
+    /// How strongly the joint holds while it is shut.
+    fn shut(&self, block: f64) -> Faces;
+    /// How strongly it still holds once it has been told to open. None if it can't be told.
+    fn open(&self, block: f64) -> Option<Faces>;
+    /// Why it might not work, although the numbers say so.
+    fn doubt(&self) -> &'static str;
+}
+
+/// How a latch does on blocks of one size.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Trial {
+    /// Length of the block, m.
+    pub block: f64,
+    /// Pull that the joint bears if one like it has not bonded at all, as a multiple of what it needs to.
+    pub holds: f64,
+    /// The same if a crack a millimetre wide comes from elsewhere.
+    pub stops: f64,
+    /// Strength of the arm that opens it, as a multiple of what it needs. Zero if nothing opens it.
+    pub opens: f64,
+}
+
+impl Trial {
+    /// Whether it holds and lets go.
+    pub fn is_passed(&self) -> bool {
+        self.holds >= 1.0 && self.stops >= 1.0 && self.opens >= 1.0
+    }
+
+    /// Tries `latch` on blocks of this size, opened by an arm in a chamber of `chamber` metres.
+    pub fn new(latch: &dyn Latch, block: f64, chamber: f64) -> Self {
+        let frame = MaterialId::Frame.get();
+        let modulus = frame.lattice(frame.fill).modulus();
+        let shut = latch.shut(block);
+        let shut = Faces { energy: shut.energy.min(HOLLOW), ..shut };
+        let bears = |flaw: f64| shut.strength_with_flaw(flaw, modulus) / NEEDED;
+        // Arms have to last for years, so they may only bear a fifth of what a perfect crystal does.
+        let effort = |faces: Faces| arm_falls_short(&faces, [0.20, 0.09], 0.15, 0.0185, chamber, 18e9).recip();
+        Self {
+            block,
+            holds: bears(FLAW.min(block)),
+            stops: bears(FLAW),
+            opens: latch.open(block).map_or(0.0, effort),
+        }
+    }
+}
+
+/// Tries `latch` on every size of block in the factory, largest first.
+pub fn trials(latch: &dyn Latch, factory: &Factory) -> Vec<Trial> {
+    let sizes = ladder::sizes(factory);
+    let has_blocks = |size: &&ladder::Size| size.part > 1e-8;
+    sizes.iter().filter(has_blocks).map(|size| Trial::new(latch, size.part, size.chamber)).collect()
+}
+
+/// Clean faces that touch, and nothing else.
+struct Plain;
+/// The faces are split into pads on thin stalks, like the foot of a gecko. When a crack comes, each stalk stretches and
+/// snaps back, and the energy in it is lost to the crack.
+struct Stalks;
+/// Bolts with a head, on rails that slide.
+struct Bolts;
+/// Both faces stripped of hydrogen, so that they grow together.
+struct Weld;
+/// Plates with opposite charges.
+struct Charge;
+
+/// All ideas so far.
+pub const LATCHES: &[&dyn Latch] = &[&Plain, &Stalks, &Bolts, &Weld, &Charge];
+
+/// Clean faces of which only a `share` touches.
+fn touching(share: f64) -> Faces {
+    let clean = Faces::clean();
+    Faces { energy: share * clean.energy, strength: share * clean.strength }
+}
+
+/// Energy in rods that take up a `share` of the face, are `length` metres long, and are stretched to this `stress`, J/m².
+pub fn stretched(share: f64, stress: f64, length: f64) -> f64 {
+    share * stress * stress / (2.0 * DIAMOND_MODULUS) * length
+}
+
+impl Latch for Plain {
+    fn name(&self) -> &'static str {
+        "Clean faces"
+    }
+    fn how(&self) -> &'static str {
+        "Flat faces with hydrogen on them touch, and hold by the weak attraction between all atoms."
+    }
+    fn shut(&self, _: f64) -> Faces {
+        Faces::clean()
+    }
+    fn open(&self, block: f64) -> Option<Faces> {
+        Some(self.shut(block))
+    }
+    fn doubt(&self) -> &'static str {
+        "One particle of dust keeps a whole joint open."
+    }
+}
+
+impl Stalks {
+    /// Share of the face that the pads take up.
+    const SHARE: f64 = 0.5;
+}
+
+impl Latch for Stalks {
+    fn name(&self) -> &'static str {
+        "Pads on stalks"
+    }
+    fn how(&self) -> &'static str {
+        "The face is split into pads on thin stalks, like the foot of a gecko. A crack has to stretch every stalk before its pad lets go."
+    }
+    fn shut(&self, block: f64) -> Faces {
+        let pads = touching(Self::SHARE);
+        // No longer than a tenth of the block.
+        let lost = stretched(Self::SHARE, Faces::clean().strength, 0.1 * block);
+        Faces { energy: pads.energy + lost, ..pads }
+    }
+    fn open(&self, block: f64) -> Option<Faces> {
+        // Nothing tells a wanted crack from an unwanted one.
+        Some(self.shut(block))
+    }
+    fn doubt(&self) -> &'static str {
+        "Long stalks stick to each other, and buckle when the joint is pressed."
+    }
+}
+
+/// One bolt, as simulated.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Bolt {
+    /// Area of the joint that belongs to it, m².
+    pub area: f64,
+    /// The largest force that it bore, N.
+    pub force: f64,
+    /// Work to break it, J.
+    pub work: f64,
+    /// Mean force to slide it out of its slot, N, and how far it has to go, m.
+    pub slides: [f64; 2],
+}
+
+/// From molecular dynamics at 300 K, pulled at 50 m/s (`bolt` in `apm-md`, with lips of 14 Å and a neck of 82 Å): the weaker
+/// of two. What broke was the neck. With a neck of 32 Å, it took 3.4 to 4.0 J/m², which is too little.
+pub const BOLT: Bolt = Bolt { area: 17.8e-18, force: 137e-9, work: 11.4e-17, slides: [3.2e-9, 1.85e-9] };
+
+impl Bolts {
+    /// Share of the face that touches once it is open.
+    const PADS: f64 = 0.1;
+}
+
+impl Latch for Bolts {
+    fn name(&self) -> &'static str {
+        "Bolts on sliding rails"
+    }
+    fn how(&self) -> &'static str {
+        "Bolts with a head reach through slots into the next block. They hang on rails. When a key pushes the rails by two nanometres, every head stands under a wide hole, and all let go at once."
+    }
+    fn shut(&self, _: f64) -> Faces {
+        let pads = touching(Self::PADS);
+        Faces { energy: pads.energy + BOLT.work / BOLT.area, strength: pads.strength + BOLT.force / BOLT.area }
+    }
+    fn open(&self, _: f64) -> Option<Faces> {
+        Some(touching(Self::PADS))
+    }
+    fn doubt(&self) -> &'static str {
+        "Every face needs millions of them, all without a flaw. The rails have to move after years at rest. And a crack may run through the hollow block beside the joint."
+    }
+}
+
+impl Latch for Weld {
+    fn name(&self) -> &'static str {
+        "Faces that grow together"
+    }
+    fn how(&self) -> &'static str {
+        "The hydrogen is taken off both faces just before they meet. Then they bond like one crystal."
+    }
+    fn shut(&self, _: f64) -> Faces {
+        // Two in three bonds find a partner. A bond between two carbon atoms takes 3.6 eV to break, and there are 18 of them
+        // in a square nanometre.
+        let energy = 0.67 * 18e18 * 3.6 * EV;
+        Faces { energy, strength: BREAKS }
+    }
+    fn open(&self, _: f64) -> Option<Faces> {
+        None
+    }
+    fn doubt(&self) -> &'static str {
+        "It never opens again. The car would be one piece, and recycling would mean the oven."
+    }
+}
+
+impl Latch for Charge {
+    fn name(&self) -> &'static str {
+        "Charged plates"
+    }
+    fn how(&self) -> &'static str {
+        "Thin plates in both faces carry opposite charges. Without the charge, they let go."
+    }
+    fn shut(&self, _: f64) -> Faces {
+        const VACUUM: f64 = 8.854e-12;
+        // Diamond breaks down at about 1 V/nm. The plates are 2 nm apart, for less would leak.
+        const FIELD: f64 = 1e9;
+        const GAP: f64 = 2e-9;
+        let pressure = 0.5 * VACUUM * FIELD * FIELD;
+        let pads = touching(Bolts::PADS);
+        Faces { energy: pads.energy + pressure * GAP, strength: pads.strength + pressure }
+    }
+    fn open(&self, _: f64) -> Option<Faces> {
+        Some(touching(Bolts::PADS))
+    }
+    fn doubt(&self) -> &'static str {
+        "Charge leaks away, and then the car falls apart."
+    }
+}
+
+/// The widest flaw at which faces that hold with this `energy` (J/m²) still bear what they need to, m.
+pub fn widest_flaw(energy: f64, modulus: f64) -> f64 {
+    2.0 * modulus * energy / (PI * NEEDED * NEEDED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn passed(latch: &dyn Latch) -> Vec<bool> {
+        trials(latch, &Factory::demo()).iter().map(Trial::is_passed).collect()
+    }
+
+    #[test]
+    fn every_idea_is_tried_on_every_size() {
+        for latch in LATCHES {
+            println!("{}", latch.name());
+            for trial in trials(*latch, &Factory::demo()) {
+                let Trial { block, holds, stops, opens } = trial;
+                println!("  {block:9.2e} m  holds {holds:8.2}  stops {stops:8.2}  opens {opens:9.3}");
+            }
+        }
+        let count = |latch: &dyn Latch| passed(latch).iter().filter(|&&is_passed| is_passed).count();
+        assert_eq!(count(&Bolts), 17, "bolts do at every size");
+        for latch in [&Plain as &dyn Latch, &Stalks, &Weld, &Charge] {
+            assert!(count(latch) < 17, "{}", latch.name());
+        }
+    }
+
+    /// What the list of gaps says.
+    #[test]
+    fn bolts_have_a_fifth_to_spare() {
+        let least = trials(&Bolts, &Factory::demo()).iter().map(|trial| trial.stops).fold(f64::INFINITY, f64::min);
+        assert!((1.18..1.28).contains(&least), "{least}");
+    }
+}
