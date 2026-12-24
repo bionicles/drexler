@@ -24,8 +24,8 @@ pub struct Config {
     pub temperature: f64,
     /// Langevin friction, fs⁻¹. Zero gives constant-energy velocity Verlet.
     pub friction: f64,
-    /// Range of the non-bonded interactions, Å.
-    pub cutoff: f64,
+    /// Which terms the potential includes.
+    pub model: Model,
     /// Seed of the initial velocities and the bath.
     pub seed: u64,
     /// Surrogate bonds; empty for a purely physical C/H system.
@@ -38,7 +38,7 @@ impl Default for Config {
             time_step: 0.25,
             temperature: 300.0,
             friction: 0.001,
-            cutoff: 8.5,
+            model: Model::full(8.5),
             seed: 1,
             surrogate_bonds: Vec::new(),
         }
@@ -119,7 +119,7 @@ impl Simulation {
     /// The same with the given boundary.
     pub fn within(structure: &Structure, boundary: Boundary, config: Config) -> Self {
         let atoms = &structure.atoms;
-        let mut potential = Potential::new(structure.elements(), boundary, Model::full(config.cutoff));
+        let mut potential = Potential::new(structure.elements(), boundary, config.model);
         potential.set_rigid_groups(atoms.iter().map(|a| a.motion as u8).collect());
         potential.set_surrogates(config.surrogate_bonds);
         let positions = structure.positions();

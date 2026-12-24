@@ -10,10 +10,11 @@
 //!
 //! ```
 //! use apm_md::build::slab;
+//! use apm_md::potential::Model;
 //! use apm_md::simulation::{Config, Simulation};
 //!
 //! let slab = slab(4.0, 3);
-//! let mut simulation = Simulation::new(&slab, Config { cutoff: 6.0, ..Config::default() });
+//! let mut simulation = Simulation::new(&slab, Config { model: Model::full(6.0), ..Config::default() });
 //! simulation.randomize_velocities();
 //! simulation.step(100);
 //! simulation.set_temperature(77.0);

@@ -203,7 +203,7 @@ impl EtchExperiment {
             time_step: TIME_STEP,
             temperature: self.temperature,
             friction: FRICTION,
-            cutoff: CUTOFF,
+            model: Model::full(CUTOFF),
             seed,
             surrogate_bonds: Vec::new(),
         };
@@ -253,7 +253,7 @@ fn damaged(apothem: f64, bilayers: usize) -> (Structure, usize) {
         time_step: spike::TIME_STEP,
         temperature: ROOM_TEMPERATURE,
         friction: 0.0,
-        cutoff: CUTOFF,
+        model: Model::full(CUTOFF),
         seed: 1,
         surrogate_bonds: Vec::new(),
     };

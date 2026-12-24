@@ -382,7 +382,7 @@ impl State {
             time_step: TIME_STEP,
             temperature: TEMPERATURE,
             friction: 0.005,
-            cutoff: CUTOFF,
+            model: Model::full(CUTOFF),
             seed,
             ..Config::default()
         };

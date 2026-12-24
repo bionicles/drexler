@@ -28,15 +28,23 @@ pub struct Model {
     pub bond_range: BondRange,
     /// Distance at which non-bonded interactions end, Å, or `None` to leave them out.
     pub dispersion_cutoff: Option<f64>,
+    /// Factor on the term that weakens the bonds of a hydrogen between two carbons, 1 in REBO2.
+    pub shared_hydrogen: f64,
 }
 
 impl Model {
+    /// The [`shared_hydrogen`](Self::shared_hydrogen) that comes closest to quantum chemistry. REBO2
+    /// makes a hydrogen pass between two atoms 0.8 to 1.0 eV too hard; with this it is within 0.15 eV
+    /// of M06-2X, between two carbons and from germanium (`scripts/hydrogen_transfer.py`).
+    pub const EASY_TRANSFER: f64 = 0.33;
+
     /// REBO2 exactly as published, which other codes implement too.
-    pub const REBO2: Self = Self { bond_range: BondRange::Published, dispersion_cutoff: None };
+    pub const REBO2: Self =
+        Self { bond_range: BondRange::Published, dispersion_cutoff: None, shared_hydrogen: 1.0 };
 
     /// The complete model used for simulations.
     pub const fn full(dispersion_cutoff: f64) -> Self {
-        Self { bond_range: BondRange::Screened, dispersion_cutoff: Some(dispersion_cutoff) }
+        Self { bond_range: BondRange::Screened, dispersion_cutoff: Some(dispersion_cutoff), shared_hydrogen: 1.0 }
     }
 }
 
@@ -75,7 +83,7 @@ impl Potential {
         Self {
             rigid_group: vec![0; elements.len()],
             boundary,
-            rebo: Rebo::new(),
+            rebo: Rebo::new(model.shared_hydrogen),
             nonbonded: model.dispersion_cutoff.map(Nonbonded::new),
             lists: NeighborLists::new(SKIN),
             table: BondTable::new(elements, model.bond_range),

@@ -16,17 +16,11 @@ pub struct Rebo {
     torsion: Tricubic,
 }
 
-impl Default for Rebo {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Rebo {
-    /// Builds the potential.
-    pub fn new() -> Self {
+    /// Builds the potential. For `shared_hydrogen` see [`Model`](crate::potential::Model).
+    pub fn new(shared_hydrogen: f64) -> Self {
         Self {
-            half_order: HalfOrder::new(),
+            half_order: HalfOrder::new(shared_hydrogen),
             radical: [tables::f_cc(), tables::f_ch(), tables::f_hh()],
             torsion: tables::t_cc(),
         }

@@ -9,7 +9,7 @@ use crate::build::Tool;
 use crate::covalent::SurrogateBond;
 use crate::neighbor::Boundary;
 use crate::path::{Leg, Path};
-use crate::potential::Potential;
+use crate::potential::{Model, Potential};
 use crate::simulation::{Config, Simulation};
 use crate::structure::{Motion, Role, Structure};
 use crate::traj::{Observables, Trajectory, bonds_with};
@@ -267,7 +267,7 @@ impl ToolExperiment {
             time_step: TIME_STEP,
             temperature: TEMPERATURE,
             friction: EQUILIBRATION_FRICTION,
-            cutoff: CUTOFF,
+            model: Model::full(CUTOFF),
             seed,
             surrogate_bonds: self.surrogate_bonds.clone(),
         };

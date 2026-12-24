@@ -14,6 +14,10 @@ const CONJUGATION_SWITCH: (f64, f64) = (2.0, 3.0);
 /// Strength of the length asymmetry in hydrogen-centred terms, Å⁻¹ (Table 6, `λ_HHH`).
 const LAMBDA: f64 = 4.0;
 
+/// Cosines of the angles between which a hydrogen goes from being in line with two carbons to not:
+/// 160° and 120°.
+const IN_LINE: (f64, f64) = (-0.94, -0.5);
+
 /// Reference bond lengths `ρ_HC`, `ρ_HH` in the hydrogen-centred exponent (Stuart 2000), Å.
 const RHO: [f64; 2] = [1.09, 0.741_588_7];
 
@@ -31,12 +35,14 @@ struct AngularTerm {
 pub struct HalfOrder {
     p_cc: Bicubic,
     p_ch: Bicubic,
+    /// Factor on `g_H` between two carbons.
+    shared_hydrogen: f64,
     terms: Vec<AngularTerm>,
 }
 
 impl HalfOrder {
-    pub fn new() -> Self {
-        Self { p_cc: tables::p_cc(), p_ch: tables::p_ch(), terms: Vec::new() }
+    pub fn new(shared_hydrogen: f64) -> Self {
+        Self { p_cc: tables::p_cc(), p_ch: tables::p_ch(), shared_hydrogen, terms: Vec::new() }
     }
 
     /// Returns `p_ij` for the bond `ij` starting at atom `i`, and propagates `dE/dp_ij = slope`.
@@ -57,9 +63,12 @@ impl HalfOrder {
                 }
                 Element::H => {
                     let (g, dcos) = angular::hydrogen(cos);
+                    let between_carbons = axis.element == Element::C && arm.element == Element::C;
+                    let (share, dshare) =
+                        if between_carbons { handover(cos, self.shared_hydrogen) } else { (1.0, 0.0) };
                     let stretch = |b: &Bond| RHO[b.element.index()] - b.r;
                     let exponential = (LAMBDA * (stretch(arm) - stretch(&axis))).exp();
-                    (g, dcos, 0.0, exponential)
+                    (share * g, share * dcos + dshare * g, 0.0, exponential)
                 }
             };
             sum += arm.w * g * exponential;
@@ -92,6 +101,14 @@ impl HalfOrder {
         gradient.add_coordination(table, i, ij, d_coordination);
         order
     }
+}
+
+/// Factor on `g_H` for a hydrogen between two carbons that it sees at an angle with this cosine, and
+/// its derivative. It is `shared` where the three are in line, as when a hydrogen passes from one
+/// carbon to the other, and 1 at sharp angles, where passing is known to be hard.
+fn handover(cos: f64, shared: f64) -> (f64, f64) {
+    let (bent, slope) = cosine_down(-cos, -IN_LINE.1, -IN_LINE.0);
+    (shared + (1.0 - shared) * bent, -(1.0 - shared) * slope)
 }
 
 /// `[N_C, N_H]` of atom `i` not counting the partner across bond `ij`.

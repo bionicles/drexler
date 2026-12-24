@@ -12,6 +12,7 @@ use glam::DVec3;
 use super::{TEMPERATURE, potential_for, relax_structure};
 use crate::build::block;
 use crate::element::Element;
+use crate::potential::Model;
 use crate::simulation::{Config, Simulation};
 use crate::structure::Structure;
 use crate::traj::{Observables, Trajectory, bonds};
@@ -153,7 +154,7 @@ impl SnapExperiment {
             time_step: TIME_STEP,
             temperature: TEMPERATURE,
             friction: 0.01,
-            cutoff: CUTOFF,
+            model: Model::full(CUTOFF),
             seed,
             surrogate_bonds: Vec::new(),
         };
@@ -183,7 +184,7 @@ impl SnapExperiment {
             time_step: TIME_STEP,
             temperature: TEMPERATURE,
             friction: MOUNT_FRICTION,
-            cutoff: CUTOFF,
+            model: Model::full(CUTOFF),
             seed,
             surrogate_bonds: Vec::new(),
         };

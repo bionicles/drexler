@@ -55,7 +55,9 @@ fn forces_are_the_gradient_of_the_energy() {
     for trial in 0..12 {
         let noise = 0.03 + 0.01 * trial as f64;
         let (elements, positions) = distorted_cluster(&mut rng, noise);
-        let mut potential = Potential::new(elements, Boundary::Open, Model::full(6.0));
+        // Every other time with hydrogens that pass easily.
+        let model = Model { shared_hydrogen: [1.0, 0.3][trial % 2], ..Model::full(6.0) };
+        let mut potential = Potential::new(elements, Boundary::Open, model);
         // Isobutane's central carbon and the methyl radical, 2.4 Å apart.
         potential.set_surrogates(vec![SurrogateBond {
             stretch: 1.3,

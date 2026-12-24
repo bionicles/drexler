@@ -153,14 +153,14 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Simulated.** One tool pulls a hydrogen off diamond, and another leaves two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature.
 
-- **Missing:** The force field approximates quantum mechanics. The tools are aligned perfectly, and a carbon atom, with its bond made as long and as soft as that of germanium, stands in for it. They move at 50 m/s, far faster than real ones. That leaves unwanted reactions, which take time, no chance to show up. With 24 runs, a failure rate of up to about 12 % could go unseen.
+- **Missing:** The force field approximates quantum mechanics. It makes it 0.8 to 1.0 eV too hard for a hydrogen to pass from one atom to another. With that put right, both steps still worked in 24 of 24 runs. The tools are aligned perfectly, and a carbon atom, with its bond made as long and as soft as that of germanium, stands in for it. They move at 50 m/s, far faster than real ones. That leaves unwanted reactions, which take time, no chance to show up. With 24 runs, a failure rate of up to about 12 % could go unseen.
 - **Closes with:** Quantum-chemistry checks of each step, then experiments on diamond.
 
 ### Growing a whole block
 
 **Open.** Every atom is put there by a tool. On a belt 0.4 millimetres long, each drum does one thing in one place on every tile of the block: it takes a hydrogen, lays two carbon atoms, or gives a hydrogen back. 434 drums make a layer, and 54 layers a block. The order, and where each atom sits after every step, come from our simulation of a whole tile. At the end, all 180 new carbon atoms have the bonds of diamond.
 
-- **Missing:** That simulation puts in what each step should leave behind, and lets it settle. It does not show that a tool can do it, and next to a finished row, our present tool cannot. In 41 runs, it handed the carbon over in 20, but the new pair never bonded to its neighbours. Taking hydrogen from such a corner failed too, in 4 of 4. Of 300 tries to add a pair without a tool, 243 ended well, and we show those. In 91 of the 434 states in between, some atoms are bonded in the wrong way for a moment. The edges of a block are not simulated, and nor are the many steps that make tools ready again.
+- **Missing:** That simulation puts in what each step should leave behind, and lets it settle. It does not show that a tool can do it, and next to a finished row, our present tool cannot. In 41 runs, it handed the carbon over in 20, but the new pair never bonded to its neighbours. Taking hydrogen from such a corner failed too, in 4 of 4. We looked for a better way on another face of diamond, in fast, approximate quantum mechanics. All ten pairs bonded to the right atom with one end, but none with both. Of 300 tries to add a pair without a tool, 243 ended well, and we show those. In 91 of the 434 states in between, some atoms are bonded in the wrong way for a moment. The edges of a block are not simulated, and nor are the many steps that make tools ready again.
 - **Closes with:** A tool for the inner corners, then the whole sequence with tools and in quantum chemistry, and then a scanning probe.
 
 ### Carbon placed by a tool, in a laboratory

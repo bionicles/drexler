@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""A tool lays two carbons on C(110), in quantum molecular dynamics (GFN2-xTB).
+
+    uv run --python 3.11 --with tblite --with "numpy<2.3" lay_pair.py ridge_tip.txt OUT.xyz key=value...
+
+The surface is a cluster cut from diamond, with hydrogen on the cut bonds. The tip is a ridge of
+diamond whose two holding atoms become germanium; it brings the pair without hydrogens. Keys:
+
+    units, layers       size of the cluster
+    cover=1             hydrogen on the face too, except in the places in use
+    at=m, laid=m,m      the pair to lay, and those already there
+    md=1                run it: down, rest, up. Without it, only relax the start
+    lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
+    speed, dwell        of the tool, Å/ps and ps
+    dx, dy, turn        misplacement of the tool, Å and degrees
+    t, seed, dt, every  temperature, K; random numbers; time step, ps; steps between reports
+    load=OUT later=ps   go on from the end of an earlier run, without the tool
+    scan=1              with load: what it costs the loose end to bond, and to steal a hydrogen
+"""
+
+import json
+import sys
+import time
+
+import numpy as np
+from tblite.interface import Calculator
+
+HARTREE, BOHR = 27.211386, 0.529177
+A = 3.567
+STEP, RISE, BOND = A / 2**0.5, A / 8**0.5, A * 3**0.5 / 4
+NUMBER = {"H": 1, "C": 6, "Ge": 32}
+# Heavy hydrogens allow the longer step and leave what is favoured unchanged.
+MASS = {"H": 4.0, "C": 12.011, "Ge": 72.63}
+CAP = {"C": 1.09, "Ge": 1.54}
+ACCEL = 9648.533  # Å/ps² for 1 eV/Å on 1 u
+
+tip_file, out = sys.argv[1:3]
+key = dict(a.split("=") for a in sys.argv[3:])
+num = lambda k, d: float(key.get(k, d))
+
+
+def lattice(reach):
+    """Diamond with x along the rows [1-10], y along [001], z along [110]."""
+    n = range(-reach, reach + 1)
+    cell = np.array([[i, j, k] for i in n for j in n for k in n if (i + j + k) % 2 == 0]) * A / 2
+    p = np.concatenate([cell, cell + A / 4])
+    return np.stack([(p[:, 0] - p[:, 1]) / 2**0.5, p[:, 2], (p[:, 0] + p[:, 1]) / 2**0.5], axis=1)
+
+
+def close(p, q, reach):
+    return np.linalg.norm(p[:, None] - q[None], axis=2) < reach
+
+
+sites = lattice(8)
+layer = np.round(sites[:, 2] / RISE).astype(int)
+# The row to be built is the one in layer 1 nearest to y = 0; its pairs follow one another in x.
+row = sites[(layer == 1)]
+middle = min({round(y, 3) for y in row[:, 1]}, key=abs)
+chain = row[np.abs(row[:, 1] - middle - A / 8 * np.sign(row[:, 1].mean() - middle + 1e-9)) < A / 4]
+chain = chain[np.argsort(chain[:, 0])]
+start = int(np.argmin(np.abs(chain[:, 0])))
+pair_sites = lambda m: chain[start + 2 * m : start + 2 * m + 2]
+centre = pair_sites(0).mean(axis=0)
+
+units, layers = num("units", 4), int(num("layers", 3))
+half = units * STEP / 2
+wide = [A * 0.80, A * 0.55, A * 0.80, A * 0.55]
+inside = np.zeros(len(sites), bool)
+for k in range(layers):
+    inside |= (layer == -k) & (np.abs(sites[:, 0] - centre[0]) < half - 0.3 * k) & (np.abs(sites[:, 1] - centre[1]) < wide[k])
+while True:  # nothing may hang by one bond
+    bonds = close(sites[inside], sites[inside], BOND + 0.1).sum(1) - 1
+    if (bonds > 1).all():
+        break
+    inside[np.flatnonzero(inside)[bonds < 2]] = False
+body = sites[inside]
+atoms, x, role = ["C"] * len(body), list(body), ["held" if z < (1.5 - layers) * RISE else "free" for z in body[:, 2]]
+bonds = close(body, body, BOND + 0.1).sum(1) - 1
+laid = [int(m) for m in key["laid"].split(",")] if key.get("laid") else []
+# Covered: the face carries hydrogen except where a pair stands or is to stand.
+used = np.concatenate([pair_sites(m) for m in laid + [int(num("at", 0))]])
+opened = close(body, used, BOND + 0.1).any(1) | ("cover" not in key)
+for p, n, bare in zip(body, bonds, opened):
+    for q in sites[(~inside) & close(sites, p[None], BOND + 0.1)[:, 0]]:
+        up = q[2] > p[2] + 0.1 and p[2] > -0.1
+        if up and n > 2 and bare:
+            continue
+        atoms.append("H")
+        x.append(p + (q - p) * CAP["C"] / BOND)
+        role.append("free" if up else "held")
+# An odd electron would sit somewhere on the face: close one place at the far rim.
+if "cover" not in key and sum(NUMBER[a] for a in atoms) % 2:
+    face = [i for i, (p, n) in enumerate(zip(body, bonds)) if abs(p[2]) < 0.1 and n > 2]
+    far = max(face, key=lambda i: np.linalg.norm(body[i][:2] - centre[:2]))
+    q = next(q for q in sites[close(sites, body[far][None], BOND + 0.1)[:, 0]] if q[2] > 0.1)
+    atoms.append("H"), x.append(body[far] + (q - body[far]) * CAP["C"] / BOND), role.append("free")
+for m in laid:
+    for p in pair_sites(m):
+        atoms.append("C"), x.append(p), role.append("free")
+surface = len(atoms)
+
+# The tip: the holding atoms, two shells of what is behind them, and hydrogen beyond.
+frame = open(tip_file).read().split("FRAME")[1].splitlines()[1:]
+rows = [r.split() for r in frame if r.split()[1] in ("G", "T")]
+tip = np.array([[float(v) for v in r[2:5]] for r in rows])
+kind = [r[0] for r in rows]
+hold = [i for i, r in enumerate(rows) if r[1] == "G"]
+bonded = lambda i: [k for k in range(len(rows)) if k != i and np.linalg.norm(tip[k] - tip[i]) < (1.3 if "H" in (kind[i], kind[k]) else 1.85)]
+chosen = set(hold)
+for _ in range(int(num("shells", 2))):
+    chosen |= {k for i in chosen for k in bonded(i) if kind[k] == "C"}
+while True:
+    more = {k for i in chosen for k in bonded(i) if kind[k] == "C" and k not in chosen}
+    more = {k for k in more if len([b for b in bonded(k) if b in chosen]) > 1}
+    if not more:
+        break
+    chosen |= more
+mid = tip[hold].mean(axis=0)
+angle = np.radians(num("turn", 0.0))
+spin = np.array([[np.cos(angle), -np.sin(angle), 0], [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
+target = pair_sites(int(num("at", 0))).mean(axis=0) + [num("dx", 0), num("dy", 0), 0]
+clear = num("clear", 3.0)
+lowest = num("lowest", 0.6)
+lift = target + [0, 0, lowest + clear]
+pair = [surface, surface + 1]
+for s in sorted((-1, 1), key=lambda s: s):
+    atoms.append("C"), x.append(lift + spin @ [0.65 * s, 0, 0]), role.append("free")
+germanium = []
+order = sorted(chosen, key=lambda i: (i not in hold, tip[i][0]))
+top = max(tip[i][2] for i in chosen)
+for i in order:
+    if i in hold:
+        germanium.append(len(atoms))
+    atoms.append("Ge" if i in hold else "C")
+    x.append(lift + [0, 0, 1.95] + spin @ (tip[i] - mid))
+    role.append("free" if tip[i][2] < top - 0.6 else "tool")
+for i in order:
+    for k in bonded(i):
+        if k in chosen or (i in hold and tip[k][2] < tip[i][2]):
+            continue
+        d = tip[k] - tip[i]
+        atoms.append("H")
+        x.append(lift + [0, 0, 1.95] + spin @ (tip[i] + d / np.linalg.norm(d) * CAP["Ge" if i in hold else "C"] - mid))
+        role.append("free" if kind[k] == "H" else "tool")
+
+x, role = np.array(x), np.array(role)
+if "load" in key:  # what an earlier run left, without the tool
+    lines = open(key["load"]).read().splitlines()[-len(atoms):]
+    assert [line.split()[0] for line in lines] == atoms, "another surface"
+    x = np.array([[float(v) for v in line.split()[1:]] for line in lines])[: surface + 2]
+    atoms, role, germanium = atoms[: surface + 2], role[: surface + 2], []
+numbers = np.array([NUMBER[a] for a in atoms])
+mass = np.array([MASS[a] for a in atoms])[:, None]
+odd = int(numbers.sum() % 2)
+print(len(atoms), "atoms", {s: atoms.count(s) for s in ("H", "C", "Ge")}, "tool", len(atoms) - surface, "odd" if odd else "even", flush=True)
+
+
+method = Calculator("GFN2-xTB", numbers, x / BOHR, uhf=odd)
+method.set("verbosity", 0)
+method.set("temperature", num("te", 1500) * 3.166808e-6)
+method.set("max-iter", 300)
+electrons = None
+
+
+def energy(x):
+    """Energy, eV, and slope, eV/Å; the electrons start from where they were."""
+    global electrons
+    method.update(x / BOHR)
+    try:
+        r = method.singlepoint(electrons)
+    except Exception:  # lost: start afresh
+        r = method.singlepoint()
+    electrons = r
+    return float(r.get("energy")) * HARTREE, r.get("gradient") * HARTREE / BOHR
+
+
+def relax(x, free, steps, small=0.08):
+    v, dt, mix, good = np.zeros_like(x), 0.08, 0.1, 0
+    for n in range(steps):
+        e, slope = energy(x)
+        f = np.where(free[:, None], -slope, 0.0)
+        worst = np.linalg.norm(f, axis=1).max()
+        if worst < small:
+            break
+        if (f * v).sum() > 0:
+            v = (1 - mix) * v + mix * f * np.linalg.norm(v) / np.linalg.norm(f)
+            good += 1
+            if good > 4:
+                dt, mix = min(1.15 * dt, 0.28), 0.99 * mix
+        else:
+            v, dt, mix, good = np.zeros_like(x), 0.5 * dt, 0.1, 0
+        v = v + dt * f
+        move = dt * v
+        x = x + move * min(1.0, 0.12 / max(np.linalg.norm(move, axis=1).max(), 1e-9))
+    return x, e, worst, n
+
+
+def neighbours(x, i):
+    d = np.linalg.norm(x - x[i], axis=1)
+    reach = [1.3 if "H" in (a, atoms[i]) else 2.35 if "Ge" in (a, atoms[i]) else 1.8 for a in atoms]
+    name = lambda k: "Ge" if atoms[k] == "Ge" else "pair" if k in pair else atoms[k] + ("s" if k < len(body) else "l" if k < surface else "t")
+    return [f"{name(k)}{k}:{d[k]:.2f}" for k in np.argsort(d)[1:] if d[k] < reach[k]]
+
+
+def note(tag, x, **more):
+    print(json.dumps({"at": tag, **more, "pair": [neighbours(x, p) for p in pair]}), flush=True)
+    with open(out, "a") as file:
+        print(len(atoms), f"\n{tag}", file=file)
+        for s, q in zip(atoms, x):
+            print(s, *np.round(q, 4), file=file)
+
+
+places = [int(np.argmin(np.linalg.norm(body - p, axis=1))) for p in pair_sites(int(num("at", 0)))]
+print("the pair belongs on", places, flush=True)
+begin = time.time()
+x, e, worst, n = relax(x, role != "held", 250)
+note("relaxed", x, energy_ev=round(e, 3), worst=round(worst, 3), steps=n, seconds_per_step=round((time.time() - begin) / (n + 1), 3))
+if "time" in key:
+    rng = np.random.default_rng(1)
+    begin = time.time()
+    for _ in range(20):
+        x = x + rng.normal(size=x.shape) * 0.004
+        energy(x)
+    print("seconds per step", round((time.time() - begin) / 20, 3))
+
+
+def draw(x, i, j, goal, stiff=30.0):
+    """Relaxes with atoms i and j drawn to a distance; the energy leaves out the spring."""
+    global energy
+    plain = energy
+
+    def held(x):
+        e, slope = plain(x)
+        d = x[i] - x[j]
+        far = np.linalg.norm(d)
+        slope = slope.copy()
+        slope[i] += stiff * (far - goal) * d / far
+        slope[j] -= stiff * (far - goal) * d / far
+        return e, slope
+
+    energy = held
+    try:
+        x, _, worst, n = relax(x, role != "held", 120)
+    finally:
+        energy = plain
+    return x, plain(x)[0], float(np.linalg.norm(x[i] - x[j])), worst
+
+
+if "scan" in key:  # the ways open to the loose end, and what each costs
+    ends = [min(np.linalg.norm(x[p] - x[k]) for k in range(len(body))) for p in pair]
+    loose = pair[int(np.argmax(ends))]
+    fixed_at = min(range(len(body)), key=lambda k: min(np.linalg.norm(x[p] - x[k]) for p in pair))
+    place = [k for k in places if k != fixed_at][0]
+    hydrogens = [k for k in range(len(atoms)) if atoms[k] == "H" and role[k] == "free"]
+    near = min(hydrogens, key=lambda k: np.linalg.norm(x[k] - x[loose]))
+    zero = energy(x)[0]
+    for name, other, end in (("close", place, 1.47), ("steal hydrogen", near, 1.07)):
+        y, begin_at = x.copy(), float(np.linalg.norm(x[loose] - x[other]))
+        way = []
+        for goal in np.append(np.arange(begin_at, end, -0.15), end):
+            y, e, d, worst = draw(y, loose, other, goal)
+            way.append((round(d, 2), round(e - zero, 2)))
+        print(json.dumps({"way": name, "from": round(begin_at, 2), "steps": way, "barrier_ev": max(e for _, e in way), "gain_ev": way[-1][1]}), flush=True)
+    sys.exit()
+if "md" not in key:
+    sys.exit()
+
+rng = np.random.default_rng(int(num("seed", 1)))
+kt = num("t", 300) * 8.617333e-5
+dt, rub = num("dt", 0.0015), 2.0
+free = (role == "free")[:, None]
+v = np.where(free, rng.normal(size=x.shape) * np.sqrt(kt * ACCEL / mass), 0.0)
+speed, dwell, high = num("speed", 2.0), num("dwell", 0.5), num("up", 3.5)
+stages = [("down", clear / speed, -speed), ("rest", dwell, 0.0), ("up", high / speed, speed)]
+if "load" in key:
+    stages = [("later", num("later", 5.0), 0.0)]
+_, slope = energy(x)
+keep, noise = np.exp(-rub * dt), np.sqrt(1 - np.exp(-2 * rub * dt))
+clock = 0
+for tag, length, way in stages:
+    for k in range(int(round(length / dt))):
+        v += np.where(free, -0.5 * dt * ACCEL * slope / mass, 0.0)
+        x = x + 0.5 * dt * v
+        v = np.where(free, keep * v + noise * rng.normal(size=x.shape) * np.sqrt(kt * ACCEL / mass), 0.0)
+        x = x + 0.5 * dt * v
+        x[role == "tool", 2] += way * dt
+        e, slope = energy(x)
+        v += np.where(free, -0.5 * dt * ACCEL * slope / mass, 0.0)
+        clock += 1
+        if clock % int(num("every", 50)) == 0:
+            note(f"{tag} {clock * dt:.1f} ps", x, energy_ev=round(e, 2), **({"height": round(float(x[germanium][:, 2].mean() - target[2] - 1.95), 2)} if germanium else {}))
+x, e, worst, n = relax(x, role == "free", 250)
+note("end", x, energy_ev=round(e, 3), worst=round(worst, 3))

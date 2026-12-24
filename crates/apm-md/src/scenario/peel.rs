@@ -14,7 +14,7 @@ use crate::element::Element;
 use crate::minimize::relax;
 use crate::neighbor::{Boundary, for_each_pair};
 use crate::path::{Hinge, Leg, Path};
-use crate::potential::Potential;
+use crate::potential::{Model, Potential};
 use crate::simulation::{Config, Simulation};
 use crate::structure::{Motion, Role, Structure};
 use crate::traj::{Observables, Trajectory, bonds};
@@ -266,7 +266,7 @@ impl PeelExperiment {
             time_step: TIME_STEP,
             temperature: TEMPERATURE,
             friction: EQUILIBRATION_FRICTION,
-            cutoff: CUTOFF,
+            model: Model::full(CUTOFF),
             seed,
             surrogate_bonds: Vec::new(),
         };

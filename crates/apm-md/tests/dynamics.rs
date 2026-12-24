@@ -3,6 +3,7 @@
 use apm_md::build::{block, slab};
 use apm_md::element::Element;
 use apm_md::path::{Hinge, Leg, Path};
+use apm_md::potential::Model;
 use apm_md::rng::Rng;
 use apm_md::simulation::{Config, Container, Simulation};
 use apm_md::structure::{Atom, Motion, Role, Structure};
@@ -129,8 +130,13 @@ fn a_container_holds_a_gas_at_its_pressure() {
             gas.atoms.extend(ends.map(|x| Atom::at_rest(Element::H, Role::Payload, centre + x)));
         }
     }
-    let config =
-        Config { time_step: 0.25, temperature: 1000.0, friction: 0.005, cutoff: 6.0, ..Config::default() };
+    let config = Config {
+        time_step: 0.25,
+        temperature: 1000.0,
+        friction: 0.005,
+        model: Model::full(6.0),
+        ..Config::default()
+    };
     let mut simulation = Simulation::new(&gas, config);
     simulation.enclose(container);
     simulation.randomize_velocities();
