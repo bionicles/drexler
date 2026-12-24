@@ -340,7 +340,7 @@ what remains unproven.
 | C26 | 152 | Larger blocks = faster; smaller = finer | Trade-off exposed in the planner |
 | C27 | 152 | A warehouse, not more machinery, sits behind the last stage | Modelled |
 | C28 | 153 | Raw → refined → bound → monomer → microblock | The mill's stage order |
-| C29 | 153 | C, H from hydrocarbons; O, N from air; Si, Al as soluble compounds | Feedstock table in the planner |
+| C29 | 153 | C, H from hydrocarbons; O, N from air; Si, Al as soluble compounds | Feedstock table in the planner (our own car makes do with C and H) |
 | C30 | 153 | Purity improves exponentially per stage | xₙ = x₀·fⁿ |
 | C31 | 153 | Conveyor of oriented binding sites | Modelled |
 | C32 | 154 | Precision persists if each step is reliable | Yield = (1−ε)ᴺ; required ε computed |

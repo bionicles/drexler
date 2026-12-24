@@ -94,11 +94,6 @@ impl Layers {
         })
     }
 
-    /// The same with other paints.
-    pub fn repainted(self, change: impl Fn(Paint) -> Paint) -> Self {
-        Self { paints: self.paints.map(|paint| paint.map(&change)), ..self }
-    }
-
     /// The least that describes this.
     fn simplified(self) -> Fill {
         let corner = self.across.abs().element_sum();

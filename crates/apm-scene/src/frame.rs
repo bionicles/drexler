@@ -20,20 +20,15 @@ pub struct AtomsId(pub u32);
 pub enum Structure {
     /// Ordinary machinery.
     None,
-    /// A block of blocks. The first `plain` subdivisions keep the mesh's own paint; below that, cells
-    /// follow [`apm_geom::recipe`].
+    /// A block of blocks. They all have the mesh's own paint, but for the parts of microblocks, which follow
+    /// [`apm_geom::recipe`].
     Blocks {
-        /// Levels before recipes start.
-        plain: u8,
         /// Whether it is [`apm_geom::machines::block`], whose bevels grow as its seams fade from bold to normal: a
         /// block that has just been put together still has the finer bevels of its pieces.
         bevelled: bool,
     },
     /// The same bevelled block, a unit wide, of which each copy shows one of its [`Layers`](crate::cut::Layers).
-    Cut {
-        /// Levels before recipes start.
-        plain: u8,
-    },
+    Cut,
 }
 
 /// A mesh plus what the shader needs to know about it.
@@ -124,6 +119,14 @@ impl Instance {
     /// length unit). Copies with different numbers do not tremble in step.
     pub fn of_atoms(pose: Affine3A, rms: f32, number: u32) -> Self {
         Self { cells: rms.to_bits(), ..Self::new(pose) }.tag(number)
+    }
+    /// Where its own origin is.
+    pub fn at(&self) -> Vec3 {
+        Vec3::from(self.rows.map(|row| row[3]))
+    }
+    /// How long one of its own units is, if it is the same along every axis.
+    pub fn scale(&self) -> f32 {
+        Vec3::from(self.rows.map(|row| row[0])).length()
     }
     /// Tagged with a number that must stay with the object from one frame to the next. Outlines are drawn where
     /// tags differ, so things that touch need different ones, best less than 34 apart: the golden ratio then
@@ -229,7 +232,8 @@ pub enum Form {
     /// As spheres, which cut into each other where atoms are bonded.
     Ball,
     /// As shaded discs, front to back, as Goodsell paints them. Much quicker where there are many, because
-    /// whatever is behind one is skipped at once.
+    /// whatever is behind one is skipped at once. But of two bonded atoms, one is wholly in front of the other, and they
+    /// change places at once when they turn.
     Disc,
 }
 
@@ -255,6 +259,8 @@ pub struct Frame {
     pub veil: f32,
     /// How many nanometres a unit of length stands for, so that surfaces can show their atoms; 0 if they should not.
     pub nanometres: f32,
+    /// Length of a microblock, whose parts differ in paint; 0 if there are none.
+    pub microblock: f32,
     /// Hexagons in the tops of blocks where recorded atoms take the place of drawn ones: where, and half how wide, nm.
     /// No more than [`Frame::MOST_HOLES`].
     pub holes: Vec<(Vec3, f32)>,
@@ -275,6 +281,7 @@ impl Default for Frame {
             jiggle_clock: 0.0,
             veil: 0.0,
             nanometres: 0.0,
+            microblock: 0.0,
             holes: Vec::new(),
             meshes: Vec::new(),
             atom_draws: Vec::new(),

@@ -12,10 +12,6 @@ const STEEL = { density: 7850, modulus: 200e9, strength: 1e9 };
 const ELEMENTS: Record<string, string> = {
   H: "Hydrogen",
   C: "Carbon",
-  N: "Nitrogen",
-  O: "Oxygen",
-  Al: "Aluminium",
-  Si: "Silicon",
 };
 
 /** Where the energy goes, with the paint that marks each share. */

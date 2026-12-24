@@ -29,7 +29,9 @@ pub(super) fn tipped(shift: Vec3, half: f32) -> f32 {
 
 /// The part for a cell of a full block.
 fn part(half: Vec3, cell: usize) -> Part {
-    Work::Cube { half, paint: Paint::Skin, plain: true }.part(cell, Cubes::NONE, false).expect("a cube is full")
+    Work::Cube { half, paint: Paint::Skin, parts: super::Parts::Alike }
+        .part(cell, Cubes::NONE, false)
+        .expect("a cube is full")
 }
 
 /// The joint under one part of a block, next to the window.

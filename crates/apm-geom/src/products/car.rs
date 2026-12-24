@@ -51,14 +51,18 @@ fn solids() -> Vec<Solid> {
 
     vec![
         core.painted(Paint::Frame),
-        shell.painted(Paint::Skin).decal(glazing(), Paint::Window).decal(lamp_zone(), Paint::Lamp),
+        shell
+            .painted(Paint::Skin)
+            .decal(glazing(), Paint::Window)
+            .decal(lamp_zone(), Paint::Lamp)
+            .decal(cameras(), Paint::Computer),
         battery().painted(Paint::Battery),
         cables().painted(Paint::Conductor),
         both_axles(|x| Shape::rod(Vec3::Z, 0.15, 0.17, 0.03).at(v(x, WHEEL, 0.19))).painted(Paint::Motor),
         Shape::span(v(0.78, 0.50, -0.27), v(1.02, 0.64, 0.27), 0.03).painted(Paint::Computer),
         seats().painted(Paint::Cushion),
         dashboard().painted(Paint::Slate),
-        both_axles(|x| rim().at(v(x, WHEEL, TRACK))).painted(Paint::Ivory),
+        both_axles(|x| rim().at(v(x, WHEEL, TRACK))).painted(Paint::Ivory).decal(hubs(), Paint::Computer),
         both_axles(|x| tyre().at(v(x, WHEEL, TRACK))).painted(Paint::Tread),
     ]
 }
@@ -113,6 +117,16 @@ fn lamp_zone() -> Shape {
     let front = Shape::span(v(1.52, 0.555, 0.22), v(2.0, 0.615, 0.90), 0.025).mirrored(Vec3::Z);
     let rear = Shape::span(v(-2.0, 0.70, -0.70), v(-1.80, 0.745, 0.70), 0.02);
     Shape::union([front, rear])
+}
+
+/// A camera in the pillar between the side windows.
+fn cameras() -> Shape {
+    Shape::span(v(-0.44, 0.83, 0.5), v(-0.36, 0.93, 0.9), 0.0).mirrored(Vec3::Z)
+}
+
+/// What feels how fast the wheels turn.
+fn hubs() -> Shape {
+    both_axles(|x| Shape::rod(Vec3::Z, 0.06, 0.2, 0.0).at(v(x, WHEEL, TRACK)))
 }
 
 fn battery() -> Shape {

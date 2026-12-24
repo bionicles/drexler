@@ -5,11 +5,11 @@
 use std::iter::successors;
 
 use apm_core::{Factory as Model, mill::ENCOUNTERS_PER_SECOND};
-use apm_geom::{Paint, mill::PITCH};
+use apm_geom::mill::PITCH;
 use glam::Vec3;
 
 use super::{
-    Act,
+    Act, FOLLOWED,
     clock::{Beats, Clock, Hurry, told, untold},
     recycler::{self, Recycler},
 };
@@ -122,7 +122,7 @@ impl FactoryTour {
     /// Sets the clock: when the button is pressed, when we arrive at the works, and when tools meet the block.
     fn plan(&mut self, cues: &Cues, duration: f32, car: &ProductKit) {
         let press = cues.end("press");
-        // At the works, there have to be blocks for the body of the car, and that for as long as we stay. On our way
+        // At the works, there have to be blocks of the kind that we follow, and that for as long as we stay. On our way
         // there, every chamber has to have something to do when we come by.
         let arrival = cues.end("kinds");
         /// We are there for a much shorter time than this, in cycles of the outermost chamber.
@@ -140,7 +140,7 @@ impl FactoryTour {
         let next = |from: f64| {
             let depths = self.model.stages..=DEEPEST;
             self.factory
-                .next_busy(car, (i64::MAX, false), from, depths, SPELL, Some(Paint::Skin))
+                .next_busy(car, (i64::MAX, false), from, depths, SPELL, Some(FOLLOWED))
                 .filter(|cycles| *cycles < latest)
         };
         let mut moments: Vec<f64> = successors(next(earliest), |cycles| next(cycles + SPELL)).collect();

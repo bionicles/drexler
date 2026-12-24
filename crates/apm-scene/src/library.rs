@@ -69,17 +69,15 @@ pub struct Fixtures {
 /// Mesh handles for blocks that are made of blocks.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Cubes {
-    /// One whose parts follow the recipe for its paint.
-    pub mixed: MeshId,
-    /// One whose parts all have its paint, and follow the recipe themselves.
-    pub plain: MeshId,
-    /// The same two, for blocks of which there are only [`Layers`].
-    pub cut: [MeshId; 2],
+    /// A full one.
+    pub full: MeshId,
+    /// One of which there are only [`Layers`].
+    pub cut: MeshId,
 }
 
 impl Cubes {
     /// For working out where blocks go without drawing them.
-    pub const NONE: Self = Self { mixed: MeshId(0), plain: MeshId(0), cut: [MeshId(0); 2] };
+    pub const NONE: Self = Self { full: MeshId(0), cut: MeshId(0) };
 }
 
 /// A part the last stage places, in chamber units relative to the product's stand.
@@ -379,15 +377,9 @@ impl Fixtures {
 
 impl Cubes {
     fn build(assets: &mut Assets, mesh: &Mesh) -> Self {
-        let [mixed, plain] = [0, 1].map(|plain| {
-            let structure = Structure::Blocks { plain, bevelled: true };
-            assets.mesh(MeshAsset { mesh: mesh.clone(), half: Vec3::splat(0.5), structure })
-        });
-        let cut = [0, 1].map(|plain| {
-            let structure = Structure::Cut { plain };
-            assets.mesh(MeshAsset { mesh: mesh.clone(), half: Vec3::splat(0.5), structure })
-        });
-        Self { mixed, plain, cut }
+        let [full, cut] = [Structure::Blocks { bevelled: true }, Structure::Cut]
+            .map(|structure| assets.mesh(MeshAsset { mesh: mesh.clone(), half: Vec3::splat(0.5), structure }));
+        Self { full, cut }
     }
 }
 
@@ -414,8 +406,8 @@ impl ProductKit {
                 let (piece, parts) = block?;
                 let origin = Vec3::new(piece.cell.center().x, piece.cell.min.y, piece.cell.center().z);
                 let parts =
-                    parts.into_iter().map(|part| Some(part?.register(assets, origin, 3.0, 1, vec![]))).collect();
-                Some(piece.register(assets, Vec3::ZERO, 1.0, 2, parts))
+                    parts.into_iter().map(|part| Some(part?.register(assets, origin, 3.0, vec![]))).collect();
+                Some(piece.register(assets, Vec3::ZERO, 1.0, parts))
             })
             .collect();
         Self {
@@ -567,21 +559,14 @@ fn samples(cell: Aabb, n: u32) -> impl Iterator<Item = Vec3> {
 
 impl Piece {
     /// Adds the mesh to `assets`, measured from `origin` and magnified by `zoom`.
-    fn register(
-        self,
-        assets: &mut Assets,
-        origin: Vec3,
-        zoom: f32,
-        plain: u8,
-        parts: Vec<Option<BlockKit>>,
-    ) -> BlockKit {
+    fn register(self, assets: &mut Assets, origin: Vec3, zoom: f32, parts: Vec<Option<BlockKit>>) -> BlockKit {
         let half = 0.5 * self.cell.size() * zoom;
         let mut mesh = self.mesh;
         for vertex in &mut mesh.vertices {
             vertex.position = vertex.position.map(|x| x * zoom);
         }
         BlockKit {
-            mesh: assets.mesh(MeshAsset { mesh, half, structure: Structure::Blocks { plain, bevelled: false } }),
+            mesh: assets.mesh(MeshAsset { mesh, half, structure: Structure::Blocks { bevelled: false } }),
             center: (self.cell.center() - origin) * zoom,
             half,
             grip: within_reach(self.grip * zoom, half),
@@ -713,7 +698,7 @@ pub(crate) mod tests {
         let id = assets.mesh(MeshAsset {
             mesh: machines::block(),
             half: Vec3::ONE,
-            structure: Structure::Blocks { plain: 1, bevelled: false },
+            structure: Structure::Blocks { bevelled: false },
         });
         let mill = MillKit::build(&mut assets);
         let kits = Kits {
@@ -733,7 +718,7 @@ pub(crate) mod tests {
                 pusher: id,
             },
             sticks: [id; 2],
-            cubes: [Cubes { mixed: id, plain: id, cut: [id; 2] }; 2],
+            cubes: [Cubes { full: id, cut: id }; 2],
             mill,
             reach: vec![],
             lab: vec![],

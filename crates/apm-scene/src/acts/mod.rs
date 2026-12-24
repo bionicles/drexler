@@ -4,6 +4,8 @@ mod clock;
 pub mod factory;
 mod recycler;
 
+use apm_geom::Paint;
+
 use crate::{
     frame::Frame,
     library::Kits,
@@ -11,6 +13,10 @@ use crate::{
     story::Status,
     timeline::Cues,
 };
+
+/// The kind of block that we follow, from the stockroom to the mill and back again. Most kinds come together from pieces of
+/// several colours, and this one shows where each colour comes from.
+const FOLLOWED: Paint = Paint::Computer;
 
 /// A self-contained part of the story.
 pub trait Act: Send + Sync {

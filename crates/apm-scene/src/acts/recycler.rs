@@ -5,10 +5,12 @@
 //! if it were not mirrored; only the finished shot is reflected.
 
 use apm_core::Factory as Model;
-use apm_geom::Paint;
 use glam::Vec3;
 
-use super::clock::{Beats, Clock, Hurry, told, untold};
+use super::{
+    FOLLOWED,
+    clock::{Beats, Clock, Hurry, told, untold},
+};
 use crate::{
     ease::{linstep, ramp},
     factory::{
@@ -32,9 +34,6 @@ const DOOR_SHUT: f64 = 1.06;
 const OPENING: f32 = 1.2;
 /// How long the chambers on our way have to be busy, in cycles of the outermost one. We are there for much less.
 const SPELL: f64 = 1e-3;
-
-/// The kind of block that we follow.
-pub const BLOCK: Paint = Paint::Ivory;
 
 /// The car on its way in.
 pub const ARRIVING: Shot =
@@ -82,12 +81,12 @@ impl Recycler {
         let stages = model.stages as i32;
         let last = model.stages - 1;
         let inside = [enters(cues), cues.start("honest") + 5.0];
-        // Where we look, there has to be a block of a seat: what wears out first.
+        // Where we look, there have to be blocks of the kind that we saw being made.
         let car_only = (1, true);
         let wanted = 0.5 * SPELL
             + factory
-                .next_busy(car, car_only, -0.5, last..=last, SPELL, Some(BLOCK))
-                .expect("every car has seats");
+                .next_busy(car, car_only, -0.5, last..=last, SPELL, Some(FOLLOWED))
+                .expect("every car has a computer");
         let seam = factory.seam(factory.hero_half(car, car_only, wanted, last).expect("the block is a full one"));
         let mut recycler = Self {
             period: model.stage(0).period,
@@ -156,7 +155,7 @@ impl Recycler {
 
     /// What is in the oven at `t`.
     pub fn batch(&self, t: f32) -> Batch {
-        Batch { paint: BLOCK, dissolved: linstep(self.dissolving[0], self.dissolving[1], t) }
+        Batch { paint: FOLLOWED, dissolved: linstep(self.dissolving[0], self.dissolving[1], t) }
     }
 
     /// Where the camera is, in words, and how many real seconds pass for each second of watching.

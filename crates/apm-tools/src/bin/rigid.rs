@@ -155,9 +155,8 @@ fn names(library: &Library) -> Vec<String> {
         [arm.foot, arm.turret, arm.upper, arm.fore, arm.hand].into_iter().for_each(|mesh| name(mesh, "arm"));
     }
     for cubes in cubes {
-        name(cubes.mixed, "mixed cube");
-        name(cubes.plain, "plain cube");
-        cubes.cut.into_iter().for_each(|mesh| name(mesh, "cut cube"));
+        name(cubes.full, "cube");
+        name(cubes.cut, "cut cube");
     }
     for product in products {
         for block in product.blocks.iter().flatten() {

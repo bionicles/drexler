@@ -194,7 +194,7 @@ impl<'w> Painter<'w> {
         let (delivered, phase) = split_cycles(made);
         let first = ((-near) / QUEUE).floor().max(5.0) as i64;
         let count = (2.0 * reach / QUEUE).ceil() as i64 + 2;
-        let block = Work::Cube { half: self.half, paint, plain: false };
+        let block = Work::Cube { half: self.half, paint, parts: super::Parts::Mixed };
         for turn in first..first + count {
             let Some(whole) = block.lump(self.kits.cubes(0.0)) else { continue };
             let x = in_row(turn as f32, phase);

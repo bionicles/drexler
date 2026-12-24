@@ -66,9 +66,9 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### What the car is made of
 
-**Assumed.** A car whose shape is computed, cut into blocks, and weighed from each material's density and fill.
+**Assumed.** A car whose shape is computed, cut into blocks, and weighed from each material's density and fill. All of it is carbon and hydrogen, because our mills can place nothing else.
 
-- **Missing:** It is not crash-tested, and the energy-cell and motor blocks are stand-ins without a designed interior. The strength that we give for a block is what its struts bear under pressure before they buckle. The joints between blocks bear far less when they are pulled. Materials that expand differently when they warm up can also peel off each other. At 1,350 kilograms our car is no lighter than one made of steel, though the book's prices count on a light one.
+- **Missing:** It is not crash-tested. Motors, computers, lamps and energy cells of carbon alone are stand-ins: they have a place, a weight and a colour, but no designed interior. In the picture, their pieces are plain bricks of diamond, and they would really differ in which atoms are left out. The nearest thing in a laboratory is an energy store of twisted nanotube ropes, which held up to 2.1 megajoules a kilogram. The strength that we give for a block is what its struts bear under pressure before they buckle. The joints between blocks bear far less when they are pulled. Materials that expand differently when they warm up can also peel off each other. At 1,300 kilograms our car is no lighter than one made of steel, though the book's prices count on a light one.
 - **Closes with:** Structural analysis of the block lattice, with its joints; real designs for each functional block; and a lighter car.
 
 ## Microblocks

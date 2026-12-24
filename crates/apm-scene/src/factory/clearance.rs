@@ -369,6 +369,6 @@ fn nothing_touches_in_the_chambers_behind_them() {
     // Farther in, every part fills its cell, and is as big as the block of the car it will end up in.
     let halves =
         [Vec3::new(0.1086, 0.0496, 0.0453), Vec3::new(0.1, 0.0254, 0.0445), Vec3::new(0.0961, 0.0281, 0.0453)];
-    let runs = halves.map(|half| watch(Work::Cube { half, paint: Paint::Frame, plain: true }, false));
+    let runs = halves.map(|half| watch(Work::Cube { half, paint: Paint::Frame, parts: Parts::Alike }, false));
     check("plain blocks", 0.0, runs);
 }

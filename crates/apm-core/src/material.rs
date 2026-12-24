@@ -8,31 +8,25 @@ use serde::Serialize;
 
 use crate::units::DALTON;
 
-/// The elements the demo supply chain delivers (C29).
+/// The elements that everything is made of. The book's supply chain also delivers nitrogen, oxygen, aluminium and silicon
+/// (C29). We do without them: the only chemistry that our mills have is the placing of carbon on diamond, and what they
+/// cannot make must not turn up in a car.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[allow(missing_docs)]
 pub enum Element {
     H,
     C,
-    N,
-    O,
-    Al,
-    Si,
 }
 
 impl Element {
     /// Every element, in atomic-number order.
-    pub const ALL: [Self; 6] = [Self::H, Self::C, Self::N, Self::O, Self::Al, Self::Si];
+    pub const ALL: [Self; 2] = [Self::H, Self::C];
 
     /// Standard atomic weight, Da.
     pub const fn weight(self) -> f64 {
         match self {
             Self::H => 1.008,
             Self::C => 12.011,
-            Self::N => 14.007,
-            Self::O => 15.999,
-            Self::Al => 26.982,
-            Self::Si => 28.085,
         }
     }
 
@@ -40,9 +34,6 @@ impl Element {
     pub const fn feedstock(self) -> &'static str {
         match self {
             Self::H | Self::C => "light hydrocarbons",
-            Self::N | Self::O => "air",
-            Self::Al => "soluble aluminium salts",
-            Self::Si => "soluble silicates",
         }
     }
 }
@@ -88,10 +79,12 @@ pub struct Material {
     pub basis: &'static str,
 }
 
-use Element::{Al, C, H, O, Si};
+use Element::{C, H};
 
 const DIAMOND: &[(Element, f64)] = &[(C, 0.99), (H, 0.01)];
-const SAPPHIRE: &[(Element, f64)] = &[(Al, 0.529), (O, 0.471)];
+/// Machinery of small diamond parts, with hydrogen on every surface.
+const MACHINERY: &[(Element, f64)] = &[(C, 0.97), (H, 0.03)];
+const NANOTUBES: &[(Element, f64)] = &[(C, 1.0)];
 const POLYMER: &[(Element, f64)] = &[(C, 0.857), (H, 0.143)];
 
 /// The library of block kinds, indexed by [`MaterialId`].
@@ -113,15 +106,8 @@ pub const MATERIALS: [Material; 11] = {
         diamond(MaterialId::Frame, "Frame", "stiff open lattice that carries load", 0.05),
         diamond(MaterialId::Skin, "Skin", "smooth outer panels; colour from surface structure", 0.10),
         Material {
-            id: MaterialId::Window,
-            name: "Window",
-            role: "transparent panels",
-            composition: SAPPHIRE,
-            density: 3980.0,
-            modulus: 400e9,
-            strength: 2e9,
-            fill: 0.25,
-            basis: "single-crystal sapphire",
+            basis: "bulk diamond, as clear as glass; it reflects more, unless its surface is structured",
+            ..diamond(MaterialId::Window, "Window", "transparent panels", 0.25)
         },
         Material {
             id: MaterialId::Tread,
@@ -137,46 +123,46 @@ pub const MATERIALS: [Material; 11] = {
         Material {
             id: MaterialId::Battery,
             name: "Energy cell",
-            role: "stores energy",
-            composition: &[(C, 0.62), (Al, 0.30), (O, 0.08)],
-            density: 2400.0,
-            modulus: 50e9,
-            strength: 0.5e9,
-            fill: 0.55,
-            basis: "assumed carbon–aluminium cell; chemistry not designed here",
+            role: "stores energy in twisted ropes",
+            composition: NANOTUBES,
+            density: 1500.0,
+            modulus: 300e9,
+            strength: 4e9,
+            fill: 0.80,
+            basis: "ropes of carbon nanotubes; up to 2.1 MJ/kg measured in 2024 (doi:10.1038/s41565-024-01645-x)",
         },
         Material {
             id: MaterialId::Motor,
             name: "Motor",
             role: "turns electric power into motion",
-            composition: &[(C, 0.75), (Al, 0.20), (H, 0.05)],
+            composition: MACHINERY,
             density: 3000.0,
             modulus: 300e9,
             strength: 2e9,
             fill: 0.50,
-            basis: "assumed electrostatic motor blocks",
+            basis: "assumed electrostatic motor: diamond, with nanotubes as wires",
         },
         Material {
             id: MaterialId::Computer,
             name: "Computer",
             role: "senses and decides",
-            composition: &[(Si, 0.70), (O, 0.15), (C, 0.10), (Al, 0.05)],
-            density: 2500.0,
+            composition: MACHINERY,
+            density: 3000.0,
             modulus: 150e9,
             strength: 1e9,
-            fill: 0.50,
-            basis: "silicon logic; today's transistors already fit",
+            fill: 0.40,
+            basis: "assumed mechanical logic of diamond links and joints (Merkle et al., arXiv:1801.03534)",
         },
         Material {
             id: MaterialId::Conductor,
             name: "Conductor",
             role: "carries power and signals",
-            composition: &[(Al, 1.0)],
-            density: 2700.0,
-            modulus: 70e9,
-            strength: 0.3e9,
+            composition: NANOTUBES,
+            density: 1500.0,
+            modulus: 300e9,
+            strength: 4e9,
             fill: 0.90,
-            basis: "aluminium",
+            basis: "spun nanotubes; by weight, 80 % of copper's conductivity (doi:10.1016/j.carbon.2020.07.058)",
         },
         Material {
             id: MaterialId::Cushion,
@@ -190,26 +176,19 @@ pub const MATERIALS: [Material; 11] = {
             basis: "hydrocarbon polymer foam-like lattice",
         },
         Material {
-            id: MaterialId::Lamp,
-            name: "Lamp",
-            role: "emits light",
-            composition: &[(C, 0.50), (Al, 0.26), (O, 0.24)],
-            density: 3500.0,
-            modulus: 300e9,
-            strength: 1e9,
-            fill: 0.30,
-            basis: "assumed diamond/sapphire emitter",
+            basis: "assumed diamond diodes; those of today need traces of other elements",
+            ..diamond(MaterialId::Lamp, "Lamp", "emits light", 0.30)
         },
         Material {
             id: MaterialId::Solar,
             name: "Solar",
             role: "turns light into electric power",
-            composition: &[(Si, 0.80), (Al, 0.10), (O, 0.10)],
-            density: 2400.0,
+            composition: NANOTUBES,
+            density: 1500.0,
             modulus: 130e9,
             strength: 1e9,
-            fill: 0.40,
-            basis: "silicon photovoltaics",
+            fill: 0.60,
+            basis: "nanotubes and fullerenes; early cells made of them turned 1.3 % of light into power (arXiv:1206.5042)",
         },
     ]
 };

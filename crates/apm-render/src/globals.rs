@@ -85,7 +85,7 @@ impl Globals {
             palette: colors.palette,
             radii: radii(),
             recipes: recipes(),
-            grain: Vec4::new(frame.nanometres, SMALLEST_BLOCK, frame.holes.len() as f32, 0.0),
+            grain: Vec4::new(frame.nanometres, SMALLEST_BLOCK, frame.holes.len() as f32, frame.microblock),
             facets: *PATTERNS,
             holes: std::array::from_fn(|n| frame.holes.get(n).map_or(Vec4::ZERO, |(at, half)| at.extend(*half))),
         }
@@ -119,11 +119,11 @@ fn shadow_projection(sun: Vec3, focus: f32, resolution: u32) -> Mat4 {
         * turn
 }
 
-/// Block recipes, one `u32` per paint: corner, edge, face and core from the low byte up.
+/// Block recipes, one `u32` per paint: corner, edge and core from the low byte up.
 fn recipes() -> [UVec4; Paint::COUNT / 4] {
-    std::array::from_fn(|i| {
-        UVec4::from_array(std::array::from_fn(|j| {
-            u32::from_le_bytes(recipe(Paint::ALL[4 * i + j]).map(|p| p as u8))
-        }))
-    })
+    let packed = |paint: Paint| {
+        let [corner, edge, core] = recipe(paint).map(|paint| paint as u8);
+        u32::from_le_bytes([corner, edge, core, 0])
+    };
+    std::array::from_fn(|i| UVec4::from_array(std::array::from_fn(|j| packed(Paint::ALL[4 * i + j]))))
 }

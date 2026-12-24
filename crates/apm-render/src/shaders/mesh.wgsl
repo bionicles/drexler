@@ -1,6 +1,6 @@
 // Solid machinery and blocks.
 
-struct MeshInfo { half: vec3f, structure: f32 }; // structure: 0, or 1 + plain subdivisions; negative: with bevels
+struct MeshInfo { half: vec3f, structure: f32 }; // structure: 0, or 1 for blocks of blocks; negative: with bevels
 
 @group(1) @binding(0) var<storage, read> instances: array<Instance>;
 @group(1) @binding(1) var<storage, read> infos: array<MeshInfo>;
@@ -49,7 +49,7 @@ fn vertex(
   // Measured from the corner where a block begins: it grows at the other end, and upwards, and its atoms must stay where
   // they are.
   out.nanometres = (shape - info.half * vec3f(1.0, -1.0, 1.0)) * vec3f(length(m[0]), length(m[1]), length(m[2])) * G.grain.x;
-  out.length = 2.0 * info.half.x * length(m[0]) * G.grain.x;
+  out.length = 2.0 * info.half.x * length(m[0]);
   out.local_normal = normal.xyz;
   out.instance = index;
   let override_paint = i.paint & 0xffu;
@@ -70,10 +70,10 @@ fn shadow_vertex(@builtin(instance_index) index: u32, @location(0) position: vec
   return in_light(index, position);
 }
 
-// Blocks are made of blocks. At 1/3, 1/9, 1/27… of the box, draw seams between cells and give each
-// cell the paint its parent's recipe calls for; each level fades out before it gets too fine to
-// resolve, leaving the coarser paint.
-fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: f32, strength: f32, nanometres: f32) -> vec3f {
+// Blocks are made of blocks. At 1/3, 1/9, 1/27… of the box, draw seams between cells, and give the parts of microblocks
+// the paint that the recipe calls for. Each level fades out before it gets too fine to resolve, leaving the coarser
+// paint. `size` is the length of the box.
+fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: f32, strength: f32, size: f32) -> vec3f {
   let p = clamp(local * 0.5 + 0.5, vec3f(0.0005), vec3f(0.9995));
   let slope = fwidth(p);
   // Ignore the axis a face is perpendicular to: its coordinate is constant there.
@@ -90,12 +90,12 @@ fn blockwork(albedo: vec3f, paint: u32, local: vec3f, normal: vec3f, structure: 
     // the picture changes least when 27 blocks become one.
     let real = select(0.0, 0.75 * clamp(strength - 1.0, 0.0, 1.0), level == 0);
     let visible = min(strength, 1.0) * max(coarse, real);
-    if (visible <= 0.0 || structure == 0.0 || (G.grain.x > 0.0 && nanometres < n * G.grain.y)) { break; }
+    if (visible <= 0.0 || structure == 0.0 || (G.grain.x > 0.0 && size * G.grain.x < n * G.grain.y)) { break; }
 
     let cell = vec3u(q);
-    if (f32(level) + 1.0 >= structure) {
-      let middles = select(vec3u(0u), vec3u(1u), cell % 3u == vec3u(1u));
-      let sort = middles.x + middles.y + middles.z;
+    if (G.grain.w > 0.0 && abs(log(size * 3.0 / (n * G.grain.w))) < 0.5 * log(3.0)) {
+      let middles = select(vec2u(0u), vec2u(1u), cell.yz % 3u == vec2u(1u));
+      let sort = middles.x + middles.y;
       kind = (G.recipes[kind / 4u][kind % 4u] >> (8u * sort)) & 0xffu;
       color = mix(color, G.palette[kind].rgb, visible);
     }

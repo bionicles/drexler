@@ -131,9 +131,12 @@ pub const TALL: f32 = (0.5 * crate::machines::HEIGHT - 0.5 * crate::machines::WA
 /// Where the sorting rotors of a bulkhead are along its depth. The first is right behind the window.
 pub const ROTORS: [f32; 3] = [13.0, 3.5, -6.0];
 
-/// The wall between two sorting chambers, with round openings that the rotors nearly fill.
+/// The floor of the duct for the gas: its middle, and half its thickness.
+pub const DUCT: [f32; 2] = [6.75, 0.4];
+
+/// The wall between two sorting chambers, up to the duct above them, with round openings that the rotors nearly fill.
 pub fn bulkhead() -> Vec<(Shape, Paint)> {
-    let slab = Shape::span(v(-1.5, -TALL, -DEEP + 0.4), v(1.5, TALL, ROTORS[0] + 1.05), 0.0);
+    let slab = Shape::span(v(-1.5, -TALL, -DEEP + 0.4), v(1.5, DUCT[0] - DUCT[1], ROTORS[0] + 1.05), 0.0);
     let openings = ROTORS.map(|z| Shape::rod(Vec3::Z, ROTOR + 0.42, 1.32, 0.0).at(Vec3::Z * z));
     vec![(slab.minus(Shape::union(openings)), Paint::Ivory)]
 }

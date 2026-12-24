@@ -89,7 +89,7 @@ const STOCK: [Paint; 8] = [
     Paint::Frame,
     Paint::Motor,
     Paint::Battery,
-    Paint::Block,
+    Paint::Skin,
     Paint::Computer,
     Paint::Conductor,
     Paint::Frame,
@@ -322,20 +322,28 @@ enum Work<'a> {
     /// A piece of such a block, shown by revealing its mesh cell by cell.
     Piece(&'a BlockKit),
     /// A generic block. `half` is the half-size of its *parts* in chamber units, the same at every stage.
-    /// `plain`: all parts share its paint; otherwise they follow the recipe.
     Cube {
         half: Vec3,
         paint: Paint,
-        plain: bool,
+        parts: Parts,
     },
-    /// The same where the surface of the product runs through it. `whole`: it is made of whole blocks only, like
-    /// everything at the last stage.
+    /// The same where the surface of the product runs through it.
     Cut {
         half: Vec3,
         layers: Layers,
-        plain: bool,
-        whole: bool,
+        parts: Parts,
     },
+}
+
+/// What a generic block is made of.
+#[derive(Clone, Copy, PartialEq)]
+enum Parts {
+    /// Smaller blocks of its own kind.
+    Alike,
+    /// Microblocks of its own kind: whole ones, even at the surface of a product.
+    Micro,
+    /// The pieces of a microblock, by its recipe.
+    Mixed,
 }
 
 /// One of the 27 parts of a work, ready to place.
@@ -379,20 +387,29 @@ impl Part {
     }
 }
 
+impl Parts {
+    /// What the parts themselves are made of.
+    fn inside(self) -> Self {
+        if self == Self::Micro { Self::Mixed } else { Self::Alike }
+    }
+}
+
 impl<'a> Work<'a> {
     /// A generic block with what is in `fill`.
-    fn generic(fill: Fill, half: Vec3, plain: bool) -> Self {
+    fn generic(fill: Fill, half: Vec3, parts: Parts) -> Self {
         match fill {
             Fill::Empty => Self::Nothing,
-            Fill::Full(paint) => Self::Cube { half, paint, plain },
-            Fill::Cut(layers) => Self::Cut { half, layers, plain, whole: false },
+            Fill::Full(paint) => Self::Cube { half, paint, parts },
+            Fill::Cut(layers) => Self::Cut { half, layers, parts },
         }
     }
 
-    /// The same, made of whole blocks only.
-    fn of_whole_blocks(self) -> Self {
+    /// The same, made of microblocks.
+    fn of_microblocks(self) -> Self {
+        let parts = Parts::Micro;
         match self {
-            Self::Cut { half, layers, plain, .. } => Self::Cut { half, layers, plain, whole: true },
+            Self::Cube { half, paint, .. } => Self::Cube { half, paint, parts },
+            Self::Cut { half, layers, .. } => Self::Cut { half, layers, parts },
             other => other,
         }
     }
@@ -400,8 +417,8 @@ impl<'a> Work<'a> {
     /// The whole product as a single mesh, if it is a generic block: `half` as large, with its middle at `center`.
     fn block(self, half: Vec3, center: Vec3, grip: Vec3, cubes: Cubes) -> Option<Part> {
         let (mesh, paint, layers) = match self {
-            Self::Cube { paint, plain, .. } => (if plain { cubes.plain } else { cubes.mixed }, Some(paint), None),
-            Self::Cut { layers, plain, .. } => (cubes.cut[usize::from(plain)], None, Some(layers)),
+            Self::Cube { paint, .. } => (cubes.full, Some(paint), None),
+            Self::Cut { layers, .. } => (cubes.cut, None, Some(layers)),
             _ => return None,
         };
         let home = Affine3A::from_scale_rotation_translation(2.0 * half, glam::Quat::IDENTITY, center);
@@ -448,18 +465,19 @@ impl<'a> Work<'a> {
             Self::Nothing => Self::Nothing,
             Self::Product(kit) => kit.blocks[cell].as_ref().map_or(Self::Nothing, Self::Block),
             Self::Block(kit) => kit.parts[cell].as_ref().map_or(Self::Nothing, Self::Piece),
-            Self::Piece(kit) => Self::generic(kit.fill(cell), kit.half, true),
-            Self::Cube { half, paint, plain } => {
-                let paint = if plain { paint } else { cell_paint(paint, split(cell)) };
-                Self::Cube { half, paint, plain: false }
+            Self::Piece(kit) => Self::generic(kit.fill(cell), kit.half, Parts::Alike),
+            Self::Cube { half, paint, parts } => {
+                let paint = if parts == Parts::Mixed { cell_paint(paint, split(cell)) } else { paint };
+                Self::Cube { half, paint, parts: parts.inside() }
             }
-            Self::Cut { half, layers, plain, whole } => {
-                let layers = if plain { layers } else { layers.repainted(|paint| cell_paint(paint, split(cell))) };
+            Self::Cut { half, layers, parts } => {
                 let fill = match layers.cell(split(cell)) {
-                    Fill::Cut(inside) if whole => inside.at(Vec3::ZERO).map_or(Fill::Empty, Fill::Full),
+                    Fill::Cut(inside) if parts == Parts::Micro => {
+                        inside.at(Vec3::ZERO).map_or(Fill::Empty, Fill::Full)
+                    }
                     fill => fill,
                 };
-                Self::generic(fill, half, false)
+                Self::generic(fill, half, parts.inside())
             }
         }
     }
@@ -803,6 +821,7 @@ impl Factory {
         let place = moment.place(top);
         let product = &kits.products[product];
         let outermost = ordered(product, moment.orders);
+        out.microblock = (PRODUCT_FILL * (RATIO as f64).powf(moment.zoom - f64::from(moment.stages))) as f32;
         let mut painter = Painter::new(self, kits, product, moment, eye, out);
         painter.descend(0, place, moment.cycles, &outermost);
         if moment.has_works(self) {
@@ -843,7 +862,7 @@ impl Factory {
         let feeds_works = self.works.as_ref().is_some_and(|(first, _)| *first == depth);
         let feeds = |cycle| {
             let work = self.hero_work(outermost, outer, cycle, mirrored);
-            if feeds_works { work.of_whole_blocks() } else { work }
+            if feeds_works { work.of_microblocks() } else { work }
         };
         self.at(outer).0.feeder_work(HERO, &feeds, cycle, mirrored)
     }
@@ -996,8 +1015,13 @@ impl<'w> Painter<'w> {
 
     /// Draws the atoms that have been gathered.
     fn finish(&mut self) {
+        /// An atom of hydrogen has to be so many pixels wide for anybody to see how bonded atoms cut into each other.
+        const BALLS_FROM: f32 = 5.0;
         for (atoms, copies) in std::mem::take(&mut self.atoms) {
-            self.out.draw_atoms(atoms, Form::Disc, copies);
+            let is_near = |copy: &Instance| self.eye.pixels(copy.at(), 0.2 * copy.scale()) >= BALLS_FROM;
+            let (near, far): (Vec<_>, Vec<_>) = copies.into_iter().partition(is_near);
+            self.out.draw_atoms(atoms, Form::Ball, near);
+            self.out.draw_atoms(atoms, Form::Disc, far);
         }
     }
 
@@ -1009,7 +1033,7 @@ impl<'w> Painter<'w> {
         let factory = self.factory;
         let inner = factory.feeder(HERO, cycles);
         let last = stage + 1 == self.stages;
-        let whole = |cycle| if last { work(cycle).of_whole_blocks() } else { work(cycle) };
+        let whole = |cycle| if last { work(cycle).of_microblocks() } else { work(cycle) };
         let feeds = |cycle| factory.feeder_work(HERO, &whole, cycle, place.mirrored);
         if last && factory.works.is_some() {
             return self.in_works(|works, first| works.descend(first, place, inner + QUEUED, &feeds));
@@ -1039,7 +1063,7 @@ impl<'w> Painter<'w> {
     fn chamber(&mut self, stage: i32, place: Place, haze: f32, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
         // The last stage with arms gets its blocks from the stockroom, and those are whole.
         let last = stage + 1 == self.stages;
-        let whole = |cycle| if last { work(cycle).of_whole_blocks() } else { work(cycle) };
+        let whole = |cycle| if last { work(cycle).of_microblocks() } else { work(cycle) };
         let work: &dyn Fn(i64) -> Work<'w> = &whole;
         let width = self.width(stage, &place);
         let (center, half) = place.bounds(-0.5);
@@ -1347,7 +1371,7 @@ impl<'w> Painter<'w> {
                 break;
             }
             let paint = STOCK[(row.hatch * 5 + turn * 3) % STOCK.len()];
-            let Some(whole) = (Work::Cube { half, paint, plain: false }).lump(cubes) else { continue };
+            let Some(whole) = (Work::Cube { half, paint, parts: Parts::Mixed }).lump(cubes) else { continue };
             let shift = Vec3::new(x - STAND, 0.0, LANE);
             let pose = Affine3A::from_translation(ProductKit::STAND + shift) * whole.home;
             whole.draw(self.out, bay.instance(slot::ARMS + turn as u32, pose).haze(haze));
@@ -1626,11 +1650,11 @@ mod tests {
 
     /// A part of `work`, without real meshes.
     pub(super) fn part_of(work: Work<'_>, cell: usize, mirrored: bool) -> Option<Part> {
-        work.part(cell, Cubes { mixed: MeshId(0), plain: MeshId(0), cut: [MeshId(0); 2] }, mirrored)
+        work.part(cell, Cubes::NONE, mirrored)
     }
 
     fn cube_part(half: Vec3, cell: usize) -> Part {
-        part_of(Work::Cube { half, paint: Paint::Frame, plain: true }, cell, false).unwrap()
+        part_of(Work::Cube { half, paint: Paint::Frame, parts: Parts::Alike }, cell, false).unwrap()
     }
 
     #[test]

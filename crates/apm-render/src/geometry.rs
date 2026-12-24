@@ -106,11 +106,11 @@ impl Geometry {
             mesh_ranges.push(MeshRange { indices: first..indices.len() as u32, base_vertex: base });
             let structure = match asset.structure {
                 Structure::None => 0.0,
-                Structure::Blocks { plain, bevelled: false } => 1.0 + f32::from(plain),
-                Structure::Blocks { plain, bevelled: true } | Structure::Cut { plain } => -1.0 - f32::from(plain),
+                Structure::Blocks { bevelled: false } => 1.0,
+                Structure::Blocks { bevelled: true } | Structure::Cut => -1.0,
             };
             infos.push(MeshInfo { half: asset.half.into(), structure });
-            cut.push(matches!(asset.structure, Structure::Cut { .. }));
+            cut.push(matches!(asset.structure, Structure::Cut));
         }
         let (mut atoms, mut atom_ranges) = (Vec::<Atom>::new(), vec![]);
         for group in &assets.atoms {
