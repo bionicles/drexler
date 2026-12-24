@@ -271,6 +271,18 @@ mod tests {
     }
 
     #[test]
+    fn what_is_left_of_parts_from_afar_is_as_large_as_they_are() {
+        for (afar, radius, most) in [(drum_afar(), DRUM, 160), (roller_afar(), DRUM - 0.02, 60)] {
+            let reach = |pick: fn(Vec3) -> f32| {
+                afar.vertices.iter().map(|vertex| pick(Vec3::from(vertex.position))).fold(0.0, f32::max)
+            };
+            assert!((reach(|at| at.truncate().length()) - radius).abs() < 0.15);
+            assert!((reach(|at| at.z.abs()) - LONG - JOURNAL[0]).abs() < 1e-3);
+            assert!(afar.indices.len() / 3 < most, "{} triangles", afar.indices.len() / 3);
+        }
+    }
+
+    #[test]
     fn binding_sites_leave_room_for_acetylene_but_hold_it_close() {
         for (parts, place) in [(roller(), v(POCKET, 0.0, 0.5 * ROW)), (rotor(), Vec3::X * ROTOR)] {
             let atoms = crate::crystal::carve(&parts[0].0, parts[0].1);

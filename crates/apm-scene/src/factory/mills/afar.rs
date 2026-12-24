@@ -49,10 +49,8 @@ impl Painter<'_> {
         }
         let haze = MIST + (1.0 - MIST) * gone;
         let mesh = self.kits.mill.slab;
-        let mut number = 0;
         let mut long = |[from, to]: [f32; 2], [bottom, top]: [f32; 2], [back, front]: [f32; 2], paint, heat| {
             let (from, to) = (from.max(low), to.min(high));
-            number += 1;
             if from < to && bottom < top {
                 let size = BAY.recip();
                 let shape = span(Vec3::new(from, bottom, back) * size, Vec3::new(to, top, front) * size);
@@ -71,7 +69,8 @@ impl Painter<'_> {
         let several = (BAY / (LAYER * size)).ceil() as usize;
         let end = |section: usize| if section == 0 { high } else { LAST - SECTION * section as f32 };
         let across = 0.5 * apm_geom::mill::ROWS as f32 * apm_geom::mill::ROW;
-        let nearest = ((LAST - high) / SECTION).max(0.0) as usize;
+        // The same ones share it wherever the picture ends.
+        let nearest = ((LAST - high) / SECTION).max(0.0) as usize / several * several;
         for section in (nearest..make.layers).step_by(several).take_while(|section| end(*section) > low) {
             let next = (section + several).min(make.layers);
             let top = WORK - LAYER * if section == 0 { 0.0 } else { 1.0 };
