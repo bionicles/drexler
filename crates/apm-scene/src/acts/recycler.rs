@@ -298,6 +298,8 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
         .at(cues.start("joints") + 3.5, joint(0.0056))
         .at(cues.end("joints") + 0.3, joint(0.0068))
         .along(cues.start("check") + 0.9, joint(0.045))
+        // Around the post in front of the hatch, and not through it.
+        .along(within("check", 0.20), needles(0.12))
         .along(within("check", 0.36), needles(0.052))
         .at(cues.end("check") - 0.5, needles(0.057))
         .along(within("shelf", 0.35), shelf(gate + 0.55, 0.16))

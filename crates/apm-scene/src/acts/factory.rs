@@ -32,13 +32,13 @@ const AT_REST: f64 = 1.22;
 /// The section of the mill that lays the last layer. Those behind it, towards the hatch, give hydrogen.
 const LAST_LAYER: usize = CROWN;
 /// The drum there that we look at closely. It lays a pair into the gap between two others, like the recorded tool.
-const LAYING: usize = 17;
+const LAYING: usize = 11;
 /// One of the last that give hydrogen. Every third drum stands between two posts, where nothing hides it.
 const GIVING: usize = 29;
 /// One that works where the last layer has two or three rows of atoms on every tile.
 const ROWS_OF_ATOMS: usize = 14;
-/// One that lays the last row, between two finished ones.
-const TRENCH: usize = 32;
+/// How long after the narrator begins to speak of tools the camera is close to one, s.
+const CLOSE: f32 = 1.8;
 /// The deepest chamber, and the mill behind it.
 const DEEPEST: u32 = 16;
 
@@ -120,7 +120,7 @@ impl FactoryTour {
             journey: journey(cues, stages, layer, [[Vec3::ZERO; 2]; 2]),
             deep,
             chases: [
-                ([cues.start("place") + 1.0, cues.end("place") + 0.6], Chased::Site(0.0)),
+                ([cues.start("place") + CLOSE, cues.end("place") + 0.6], Chased::Site(0.0)),
                 ([cues.start("acetylene") + 2.0, cues.end("acetylene") - 1.0], Chased::Site(0.0)),
             ],
             clock: Clock::default(),
@@ -346,7 +346,8 @@ fn journey(cues: &Cues, stages: i32, layer: &Layer, [site, gas]: [[Vec3; 2]; 2])
         mill(center, v(wide, 0.36 * wide, 0.25 * wide), [20.0, 26.0], [12.0, 14.0])
     };
     let tool = v(1.25, 0.78, 0.8);
-    let trench = sights::meeting(layer, LAST_LAYER, TRENCH) + v(-1.0, 1.3, 0.0);
+    // The rows that this drum and those before it work on.
+    let rows = sights::meeting(layer, LAST_LAYER, LAYING) + v(-1.0, 1.3, 0.0);
     let film = jacket::WALL[0];
     Journey::default()
         .at(cues.start("kinds") - 0.5, arms(&GRIP))
@@ -368,14 +369,16 @@ fn journey(cues: &Cues, stages: i32, layer: &Layer, [site, gas]: [[Vec3; 2]; 2])
         .along(cues.end("drums") - 4.0, laying(ROWS_OF_ATOMS + 3, 18.0))
         .along(cues.end("drums") - 1.0, laying(ROWS_OF_ATOMS, 18.0))
         .along(cues.start("bare") + 2.0, bare(14.0))
-        .along(cues.end("bare") - 0.5, bare(12.0))
-        .along(cues.start("place") + 1.0, mill(site[0], tool, [22.0, 26.0], [24.0, 12.0]))
+        .along(cues.end("bare") - 1.5, bare(12.0))
+        // It gets closer only when it is there: between two posts, and not through one.
+        .along(cues.start("place") - 0.2, laying(LAYING, 14.0))
+        .at(cues.start("place") + CLOSE, mill(site[0], tool, [22.0, 26.0], [24.0, 12.0]))
         .at(cues.end("place") + 0.6, mill(site[1], tool, [30.0, 34.0], [26.0, 13.0]))
-        .along(cues.start("order") + 4.5, mill(trench, v(6.6, 3.8, 3.0), [26.0, 30.0], [13.0, 10.0]))
-        .at(cues.end("order") - 1.0, mill(trench, v(5.0, 2.9, 3.0), [30.0, 34.0], [15.0, 12.0]))
-        .at(cues.start("rate") + 3.0, laying(TRENCH, 24.0))
-        .at(cues.start("alone"), laying(TRENCH, 26.0))
-        .at(cues.end("alone") - 1.0, laying(TRENCH, 100.0))
+        .at(cues.start("order") + 4.5, mill(rows, v(6.6, 3.8, 3.0), [26.0, 30.0], [13.0, 10.0]))
+        .at(cues.end("order") - 1.0, mill(rows, v(5.0, 2.9, 3.0), [30.0, 34.0], [15.0, 12.0]))
+        .at(cues.start("rate") + 3.0, laying(LAYING, 24.0))
+        .at(cues.start("alone"), laying(LAYING, 26.0))
+        .at(cues.end("alone") - 1.0, laying(LAYING, 100.0))
         .along(cues.start("pockets") + 2.5, mill(sights::roller(), v(6.0, 4.6, 3.0), [26.0, 32.0], [6.0, 8.0]))
         .at(cues.end("pockets") - 0.6, mill(sights::roller(), v(5.4, 4.2, 3.0), [30.0, 36.0], [8.0, 10.0]))
         .at(cues.start("acetylene") + 2.0, mill(gas[0], v(0.9, 0.55, 0.5), [22.0, 28.0], [8.0, 10.0]))

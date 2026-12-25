@@ -11,6 +11,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     cover=1             hydrogen on the face too, except in the places in use
     at=m, laid=m,m      the pair to lay, and those already there
     wall=1, wall=2      a finished row beside this one, or one on both sides
+    edge=n              the diamond ends n pairs after the one to lay: with 0, it is the last one of its row
     md=1                run it: down, rest, up. Without it, only relax the start
     lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
     speed, dwell        of the tool, Å/ps and ps
@@ -78,7 +79,9 @@ half = units * STEP / 2
 inside = np.zeros(len(sites), bool)
 for k in range(layers):
     y = np.abs(sites[:, 1] - centre[1])
-    inside |= (layer == -k) & (np.abs(sites[:, 0] - centre[0]) < half) & (y < (1.70 - 0.5 * k) * A)
+    along = sites[:, 0] - centre[0]
+    ends = min(half, (num("edge", units) + 0.55) * STEP)
+    inside |= (layer == -k) & (along > -half) & (along < ends) & (y < (1.70 - 0.5 * k) * A)
 touching = lambda: close(sites, sites[inside], BOND + 0.1).sum(1) - inside
 while (loose := inside & (touching() < 2)).any():  # nothing may hang by one bond
     inside &= ~loose
