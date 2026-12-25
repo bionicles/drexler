@@ -177,14 +177,14 @@ impl Placement for InTwoRounds {
         None
     }
     fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
-        // Two more went well between two finished rows.
+        // Two more went well between two finished rows, and two at the end of a row.
         Some((tries(8, 8), Evidence::FastQuantum))
     }
     fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
         OnBareRidges.first_of_a_row()
     }
     fn doubt(&self) -> &'static str {
-        "A few trials only, and none at the edge of a block. It needs the same good vacuum."
+        "A few trials only, and at the edges of a block, only where rows end. It needs the same good vacuum."
     }
 }
 

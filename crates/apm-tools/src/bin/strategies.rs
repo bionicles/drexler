@@ -137,8 +137,9 @@ fifth of a trillionth of a second. That is no better than at room temperature.
 into the gap between two others, all beside a finished row. In all four trials of each step, the pair ended up flat in its
 places, and the tool let go. The first ones still stood upright when it left, and lay down within a trillionth of a
 second. That makes eight of eight, where the first order got one of four. The last row of a tile goes into a trench between
-two finished ones. There, we tried one pair of each kind, and both lay down flat, too. It is still few, but the mill in the
-film now works like that. A tile had nine pairs in a row before, and an odd number always leaves one pair with a single
+two finished ones. There, we tried one pair of each kind, and both lay down flat, too. Where the block ends, the last pair of
+a row still has a neighbour on one side only, but no open ridge on the other. Two of two ended in their places there, one of
+them only in the final settling without heat. It is still few, but the mill in the film now works like that. A tile had nine pairs in a row before, and an odd number always leaves one pair with a single
 neighbour. Now it has six, with nine tools side by side on a drum instead of six. The block is as wide as before, and a
 layer takes 36 drums, not 54.
 

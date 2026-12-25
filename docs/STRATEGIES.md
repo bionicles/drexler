@@ -43,7 +43,7 @@ like that. The first pair of a row is easier or harder, so it is listed as well.
 
 | Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well, in the hardest place tried | Doubt |
 | --- | --- | --- | --- | --- | --- | --- |
-| **The same, but every second pair first**. The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | not tried | 8 of 8, simulated, with fast, approximate quantum mechanics | 90 % | A few trials only, and none at the edge of a block. It needs the same good vacuum. |
+| **The same, but every second pair first**. The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | not tried | 8 of 8, simulated, with fast, approximate quantum mechanics | 90 % | A few trials only, and at the edges of a block, only where rows end. It needs the same good vacuum. |
 | **A tool that holds the pair flat**. Two bridges of carbon tie the two germanium atoms of the tool together, so that the pair is the third bridge, and lies in a cage. Pair after pair, on the same bare face. | 1 | not tried | not tried | 2 of 3, simulated, with fast, approximate quantum mechanics | 60 % | One pair stood up after all, and stayed on the tool. How to make such a tool, and how to load it again, is open. |
 | **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | 2 of 3, simulated, with fast, approximate quantum mechanics | 1 of 4, simulated, with fast, approximate quantum mechanics | 33 % | Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be five times better. |
 | **Pairs on the ridged face, covered**. The same face and the same tool, but hydrogen stays on the face, except in the two places where the pair goes. | 3 | 2 of 2, simulated, with fast, approximate quantum mechanics | 0 of 2, simulated, with fast, approximate quantum mechanics | not tried | 25 % | The second pair of a row bonded to the first one instead of the diamond. |
@@ -78,8 +78,9 @@ fifth of a trillionth of a second. That is no better than at room temperature.
 into the gap between two others, all beside a finished row. In all four trials of each step, the pair ended up flat in its
 places, and the tool let go. The first ones still stood upright when it left, and lay down within a trillionth of a
 second. That makes eight of eight, where the first order got one of four. The last row of a tile goes into a trench between
-two finished ones. There, we tried one pair of each kind, and both lay down flat, too. It is still few, but the mill in the
-film now works like that. A tile had nine pairs in a row before, and an odd number always leaves one pair with a single
+two finished ones. There, we tried one pair of each kind, and both lay down flat, too. Where the block ends, the last pair of
+a row still has a neighbour on one side only, but no open ridge on the other. Two of two ended in their places there, one of
+them only in the final settling without heat. It is still few, but the mill in the film now works like that. A tile had nine pairs in a row before, and an odd number always leaves one pair with a single
 neighbour. Now it has six, with nine tools side by side on a drum instead of six. The block is as wide as before, and a
 layer takes 36 drums, not 54.
 
