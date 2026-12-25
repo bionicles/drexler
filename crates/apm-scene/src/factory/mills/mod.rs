@@ -34,7 +34,7 @@ use super::{Painter, Place, Row, Work, dissolution, slot};
 use crate::{
     ease::ramp,
     frame::{AtomsId, Instance, MeshId},
-    layer::{CROWN, Deed, Layer, Step, shift},
+    layer::{CROWN, Deed, Hand, Layer, Pass, Step, layers_below},
     library::{Part, SUNK},
 };
 
@@ -170,10 +170,9 @@ impl Mill<'_> {
     fn along(&self, block: i64) -> f32 {
         line::center(self.beats / TIPS_PER_BLOCK as f64 - block as f64) as f32 * BAY
     }
-    /// How far the layer that this section begins with is shifted. They are counted from the top, which is the same for all
-    /// blocks.
-    fn shift(&self) -> Vec2 {
-        shift_in(self.section)
+    /// Which way round this section works. Layers are counted from the top, which is the same for all blocks.
+    fn hand(&self) -> Hand {
+        Hand::on(layers_below(self.section))
     }
     /// How many tools of the drum at `x` have met the place on a tile that belongs to `step`, and beats since the latest did,
     /// 0–1.
@@ -182,18 +181,13 @@ impl Mill<'_> {
         (met.floor() as i64, met.rem_euclid(1.0) as f32)
     }
     fn met(&self, step: &Step, x: f32) -> f64 {
-        met(self.beats, self.origin + x - step.at.x - self.shift().x)
+        met(self.beats, self.origin + x - step.at.x)
     }
     /// How far that drum has turned since a certain one of its tools met a block. Its atoms do not look the same from tool to
     /// tool, so it matters which.
     fn turned(&self, step: &Step, x: f32) -> f32 {
         self.met(step, x).rem_euclid(TIPS as f64) as f32 * STEP
     }
-}
-
-/// How far the surface that a section begins with is shifted, along the belt and across it.
-fn shift_in(section: usize) -> Vec2 {
-    shift((LAYERS + CROWN - 1 - section).min(LAYERS))
 }
 
 /// How many corners of tiles have passed `x` when the belt has moved so many pitches. One is under the middle of every

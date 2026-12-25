@@ -6,7 +6,7 @@ use glam::Vec3;
 use super::{
     BAY, CROWN, DRUMS, FIRST, HELD, ROLLERS, SECTION, SURFACE,
     gas::{self, Roller, SETTLING, bound},
-    met, shift_in,
+    met,
 };
 use crate::layer::Layer;
 
@@ -23,18 +23,18 @@ pub fn drum(section: usize, step: usize) -> f32 {
 /// Where the front row of tools of a certain drum meets the block.
 pub fn meeting(layer: &Layer, section: usize, step: usize) -> Vec3 {
     let at = layer.pass(section).steps[step].at;
-    Vec3::new(drum(section, step), SURFACE + at.y, FRONT + at.z + shift_in(section).y - 0.5 * ROW)
+    Vec3::new(drum(section, step), SURFACE + at.y, FRONT + at.z - 0.5 * ROW)
 }
 
 /// Pitches that the belt has to move until a tool of that drum meets a block again, when it has moved so many.
 pub fn until_met(layer: &Layer, section: usize, step: usize, pitches: f64) -> f64 {
-    let corner = drum(section, step) - layer.pass(section).steps[step].at.x - shift_in(section).x;
+    let corner = drum(section, step) - layer.pass(section).steps[step].at.x;
     1.0 - met(pitches, corner).rem_euclid(1.0)
 }
 
 /// Where the corner of a tile is when the tool of a drum of the last layer meets it.
 fn corner_at(layer: &Layer, step: usize) -> f32 {
-    drum(LAYING, step) - layer.laying().steps[step].at.x - shift_in(LAYING).x
+    drum(LAYING, step) - layer.pass(LAYING).steps[step].at.x
 }
 
 /// The place where a roller hands molecules to one of the first drums of the last layer: the third, which stands between two
@@ -76,7 +76,7 @@ impl Molecule {
                 .into_iter()
                 .fold(f32::MAX, f32::min)
         };
-        Roller::between(layer, shift_in(LAYING), [FIRST, FIRST + 2.0 * NEAR])
+        Roller::between(layer.pass(LAYING), [FIRST, FIRST + 2.0 * NEAR])
             .flat_map(of_drum)
             .max_by(|a, b| worth(a).total_cmp(&worth(b)))
             .expect("there are always some")
@@ -85,7 +85,7 @@ impl Molecule {
     /// Where it is then.
     pub fn at(&self, layer: &Layer, pitches: f64) -> Vec3 {
         let there = [super::drum(self.drum); 2];
-        let roller = Roller::between(layer, shift_in(LAYING), there).next().expect("it feeds a drum");
+        let roller = Roller::between(layer.pass(LAYING), there).next().expect("it feeds a drum");
         let since = (met(pitches + 0.5, corner_at(layer, self.drum)) - self.tool as f64) as f32;
         let seed = gas::seed(self.tool, self.row, self.drum);
         let beats = pitches.rem_euclid(1e5) as f32;

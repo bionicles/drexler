@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use crate::cut::{Fill, Layers};
 use crate::factory::latch::KEY;
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
-use crate::layer::{Grown, Layer};
+use crate::layer::{Grown, Hand, Layer};
 use crate::recording::{Dissolving, Footage, Recording};
 use crate::wearing;
 
@@ -149,10 +149,10 @@ pub struct Part {
 /// The states of the tools on the drums, each pointing down with the middle of its load at the origin.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Tools {
-    /// For pairs of carbon atoms: with one, and without.
-    pub pair: [AtomsId; 2],
+    /// For pairs of carbon atoms, for each [`Hand`]: with one, and without.
+    pub pair: [[AtomsId; 2]; 2],
     /// Of the same tool, what goes on above the end that has been simulated.
-    pub holder: AtomsId,
+    pub holder: [AtomsId; 2],
     /// For hydrogen: with one, and without.
     pub hydrogen: [AtomsId; 2],
 }
@@ -214,15 +214,18 @@ impl MillKit {
         let mut molecule = |kind: Molecule| assets.atoms(kind.atoms());
         let (acetylene, hydrogen) = (molecule(Molecule::Acetylene), molecule(Molecule::Hydrogen));
         let impurities = [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(molecule);
-        let of_pair_tool = |wanted: &dyn Fn(ToolPart) -> bool| -> Vec<Atom> {
-            pair_tool().iter().filter(|atom| wanted(atom.part)).map(ToolAtom::drawn).collect()
+        let mut of_pair_tool = |hand: Hand, wanted: &dyn Fn(ToolPart) -> bool| {
+            let atoms = pair_tool().into_iter().filter(|atom| wanted(atom.part));
+            assets.atoms(atoms.map(|atom| ToolAtom { at: hand.turn_around(atom.at), ..atom }.drawn()).collect())
         };
         let tools = Tools {
-            pair: [
-                assets.atoms(of_pair_tool(&|part| part != ToolPart::Cut)),
-                assets.atoms(of_pair_tool(&|part| !matches!(part, ToolPart::Cut | ToolPart::Pair))),
-            ],
-            holder: assets.atoms(of_pair_tool(&|part| part == ToolPart::Rest)),
+            pair: Hand::BOTH.map(|hand| {
+                [
+                    of_pair_tool(hand, &|part| part != ToolPart::Cut),
+                    of_pair_tool(hand, &|part| !matches!(part, ToolPart::Cut | ToolPart::Pair)),
+                ]
+            }),
+            holder: Hand::BOTH.map(|hand| of_pair_tool(hand, &|part| part == ToolPart::Rest)),
             hydrogen: [true, false].map(|is_loaded| assets.atoms(hydrogen_tool(is_loaded))),
         };
         Self { rotor, axle, drum, spikes, roller, tools, bulkhead, slab, acetylene, hydrogen, impurities }

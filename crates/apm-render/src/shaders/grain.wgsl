@@ -66,7 +66,9 @@ fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: Top)
   let is_bare = is_top && top.is_bare;
   let surface = select(0.0, BARE, is_bare);
   let lower = select(0.0, LOWER, is_bare);
-  let start = vec2f(p[u], p[v]) - select(0.0, top.shift, is_top) * cell;
+  // At the end of a block that is away from the corner where patterns begin, neighbours pair up with the other neighbour.
+  let is_far = axis == 0u && up < 0.0;
+  let start = vec2f(p[u], p[v]) - select(0.0, top.shift, is_top) * cell + select(vec2f(0.0), vec2f(0.0, 0.25), is_far) * cell;
 
   let holed = axis == 1u && G.grain.z > 0.0;
   if (holed && up < 0.0 && in_hole(world)) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }

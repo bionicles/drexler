@@ -14,6 +14,10 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     edge=n              the diamond ends n pairs after the one to lay: with 0, it is the last one of its row
     brink=1             the row to be built is the outermost one of its layer, and of the two rows below that it stands on,
                         the outer one is missing: it sticks out, like every second layer at the side of a block
+    side=1              the same place, but the block ends a quarter of a lattice cell earlier. Then all outermost atoms
+                        have something below them. Neighbours pair up along the row, as on C(001)-(2x1):H, and each has one
+                        hydrogen. The tool brings such a pair as whole acetylene
+    tilt                how far the tool leans over the block, degrees
     md=1                run it: down, rest, up. Without it, only relax the start
     lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
     speed, dwell        of the tool, Å/ps and ps
@@ -69,10 +73,15 @@ chain = sites[(layer == 1) & (np.abs(sites[:, 1] - 3 * A / 8) < A / 6)]
 chain = chain[np.argsort(chain[:, 0])]
 assert np.allclose(np.linalg.norm(np.diff(chain, axis=0), axis=1), BOND), "neighbours in the row are bonded"
 start = int(np.argmin(np.abs(chain[:, 0])))
-pair_sites = lambda m: chain[start + 2 * m : start + 2 * m + 2]
+side = "side" in key
+# At a side, a pair takes every second atom of the row: those that stand on the row further in.
+pair_sites = lambda m: chain[start + 4 * m : start + 4 * m + 3 : 2] if side else chain[start + 2 * m : start + 2 * m + 2]
 centre = pair_sites(0).mean(axis=0)
 walls = {0: [], 1: [A], 2: [A, -A], -1: [-A]}[int(num("wall", 0))]
 brink = "brink" in key
+# At a brink, no layer goes further out than the row to be built; at a side, no further than the pair.
+limit = 0.05 * A if side else 0.2 * A if brink else np.inf
+beyond = sites[:, 1] - centre[1] > limit
 
 units, layers = num("units", 4), int(num("layers", 3))
 half = units * STEP / 2
@@ -84,17 +93,27 @@ for k in range(layers):
     y = np.abs(sites[:, 1] - centre[1])
     along = sites[:, 0] - centre[0]
     ends = min(half, (num("edge", units) + 0.55) * STEP)
-    # At a brink, no layer goes further out than the row to be built.
-    beyond = sites[:, 1] - centre[1] > (0.2 * A if brink else np.inf)
     inside |= (layer == -k) & (along > -half) & (along < ends) & (y < (1.70 - 0.5 * k) * A) & ~beyond
 touching = lambda: close(sites, sites[inside], BOND + 0.1).sum(1) - inside
 while (loose := inside & (touching() < 2)).any():  # nothing may hang by one bond
     inside &= ~loose
-shared = ~inside & (layer <= 0) & (touching() > 1)
+shared = ~inside & (layer <= 0) & (touching() > 1) & ~(side & beyond)
 assert not shared.any(), f"{shared.sum()} missing atoms touch two others"
 body = sites[inside]
 atoms, x, role = ["C"] * len(body), list(body), ["held" if z < (1.5 - layers) * RISE else "free" for z in body[:, 2]]
 bonds = close(body, body, BOND + 0.1).sum(1) - 1
+
+
+def closed(p):
+    """Where an outermost atom goes when it bonds to its neighbour in the row, and where its hydrogen is."""
+    n = round((p[0] - centre[0]) / STEP - 0.5)
+    middle = centre[0] + 2 * STEP * ((n + 1) // 2)
+    way = np.sign(p[0] - middle)
+    q = np.array([middle + 0.81 * way, p[1], p[2]])
+    return q, q + [0.42 * way, 1.02, 0]
+
+
+outermost = [i for i, p in enumerate(body) if side and abs(p[1] - centre[1]) < 0.1]
 
 # What stands on the surface: pairs laid before, and finished rows, as far as there is diamond under them.
 laid = [int(m) for m in key["laid"].split(",")] if key.get("laid") else []
@@ -105,7 +124,11 @@ taken = lambda q: len(standing) > 0 and close(standing, q[None], 0.1).any()
 # Hydrogen closes all bonds that were cut. On the surface, only a covered face has it, except under what stands there and
 # under the pair to come.
 goal = close(body, pair_sites(int(num("at", 0))), BOND + 0.1).any(1)
-for p, n, is_goal in zip(body, bonds, goal):
+for i, (p, n, is_goal) in enumerate(zip(body, bonds, goal)):
+    if i in outermost:
+        x[i], cap = closed(p)
+        atoms.append("H"), x.append(cap), role.append(role[i])
+        continue
     for q in sites[(~inside) & close(sites, p[None], BOND + 0.1)[:, 0]]:
         up = q[2] > p[2] + 0.1 and p[2] > -0.1
         if up and (taken(q) or is_goal or (n > 2 and "cover" not in key)):
@@ -122,6 +145,9 @@ if "cover" not in key and sum(NUMBER[a] for a in atoms) % 2:
     far = max(open_ones, key=lambda p: np.linalg.norm(p[:2] - centre[:2]))
     atoms.append("H"), x.append(far + (above(far) - far) * CAP["C"] / BOND), role.append("free")
 for p in standing:
+    if side and abs(p[1] - centre[1]) < 0.1:
+        p, cap = closed(p)
+        atoms.append("H"), x.append(cap), role.append("free")
     atoms.append("C"), x.append(p), role.append("free")
 for row in rows:
     for end, inner in ((row[0], row[1]), (row[-1], row[-2])):
@@ -155,7 +181,9 @@ def from_ridge(text):
             break
         chosen |= more
     above = lambda p: p - tip[hold].mean(axis=0) + [0, 0, 1.95]
-    whole = [("C", np.array([side, 0, 0]), "free") for side in (-0.65, 0.65)]
+    whole = [("C", np.array([way * 0.65, 0, 0]), "free") for way in (-1, 1)]
+    if side:
+        whole += [("H", np.array([way * 1.2, 0, -0.93]), "free") for way in (-1, 1)]
     order = sorted(chosen, key=lambda i: (i not in hold, tip[i][0]))
     top = max(tip[i][2] for i in chosen)
     for i in order:
@@ -174,11 +202,14 @@ text = open(tip_file).read()
 along = np.subtract(*pair_sites(int(num("at", 0)))[::-1])
 angle = np.arctan2(along[1], along[0]) + np.radians(num("turn", 0.0))
 spin = np.array([[np.cos(angle), -np.sin(angle), 0], [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
+lean = np.radians(num("tilt", 0.0))
+spin = np.array([[1, 0, 0], [0, np.cos(lean), -np.sin(lean)], [0, np.sin(lean), np.cos(lean)]]) @ spin
 target = pair_sites(int(num("at", 0))).mean(axis=0) + [num("dx", 0), num("dy", 0), 0]
 clear = num("clear", 3.0)
 lowest = num("lowest", 0.6)
 lift = target + [0, 0, lowest + clear]
 pair = [surface, surface + 1]
+brought = surface + (4 if side else 2)
 germanium = []
 for name, place, part in from_ridge(text) if "FRAME" in text else ready_made(text):
     if name == "Ge":
@@ -189,8 +220,8 @@ x, role = np.array(x), np.array(role)
 if "load" in key:  # what an earlier run left, without the tool
     lines = open(key["load"]).read().splitlines()[-len(atoms):]
     assert [line.split()[0] for line in lines] == atoms, "another surface"
-    x = np.array([[float(v) for v in line.split()[1:]] for line in lines])[: surface + 2]
-    atoms, role, germanium = atoms[: surface + 2], role[: surface + 2], []
+    x = np.array([[float(v) for v in line.split()[1:]] for line in lines])[:brought]
+    atoms, role, germanium = atoms[:brought], role[:brought], []
 if "from" in key:
     path, frame = key["from"].rsplit(":", 1)
     lines = open(path).read().splitlines()[int(frame) * (len(atoms) + 2) + 2 :][: len(atoms)]
@@ -263,7 +294,7 @@ def note(tag, x, **more):
 
 # At a brink, one end of the pair has nothing below it.
 below = [np.flatnonzero(close(body, p[None], BOND + 0.1)[:, 0]) for p in pair_sites(int(num("at", 0)))]
-assert sorted(map(len, below)) == ([0, 1] if brink else [1, 1]), f"each end has a place of its own: {below}"
+assert sorted(map(len, below)) == ([0, 1] if brink and not side else [1, 1]), f"each end has a place of its own: {below}"
 places = [int(b[0]) if len(b) else None for b in below]
 print("the pair belongs on", places, flush=True)
 begin = time.time()

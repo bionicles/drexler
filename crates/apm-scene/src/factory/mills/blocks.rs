@@ -51,14 +51,12 @@ impl Progress {
     fn new(layer: &Layer, wanted: usize, x: f32) -> Self {
         let section = ((FIRST - PITCH - x) / SECTION).ceil().max(0.0) as usize;
         let Some(sections) = (wanted + CROWN).checked_sub(1 + section) else { return Self::default() };
-        let x = x + SECTION * section as f32 + shift_in(section).x;
+        let x = x + SECTION * section as f32;
         let todo = &layer.pass(section).steps;
-        // Drums that the whole tile has passed. It may be under the next one.
-        let passed = ((x - FIRST) / GAP + 1.0).floor().max(0.0) as usize;
-        let steps = match todo.get(passed) {
-            Some(next) if x + next.at.x >= drum(passed) => passed + 1,
-            _ => passed,
-        };
+        // All drums before this one have done their work. It and the next may have, too.
+        let near = (((x - FIRST) / GAP).floor().max(0.0) as usize).min(todo.len());
+        let is_done = |(step, at): &(usize, &Step)| x + at.at.x >= drum(*step);
+        let steps = near + todo.iter().enumerate().skip(near).take(2).take_while(is_done).count();
         if steps < todo.len() { Self { sections, steps } } else { Self { sections: sections + 1, steps: 0 } }
     }
     /// Finished layers, of those that are wanted.
@@ -142,14 +140,13 @@ impl<'w> Painter<'w> {
     pub(super) fn tiles(&mut self, mill: &Mill) {
         let layer = &self.kits.layer;
         let blocks = std::mem::take(&mut self.on_belt);
-        let missing = LAYERS - mill.layers.min(LAYERS);
         for block in &blocks {
             let started = block.tiles.iter().enumerate().filter_map(|(tile, progress)| {
                 let section = (mill.layers + CROWN).checked_sub(1 + progress.sections)?;
                 let atoms = layer.pass(section).after(progress.steps)?;
-                Some((block.x + corner(tile), shift(progress.layers(mill.layers) + missing), atoms))
+                Some((block.x + corner(tile), atoms))
             });
-            for (x, shift, atoms) in started {
+            for (x, atoms) in started {
                 if self.sharpness(mill, Vec3::new(x, SURFACE, HALF.y)) < TILES_FROM {
                     continue;
                 }
@@ -157,15 +154,13 @@ impl<'w> Painter<'w> {
                 // Where recorded atoms are at work, they take the place of some of these.
                 let recorded = |place: Vec2| {
                     let is_there = |(at, _): &&(Vec2, AtomsId)| {
-                        let within = (*at - place - shift) / Vec2::new(PITCH, ROW);
+                        let within = (*at - place) / Vec2::new(PITCH, ROW);
                         within.min_element() >= 0.0 && within.max_element() < 1.0
                     };
                     self.recorded.iter().find(is_there).map(|(_, rest)| *rest)
                 };
-                let pose = |place: Vec2| {
-                    let corner = place + shift;
-                    (block.number, Affine3A::from_translation(Vec3::new(corner.x, SURFACE, corner.y)))
-                };
+                let pose =
+                    |place: Vec2| (block.number, Affine3A::from_translation(Vec3::new(place.x, SURFACE, place.y)));
                 let (rest, whole): (Vec<_>, Vec<_>) =
                     places.map(|place| (recorded(place), pose(place))).partition(|(rest, _)| rest.is_some());
                 let whole: Vec<_> = whole.into_iter().map(|(_, pose)| pose).collect();
@@ -267,6 +262,12 @@ impl OnBelt {
 mod tests {
     use super::*;
 
+    /// The patterns on the sides of a block begin where its layers are.
+    #[test]
+    fn sides_and_layers_agree() {
+        assert!((RIM - SUNK - apm_geom::facet::LOWEST).abs() < 1e-6);
+    }
+
     /// Where hydrogen is given, no layer is missing any more.
     fn missing(section: usize) -> usize {
         (section + 1).saturating_sub(CROWN)
@@ -314,8 +315,7 @@ mod tests {
         let layer = Layer::planned();
         for section in [0usize, 1, 2, 3, 30] {
             for (index, step) in layer.pass(section).steps.iter().enumerate().step_by(7) {
-                let offset = step.at.x + shift_in(section).x;
-                let corner = drum(index) - SECTION * section as f32 - offset;
+                let corner = drum(index) - SECTION * section as f32 - step.at.x;
                 let around = [-0.05, 0.05].map(|x| Progress::new(&layer, LAYERS, corner + x));
                 assert_eq!(around[0], Progress { sections: LAYERS + CROWN - 1 - section, steps: index });
                 assert_ne!(around[0], around[1]);

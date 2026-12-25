@@ -12,21 +12,23 @@
 //! A tile is the piece of a block's top that belongs to one tool of a drum: six rows, one behind the other along the belt,
 //! of six pairs each. Lengths are nanometres. Places are measured from the corner of a tile that is furthest back, along
 //! the belt and across it, and upwards from the middles of the carbon atoms at the surface.
+//!
+//! The rows of one layer lie over the grooves of the one below, and their zigzag begins on the other foot. So every other
+//! layer is the mirror image of the one that was simulated, and all rows end where the block does.
 
-use std::{error::Error, sync::LazyLock};
+use std::error::Error;
 
 use apm_geom::{
     Paint,
     crystal::{Atom, CH_BOND, DIAMOND},
-    facet::Facet,
-    mill::{LAYER, PITCH, ROW},
+    mill::{LAYER, LAYERS, PITCH, ROW},
 };
 use apm_md::{
     build::ridges::{PAIRS, ROWS, edges, site},
     scenario::ridges::{About, atoms_of, order},
     traj::Trajectory,
 };
-use glam::{DVec3, Vec2, Vec3};
+use glam::{DVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -74,24 +76,64 @@ pub const CROWN: usize = 2;
 /// Everything that happens to a tile.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Layer {
-    /// What adds a layer.
-    laying: Pass,
-    /// The atoms of the new layer after so many of its steps.
+    /// What adds a layer, for each [`Hand`].
+    laying: [Pass; 2],
+    /// The atoms of the new layer after so many of its steps, as filmed.
     grown: Vec<Vec<Vec3>>,
     /// What closes the top.
     crowning: [Pass; CROWN],
+}
+
+/// Which way round a layer is, seen from above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Hand {
+    /// As it was simulated: its first row is over the edge of the tile.
+    AsFilmed,
+    /// As in a mirror that stands across the belt: all rows are half a row further on.
+    Mirrored,
+}
+
+impl Hand {
+    /// Both, in the order in which things for each are kept.
+    pub const BOTH: [Self; 2] = [Self::AsFilmed, Self::Mirrored];
+
+    /// That of what goes on top of so many layers. The last one is as filmed.
+    pub fn on(layers: usize) -> Self {
+        Self::BOTH[(layers + LAYERS + 1) % 2]
+    }
+
+    /// Where something on a tile is that is `at` this place in the simulation.
+    pub fn turn(self, at: Vec3) -> Vec3 {
+        match self {
+            Self::AsFilmed => at,
+            Self::Mirrored => Vec3::new(PITCH - 0.5 * DIAMOND - at.x, at.y, at.z),
+        }
+    }
+
+    /// The same for something seen from the middle of a pair.
+    pub fn turn_around(self, at: Vec3) -> Vec3 {
+        match self {
+            Self::AsFilmed => at,
+            Self::Mirrored => at.with_x(-at.x),
+        }
+    }
+}
+
+/// How many layers there are when a section of a mill begins, if all are wanted. Sections are counted from the hatch.
+pub fn layers_below(section: usize) -> usize {
+    (LAYERS + CROWN - 1 - section).min(LAYERS)
 }
 
 impl Layer {
     pub(crate) fn build(assets: &mut Assets, grown: &Grown) -> Self {
         let Plan { laying, crowning } = Plan::of(grown);
         let places = |state: &Vec<Atom>| state.iter().map(|atom| atom.position.into()).collect();
-        let grown = laying.1.iter().map(places).collect();
+        let grown = laying[0].1.iter().map(places).collect();
         let mut pass = |(steps, states): (Vec<Step>, Vec<Vec<Atom>>)| {
             let group = |state: Vec<Atom>| (!state.is_empty()).then(|| assets.atoms(state));
             Pass { steps, states: states.into_iter().map(group).collect() }
         };
-        Self { laying: pass(laying), grown, crowning: crowning.map(pass) }
+        Self { laying: laying.map(&mut pass), grown, crowning: crowning.map(pass) }
     }
 
     /// The same without the atoms, for tests.
@@ -99,20 +141,16 @@ impl Layer {
     pub(crate) fn planned() -> Self {
         let Plan { laying, crowning } = tests::plan();
         let pass = |(steps, states): (Vec<Step>, Vec<Vec<Atom>>)| Pass { steps, states: vec![None; states.len()] };
-        Self { laying: pass(laying), grown: vec![], crowning: crowning.map(pass) }
+        Self { laying: laying.map(pass), grown: vec![], crowning: crowning.map(pass) }
     }
 
     /// What a section of a mill does, counted from its hatch: the last ones give hydrogen, and all before them lay carbon.
     pub fn pass(&self, section: usize) -> &Pass {
-        CROWN.checked_sub(1 + section).map_or(&self.laying, |round| &self.crowning[round])
+        let laying = &self.laying[Hand::on(layers_below(section)) as usize];
+        CROWN.checked_sub(1 + section).map_or(laying, |round| &self.crowning[round])
     }
 
-    /// What adds a layer.
-    pub fn laying(&self) -> &Pass {
-        &self.laying
-    }
-
-    /// Where the atoms of the new layer are after so many steps.
+    /// Where the atoms of the new layer are after so many steps, as filmed.
     pub fn grown(&self, steps: usize) -> &[Vec3] {
         &self.grown[steps]
     }
@@ -125,34 +163,13 @@ pub fn is_filmed(step: usize) -> bool {
     along % 2 == 1 && along + 1 < PAIRS && (1..ROWS - 1).contains(&row)
 }
 
-/// How far every layer is shifted against the one below, along the belt and across it: its rows lie over the grooves, and
-/// their zigzag begins on the other foot. After two, they repeat.
-pub fn shift(layers: usize) -> Vec2 {
-    (layers % 2) as f32 * 0.5 * Vec2::new(DIAMOND, 0.5f32.sqrt() * DIAMOND)
-}
-
-/// From the axes of the simulations to a tile's corner, nm. Every tile looks the same, so this takes the nearest place in it.
-fn on_tile(at: Vec3) -> Vec3 {
-    Vec3::new(at.x.rem_euclid(PITCH), at.y, at.z.rem_euclid(ROW))
-}
-
-/// Where the first atom of the simulated surface is on a tile: at one of the pattern that blocks are drawn with whose
-/// neighbours in the row are further on along the belt.
-static BEGINNING: LazyLock<Vec3> = LazyLock::new(|| {
-    let facet = Facet::new(1);
-    let top: Vec<Vec2> = (facet.atoms.iter().filter(|atom| !atom.hydrogen && atom.depth < 0.1))
-        .map(|atom| Vec2::new(atom.at.y, atom.at.x))
-        .collect();
-    let back = |from: Vec2, to: Vec2| (from.x - to.x).rem_euclid(DIAMOND);
-    let first = if back(top[0], top[1]) < 0.5 * DIAMOND { top[1] } else { top[0] };
-    Vec3::new(first.x, 0.0, first.y)
-});
-
-/// Where atom `n` of the new layer (1) or of the surface below it (0) belongs.
+/// Where atom `n` of the new layer (1) or of the surface below it (0) belongs on a tile, as filmed. Rows are cut between two
+/// atoms, and the first new one lies over the edge.
 fn place(layer: i32, n: usize) -> Vec3 {
     // The simulated diamond is a little smaller than ours.
     let scale = 10.0 * PITCH / edges().y as f32;
-    *BEGINNING + scale * upright((site(layer, n) - site(0, 0)).as_vec3().to_array())
+    let first = Vec3::new(-0.5, 0.0, 0.25 * 0.5f32.sqrt()) * DIAMOND;
+    first + scale * upright(site(layer, n).as_vec3().to_array())
 }
 
 /// The simulated growth of a layer on a surface that repeats after one tile, with a frame for every state.
@@ -178,7 +195,7 @@ impl Grown {
             let away = Vec3::from(frame[n]).as_dvec3() - site(1, n);
             // It may be recorded on the other side of the cell.
             let moved = away - DVec3::select(edges.is_finite_mask(), edges * (away / edges).round(), DVec3::ZERO);
-            Atom::new(on_tile(place(1, n)) + upright(moved.as_vec3().to_array()), Paint::Block)
+            Atom::new(place(1, n) + upright(moved.as_vec3().to_array()), Paint::Block)
         };
         self.atoms(pairs).map(atom).collect()
     }
@@ -194,8 +211,16 @@ type Course = (Vec<Step>, Vec<Vec<Atom>>);
 
 /// Everything that happens to a tile, with the atoms.
 struct Plan {
-    laying: Course,
+    laying: [Course; 2],
     crowning: [Course; CROWN],
+}
+
+/// The same for the other hand.
+fn turned((steps, states): Course, hand: Hand) -> Course {
+    let step = |step: Step| Step { at: hand.turn(step.at), ..step };
+    let atom = |atom: Atom| Atom { position: hand.turn(atom.position.into()).into(), ..atom };
+    let state = |state: Vec<Atom>| state.into_iter().map(atom).collect();
+    (steps.into_iter().map(step).collect(), states.into_iter().map(state).collect())
 }
 
 impl Plan {
@@ -205,13 +230,13 @@ impl Plan {
         let lay = |pair: usize| {
             let [a, b] = atoms_of(grown.about.pairs[pair].place).map(|n| place(1, n));
             let middle = 0.5 * (a + b);
-            Step { deed: Deed::Lay, at: on_tile(middle).with_y(LAYER) }
+            Step { deed: Deed::Lay, at: middle.with_y(LAYER) }
         };
-        // Hydrogen goes where the next layer would.
+        // On top of the last layer, which is as filmed, hydrogen goes where the next one would.
         let hydrogen = |n: usize| {
-            let from = place(0, n);
-            let up = nearest(from, (0..2 * pairs).map(|m| place(1, m)));
-            on_tile(from + up.normalize() * CH_BOND)
+            let from = place(1, n);
+            let up = nearest(from, (0..2 * pairs).map(|m| place(2, m)));
+            from + up.normalize() * CH_BOND - Vec3::Y * LAYER
         };
         let give = |foot: usize| {
             let places: Vec<Vec3> = (0..pairs).map(|pair| hydrogen(2 * pair + foot)).collect();
@@ -224,10 +249,9 @@ impl Plan {
             let states = (0..=pairs).map(atoms).collect();
             (places.iter().map(|at| Step { deed: Deed::Give, at: *at }).collect(), states)
         };
-        Self {
-            laying: ((0..pairs).map(lay).collect(), (0..=pairs).map(|pairs| grown.state(pairs)).collect()),
-            crowning: std::array::from_fn(give),
-        }
+        let laying: Course =
+            ((0..pairs).map(lay).collect(), (0..=pairs).map(|pairs| grown.state(pairs)).collect());
+        Self { laying: Hand::BOTH.map(|hand| turned(laying.clone(), hand)), crowning: std::array::from_fn(give) }
     }
 }
 
@@ -251,7 +275,13 @@ pub(crate) fn off_lattice(at: Vec3, step: usize) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use apm_geom::mill::STEPS;
+    use std::sync::LazyLock;
+
+    use apm_geom::{
+        facet::{Facet, LOWEST},
+        mill::STEPS,
+    };
+    use glam::Vec2;
 
     use super::*;
 
@@ -265,10 +295,11 @@ mod tests {
         Plan::of(&GROWN)
     }
 
-    /// Distance to the nearest atom of the pattern that blocks are drawn with, shifted by so much, along the belt and across it.
-    fn off(at: Vec3, shift: Vec2, hydrogen: bool) -> f32 {
+    /// Distance to the nearest atom of the pattern that blocks with so many layers are drawn with (`top_of` in `grain.wgsl`).
+    fn off(at: Vec3, layers: usize, hydrogen: bool) -> f32 {
         let facet = Facet::new(1);
         let cell = Vec2::new(facet.cell.y, facet.cell.x);
+        let shift = (layers % 2) as f32 * 0.5 * cell;
         let top = facet.atoms.iter().filter(|atom| atom.hydrogen == hydrogen && atom.depth < 0.1);
         top.map(|atom| {
             let away = Vec2::new(at.x, at.z) - Vec2::new(atom.at.y, atom.at.x) - shift;
@@ -277,10 +308,13 @@ mod tests {
         .fold(f32::MAX, f32::min)
     }
 
+    /// Numbers of layers on top of which something goes one way round, and the other.
+    const BELOW: [usize; 2] = [LAYERS - 1, LAYERS - 2];
+
     #[test]
     fn a_layer_takes_as_many_steps_as_there_are_drums() {
         let Plan { laying, crowning } = plan();
-        for (steps, states) in [&laying].into_iter().chain(&crowning) {
+        for (steps, states) in laying.iter().chain(&crowning) {
             assert_eq!([steps.len(), states.len()], [STEPS, STEPS + 1]);
         }
     }
@@ -289,7 +323,7 @@ mod tests {
     #[test]
     fn a_step_changes_only_what_its_tool_does() {
         let Plan { laying, crowning } = plan();
-        for (steps, states) in [&laying].into_iter().chain(&crowning) {
+        for (steps, states) in laying.iter().chain(&crowning) {
             for (step, pair) in steps.iter().zip(states.windows(2)) {
                 let brought = if step.deed == Deed::Lay { 2 } else { 1 };
                 assert_eq!(pair[1].len() - pair[0].len(), brought, "{step:?}");
@@ -299,28 +333,85 @@ mod tests {
 
     /// The simulated crystal lies just like the one that blocks are drawn with, and goes on where it ends.
     #[test]
-    fn a_finished_layer_looks_like_the_one_below_shifted() {
-        let Plan { laying: (_, states), .. } = plan();
-        let last = states.last().expect("there are steps");
-        assert_eq!(last.len(), 2 * STEPS);
-        for atom in last {
-            let at = Vec3::from(atom.position);
-            assert!(off(at, shift(1), false) < 0.02, "{at}: {}", off(at, shift(1), false));
-            assert!(off(at, Vec2::ZERO, false) > 0.05, "{at} is right above one of the layer below");
-            assert!((at.y - LAYER).abs() < 0.025, "{at}");
+    fn a_finished_layer_looks_like_the_top_of_a_block_with_one_more() {
+        let Plan { laying, .. } = plan();
+        for below in BELOW {
+            let last = laying[Hand::on(below) as usize].1.last().expect("there are steps");
+            assert_eq!(last.len(), 2 * STEPS);
+            for atom in last {
+                let at = Vec3::from(atom.position);
+                assert!(off(at, below + 1, false) < 0.02, "{at}: {}", off(at, below + 1, false));
+                assert!(off(at, below, false) > 0.05, "{at} is right above one of the layer below");
+                assert!((at.y - LAYER).abs() < 0.025, "{at}");
+            }
+            let area = Facet::new(1).cell.element_product();
+            assert!((PITCH * ROW - 0.5 * last.len() as f32 * area).abs() < 1e-3);
         }
-        let area = Facet::new(1).cell.element_product();
-        assert!((PITCH * ROW - 0.5 * last.len() as f32 * area).abs() < 1e-3);
     }
 
     /// Every bond of the new layer is as long as in diamond, also those to the surface that blocks are drawn with.
     #[test]
     fn new_atoms_are_bonded_to_the_surface() {
         const BOND: f32 = 0.1545;
-        for n in 0..2 * STEPS {
-            let down = nearest(place(1, n), (0..2 * STEPS).map(|m| place(0, m)));
-            assert!((down.length() - BOND).abs() < 1e-3, "{n}: {down}");
-            assert!(off(place(0, n), Vec2::ZERO, false) < 1e-3, "{n}");
+        for below in BELOW {
+            let place = |layer: i32, n: usize| Hand::on(below).turn(place(layer, n));
+            for n in 0..2 * STEPS {
+                let down = nearest(place(1, n), (0..2 * STEPS).map(|m| place(0, m)));
+                assert!((down.length() - BOND).abs() < 1e-3, "{n}: {down}");
+                assert!(off(place(0, n), below, false) < 1e-3, "{n}: {}", off(place(0, n), below, false));
+            }
+        }
+    }
+
+    /// All rows of all layers are cut in the same two places across the belt, and what is over the edge along the belt at one
+    /// end of a block is missing at the other.
+    #[test]
+    fn rows_end_where_the_block_does() {
+        for hand in Hand::BOTH {
+            let atoms: Vec<Vec3> = (0..2 * STEPS).map(|n| hand.turn(place(1, n))).collect();
+            let [low, high] = [f32::min, f32::max].map(|most| atoms.iter().map(|at| at.z).reduce(most).unwrap());
+            assert!(low > 0.0 && (low - (ROW - high)).abs() < 1e-4, "{low} {high}");
+            let middle = atoms.iter().map(|at| at.x).sum::<f32>() / atoms.len() as f32;
+            let [first, over] = [middle - 2.5 * DIAMOND, middle - 0.5 * PITCH];
+            match hand {
+                Hand::AsFilmed => {
+                    assert!(first.abs() < 1e-4 && (over + 0.5 * DIAMOND).abs() < 1e-4, "{first} {over}")
+                }
+                Hand::Mirrored => {
+                    assert!((first - 0.5 * DIAMOND).abs() < 1e-4 && over.abs() < 1e-4, "{first} {over}")
+                }
+            }
+        }
+    }
+
+    /// The sides that blocks are drawn with go on where their layers end: in front, where one looks at the ends of all rows, and
+    /// at the end of the block, where every other layer has half a row.
+    #[test]
+    fn layers_go_on_at_the_sides() {
+        let is_drawn = |normal: usize, depth: [f32; 2], at: Vec2, near: f32| {
+            let Facet { cell, atoms } = Facet::new(normal);
+            let of_carbon =
+                atoms.iter().filter(|atom| !atom.hydrogen && (depth[0]..depth[1]).contains(&atom.depth));
+            of_carbon.map(|atom| at - atom.at).any(|away| (away - cell * (away / cell).round()).length() < near)
+        };
+        for below in BELOW {
+            let height = (below + 1) as f32 * LAYER + LOWEST;
+            let atoms = (0..2 * STEPS).map(|n| Hand::on(below).turn(place(1, n)));
+            for at in atoms {
+                // Seen from the corner where patterns begin.
+                let [x, z] = [at.x - PITCH, at.z - ROW];
+                if z > -0.25 * DIAMOND {
+                    assert!(is_drawn(2, [0.0, 0.1], Vec2::new(x, height), 2e-3), "{below}: {at} in front");
+                }
+                if Hand::on(below) == Hand::Mirrored && x > -0.4 * DIAMOND {
+                    assert!(is_drawn(0, [0.15, 0.25], Vec2::new(height, z), 2e-3), "{below}: {at} at the end");
+                }
+            }
+            // The half row at the end, over the edge of the next tile. Its atoms have moved towards each other.
+            let half = (0..2 * STEPS).map(|n| place(1, n)).filter(|at| (-0.2 * DIAMOND..0.0).contains(&at.x));
+            for at in half.filter(|_| Hand::on(below) == Hand::AsFilmed) {
+                assert!(is_drawn(0, [0.0, 0.15], Vec2::new(height, at.z), 0.05), "{below}: {at} in the half row");
+            }
         }
     }
 
@@ -332,7 +423,7 @@ mod tests {
         assert_eq!(last.len(), 2 * STEPS);
         for atom in &last {
             let at = Vec3::from(atom.position);
-            assert!(off(at, Vec2::ZERO, true) < 2e-3, "{at}: {}", off(at, Vec2::ZERO, true));
+            assert!(off(at, LAYERS, true) < 2e-3, "{at}: {}", off(at, LAYERS, true));
         }
         for (n, a) in last.iter().enumerate() {
             let others = last.iter().enumerate().filter(|(m, _)| *m != n).map(|(_, b)| Vec3::from(b.position));
@@ -343,9 +434,10 @@ mod tests {
     #[test]
     fn steps_are_on_their_tile() {
         let Plan { laying, crowning } = plan();
-        for step in laying.0.iter().chain(crowning.iter().flat_map(|course| &course.0)) {
+        for step in laying.iter().chain(&crowning).flat_map(|course| &course.0) {
             let at = step.at;
-            assert!((0.0..PITCH).contains(&at.x) && (0.0..ROW).contains(&at.z), "{at}");
+            // The first row may lie over the edge.
+            assert!((-0.5 * DIAMOND..PITCH).contains(&at.x) && (0.0..ROW).contains(&at.z), "{at}");
             assert!((0.0..LAYER + 0.01).contains(&at.y), "{at}");
         }
     }

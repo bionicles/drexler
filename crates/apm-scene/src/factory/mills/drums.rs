@@ -32,10 +32,9 @@ struct Drum<'a> {
 }
 
 impl<'a> Drum<'a> {
-    /// One on a surface that is shifted by so much.
-    fn new(index: usize, step: &'a Step, shift: Vec2) -> Self {
+    fn new(index: usize, step: &'a Step) -> Self {
         let high = SURFACE + step.at.y + ABOVE + DRUM;
-        Self { index, step, axis: Vec3::new(drum(index), high, step.at.z + shift.y - 0.5 * ROW) }
+        Self { index, step, axis: Vec3::new(drum(index), high, step.at.z - 0.5 * ROW) }
     }
     fn number(&self) -> u32 {
         10 * self.index as u32
@@ -57,7 +56,7 @@ impl Painter<'_> {
         // As far as from one drum to the next, and what stands beside it.
         let range = [low - 1.5 * GAP, high + 1.5 * GAP].map(|x| ((x - FIRST) / GAP).max(0.0) as usize);
         for (index, step) in pass.steps.iter().enumerate().take(range[1]).skip(range[0]) {
-            let drum = Drum::new(index, step, mill.shift());
+            let drum = Drum::new(index, step);
             self.bearing(mill, &drum, drum.axis);
             match step.deed {
                 Deed::Lay => self.carbon(mill, &drum),
@@ -71,7 +70,7 @@ impl Painter<'_> {
     fn carbon(&mut self, mill: &Mill, drum: &Drum) {
         let kit = self.kits.mill;
         let Vec3 { x, z, .. } = drum.axis;
-        self.drum(mill, drum, kit.tools.pair, CARRIED);
+        self.drum(mill, drum, kit.tools.pair[mill.hand() as usize], CARRIED);
         // The roller turns against the drum below it, pocket on tool: half a beat after another tool met the block.
         let axis = Vec3::new(x, ROLLERS, z);
         let roll = -0.5 * PI + 0.5 * STEP - mill.turned(drum.step, x);
@@ -256,11 +255,11 @@ impl Painter<'_> {
         let atoms = recording.atoms[copy];
         let share = recorded * (1.0 - ramp(0.6 * recording.height(), recording.height(), rise));
         let instead = (site.inverse() * row * pose, share);
-        self.out.atom_updates.push((atoms, recording.atoms_at(moment, paint, Some(instead))));
+        self.out.atom_updates.push((atoms, recording.atoms_at(moment, paint, mill.hand(), Some(instead))));
         // The other atoms of the unfinished layer there. Those that are not to be seen are deep in the block.
-        let grown = kits.layer.grown(drum.index).iter();
-        let others = grown.filter(|at| !is_in_patch((**at - drum.step.at).with_y(0.0)));
-        let mut others: Vec<Atom> = others.map(|at| Atom::new(*at, Paint::Block)).collect();
+        let grown = kits.layer.grown(drum.index).iter().map(|at| mill.hand().turn(*at));
+        let others = grown.filter(|at| !is_in_patch((*at - drum.step.at).with_y(0.0)));
+        let mut others: Vec<Atom> = others.map(|at| Atom::new(at, Paint::Block)).collect();
         others.resize(2 * STEPS, Atom::new(Vec3::NEG_Y, Paint::Block));
         self.out.atom_updates.push((recording.tiles[copy], others));
         self.recorded.push((on_belt, recording.tiles[copy]));
@@ -270,8 +269,14 @@ impl Painter<'_> {
         // The recording trembles by itself.
         self.group(mill, atoms, [(1, site)], 0.0);
         // What holds the end of the tool goes where that has been driven.
-        let holder = Affine3A::from_translation(share * recording.aside(moment)) * row * pose;
-        self.group(mill, kits.mill.tools.holder, [(count.rem_euclid(97) as u32, holder)], SOLID);
+        let holder =
+            Affine3A::from_translation(share * mill.hand().turn_around(recording.aside(moment))) * row * pose;
+        self.group(
+            mill,
+            kits.mill.tools.holder[mill.hand() as usize],
+            [(count.rem_euclid(97) as u32, holder)],
+            SOLID,
+        );
         true
     }
 }
@@ -286,7 +291,7 @@ mod tests {
         let layer = Layer::planned();
         for step in &layer.pass(0).steps {
             assert_eq!(step.deed, Deed::Give);
-            let drum = Drum::new(0, step, Vec2::ZERO).axis.with_x(0.0).with_z(0.0);
+            let drum = Drum::new(0, step).axis.with_x(0.0).with_z(0.0);
             let axis = drum + beside();
             assert!(axis.y - DRUM > WORK + 0.2, "{} nm above the block", axis.y - DRUM - WORK);
             let below = DUCT[0] - DUCT[1] - axis.y - DRUM;
@@ -304,12 +309,11 @@ mod tests {
     fn tools_reach_the_atoms_that_are_their_job() {
         let layer = Layer::planned();
         for section in 0..CROWN + 2 {
-            let shift = shift_in(section);
             for (index, step) in layer.pass(section).steps.iter().enumerate() {
-                let drum = Drum::new(index, step, shift);
+                let drum = Drum::new(index, step);
                 for (row, z) in rows().enumerate() {
                     let corner = row as f32 * ROW - 0.5 * ROWS as f32 * ROW;
-                    assert!((drum.axis.z + z - corner - step.at.z - shift.y).abs() < 1e-4, "step {index}");
+                    assert!((drum.axis.z + z - corner - step.at.z).abs() < 1e-4, "step {index}");
                 }
                 assert!((drum.axis.y - DRUM - ABOVE - SURFACE - step.at.y).abs() < 1e-5, "step {index}");
             }
@@ -329,7 +333,7 @@ mod tests {
         /// Atoms have to be further out than the rim by at least this share.
         const CLEAR: f32 = 0.015;
         let layer = Layer::planned();
-        let at = |step: usize| layer.laying().steps[step].at.with_y(0.0);
+        let at = |step: usize| layer.pass(sights::LAYING).steps[step].at.with_y(0.0);
         let filmed: Vec<_> = (0..STEPS).filter(|step| layer::is_filmed(*step)).collect();
         for step in &filmed {
             for other in 0..*step {

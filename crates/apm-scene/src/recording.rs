@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     ease::ramp,
     frame::{Assets, AtomsId},
+    layer::Hand,
     library::{capped, mirrored, pair_tool, upright},
     wearing::Wearing,
 };
@@ -178,15 +179,17 @@ impl Recording {
     /// The atoms at moment `t01` (0–1), nm, on a block of the given `paint`. The middle of the place where the pair belongs is
     /// above the origin, which is as high as the surface. A drawn tool, given by its pose, turns into the recorded one as the
     /// share that comes with it goes from 0 to 1.
-    pub fn atoms_at(&self, t01: f32, paint: Paint, instead: Option<(Affine3A, f32)>) -> Vec<Atom> {
+    pub fn atoms_at(&self, t01: f32, paint: Paint, hand: Hand, instead: Option<(Affine3A, f32)>) -> Vec<Atom> {
         let mut positions = Vec::with_capacity(self.run.atom_count());
         self.run.sample(t01, &mut positions);
         let carried = self.carried(t01);
         let atom = |&(index, kind): &(u32, Kind)| {
             let index = index as usize;
-            let recorded = mirrored(positions[index]);
+            let recorded = hand.turn_around(mirrored(positions[index]));
             let turned = |drawn: Vec3, of_tool: f32| match instead {
-                Some((pose, share)) => recorded.lerp(pose.transform_point3(drawn), (1.0 - share) * of_tool),
+                Some((pose, share)) => {
+                    recorded.lerp(pose.transform_point3(hand.turn_around(drawn)), (1.0 - share) * of_tool)
+                }
                 None => recorded,
             };
             match kind {
@@ -360,7 +363,7 @@ mod tests {
         let recording = recorded();
         let tool = Affine3A::from_translation(Vec3::Y);
         let heights = |t01: f32, share: f32| -> Vec<f32> {
-            let atoms = recording.atoms_at(t01, Paint::Block, Some((tool, share)));
+            let atoms = recording.atoms_at(t01, Paint::Block, Hand::AsFilmed, Some((tool, share)));
             let pair = atoms.iter().filter(|atom| atom.look[0] == Paint::Coral as u8);
             pair.map(|atom| atom.position[1]).collect()
         };
@@ -382,7 +385,7 @@ mod tests {
         let recording = recorded();
         let layer = crate::layer::Layer::planned();
         let step = (0..STEPS).find(|step| crate::layer::is_filmed(*step)).expect("one is like the recording");
-        let at = layer.laying().steps[step].at.with_y(0.0);
+        let at = layer.pass(crate::layer::CROWN).steps[step].at.with_y(0.0);
         let mut found = 0;
         for &(index, kind) in &recording.shown {
             if matches!(kind, Kind::Block) && recording.run.elements[index as usize] == Element::C {
