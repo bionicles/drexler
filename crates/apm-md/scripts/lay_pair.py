@@ -10,8 +10,10 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     units, layers       size of the cluster
     cover=1             hydrogen on the face too, except in the places in use
     at=m, laid=m,m      the pair to lay, and those already there
-    wall=1, wall=2      a finished row beside this one, or one on both sides
+    wall=1, wall=2      a finished row beside this one, or one on both sides; with -1, it is on the other side
     edge=n              the diamond ends n pairs after the one to lay: with 0, it is the last one of its row
+    brink=1             the row to be built is the outermost one of its layer, and of the two rows below that it stands on,
+                        the outer one is missing: it sticks out, like every second layer at the side of a block
     md=1                run it: down, rest, up. Without it, only relax the start
     lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
     speed, dwell        of the tool, Å/ps and ps
@@ -69,7 +71,8 @@ assert np.allclose(np.linalg.norm(np.diff(chain, axis=0), axis=1), BOND), "neigh
 start = int(np.argmin(np.abs(chain[:, 0])))
 pair_sites = lambda m: chain[start + 2 * m : start + 2 * m + 2]
 centre = pair_sites(0).mean(axis=0)
-walls = [A, -A][: int(num("wall", 0))]
+walls = {0: [], 1: [A], 2: [A, -A], -1: [-A]}[int(num("wall", 0))]
+brink = "brink" in key
 
 units, layers = num("units", 4), int(num("layers", 3))
 half = units * STEP / 2
@@ -81,7 +84,9 @@ for k in range(layers):
     y = np.abs(sites[:, 1] - centre[1])
     along = sites[:, 0] - centre[0]
     ends = min(half, (num("edge", units) + 0.55) * STEP)
-    inside |= (layer == -k) & (along > -half) & (along < ends) & (y < (1.70 - 0.5 * k) * A)
+    # At a brink, no layer goes further out than the row to be built.
+    beyond = sites[:, 1] - centre[1] > (0.2 * A if brink else np.inf)
+    inside |= (layer == -k) & (along > -half) & (along < ends) & (y < (1.70 - 0.5 * k) * A) & ~beyond
 touching = lambda: close(sites, sites[inside], BOND + 0.1).sum(1) - inside
 while (loose := inside & (touching() < 2)).any():  # nothing may hang by one bond
     inside &= ~loose
@@ -110,10 +115,12 @@ for p, n, is_goal in zip(body, bonds, goal):
         role.append("free" if up else "held")
 # An odd electron would sit somewhere on the face: close one place at the far rim.
 if "cover" not in key and sum(NUMBER[a] for a in atoms) % 2:
-    above = lambda p: next(q for q in sites[close(sites, p[None], BOND + 0.1)[:, 0]] if q[2] > 0.1)
+    above = lambda p: next(q for q in sites[close(sites, p[None], BOND + 0.1)[:, 0]] if q[2] > p[2] + 0.1)
     face = [i for i, n in enumerate(bonds) if abs(body[i][2]) < 0.1 and n > 2 and not goal[i] and not taken(above(body[i]))]
-    far = max(face, key=lambda i: np.linalg.norm(body[i][:2] - centre[:2]))
-    atoms.append("H"), x.append(body[far] + (above(body[far]) - body[far]) * CAP["C"] / BOND), role.append("free")
+    # Where all of the face is taken, on top of what stands there.
+    open_ones = [body[i] for i in face] or list(standing)
+    far = max(open_ones, key=lambda p: np.linalg.norm(p[:2] - centre[:2]))
+    atoms.append("H"), x.append(far + (above(far) - far) * CAP["C"] / BOND), role.append("free")
 for p in standing:
     atoms.append("C"), x.append(p), role.append("free")
 for row in rows:
@@ -254,8 +261,10 @@ def note(tag, x, **more):
     keep_frame(out, tag, x)
 
 
-places = [int(np.argmin(np.linalg.norm(body - p, axis=1))) for p in pair_sites(int(num("at", 0)))]
-assert places[0] != places[1], "each end has a place of its own"
+# At a brink, one end of the pair has nothing below it.
+below = [np.flatnonzero(close(body, p[None], BOND + 0.1)[:, 0]) for p in pair_sites(int(num("at", 0)))]
+assert sorted(map(len, below)) == ([0, 1] if brink else [1, 1]), f"each end has a place of its own: {below}"
+places = [int(b[0]) if len(b) else None for b in below]
 print("the pair belongs on", places, flush=True)
 begin = time.time()
 if "from" not in key:
