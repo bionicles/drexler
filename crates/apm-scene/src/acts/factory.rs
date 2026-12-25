@@ -31,16 +31,19 @@ use crate::{
 const AT_REST: f64 = 1.22;
 /// The section of the mill that lays the last layer. Those behind it, towards the hatch, give hydrogen.
 const LAST_LAYER: usize = CROWN;
-/// The drum there that we look at closely. It lays a pair next to another, like the recorded tool.
-const LAYING: usize = 5;
+/// The drum there that we look at closely. It lays a pair into the gap between two others, like the recorded tool.
+const LAYING: usize = 17;
 /// One of the last that give hydrogen. Every third drum stands between two posts, where nothing hides it.
-const GIVING: usize = 47;
+const GIVING: usize = 29;
 /// One that works where the last layer has two or three rows of atoms on every tile.
-const ROWS_OF_ATOMS: usize = 23;
+const ROWS_OF_ATOMS: usize = 14;
 /// One that lays the last row, between two finished ones.
-const TRENCH: usize = 50;
+const TRENCH: usize = 32;
 /// The deepest chamber, and the mill behind it.
 const DEEPEST: u32 = 16;
+
+/// How much of the next car is done when the camera is back from the recycler, in cycles.
+const NEXT_CAR: f64 = 0.72;
 
 /// The factory next door is out of the picture when the recycler is magnified more than this.
 const NEARBY: f64 = 2.0;
@@ -181,7 +184,7 @@ impl FactoryTour {
         let within = |line: &str, share: f32| cues.start(line) + share * (cues.end(line) - cues.start(line));
         let keys = vec![
             (start, begin),
-            // The tool rests on the block, and then goes up. The pair lies down when it is nearly gone.
+            // The tool rests on the block while the pair lies down, and then goes up.
             (within("place", 0.45), meet - 0.05),
             (within("place", 0.60), meet + 0.05),
             (within("place", 0.97), meet + 0.70),
@@ -245,6 +248,14 @@ impl FactoryTour {
     /// What the outermost chamber's clock shows at `t`.
     fn cycles_at(&self, t: f32) -> f64 {
         self.clock.at(t)
+    }
+
+    /// What the outermost chamber's clock shows while it builds the next car, in real time. That begins while the camera is
+    /// deep in the recycler, where nobody can see the factory.
+    fn next_car(&self, t: f32) -> Option<f64> {
+        let [enters, leaves] = self.recycler.inside();
+        let done = NEXT_CAR + f64::from(t - leaves) / self.model.stage(0).period;
+        (t > 0.5 * (enters + leaves)).then(|| self.last as f64 + done.min(AT_REST))
     }
 
     /// Where the camera is while it is behind the last chamber with arms.
@@ -421,8 +432,11 @@ impl Act for FactoryTour {
         out.nanometres = (self.model.chamber[0] * 1e9 * (RATIO as f64).powf(-zoom)) as f32;
 
         let heat = ramp(self.heat[0], self.heat[0] + 1.5, t) * (1.0 - ramp(self.heat[1] - 1.0, self.heat[1], t));
-        // One car for the finale; a steady stream of them during the dive.
-        let orders = if recycling {
+        // One car for the finale; a steady stream of them during the dive. And in the end, another one.
+        let next = self.next_car(t);
+        let orders = if next.is_some() {
+            self.last + 1
+        } else if recycling {
             0
         } else if t >= self.deep[1] - 4.0 {
             self.last
@@ -433,10 +447,14 @@ impl Act for FactoryTour {
         let about = (inside.is_some()).then(|| recycler::SITE.limit());
         let site = Site::default();
         // Whoever ordered the one before the last has come for it while we were inside.
-        let collected = if t >= self.deep[1] - 4.0 { self.last - 1 } else { i64::MIN };
+        let collected = match next {
+            Some(_) => self.last,
+            None if t >= self.deep[1] - 4.0 => self.last - 1,
+            None => i64::MIN,
+        };
         let blur =
             inside.or(is_deep.then(|| self.look(t))).and_then(|look| look.bays_deep()).map_or(0.0, store::blur);
-        let cycles = self.cycles_at(t);
+        let cycles = next.unwrap_or(self.cycles_at(t));
         let moment = Moment { cycles, orders, collected, stages, zoom, site, eye, about, heat, blur, worn: None };
         if inside.is_none() || zoom < NEARBY {
             self.factory.draw(kits, 0, &moment, seen, out);
@@ -536,6 +554,20 @@ mod tests {
         let (tour, _, _) = tour();
         assert!((tour.cycles_at(tour.recycler.from) - (tour.last as f64 - 1.0 + AT_REST)).abs() < 0.02);
         assert!(tour.hurries.iter().all(|hurry| (0.3..4.0).contains(&hurry.factor)), "{:?}", tour.hurries);
+    }
+
+    #[test]
+    fn another_car_is_built_once_the_camera_is_back() {
+        let (tour, cues, duration) = tour();
+        let last = tour.last as f64;
+        // It takes over from the last one where the factory is out of sight.
+        let begins =
+            (0..).map(|tick| tick as f32 * TICK).find(|t| tour.next_car(*t).is_some()).expect("there is one");
+        assert!(tour.recycler.look(begins).expect("the camera is inside").zoom > NEARBY + 1.0);
+        // It is on the dock before the list of experiments covers it.
+        let at = |t: f32| tour.next_car(t).expect("it is being built") - last;
+        assert!(at(cues.start("honest") + 5.0) < 0.9 && at(cues.end("next")) > 1.2);
+        assert!((at(duration) - AT_REST).abs() < 1e-9);
     }
 
     /// What a chamber makes depends on when we get there. Where the car is hollow, it has nothing to do, and nor has

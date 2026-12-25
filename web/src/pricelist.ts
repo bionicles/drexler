@@ -3,13 +3,15 @@
 import { find, make } from "./dom";
 import { clamp } from "./ease";
 import { programme, type Facts } from "./engine";
-import { EVERYTHING, mentioned, prices } from "./prices";
+import { EVERYTHING, mentioned, parts, prices } from "./prices";
 
 /** Shows the list while the narrator talks about it. */
 export class PriceList {
   private readonly box = find("#prices");
   private readonly list: HTMLElement;
   private readonly times: [number, number];
+  /** What to mark, and when. */
+  private readonly marks: { span: [number, number]; marked: Element[] }[];
   /** Whether the viewer scrolls it by hand. */
   private held = false;
 
@@ -21,7 +23,12 @@ export class PriceList {
       { tabindex: "0", "aria-label": title, style: `--rows: ${Math.ceil(items.length / 2)}` },
       ...items.map(({ name, cost }) => make("li", {}, make("span", {}, name), make("b", {}, cost))),
     );
-    this.box.append(make("h2", {}, title), this.list, make("p", {}, total));
+    const sum = make("p", {}, total);
+    this.box.append(make("h2", {}, title), this.list, sum);
+    this.marks = parts(timeline).map(({ span, part }) => ({
+      span,
+      marked: part === "total" ? [sum] : [...this.list.children].slice(0, part.first),
+    }));
     for (const kind of ["pointerdown", "wheel", "keydown"]) {
       this.list.addEventListener(kind, () => (this.held = true), { passive: true });
     }
@@ -32,9 +39,15 @@ export class PriceList {
     const [from, to] = this.times;
     const shown = touring && t >= from && t < to;
     if (this.box.hidden === shown) this.box.hidden = !shown;
+    for (const { span, marked } of this.marks) {
+      const told = t >= span[0] && t < span[1];
+      for (const line of marked) line.classList.toggle("told", told);
+    }
     if (!shown) this.held = false;
     if (!shown || this.held) return;
-    const share = clamp((t - from - 2.5) / (to - from - 5), 0, 1);
+    // Not before the narrator is done with the lines at the top.
+    const begins = this.marks[0]!.span[1];
+    const share = clamp((t - begins) / (to - 2.5 - begins), 0, 1);
     this.list.scrollTop = share * (this.list.scrollHeight - this.list.clientHeight);
   }
 }

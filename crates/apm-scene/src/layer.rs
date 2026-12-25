@@ -10,7 +10,7 @@
 //! them (`apm-md/scripts/lay_pair.py`).
 //!
 //! A tile is the piece of a block's top that belongs to one tool of a drum: six rows, one behind the other along the belt,
-//! of nine pairs each. Lengths are nanometres. Places are measured from the corner of a tile that is furthest back, along
+//! of six pairs each. Lengths are nanometres. Places are measured from the corner of a tile that is furthest back, along
 //! the belt and across it, and upwards from the middles of the carbon atoms at the surface.
 
 use std::{error::Error, sync::LazyLock};
@@ -23,7 +23,7 @@ use apm_geom::{
 };
 use apm_md::{
     build::ridges::{PAIRS, ROWS, edges, site},
-    scenario::ridges::About,
+    scenario::ridges::{About, atoms_of, order},
     traj::Trajectory,
 };
 use glam::{DVec3, Vec2, Vec3};
@@ -118,10 +118,11 @@ impl Layer {
     }
 }
 
-/// Whether the recorded trial shows this step of a new layer as it is: in the first row, with open ridges on both sides, a
-/// pair before it, and room for another after it.
+/// Whether the recorded trial shows this step of a new layer as it is: a pair goes into a gap of its row, with a finished row
+/// on one side, and open ridges on the other. Its neighbours are on the same tile.
 pub fn is_filmed(step: usize) -> bool {
-    (1..PAIRS - 1).contains(&step)
+    let [row, along] = order().nth(step).expect("a layer has that step");
+    along % 2 == 1 && along + 1 < PAIRS && (1..ROWS - 1).contains(&row)
 }
 
 /// How far every layer is shifted against the one below, along the belt and across it: its rows lie over the grooves, and
@@ -179,7 +180,12 @@ impl Grown {
             let moved = away - DVec3::select(edges.is_finite_mask(), edges * (away / edges).round(), DVec3::ZERO);
             Atom::new(on_tile(place(1, n)) + upright(moved.as_vec3().to_array()), Paint::Block)
         };
-        (0..2 * pairs).map(atom).collect()
+        self.atoms(pairs).map(atom).collect()
+    }
+
+    /// The numbers of the atoms that are there after so many pairs, in the order in which they come.
+    fn atoms(&self, pairs: usize) -> impl Iterator<Item = usize> {
+        self.about.pairs[..pairs].iter().flat_map(|laid| atoms_of(laid.place))
     }
 }
 
@@ -197,7 +203,8 @@ impl Plan {
         let pairs = grown.about.pairs.len();
         assert_eq!(pairs, PAIRS * ROWS, "a tile has room for so many");
         let lay = |pair: usize| {
-            let middle = 0.5 * (place(1, 2 * pair) + place(1, 2 * pair + 1));
+            let [a, b] = atoms_of(grown.about.pairs[pair].place).map(|n| place(1, n));
+            let middle = 0.5 * (a + b);
             Step { deed: Deed::Lay, at: on_tile(middle).with_y(LAYER) }
         };
         // Hydrogen goes where the next layer would.
@@ -237,8 +244,8 @@ fn nearest(from: Vec3, others: impl Iterator<Item = Vec3>) -> Vec3 {
 /// How far a place on a tile is from the nearest atom, while a certain pair of the layer is to come.
 #[cfg(test)]
 pub(crate) fn off_lattice(at: Vec3, step: usize) -> f32 {
-    let of = |layer: i32, atoms: usize| (0..atoms).map(move |n| place(layer, n));
-    let all = (-2..=0).flat_map(|layer| of(layer, 2 * PAIRS * ROWS)).chain(of(1, 2 * step));
+    let below = (-2..=0).flat_map(|layer| (0..2 * PAIRS * ROWS).map(move |n| place(layer, n)));
+    let all = below.chain(order().take(step).flat_map(atoms_of).map(|n| place(1, n)));
     nearest(at, all).length()
 }
 

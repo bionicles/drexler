@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import timeline from "../../narration/timeline.json";
 import type { Experiment, Programme, Timeline } from "./engine";
-import { mentioned, prices } from "./prices";
+import { mentioned, parts, prices } from "./prices";
 
 const experiment = (id: string, cost: [number, number]) => ({ id, name: `Try ${id}`, cost }) as Experiment;
 const step = (experiment: string) => ({ experiment, price: 1, when: [0, 1] as [number, number], bad: 0 });
@@ -14,6 +14,13 @@ test("the list follows the plan and adds up", () => {
     { name: "Try a", cost: "$3,000 to $20,000" },
   ]);
   expect(list.total).toBe("All 2: $2 million to $7 million, in about 2 years");
+});
+
+test("what the narrator talks about is marked while the list is on show", () => {
+  const [from, to] = mentioned(timeline as unknown as Timeline);
+  const marks = parts(timeline as unknown as Timeline);
+  expect(marks.map(({ part }) => part)).toEqual([{ first: 3 }, "total"]);
+  for (const { span } of marks) expect(from < span[0] && span[0] < span[1] && span[1] < to).toBe(true);
 });
 
 test("the list is on show for long enough", () => {

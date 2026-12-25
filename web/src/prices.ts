@@ -36,6 +36,18 @@ export function prices(plan: Programme, experiments: Experiment[]): Prices {
   };
 }
 
+/** Which part of the list the narrator is talking about: so many lines at the top, or the sum below all of them. */
+export type Part = { first: number } | "total";
+
+/** The parts that some sentences are about. */
+const ABOUT: Record<string, Part> = { cheap: { first: 3 }, total: "total" };
+
+/** When the narrator talks about a part of the list, and which. */
+export function parts({ chapters }: Pick<Timeline, "chapters">): { span: [from: number, to: number]; part: Part }[] {
+  const lines = chapters.flatMap((chapter) => chapter.lines);
+  return lines.flatMap(({ id, start, end }) => (ABOUT[id] ? [{ span: [start, end], part: ABOUT[id] }] : []));
+}
+
 /** When the narrator talks about the list: from just before it is first mentioned to when the subject changes. */
 export function mentioned({ chapters }: Pick<Timeline, "chapters">): [from: number, to: number] {
   const lines = chapters.flatMap((chapter) => chapter.lines);

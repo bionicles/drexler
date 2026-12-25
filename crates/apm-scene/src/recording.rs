@@ -60,12 +60,12 @@ enum Kind {
 }
 
 /// Half the width of the hexagon in which recorded atoms take the place of the drawn surface, nm: those that the tool meets
-/// and their neighbours. Those further out hardly move.
-pub const PATCH: f32 = 0.30;
+/// and their neighbours. Those further out hardly move. No atom is near the rim, where it could be drawn twice or not at all.
+pub const PATCH: f32 = 0.295;
 
 /// Half the width of the hole that is left for them in the drawn surface, nm. The atoms at its rim reach into it from both
 /// sides, so it is a little smaller.
-pub const HOLE: f32 = PATCH - 0.10;
+pub const HOLE: f32 = PATCH - 0.095;
 
 /// Whether a place, seen from where the pair belongs, is in that hexagon. Shaders have to decide the same about holes.
 pub fn is_in_patch(p: Vec3) -> bool {

@@ -17,7 +17,8 @@ mod apart;
 pub use apart::CRUMB_LEFT;
 
 use super::{
-    Factory, Kits, LANE, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, Row, WORKS_AT, Work, check, long,
+    Bars, Factory, Framework, Kits, LANE, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, Row, WORKS_AT, Work,
+    check, long,
     mills::{self, noise},
 };
 use crate::{
@@ -36,7 +37,7 @@ pub const THICK: f64 = 1e6 / WORKS;
 /// How far it is across the inside: a centimetre.
 const INSIDE: f64 = 10.0 * THICK;
 /// Between the rows of blocks and the wall.
-const GAP: f64 = 8.0;
+const GAP: f64 = 9.0;
 /// Where the row that we follow comes out of the wall.
 pub const PORT: DVec3 = DVec3::new(-0.5 - GAP - THICK, 0.0, 0.0);
 /// Stripes in which the wall is drawn, each as warm as it would be: evenly from cold to hot.
@@ -135,6 +136,7 @@ fn around(from: &Eyepoint, point: DVec3, size: f64) -> Place {
         stretch: 1.0,
         number: 0,
         is_behind: false,
+        floor: 0,
     }
 }
 
@@ -164,8 +166,11 @@ impl<'w> Painter<'w> {
         let tall = 2.0 * self.eye.tan_half.y * port.point(Vec3::ZERO).length() / port.scale + 100.0;
         let middle = -port.at.y / port.scale;
         let deep = -(3.0 * tall).clamp(60.0, 0.5 * inside);
-        let half = 0.5 * HEIGHT;
-        // Above and below the way of the blocks.
+        // The way of the blocks is never thinner than this, pixels: thinner lines break up into dashes.
+        const THIN: f32 = 2.0;
+        let pixels = self.eye.pixels(port.at.with_x(0.0), port.scale);
+        let half = 0.5 * HEIGHT.max(THIN / pixels);
+        // Above and below it.
         let sides = [[half, middle + tall], [middle - tall, -half]];
         for stripe in 0..STRIPES {
             let at = |n: usize| thick * n as f32 / STRIPES as f32;
@@ -181,10 +186,20 @@ impl<'w> Painter<'w> {
         let back = -(3.0 * tall).clamp(60.0, 0.5 * inside);
         let (low, high) = (Vec3::new(-inside, -inside, back - 2.0), Vec3::new(5.0, inside, back - 1.0));
         self.slab(&port, low, high, 3, |slab| slab.paint(Paint::Lamp).heat(RED));
-        // What holds everything between the rows and the wall.
+        // What holds everything between the rows and the wall. The rooms of the wheels stand in front of it and its bars.
+        let behind = SORTER.z as f32 - 0.6 * DEPTH * BAY / WORKS as f32 - super::STANDS_OUT;
         for [low, high] in sides.into_iter().filter(|[low, high]| low < high) {
-            let (low, high) = (Vec3::new(thick, low, deep), Vec3::new(thick + GAP as f32, high, window - 0.01));
+            let (low, high) = (Vec3::new(thick, low, deep), Vec3::new(thick + GAP as f32, high, behind));
             self.slab(&port, low, high, 4, |slab| slab.haze(1.0));
+            let ends = [low.with_z(high.z), high + Vec3::Z * super::STANDS_OUT].map(|end| port.point(end));
+            let (low, high) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
+            // Bars begin with ones that are far smaller than a bay, for the picture gets very narrow on its way through.
+            const FINEST: f32 = 1.0 / 729.0;
+            let middle = port.point(Vec3::X * (thick + 0.5 * GAP as f32));
+            for (bars, middle, pitch) in [(Bars::Posts, middle.x, 1.0), (Bars::Beams, middle.y, HEIGHT)] {
+                let (pitch, tag) = (FINEST * pitch * port.scale, NUMBERS + 6 + bars as u32);
+                self.framework(Framework { bars, middle, pitch, low, high, sparse: 1.0, share: 1.0, tag });
+            }
         }
     }
 
@@ -345,9 +360,13 @@ impl<'w> Painter<'w> {
     fn sorter(&mut self, from: &Eyepoint, beats: f64) {
         // The rotors stand where they do in a mill, so the mill's first bay is far to the right of them.
         let shift = DVec3::X * f64::from(mills::sights::rotors().x) / WORKS;
-        if self.eye.pixels(MIRROR * from.sees(wheels()), from.size(2.0 * f64::from(TALL) / WORKS)) < 24.0 {
+        // They come out of the haze as we get nearer.
+        const SEEN: [f32; 3] = [6.0, 30.0, 90.0];
+        let size = self.eye.pixels(MIRROR * from.sees(wheels()), from.size(2.0 * f64::from(TALL) / WORKS));
+        if size < SEEN[0] {
             return;
         }
+        let near = 1.0 - ramp(SEEN[1], SEEN[2], size);
         // One above the other, as in the mills.
         for level in -4i32..=4 {
             let up = DVec3::Y * f64::from(level as f32 * HEIGHT * BAY) / WORKS;
@@ -356,7 +375,7 @@ impl<'w> Painter<'w> {
             let middle = MIRROR * from.sees(wheels() + up);
             if self.eye.sees_box(middle, Vec3::new(3.0, 0.5 * HEIGHT, 0.5 * DEPTH) * bay.scale) {
                 self.sort(
-                    &Row { hatch: 0, bay, near: 0.0, feeders: f32::INFINITY, mist: 1.0 },
+                    &Row { hatch: 0, bay, near, feeders: f32::INFINITY, mist: 1.0 },
                     beats + 0.37 * f64::from(level),
                 );
             }

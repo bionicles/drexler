@@ -29,15 +29,15 @@ pub const LAYERS: usize = 88;
 /// Tools around a drum, and pockets around a roller.
 pub const TIPS: usize = 7;
 /// Tools side by side on a drum, and their distance.
-pub const ROWS: usize = 6;
-/// From one row of tools to the next: nine pairs of atoms in a row that runs across the belt.
-pub const ROW: f32 = 9.0 * DIAMOND * 0.707_106_77;
+pub const ROWS: usize = 9;
+/// From one row of tools to the next: six pairs of atoms in a row that runs across the belt.
+pub const ROW: f32 = 6.0 * DIAMOND * 0.707_106_77;
 /// Tools that pass while one block does, and the gap behind it.
 pub const TIPS_PER_BLOCK: usize = 15;
 /// From one tool to the next along the block: six rows of atoms.
 pub const PITCH: f32 = 6.0 * DIAMOND;
 /// Steps that a layer takes, a drum of tools for each: one for every pair of carbon atoms on a tile.
-pub const STEPS: usize = 54;
+pub const STEPS: usize = 36;
 /// Radius at which the ends of a drum's tools move just as fast as the block.
 pub const DRUM: f32 = TIPS as f32 * PITCH / std::f32::consts::TAU;
 /// Distance of the centre of a bound molecule from the axis of its roller.
@@ -321,7 +321,8 @@ mod tests {
 
     #[test]
     fn binding_sites_leave_room_for_acetylene_but_hold_it_close() {
-        for (parts, place) in [(roller(), v(POCKET, 0.0, 0.5 * ROW)), (rotor(), Vec3::X * ROTOR)] {
+        let pockets = rows().map(|z| (roller(), v(POCKET, 0.0, z)));
+        for (parts, place) in pockets.chain([(rotor(), Vec3::X * ROTOR)]) {
             let atoms = crate::crystal::carve(&parts[0].0, parts[0].1);
             for guest in Molecule::Acetylene.atoms() {
                 let p = place + Vec3::Z * guest.position[0];

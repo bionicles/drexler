@@ -180,6 +180,11 @@ impl Recycler {
         (self.inside[0]..self.inside[1]).contains(&t).then(|| self.journey.view(t))
     }
 
+    /// When the camera goes in, and when it is out again.
+    pub fn inside(&self) -> [f32; 2] {
+        self.inside
+    }
+
     /// The shot at that moment.
     pub fn shot(&self, look: &Look, stages: i32) -> Shot {
         reflected(look.shot(stages))
@@ -207,7 +212,14 @@ impl Recycler {
     pub fn whereabouts(&self, t: f32, stages: u32, crumb: &Dissolving) -> (String, f64) {
         let clock = self.undone.rate(t) * self.period;
         let within = |[from, to]: [f32; 2]| (from..to).contains(&t);
-        let Some(look) = self.look(t) else { return ("Recycler".into(), SPEED) };
+        // In the end, the factory next to it builds another car, in real time.
+        let Some(look) = self.look(t) else {
+            return if t < self.inside[0] {
+                ("Recycler".into(), SPEED)
+            } else {
+                ("Factory and recycler".into(), 1.0)
+            };
+        };
         if within(self.dissolving) {
             let time = crumb.time(self.batch(t).dissolved);
             let long = f64::from(self.dissolving[1] - self.dissolving[0]);

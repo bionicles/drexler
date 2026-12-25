@@ -56,11 +56,16 @@ pub trait Placement: Sync {
     /// Steps with a tool for every two carbon atoms.
     fn steps(&self) -> f64;
     /// The first test: two carbon atoms next to two that a tool has laid before, on open ground. How it went, and how we know.
-    fn beside_a_neighbour(&self) -> (Tries, Evidence);
+    fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)>;
     /// The second one, for ideas that pass the first: the same with a finished row on one side. Most of a layer is like that.
     fn beside_a_row(&self) -> Option<(Tries, Evidence)>;
     /// The start of a new row, where there is no neighbour yet.
-    fn first_of_a_row(&self) -> (Tries, Evidence);
+    fn first_of_a_row(&self) -> Option<(Tries, Evidence)>;
+    /// The hardest place in which it has been tried.
+    fn hardest(&self) -> Tries {
+        let tried = self.beside_a_row().or(self.beside_a_neighbour());
+        tried.map_or(Tries { right: 0, all: 0 }, |(tries, _)| tries)
+    }
     /// What speaks against it.
     fn doubt(&self) -> &'static str;
 }
@@ -69,13 +74,18 @@ pub trait Placement: Sync {
 struct OnTheFlatFace;
 /// The ridged face, covered with hydrogen, except where the pair goes.
 struct OnCoveredRidges;
-/// The way of the film: the ridged face without any hydrogen.
+/// The ridged face without any hydrogen, pair after pair.
 struct OnBareRidges;
+/// The way of the film: the same, but every second pair first, and then those in the gaps.
+struct InTwoRounds;
+/// The first order, with a tool that holds the pair in a cage.
+struct InACage;
 /// One carbon after the other, with two hydrogens on each.
 struct OneByOne;
 
 /// All ideas so far.
-pub const PLACEMENTS: &[&dyn Placement] = &[&OnTheFlatFace, &OnCoveredRidges, &OnBareRidges, &OneByOne];
+pub const PLACEMENTS: &[&dyn Placement] =
+    &[&OnTheFlatFace, &OnCoveredRidges, &OnBareRidges, &InTwoRounds, &InACage, &OneByOne];
 
 const fn tries(right: u32, all: u32) -> Tries {
     Tries { right, all }
@@ -91,14 +101,14 @@ impl Placement for OnTheFlatFace {
     fn steps(&self) -> f64 {
         434.0 / 90.0
     }
-    fn beside_a_neighbour(&self) -> (Tries, Evidence) {
-        (tries(0, 41), Evidence::ForceField)
+    fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(0, 41), Evidence::ForceField))
     }
     fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
         None
     }
-    fn first_of_a_row(&self) -> (Tries, Evidence) {
-        (tries(24, 24), Evidence::ForceField)
+    fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(24, 24), Evidence::ForceField))
     }
     fn doubt(&self) -> &'static str {
         "Beside a finished row, there is no room for the tool."
@@ -115,14 +125,14 @@ impl Placement for OnCoveredRidges {
     fn steps(&self) -> f64 {
         3.0
     }
-    fn beside_a_neighbour(&self) -> (Tries, Evidence) {
-        (tries(0, 2), Evidence::FastQuantum)
+    fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(0, 2), Evidence::FastQuantum))
     }
     fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
         None
     }
-    fn first_of_a_row(&self) -> (Tries, Evidence) {
-        (tries(2, 2), Evidence::FastQuantum)
+    fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(2, 2), Evidence::FastQuantum))
     }
     fn doubt(&self) -> &'static str {
         "The second pair of a row bonded to the first one instead of the diamond."
@@ -139,17 +149,66 @@ impl Placement for OnBareRidges {
     fn steps(&self) -> f64 {
         1.0
     }
-    fn beside_a_neighbour(&self) -> (Tries, Evidence) {
-        (tries(2, 3), Evidence::FastQuantum)
+    fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(2, 3), Evidence::FastQuantum))
     }
     fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
         Some((tries(1, 4), Evidence::FastQuantum))
     }
-    fn first_of_a_row(&self) -> (Tries, Evidence) {
-        (tries(2, 3), Evidence::FastQuantum)
+    fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(2, 3), Evidence::FastQuantum))
     }
     fn doubt(&self) -> &'static str {
-        "Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be ten times better."
+        "Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be five times better."
+    }
+}
+
+impl Placement for InTwoRounds {
+    fn name(&self) -> &'static str {
+        "The same, but every second pair first"
+    }
+    fn how(&self) -> &'static str {
+        "The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows."
+    }
+    fn steps(&self) -> f64 {
+        1.0
+    }
+    fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)> {
+        None
+    }
+    fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
+        // Two more went well between two finished rows.
+        Some((tries(8, 8), Evidence::FastQuantum))
+    }
+    fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
+        OnBareRidges.first_of_a_row()
+    }
+    fn doubt(&self) -> &'static str {
+        "A few trials only, and none at the edge of a block. It needs the same good vacuum."
+    }
+}
+
+impl Placement for InACage {
+    fn name(&self) -> &'static str {
+        "A tool that holds the pair flat"
+    }
+    fn how(&self) -> &'static str {
+        "Two bridges of carbon tie the two germanium atoms of the tool together, so that the pair is the third bridge, and lies in a cage. Pair after pair, on the same bare face."
+    }
+    fn steps(&self) -> f64 {
+        1.0
+    }
+    fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)> {
+        None
+    }
+    fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(2, 3), Evidence::FastQuantum))
+    }
+    fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
+        None
+    }
+    fn doubt(&self) -> &'static str {
+        "One pair stood up after all, and stayed on the tool. How to make such a tool, and how to load it again, is open."
     }
 }
 
@@ -163,24 +222,24 @@ impl Placement for OneByOne {
     fn steps(&self) -> f64 {
         6.0
     }
-    fn beside_a_neighbour(&self) -> (Tries, Evidence) {
-        (tries(0, 5), Evidence::FastQuantum)
+    fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(0, 5), Evidence::FastQuantum))
     }
     fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
         None
     }
-    fn first_of_a_row(&self) -> (Tries, Evidence) {
-        (tries(5, 5), Evidence::FastQuantum)
+    fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
+        Some((tries(5, 5), Evidence::FastQuantum))
     }
     fn doubt(&self) -> &'static str {
         "The second carbon went to the wrong place every time."
     }
 }
 
-/// The ideas, best first: by what to expect of the next pair beside a neighbour. Whoever fails there fails everywhere.
+/// The ideas, best first: by what to expect of the next pair in the hardest place that each has been tried in.
 pub fn ranked() -> Vec<&'static dyn Placement> {
     let mut list = PLACEMENTS.to_vec();
-    let expected = |it: &dyn Placement| it.beside_a_neighbour().0.expected();
+    let expected = |it: &dyn Placement| it.hardest().expected();
     list.sort_by(|a, b| expected(*b).total_cmp(&expected(*a)));
     list
 }
@@ -197,13 +256,10 @@ mod tests {
     }
 
     #[test]
-    fn the_bare_ridges_lead() {
+    fn the_way_of_the_film_leads() {
         let list = ranked();
-        println!(
-            "{:?}",
-            list.iter().map(|it| (it.name(), it.beside_a_neighbour().0.expected())).collect::<Vec<_>>()
-        );
-        assert_eq!(list[0].name(), OnBareRidges.name());
+        println!("{:?}", list.iter().map(|it| (it.name(), it.hardest().expected())).collect::<Vec<_>>());
+        assert_eq!(list[0].name(), InTwoRounds.name());
     }
 
     /// What the doubt about bare faces says: how many open places there are, and for how many steps, until a layer is done.
@@ -213,6 +269,6 @@ mod tests {
         // The tool, and the two places under it.
         let covered = PAIRS * OnTheFlatFace.steps() * 3.0;
         let bare = PAIRS * OnBareRidges.steps() * 2.0 * PAIRS;
-        assert!((5.0..15.0).contains(&(bare / covered)), "{}", bare / covered);
+        assert!((4.0..6.0).contains(&(bare / covered)), "{}", bare / covered);
     }
 }

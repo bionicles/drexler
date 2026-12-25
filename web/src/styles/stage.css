@@ -69,7 +69,11 @@
 #prices h2 { font-size: 18px; margin-bottom: 8px; }
 /* It scrolls by itself, and by finger. A bar would lie over the prices. */
 #prices ol { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; list-style-position: inside; }
-#prices li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; border-top: 1px solid var(--line); counter-increment: price; }
+#prices li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-block: 3px; border-top: 1px solid var(--line); counter-increment: price; }
+/* What the narrator is talking about. */
+#prices :is(li, p) { padding-inline: 6px; transition: background-color var(--change); }
+#prices :is(ol, p) { margin-inline: -6px; }
+#prices .told { background: color-mix(in srgb, var(--mustard) 34%, transparent); }
 #prices li::before { content: counter(price); flex: none; width: 1.3em; color: var(--quiet); text-align: right; font-variant-numeric: tabular-nums; }
 #prices li span { flex: 1; }
 #prices b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }

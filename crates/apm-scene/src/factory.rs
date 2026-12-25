@@ -161,7 +161,71 @@ mod slot {
     pub const WARM: u32 = 76;
     /// The stand-ins for a mill.
     pub const AFAR: u32 = 77;
-    pub const COUNT: u32 = 78;
+    /// Posts behind a chamber.
+    pub const POSTS: u32 = 78;
+    pub const COUNT: u32 = 79;
+}
+
+/// Which way the bars of a framework run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bars {
+    /// Upright, one beside the other.
+    Posts,
+    /// Lying, one above the other.
+    Beams,
+}
+
+/// Bars in front of something large that would look empty, as far as they are in a box. All of it is relative to the eye.
+struct Framework {
+    bars: Bars,
+    /// The middle between two of them, and how far it is from one to the next.
+    middle: f32,
+    pitch: f32,
+    low: Vec3,
+    high: Vec3,
+    /// How much further apart than usual they have to be if one is to see them, and how much there is of them then, 0–1.
+    sparse: f32,
+    share: f32,
+    tag: u32,
+}
+
+/// How far bars stand out in front of the chambers of a row, in lengths of one.
+const STANDS_OUT: f32 = 0.004;
+
+/// What is left of mills that have dissolved, when their new bonds are so hot: how deep they are in haze, and how red. Nothing
+/// is left of it when the last heat is gone.
+fn warm_haze(heat: f32) -> [f32; 2] {
+    [1.0 - 0.2 * heat.min(1.0), 0.6 * heat]
+}
+
+/// The framework that everything hangs in, as it looks from afar: every third bar is stronger, and every third of those.
+/// So there is something to see from near and far, and bars vanish before they stand so close that they would flicker.
+mod framework {
+    use crate::ease::ramp;
+
+    /// So many times, every third one is stronger.
+    pub const LEVELS: u32 = 12;
+
+    /// Which of the bars of a level belong to the next one as well. There is one on both sides of the middle, so the
+    /// pattern is the same three times as large.
+    pub fn is_stronger(n: i64) -> bool {
+        n.rem_euclid(3) == 1
+    }
+
+    /// How much of bars can be seen that are so many pixels apart, 0–1.
+    pub fn seen(apart: f32) -> f32 {
+        ramp(36.0, 90.0, apart)
+    }
+
+    /// How deep in haze such bars are.
+    pub fn haze(seen: f32) -> f32 {
+        1.0 - 0.55 * seen
+    }
+
+    /// How thick they are, pixels.
+    pub fn thick(apart: f32) -> f32 {
+        (0.024 * apart).min(5.0)
+    }
 }
 
 /// What the eye can see, for skipping the rest.
@@ -226,10 +290,14 @@ impl Eye {
     /// From where to where the picture reaches, from left to right, between two depths: infinitely far where a side of it
     /// runs along with x.
     fn reach(&self, depths: [f32; 2]) -> [f32; 2] {
+        self.reach_along(0, depths)
+    }
+    /// The same along another axis: from the bottom to the top for 1.
+    fn reach_along(&self, axis: usize, depths: [f32; 2]) -> [f32; 2] {
         let across = self.corners().map(|ray| {
             depths.map(|z| match (z < 0.0, ray.z < -1e-3) {
-                (true, true) => ray.x * z / ray.z,
-                (true, false) => ray.x.signum() * f32::INFINITY,
+                (true, true) => ray[axis] * z / ray.z,
+                (true, false) => ray[axis].signum() * f32::INFINITY,
                 (false, _) => 0.0,
             })
         });
@@ -259,6 +327,8 @@ pub struct Place {
     number: u32,
     /// Whether it stands behind another one, so that it can only be seen through a hatch.
     is_behind: bool,
+    /// How many larger chambers have their floor where this one has its own.
+    floor: u32,
 }
 
 /// Reflection that swaps the direction of flow.
@@ -281,7 +351,7 @@ impl Place {
     }
     /// The thing numbered `slot` in the chamber, in a pose inside it.
     fn instance(&self, slot: u32, local: Affine3A) -> Instance {
-        Instance::new(self.put(local)).tag(self.number.wrapping_mul(slot::COUNT).wrapping_add(slot))
+        Instance::new(self.put(local)).tag(self.tag(slot))
     }
     /// The frame of the chamber, a hair too large: neighbours overlap instead of leaving cracks.
     fn frame(&self) -> Instance {
@@ -316,6 +386,10 @@ impl Place {
     fn beyond(self, lengths: f32) -> Self {
         Self { at: self.point(Vec3::NEG_X * lengths), ..self }
     }
+    /// The tag of one of its parts.
+    fn tag(&self, slot: u32) -> u32 {
+        self.number.wrapping_mul(slot::COUNT).wrapping_add(slot)
+    }
     fn numbered(self, number: u32) -> Self {
         Self { number, ..self }
     }
@@ -326,6 +400,7 @@ impl Place {
             scale: self.scale / RATIO as f32,
             number: feeder_number(self.number, hatch),
             is_behind: self.is_behind || hatch % RATIO != RATIO - 1,
+            floor: if hatch < RATIO { self.floor + 1 } else { 0 },
             ..*self
         }
     }
@@ -731,7 +806,7 @@ impl Moment {
             let fixed = self.about.unwrap_or(limit);
             let shift = (limit - fixed) * (RATIO as f64).powf(zoom) as f32;
             let at = shift + (self.site.origin - limit) * scale - (self.eye - fixed);
-            Place { at, scale, mirrored: self.site.mirrored, stretch: 1.0, number, is_behind: false }
+            Place { at, scale, mirrored: self.site.mirrored, stretch: 1.0, number, is_behind: false, floor: 0 }
         };
         let in_works = |stage: i32| stage >= self.stages;
         match (self.in_works(), in_works(stage)) {
@@ -1235,11 +1310,29 @@ impl<'w> Painter<'w> {
     }
 
     /// What is behind a chamber, from `depth` of its lengths onwards, but too small or too far away to be told apart:
-    /// shade between floors that go on to the wall that everything ends at. The mills there are warm.
+    /// shade behind bars that go on to the wall that everything ends at. The mills there are warm.
     fn rest(&mut self, chamber: &Place, depth: f32) {
-        /// Thickness of a floor, and how far it stands out.
-        const FLOOR: Vec2 = Vec2::new(0.024, 0.004);
-        let Some([wall, mills]) = self.wall else { return };
+        let Some((size, center)) = self.behind(chamber, depth) else { return };
+        let Some([_, mills]) = self.wall else { return };
+        let slab = self.kits.mill.slab;
+        let mut fill = |slot: u32, size: Vec3, center: Vec3, [haze, heat]: [f32; 2]| {
+            let pose = Affine3A::from_scale_rotation_translation(size, glam::Quat::IDENTITY, center);
+            self.out.draw(slab, Instance::new(pose).tag(chamber.tag(slot)).haze(haze).heat(heat));
+        };
+        fill(slot::REST, size, center, [1.0, 0.0]);
+        let [left, right] = [-0.5, 0.5].map(|side| center.x + side * size.x);
+        let warm = if chamber.mirrored { 0.0 } else { mills.min(right) - left };
+        if self.heat > 0.0 && warm > 0.0 {
+            // A little larger, so that no two faces are in the same place.
+            let size = size.with_x(warm) + Vec3::new(0.5, 0.0, 1.0) * 0.5 * STANDS_OUT * chamber.scale;
+            fill(slot::WARM, size, center.with_x(left + 0.5 * size.x), warm_haze(self.heat));
+        }
+        self.bars(chamber, depth, 1.0);
+    }
+
+    /// The box that goes on from there to the wall, if it is in view: its size and its centre.
+    fn behind(&self, chamber: &Place, depth: f32) -> Option<(Vec3, Vec3)> {
+        let [wall, _] = self.wall?;
         // The wall may be very far away. What is so far outside the picture that not even its shadow falls into it is left
         // out: there are hundreds of these, one behind another.
         let ends = [0.5, -0.5].map(|side| chamber.at.z + side * DEPTH * chamber.scale);
@@ -1250,28 +1343,81 @@ impl<'w> Painter<'w> {
         let onwards = if chamber.mirrored { -1.0 } else { 1.0 };
         let size = Vec3::new((from.x - wall) * onwards, HEIGHT * chamber.scale, DEPTH * chamber.scale);
         let center = from.with_x(0.5 * (from.x + wall));
-        if size.x <= 0.0 || !self.eye.sees_box(center, 0.5 * size) {
+        (size.x > 0.0 && self.eye.sees_box(center, 0.5 * size)).then_some((size, center))
+    }
+
+    /// The floor and the posts in front of that box. Of what can be seen of them, there is only so much, 0–1.
+    fn bars(&mut self, chamber: &Place, depth: f32, share: f32) {
+        /// Rows that are lower than this have fewer posts, or there would be too many of them, pixels.
+        const LOW: f32 = 24.0;
+        let (Some((size, center)), Some([wall, _])) = (self.behind(chamber, depth), self.wall) else { return };
+        let nearest = 0f32.clamp(center.x - 0.5 * size.x, center.x + 0.5 * size.x);
+        let row = self.eye.pixels(center.with_x(nearest), HEIGHT * chamber.scale);
+        let apart = row * 3f32.powi(chamber.floor.min(framework::LEVELS) as i32);
+        let seen = share * framework::seen(apart);
+        let size = size + Vec3::Z * STANDS_OUT * chamber.scale;
+        if seen > 0.0 {
+            let beam = size.with_y(framework::thick(apart) * HEIGHT * chamber.scale / row);
+            let lower = center - Vec3::Y * 0.5 * size.y;
+            let pose = Affine3A::from_scale_rotation_translation(beam, glam::Quat::IDENTITY, lower);
+            let beam = Instance::new(pose).tag(chamber.tag(slot::FLOOR)).haze(framework::haze(seen));
+            self.out.draw(self.kits.mill.slab, beam);
+        }
+        if chamber.is_behind {
             return;
         }
-        let slab = self.kits.mill.slab;
-        let mut fill = |slot: u32, size: Vec3, center: Vec3, haze: f32, heat: f32| {
-            let pose = Affine3A::from_scale_rotation_translation(size, glam::Quat::IDENTITY, center);
-            let tag = chamber.number.wrapping_mul(slot::COUNT).wrapping_add(slot);
-            self.out.draw(slab, Instance::new(pose).tag(tag).haze(haze).heat(heat));
-        };
-        let heat = self.heat;
-        fill(slot::REST, size, center, 1.0, 0.0);
-        let warm = if chamber.mirrored { 0.0 } else { mills.min(from.x) - wall };
-        let thick = FLOOR * chamber.scale;
-        if heat > 0.0 && warm > 0.0 {
-            // A little larger, so that no two faces are in the same place.
-            let size = size.with_x(warm) + Vec3::new(0.5, 0.0, 1.0) * 0.5 * thick.y;
-            // Nothing is left of it when the last heat is gone.
-            let haze = 1.0 - 0.2 * heat.min(1.0);
-            fill(slot::WARM, size, center.with_x(wall + 0.5 * size.x), haze, 0.6 * heat);
+        let high = center + 0.5 * size;
+        self.framework(Framework {
+            bars: Bars::Posts,
+            middle: wall,
+            pitch: chamber.scale,
+            // They stand in front of what has dissolved.
+            low: (center - 0.5 * size).with_z(high.z - STANDS_OUT * chamber.scale),
+            high,
+            sparse: (LOW / row).max(1.0),
+            share,
+            tag: chamber.tag(slot::POSTS),
+        });
+    }
+
+    /// Draws bars.
+    fn framework(&mut self, Framework { bars, middle, pitch, low, high, sparse, share, tag }: Framework) {
+        let (mut low, mut high) = (low, high);
+        for axis in [0, 1] {
+            let [from, to] = self.eye.reach_along(axis, [low.z, high.z]);
+            (low[axis], high[axis]) = (low[axis].max(from - pitch), high[axis].min(to + pitch));
         }
-        let lower = center - Vec3::Y * 0.5 * size.y;
-        fill(slot::FLOOR, Vec3::new(size.x, thick.x, size.z + thick.y), lower, 0.45, 0.0);
+        if low.cmpge(high).any() {
+            return;
+        }
+        let pixels = self.eye.pixels(Vec3::ZERO.clamp(low, high).with_z(high.z), pitch);
+        let axis = usize::from(bars == Bars::Beams);
+        if bars == Bars::Posts {
+            // Behind the beams, or their faces would flicker where they cross.
+            high.z -= 0.15 * (high.z - low.z);
+        }
+        let slab = self.kits.mill.slab;
+        for level in 0..framework::LEVELS {
+            let apart = 3f32.powi(level as i32);
+            let seen = share * framework::seen(pixels * apart / sparse);
+            if seen <= 0.0 {
+                continue;
+            }
+            let place = |n: f32| middle + (n + 0.5) * apart * pitch;
+            let number = |at: f32| (at - middle) / (apart * pitch) - 0.5;
+            let half = 0.5 * framework::thick(pixels * apart) * pitch / pixels;
+            let all = number(low[axis]).ceil() as i64..=number(high[axis]).floor() as i64;
+            for n in all.filter(|n| level + 1 == framework::LEVELS || !framework::is_stronger(*n)) {
+                let (mut low, mut high) = (low, high);
+                (low[axis], high[axis]) = (place(n as f32) - half, place(n as f32) + half);
+                let pose = Affine3A::from_scale_rotation_translation(
+                    high - low,
+                    glam::Quat::IDENTITY,
+                    0.5 * (low + high),
+                );
+                self.out.draw(slab, Instance::new(pose).tag(tag).haze(framework::haze(seen)));
+            }
+        }
     }
 
     /// How far to the left everything behind a stage-`stage` chamber goes, in units of that chamber.
@@ -1821,7 +1967,7 @@ mod tests {
     use super::*;
 
     const OUTERMOST: Place =
-        Place { at: Vec3::ZERO, scale: 1.0, mirrored: false, stretch: 1.0, number: 0, is_behind: false };
+        Place { at: Vec3::ZERO, scale: 1.0, mirrored: false, stretch: 1.0, number: 0, is_behind: false, floor: 0 };
 
     /// Outlines are drawn between things whose tags differ by more than the picture's detail buffer rounds away.
     #[test]

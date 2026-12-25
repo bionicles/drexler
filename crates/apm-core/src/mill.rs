@@ -16,9 +16,9 @@ pub const ATOMS_PER_MONOMER: f64 = 2.0;
 pub const COMPONENT_ATOMS: f64 = 1000.0;
 /// Tiles on the top of a block, one for each tool that a drum puts to it; the pairs of carbon atoms that a layer takes on
 /// every tile; and the layers in a block.
-pub const TILES: [f64; 2] = [14.0, 6.0];
+pub const TILES: [f64; 2] = [14.0, 9.0];
 /// See [`TILES`].
-pub const PAIRS_PER_TILE: f64 = 54.0;
+pub const PAIRS_PER_TILE: f64 = 36.0;
 /// See [`TILES`].
 pub const LAYERS: f64 = 88.0;
 /// Tools around a drum, of which one after the other meets the block.

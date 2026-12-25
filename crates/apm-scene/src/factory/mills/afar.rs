@@ -6,7 +6,7 @@ use super::*;
 /// How far things dissolve into haze before these shapes take over from them, and how far the shapes do themselves.
 pub(super) const MIST: f32 = 0.4;
 /// How many pixels long a bay is where even these shapes begin to dissolve, and where nothing is left of them.
-const DISSOLVED: [f32; 2] = [9.0, 4.0];
+const DISSOLVED: [f32; 2] = [18.0, 9.0];
 
 /// Whether nothing is left of mills whose bays are so many pixels long.
 pub(super) fn is_gone(bays: f32) -> bool {
@@ -47,9 +47,13 @@ impl Painter<'_> {
         if low >= high {
             return;
         }
-        let haze = MIST + (1.0 - MIST) * gone;
+        // They turn into what is left of them, and the bars in front of that come out at the same pace.
+        self.bars(&row.bay, depth, gone);
+        let [haze, warmth] = {
+            let (now, then) = ([MIST, self.warmth()], super::super::warm_haze(self.heat));
+            [0, 1].map(|n| now[n] + (then[n] - now[n]) * gone)
+        };
         let mesh = self.kits.mill.slab;
-        let warmth = self.warmth();
         let mut long = |[from, to]: [f32; 2], [bottom, top]: [f32; 2], [back, front]: [f32; 2], paint| {
             let (from, to) = (from.max(low), to.min(high));
             if from < to && bottom < top {

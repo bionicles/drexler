@@ -58,13 +58,17 @@ pub struct About {
     pub pairs: Vec<Laid>,
 }
 
-/// The order of the pairs: row by row, each along the one before.
+/// The order of the pairs: row by row, and in each every second one first, and then those in the gaps. So none has a single
+/// neighbour that it could lean on instead of lying down. It goes from the last to the first, so that the row before is on
+/// the same side as in `scripts/lay_pair.py`.
 pub fn order() -> impl Iterator<Item = [usize; 2]> {
-    (0..ROWS).flat_map(|row| (0..PAIRS).map(move |along| [row, along]))
+    let row =
+        |row: usize| (0..2).flat_map(move |first| (first..PAIRS).step_by(2).rev().map(move |along| [row, along]));
+    (0..ROWS).rev().flat_map(row)
 }
 
 /// The two atoms of a pair, by their number in the layer.
-fn atoms_of([row, along]: [usize; 2]) -> [usize; 2] {
+pub fn atoms_of([row, along]: [usize; 2]) -> [usize; 2] {
     let first = 2 * (row * PAIRS + along);
     [first, first + 1]
 }
@@ -147,8 +151,8 @@ pub fn grow(seed: u64, mut report: impl FnMut(&Laid)) -> (Trajectory, About) {
         let laid = Laid { place, at, energy: energy - before, missing, wrong };
         report(&laid);
         pairs.push(laid);
-        // Pairs are laid in the order of their numbers.
-        for (n, atom) in structure.atoms[below..].iter().enumerate() {
+        let numbers = pairs.iter().flat_map(|laid: &Laid| atoms_of(laid.place));
+        for (n, atom) in numbers.zip(&structure.atoms[below..]) {
             now[n] = atom.position;
         }
         let gained = pairs.iter().map(|laid| laid.energy).sum::<f64>() as f32;
@@ -162,9 +166,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pairs_come_in_the_order_of_their_atoms() {
-        let atoms: Vec<usize> = order().flat_map(atoms_of).collect();
-        assert_eq!(atoms, (0..LAYER).collect::<Vec<_>>());
+    fn every_pair_comes_once_and_none_next_to_a_single_other() {
+        let mut laid = BTreeSet::new();
+        for [row, along] in order() {
+            let beside = [1, PAIRS - 1].map(|step| laid.contains(&[row, (along + step) % PAIRS]));
+            assert_eq!(beside[0], beside[1], "{row}, {along}");
+            assert!(laid.insert([row, along]));
+        }
+        let atoms: BTreeSet<usize> = laid.into_iter().flat_map(atoms_of).collect();
+        assert!(atoms.into_iter().eq(0..LAYER));
     }
 
     #[test]

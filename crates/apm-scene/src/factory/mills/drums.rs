@@ -319,15 +319,25 @@ mod tests {
     /// Atoms that stand on other tiles are drawn as ever, so none of them may be where recorded ones take over.
     #[test]
     fn filmed_steps_have_their_surroundings_for_themselves() {
+        /// From the middle of a pair to its ends, one way round or the other, nm.
+        const ENDS: [Vec3; 4] = [
+            Vec3::new(0.0446, 0.0, 0.0631),
+            Vec3::new(-0.0446, 0.0, 0.0631),
+            Vec3::new(0.0446, 0.0, -0.0631),
+            Vec3::new(-0.0446, 0.0, -0.0631),
+        ];
+        /// Atoms have to be further out than the rim by at least this share.
+        const CLEAR: f32 = 0.015;
         let layer = Layer::planned();
         let at = |step: usize| layer.laying().steps[step].at.with_y(0.0);
         let filmed: Vec<_> = (0..STEPS).filter(|step| layer::is_filmed(*step)).collect();
         for step in &filmed {
             for other in 0..*step {
-                for (x, z) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-                    let away = at(other) + Vec3::new(x * PITCH, 0.0, z * ROW) - at(*step);
-                    // Half the length of a pair.
-                    assert!(away.length() > PATCH + 0.08, "{step}: {other} is {away} away on the next tile");
+                let tiles = (0..9).filter(|tile| *tile != 4).map(|tile| (tile % 3 - 1, tile / 3 - 1));
+                for (x, z) in tiles {
+                    let away = at(other) + Vec3::new(x as f32 * PITCH, 0.0, z as f32 * ROW) - at(*step);
+                    let is_clear = ENDS.iter().all(|end| !is_in_patch((away + end) * (1.0 - CLEAR)));
+                    assert!(is_clear, "{step}: {other} is {away} away on the next tile");
                 }
             }
         }

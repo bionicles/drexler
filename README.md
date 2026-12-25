@@ -38,9 +38,9 @@ carbon. Rival ideas for both go through the same tests in [Two inventions that a
 |---|---|---|
 | 6 m to 3 µm | 14 nested stages of chambers, each a third the size of the one before | One schedule for 27 parts and four arms, solved once and used at every scale (`apm-core`) |
 | 1.3 µm to 150 nm | Three stages without arms make the microblocks: tongues, presses, pushers | Our design. Tests check that nothing collides, and that rods, tongues and walls are stiff enough by calculation |
-| 50 nm | Blocks grow on a belt 0.09 mm long. Every drum of tools does one thing in one place of each tile: it lays two carbons, or closes the finished top with a hydrogen. 54 drums make a layer, and 88 layers a block; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
-| 2 nm | A tool with two germanium atoms lays a pair of carbon atoms next to another | Fast, approximate quantum mechanics (GFN2-xTB) at 300 K, `crates/apm-md/scripts/lay_pair.py`. On open ground, 2 of 3 pairs ended in their places, and beside a finished row 1 of 4. With every second pair laid first, 4 of 4 did, but the film does not show that yet. The film shows one that went well on open ground, on a drum that does this job. The last frame stays for a moment, until the pair counts as part of the block |
-| 2 nm | A whole layer of diamond on one tile: 54 pairs of carbon atoms on bare ridges | Reactive molecular dynamics in this repository (`apm-md`), checked against LAMMPS and published tables. Each pair is put in its place and left to settle at 300 K. No bond is ever missing, and it ends in diamond. It does not show that tools can do it |
+| 50 nm | Blocks grow on a belt 0.06 mm long. Every drum of tools does one thing in one place of each tile: it lays two carbons, or closes the finished top with a hydrogen. 36 drums make a layer, and 88 layers a block; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
+| 2 nm | A tool with two germanium atoms lays a pair of carbon atoms into the gap between two others | Fast, approximate quantum mechanics (GFN2-xTB) at 300 K, `crates/apm-md/scripts/lay_pair.py`. Beside a finished row, 8 of 8 pairs ended in their places if every second one was laid first, and 2 of 2 between two finished rows. If each was laid next to the last one, only 1 of 4 did. The film shows one that went well, on a drum that does this job. The last frame stays for a moment, until the pair counts as part of the block |
+| 2 nm | A whole layer of diamond on one tile: 36 pairs of carbon atoms on bare ridges | Reactive molecular dynamics in this repository (`apm-md`), checked against LAMMPS and published tables. Each pair is put in its place and left to settle at 300 K. No bond is ever missing, and it ends in diamond. It does not show that tools can do it |
 | 20 µm | Heat leaves with a film of water | Conduction and flow, in closed form and simulated (`apm-core`) |
 | 10 nm | Bolts on rails latch blocks together. A key pushes the rails aside, and the block comes off | Our design. One bolt was pulled until it broke, and slid out of its slot, in molecular dynamics (`cargo run --release -p apm-md --example bolt`) |
 | 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. Larger joints open as cracks (`apm-core`): most arms are strong enough for that, but without latches such joints are too weak for a car |
@@ -84,6 +84,7 @@ just serve    # http://localhost:8080
 looks for sudden jumps in the picture. It takes hours; `just defects from=95 to=97` searches two seconds, and
 `share=0.1` leaves most of the graphics card to others. `just rigid` takes seconds, and looks for things that grow or
 shrink, which no real thing does. `just clash` takes minutes, and looks for things that run into each other.
+`just bare` looks for moments with nothing to see.
 
 `just film` films the tour, with voice and captions, into `out/tour.mp4`; `copies=signal` adds one below
 100 MB, and `workshop=2` films the two factories side by side. It needs `ffmpeg`.

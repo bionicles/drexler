@@ -55,9 +55,10 @@ const FAR: f32 = 55.0;
 const OPENING: Vec2 = Vec2::new(-12.0, 9.6);
 const ASIDE: f32 = 4.5;
 
-/// Which rotor behind each other feeds a row of tools, if any does.
+/// Which rotor behind each other feeds a row of tools, if any does: one row of every three.
 fn file(row: i64) -> Option<usize> {
-    (row % 2 == 0).then_some(row as usize / 2)
+    const SHARE: i64 = (ROWS / ROTORS.len()) as i64;
+    (row % SHARE == SHARE / 2).then_some((row / SHARE) as usize)
 }
 
 /// A roller that takes molecules from the duct: the drum that it feeds, and its axis.
@@ -442,6 +443,16 @@ fn through(x: f32, ago: f32, z: f32, seed: u32, beats: f32) -> Affine3A {
 mod tests {
     use super::*;
 
+    /// A row of tools that gets its molecules from the rotors in the picture.
+    const FED: usize = ROWS / 2;
+
+    #[test]
+    fn every_rotor_feeds_a_row() {
+        let fed: Vec<_> = (0..ROWS as i64).filter_map(file).collect();
+        assert_eq!(fed, [0, 1, 2]);
+        assert_eq!(file(FED as i64), Some(1));
+    }
+
     fn first(layer: &Layer) -> Roller<'_> {
         let roller = Roller::between(layer, Vec2::ZERO, [FIRST; 2]).next().expect("the first drum lays carbon");
         Roller { axis: roller.axis.with_z(0.0), ..roller }
@@ -456,7 +467,7 @@ mod tests {
             let mut last: Option<Vec3> = None;
             for tick in 0..32_000 {
                 let since = -HELD - SETTLING - ROAMING + tick as f32 * STEP;
-                let at = Vec3::from(bound(&roller, 2, since, seed, 200.0 + since).translation);
+                let at = Vec3::from(bound(&roller, FED, since, seed, 200.0 + since).translation);
                 let gone = last.map_or(0.0, |last| last.distance(at));
                 assert!(gone < 11.0 * STEP, "{seed} jumped by {gone} at {since}: {at}");
                 last = Some(at);
@@ -488,7 +499,7 @@ mod tests {
         for seed in 0..40 {
             let ends = [
                 through(roller.axis.x, JOINED, ROTORS[0], seed, 3.0),
-                bound(&roller, 0, -JOINED - HELD, seed, 3.0),
+                bound(&roller, FED, -JOINED - HELD, seed, 3.0),
             ];
             let [end, begin] = ends.map(|pose| Vec3::from(pose.translation));
             assert!(end.distance(begin) < 0.05, "{end} is not {begin}");

@@ -9,8 +9,8 @@ use super::lattice::{CC_BOND, CH_BOND, LATTICE_CONSTANT};
 use crate::element::Element;
 use crate::structure::{Atom, Motion, Role, Structure};
 
-/// Pairs in one row of the cell.
-pub const PAIRS: usize = 9;
+/// Pairs in one row of the cell. Their number is even, so that every second one can be laid first.
+pub const PAIRS: usize = 6;
 /// Rows in the cell.
 pub const ROWS: usize = 6;
 /// Atoms in one layer of the cell.

@@ -48,7 +48,7 @@ const FIRST: f32 = LAST - GAP * (STEPS - 1) as f32;
 const STATION: f32 = 2.0 * BAY;
 /// From one section to the next: whole bays.
 const SECTION: f32 = STEPS.div_ceil(3) as f32 * BAY + STATION;
-/// Where the belt begins, 0.09 millimetres from here.
+/// Where the belt begins, 0.06 millimetres from here.
 const BEGINNING: f32 = LAST - SECTION * (LAYERS + CROWN) as f32;
 
 /// The top of the table, where finished blocks go.
@@ -410,7 +410,7 @@ impl<'w> Painter<'w> {
 
     /// How red a mill is with the heat of new bonds: the same everywhere. In diamond, heat gets from one drum to the next in
     /// less than a billionth of a second, and blocks take milliseconds. All of it flows to the far end of the mill, which is
-    /// only a degree or two cooler ([`apm_core::heat::Jacket::inside`]).
+    /// only about a degree cooler ([`apm_core::heat::Jacket::inside`]).
     fn warmth(&self) -> f32 {
         const RED: f32 = 0.35;
         RED * self.heat

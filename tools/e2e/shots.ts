@@ -116,7 +116,8 @@ export async function shots(browser: Browser, url: string, folder: string, choic
       for (const scene of pick(choice.scenes, Object.keys(SCENES))) {
         if ((await visit.mode()) === "workshop") await visit.click("#workshop [data-go=tour]");
         await visit.tab.run(`document.querySelector(".sheet:not([inert]) .close")?.click()`);
-        await SCENES[scene]!(visit);
+        // Any other moment of the tour works as well, such as `t566`.
+        await (SCENES[scene] ?? tour(Number(scene.slice(1))))(visit);
         const path = `${folder}/${screen}-${scheme}-${scene}.png`;
         await visit.tab.photograph(path);
         console.log(path);

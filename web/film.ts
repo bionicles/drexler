@@ -11,7 +11,7 @@ import timeline from "../narration/timeline.json";
 import init, { facts, programme } from "./pkg/apm_web.js";
 import { type Page, pages } from "./src/captions";
 import type { Facts, Line } from "./src/engine";
-import { EVERYTHING, mentioned, prices } from "./src/prices";
+import { EVERYTHING, mentioned, parts, prices } from "./src/prices";
 
 const root = `${import.meta.dir}/..`;
 const args = new Map(process.argv.slice(2).map((arg) => arg.split("=", 2) as [string, string]));
@@ -28,8 +28,8 @@ async function priceList(time: (t: number) => string): Promise<string[]> {
   const { experiments } = JSON.parse(facts()) as Facts;
   const { title, items, total } = prices(JSON.parse(programme(EVERYTHING, "[]")), experiments);
   const [begins, ends] = mentioned(timeline as unknown as Facts["timeline"]);
-  const say = (style: string, layer: number, text: string) =>
-    `Dialogue: ${layer},${time(begins)},${time(ends)},${style},,0,0,0,,{\\fad(400,300)}${text}`;
+  const say = (style: string, layer: number, text: string, [from, to] = [begins, ends]) =>
+    `Dialogue: ${layer},${time(from!)},${time(to!)},${style},,0,0,0,,{\\fad(400,300)}${text}`;
   const columns = tall ? 1 : 2;
   const rows = Math.ceil(items.length / columns);
   const [left, top, right] = [width * 0.03, height * 0.12, width * 0.97];
@@ -37,7 +37,17 @@ async function priceList(time: (t: number) => string): Promise<string[]> {
   const wide = (right - left) / columns;
   const at = (x: number, y: number, side: 4 | 6) => `{\\an${side}\\pos(${Math.round(x)},${Math.round(y)})}`;
   const bottom = top + step * (rows + 3.4);
-  const sheet = `{\\pos(0,0)\\p1}m ${[left, top].map(Math.round).join(" ")} l ${[right, top, right, bottom, left, bottom].map(Math.round).join(" ")}`;
+  const box = (x0: number, y0: number, x1: number, y1: number) =>
+    `{\\pos(0,0)\\p1}m ${[x0, y0].map(Math.round).join(" ")} l ${[x1, y0, x1, y1, x0, y1].map(Math.round).join(" ")}`;
+  const sheet = box(left, top, right, bottom);
+  // A band behind what the narrator is talking about.
+  const marks = parts(timeline as unknown as Facts["timeline"]).map(({ span, part }) => {
+    const [x0, y0, x1, y1] =
+      part === "total"
+        ? [right - wide - step * 0.4, bottom - step * 1.4, right - step * 0.3, bottom - step * 0.2]
+        : [left + step * 0.2, top + step * 1.7, left + wide - step * 0.3, top + step * (1.7 + part.first)];
+    return say("Mark", 1, box(x0, y0, x1, y1), span);
+  });
   const lines = items.flatMap(({ name, cost }, index) => {
     const x = left + wide * Math.floor(index / rows);
     const y = top + step * (2.2 + (index % rows));
@@ -49,7 +59,7 @@ async function priceList(time: (t: number) => string): Promise<string[]> {
   });
   const heading = say("Head", 2, at(left + step * 0.6, top + step, 4) + title);
   const sum = say("Head", 2, at(right - step * 0.6, bottom - step * 0.8, 6) + total);
-  return [say("Sheet", 1, sheet), heading, ...lines, sum];
+  return [say("Sheet", 0, sheet), ...marks, heading, ...lines, sum];
 }
 
 /** What the colours mean, in the corner below the clock, while there is something to explain. */
@@ -109,6 +119,7 @@ WrapStyle: 0
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
 Style: Said,DejaVu Serif,${letter},${colour(ink)},${colour(pale)},${colour(paper)},${colour(paper)},0,1,${letter * 0.14},0,2,${width * 0.08},${width * 0.08},${Math.round(height * below * 0.3)}
 Style: Sheet,DejaVu Sans,20,&H10${colour(paper).slice(4)},&H00000000,${colour(pale)},&H00000000,0,1,1.5,0,7,0,0,0
+Style: Mark,DejaVu Sans,20,&H60${colour(ink === "2B2F36" ? "E8B04A" : "8A6420").slice(4)},&H00000000,&H00000000,&H00000000,0,1,0,0,7,0,0,0
 Style: Head,DejaVu Serif,${small * 1.25},${colour(ink)},${colour(ink)},${colour(paper)},&H00000000,0,1,0,0,7,0,0,0
 Style: Item,DejaVu Sans,${small},${colour(ink)},${colour(ink)},${colour(paper)},&H00000000,0,1,0,0,7,0,0,0
 Style: Key,DejaVu Sans,${small * 1.1},${colour(ink)},${colour(ink)},${colour(paper)},&H00000000,0,1,${small * 0.12},0,7,0,0,0

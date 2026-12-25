@@ -73,6 +73,10 @@ defects *args:
 rigid *args:
     cargo run -q --release -p apm-tools --bin rigid -- {{args}}
 
+# Play the tour and look for pictures with nothing in them. Takes minutes.
+bare *args:
+    cargo run -q --release -p apm-tools --bin bare -- {{args}}
+
 # Play the tour and look for things that run into each other. Takes minutes, e.g. `just clash from=440 to=460`.
 clash *args:
     cargo run -q --release -p apm-tools --bin clash -- {{args}}

@@ -41,18 +41,20 @@ simulated it.
 on the diamond, and the tool has to let go. First on open ground, and then beside a finished row, for most of a layer is
 like that. The first pair of a row is easier or harder, so it is listed as well.
 
-| Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well next to another pair | Doubt |
+| Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well, in the hardest place tried | Doubt |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | 2 of 3, simulated, with fast, approximate quantum mechanics | 1 of 4, simulated, with fast, approximate quantum mechanics | 60 % | Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be ten times better. |
+| **The same, but every second pair first**. The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | not tried | 8 of 8, simulated, with fast, approximate quantum mechanics | 90 % | A few trials only, and none at the edge of a block. It needs the same good vacuum. |
+| **A tool that holds the pair flat**. Two bridges of carbon tie the two germanium atoms of the tool together, so that the pair is the third bridge, and lies in a cage. Pair after pair, on the same bare face. | 1 | not tried | not tried | 2 of 3, simulated, with fast, approximate quantum mechanics | 60 % | One pair stood up after all, and stayed on the tool. How to make such a tool, and how to load it again, is open. |
+| **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | 2 of 3, simulated, with fast, approximate quantum mechanics | 1 of 4, simulated, with fast, approximate quantum mechanics | 33 % | Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be five times better. |
 | **Pairs on the ridged face, covered**. The same face and the same tool, but hydrogen stays on the face, except in the two places where the pair goes. | 3 | 2 of 2, simulated, with fast, approximate quantum mechanics | 0 of 2, simulated, with fast, approximate quantum mechanics | not tried | 25 % | The second pair of a row bonded to the first one instead of the diamond. |
 | **One carbon at a time**. A tool sets down one carbon with two hydrogens. Another takes one of these off, and the next carbon goes there. | 6 | 5 of 5, simulated, with fast, approximate quantum mechanics | 0 of 5, simulated, with fast, approximate quantum mechanics | not tried | 14 % | The second carbon went to the wrong place every time. |
 | **Pairs on the flat face, covered**. Diamond's flat face (111) stays covered with hydrogen. One tool takes hydrogens off where they are in the way, the next lays a pair, and others put hydrogen back. | 5 | 24 of 24, simulated, with a force field | 0 of 41, simulated, with a force field | not tried | 2 % | Beside a finished row, there is no room for the tool. |
 
-The chance is Laplace's rule: one more success than we saw, out of two more tries. So two of three count for 60 %, and not
+The chance is Laplace's rule: one more success than we saw, out of two more tries. So eight of eight count for 90 %, and not
 for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
 month of work, and nothing more.
 
-**What is hard about it.** On bare ridges, the tool let go of the pair in all eleven trials in which it went straight up. But on
+**What is hard about it.** We began with pair after pair on bare ridges. The tool let go in all eleven trials in which it went straight up. But on
 its way, the pair stands up: its lower atom holds on to both places at once, and mostly it still does so when the tool is
 gone. Then nothing keeps it from lying down, and it gains 3.3 electronvolts beside a finished row. Five of the ten
 that we finished did lie down in their places. For two of them, that was in the final settling without heat, and the one beside a finished row took
@@ -73,10 +75,13 @@ row. Two leaned on their neighbour. The third still stood upright when the tool 
 fifth of a trillionth of a second. That is no better than at room temperature.
 
 **Another order works better.** A pair can only lean on the pair before it. So we laid every second pair first, and then one
-into the gap between two others, all beside a finished row. In both trials of each step, the pair ended up flat in its
-places, and the tool let go. The first ones still stood upright when it left, and lay down within half a trillionth of a
-second. That makes four of four, where the old order got one of four. It is still few, and the film shows the old order: our
-tile has nine pairs in a row, and an odd number always leaves one pair with a single neighbour. It needs ten.
+into the gap between two others, all beside a finished row. In all four trials of each step, the pair ended up flat in its
+places, and the tool let go. The first ones still stood upright when it left, and lay down within a trillionth of a
+second. That makes eight of eight, where the first order got one of four. The last row of a tile goes into a trench between
+two finished ones. There, we tried one pair of each kind, and both lay down flat, too. It is still few, but the mill in the
+film now works like that. A tile had nine pairs in a row before, and an odd number always leaves one pair with a single
+neighbour. Now it has six, with nine tools side by side on a drum instead of six. The block is as wide as before, and a
+layer takes 36 drums, not 54.
 
 **A tool that keeps the pair flat.** Two bridges of carbon can tie the two germanium atoms together, so that the pair is the
 third bridge and lies in a cage. By our sums, it would rather lie than stand on this tool, by 0.4 electronvolts, while on the

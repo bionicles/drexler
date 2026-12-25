@@ -73,6 +73,22 @@ impl Picture {
         (*sum as f32 / (TILE * TILE * 3) as f32, (index as u32 % columns, index as u32 / columns))
     }
 
+    /// The share of 32×32 tiles in which there is nothing to see: every pixel in them has nearly the same colour.
+    pub fn bare_share(&self) -> f32 {
+        /// By how much each primary may vary in such a tile, 0–255.
+        const NEARLY: u8 = 10;
+        let (columns, rows) = (self.width.div_ceil(TILE), self.height.div_ceil(TILE));
+        let mut ranges = vec![[(u8::MAX, u8::MIN); 3]; (columns * rows) as usize];
+        for (index, value) in self.rgb.iter().enumerate() {
+            let pixel = index as u32 / 3;
+            let (x, y) = (pixel % self.width, pixel / self.width);
+            let (low, high) = &mut ranges[(x / TILE + columns * (y / TILE)) as usize][index % 3];
+            (*low, *high) = ((*low).min(*value), (*high).max(*value));
+        }
+        let bare = ranges.iter().filter(|tile| tile.iter().all(|(low, high)| high - low <= NEARLY));
+        bare.count() as f32 / ranges.len() as f32
+    }
+
     /// Where two pictures differ, amplified for the eye.
     pub fn contrast(&self, other: &Self) -> Self {
         let rgb = self.rgb.iter().zip(&other.rgb).map(|(a, b)| a.abs_diff(*b).saturating_mul(3)).collect();
@@ -239,5 +255,24 @@ impl Pace {
         }
         std::thread::sleep(self.costs.iter().min().expect("not empty").mul_f32(self.rest));
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_is_bare_where_nothing_is_drawn() {
+        let mut picture =
+            Picture { width: 4 * TILE, height: TILE, rgb: vec![140; (4 * TILE * TILE * 3) as usize] };
+        assert_eq!(picture.bare_share(), 1.0);
+        // One line through the first tile, and a second one that can hardly be made out through the next.
+        for y in 0..TILE {
+            let row = (y * picture.width * 3) as usize;
+            picture.rgb[row + 30] = 200;
+            picture.rgb[row + (3 * TILE) as usize] = 145;
+        }
+        assert_eq!(picture.bare_share(), 0.75);
     }
 }
