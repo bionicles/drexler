@@ -1,27 +1,32 @@
 //! How a layer of diamond is added to a block: by one drum of tools after another, each of which does one thing in one
 //! place of every tile.
 //!
-//! The order of the steps, and where every atom is after each, come from a simulation (`apm_md::scenario::layer`). It puts
-//! in what each step should leave behind, and lets it settle. It does not show that a tool can do it.
+//! The block grows on a face of bare ridges: rows of carbon atoms that run across the belt in a zigzag. The next layer has
+//! a row over each groove between two of them, laid pair by pair. When the last layer is finished, the open bonds on top of
+//! it get hydrogen, in two passes: first one atom of every pair, and then the other.
 //!
-//! A tile is the piece of a block's top that belongs to one tool of a drum: ten rows of atoms along the belt and nine
-//! across it, so that a layer takes ninety pairs of carbon atoms on every tile. Lengths are nanometres. Places are
-//! measured from the corner of a tile that is furthest back, along the belt and across it, and upwards from the middles
-//! of the carbon atoms at the surface.
+//! The order of the pairs, and where every atom is after each, come from a simulation (`apm_md::scenario::ridges`). It puts
+//! each pair where it belongs, and lets it settle. Whether a tool can do it is asked with quantum mechanics, for some of
+//! them (`apm-md/scripts/lay_pair.py`).
+//!
+//! A tile is the piece of a block's top that belongs to one tool of a drum: six rows, one behind the other along the belt,
+//! of nine pairs each. Lengths are nanometres. Places are measured from the corner of a tile that is furthest back, along
+//! the belt and across it, and upwards from the middles of the carbon atoms at the surface.
 
 use std::{error::Error, sync::LazyLock};
 
 use apm_geom::{
     Paint,
-    crystal::Atom,
+    crystal::{Atom, CH_BOND, DIAMOND},
     facet::Facet,
-    mill::{PITCH, ROW},
+    mill::{LAYER, PITCH, ROW},
 };
 use apm_md::{
-    metadata::{LayerAtom, LayerStep},
+    build::ridges::{PAIRS, ROWS, edges, site},
+    scenario::ridges::About,
     traj::Trajectory,
 };
-use glam::{Vec2, Vec3};
+use glam::{DVec3, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -32,8 +37,6 @@ use crate::{
 /// What a tool does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Deed {
-    /// It pulls off a hydrogen.
-    Take,
     /// It leaves a pair of carbon atoms.
     Lay,
     /// It puts a hydrogen on.
@@ -45,186 +48,209 @@ pub enum Deed {
 pub struct Step {
     /// What it does.
     pub deed: Deed,
-    /// Where the carbon atom is that it does this to.
+    /// The middle of what it leaves there.
     pub at: Vec3,
 }
 
-/// Everything that happens to a tile until it has one more layer.
+/// What one section of a mill does to a tile.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Layer {
+pub struct Pass {
     /// In the order in which it happens.
     pub steps: Vec<Step>,
     /// What stands on the finished layers after so many steps.
     states: Vec<Option<AtomsId>>,
-    /// Which carbon at the surface has lost its hydrogen, and has nothing else yet, after so many steps.
-    bare: Vec<Option<Vec2>>,
+}
+
+impl Pass {
+    /// The atoms on a tile after so many steps, if there are any.
+    pub fn after(&self, steps: usize) -> Option<AtomsId> {
+        self.states[steps]
+    }
+}
+
+/// How often the finished top is gone over with hydrogen.
+pub const CROWN: usize = 2;
+
+/// Everything that happens to a tile.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Layer {
+    /// What adds a layer.
+    laying: Pass,
+    /// The atoms of the new layer after so many of its steps.
+    grown: Vec<Vec<Vec3>>,
+    /// What closes the top.
+    crowning: [Pass; CROWN],
 }
 
 impl Layer {
     pub(crate) fn build(assets: &mut Assets, grown: &Grown) -> Self {
-        let plan = Plan::of(grown);
-        let group = |state: &State| (!state.atoms.is_empty()).then(|| assets.atoms(state.atoms.clone()));
-        let states = plan.states.iter().map(group).collect();
-        Self { steps: plan.steps, states, bare: plan.states.iter().map(|state| state.bare).collect() }
+        let Plan { laying, crowning } = Plan::of(grown);
+        let places = |state: &Vec<Atom>| state.iter().map(|atom| atom.position.into()).collect();
+        let grown = laying.1.iter().map(places).collect();
+        let mut pass = |(steps, states): (Vec<Step>, Vec<Vec<Atom>>)| {
+            let group = |state: Vec<Atom>| (!state.is_empty()).then(|| assets.atoms(state));
+            Pass { steps, states: states.into_iter().map(group).collect() }
+        };
+        Self { laying: pass(laying), grown, crowning: crowning.map(pass) }
     }
 
     /// The same without the atoms, for tests.
     #[cfg(test)]
     pub(crate) fn planned() -> Self {
-        let Plan { steps, states } = tests::plan();
-        Self { steps, states: vec![None; states.len()], bare: vec![None; states.len()] }
+        let Plan { laying, crowning } = tests::plan();
+        let pass = |(steps, states): (Vec<Step>, Vec<Vec<Atom>>)| Pass { steps, states: vec![None; states.len()] };
+        Self { laying: pass(laying), grown: vec![], crowning: crowning.map(pass) }
     }
 
-    /// The atoms on a tile after so many steps, if there are any.
-    pub fn after(&self, steps: usize) -> Option<AtomsId> {
-        self.states[steps]
+    /// What a section of a mill does, counted from its hatch: the last ones give hydrogen, and all before them lay carbon.
+    pub fn pass(&self, section: usize) -> &Pass {
+        CROWN.checked_sub(1 + section).map_or(&self.laying, |round| &self.crowning[round])
     }
-    /// See [`Self::bare`].
-    pub fn bare(&self, steps: usize) -> Option<Vec2> {
-        self.bare[steps]
+
+    /// What adds a layer.
+    pub fn laying(&self) -> &Pass {
+        &self.laying
+    }
+
+    /// Where the atoms of the new layer are after so many steps.
+    pub fn grown(&self, steps: usize) -> &[Vec3] {
+        &self.grown[steps]
     }
 }
 
-/// The recording that shows a step as it is on this surface, if there is one: the first two, on a flat face.
-pub fn film(step: usize) -> Option<&'static str> {
-    ["abstract", "place"].get(step).copied()
+/// Whether the recorded trial shows this step of a new layer as it is: in the first row, with open ridges on both sides, a
+/// pair before it, and room for another after it.
+pub fn is_filmed(step: usize) -> bool {
+    (1..PAIRS - 1).contains(&step)
 }
 
-/// The steps alone, for tests of what follows from them.
-#[cfg(test)]
-pub(crate) fn steps() -> Vec<Step> {
-    Layer::planned().steps
+/// How far every layer is shifted against the one below, along the belt and across it: its rows lie over the grooves, and
+/// their zigzag begins on the other foot. After two, they repeat.
+pub fn shift(layers: usize) -> Vec2 {
+    (layers % 2) as f32 * 0.5 * Vec2::new(DIAMOND, 0.5f32.sqrt() * DIAMOND)
 }
 
-/// How far every layer is shifted along the belt against the one below. After three, they repeat.
-pub fn shift(layers: usize) -> f32 {
-    [0.0, 1.0, -1.0][layers % 3] * lean()
+/// From the axes of the simulations to a tile's corner, nm. Every tile looks the same, so this takes the nearest place in it.
+fn on_tile(at: Vec3) -> Vec3 {
+    Vec3::new(at.x.rem_euclid(PITCH), at.y, at.z.rem_euclid(ROW))
 }
 
-/// The upper atom of a pair is so much further along the belt than the lower.
-fn lean() -> f32 {
-    PITCH / 15.0
-}
+/// Where the first atom of the simulated surface is on a tile: at one of the pattern that blocks are drawn with whose
+/// neighbours in the row are further back.
+static BEGINNING: LazyLock<Vec3> = LazyLock::new(|| {
+    let facet = Facet::new(1);
+    let top: Vec<Vec2> = (facet.atoms.iter().filter(|atom| !atom.hydrogen && atom.depth < 0.1))
+        .map(|atom| Vec2::new(atom.at.y, atom.at.x))
+        .collect();
+    let back = |from: Vec2, to: Vec2| (from.x - to.x).rem_euclid(DIAMOND);
+    let first = if back(top[0], top[1]) < 0.5 * DIAMOND { top[0] } else { top[1] };
+    Vec3::new(first.x, 0.0, first.y)
+});
 
-/// A tile at some moment.
-#[derive(Clone, Default)]
-struct State {
-    atoms: Vec<Atom>,
-    bare: Option<Vec2>,
-}
-
-/// Steps, and what there is before the first and after each of them.
-struct Plan {
-    steps: Vec<Step>,
-    states: Vec<State>,
+/// Where atom `n` of the new layer (1) or of the surface below it (0) belongs.
+fn place(layer: i32, n: usize) -> Vec3 {
+    // The simulated diamond is a little smaller than ours.
+    let scale = 10.0 * PITCH / edges().y as f32;
+    *BEGINNING + scale * upright((site(layer, n) - site(0, 0)).as_vec3().to_array())
 }
 
 /// The simulated growth of a layer on a surface that repeats after one tile, with a frame for every state.
 #[derive(Clone, Debug)]
 pub struct Grown {
     /// What happens in it.
-    pub about: apm_md::metadata::Layer,
-    /// Where the atoms are.
+    pub about: About,
+    /// Where the atoms of the new layer are.
     pub run: Trajectory,
 }
 
 impl Grown {
     /// From what the simulator has written.
     pub fn read(about: &[u8], run: &[u8]) -> Result<Self, Box<dyn Error>> {
-        let mut about: serde_json::Value = serde_json::from_slice(about)?;
-        let about = serde_json::from_value(about["layer"].take())?;
-        Ok(Self { about, run: Trajectory::from_bytes(run)? })
+        Ok(Self { about: serde_json::from_slice(about)?, run: Trajectory::from_bytes(run)? })
     }
 
-    /// The same length in the simulated diamond and in ours, whose bonds are a little longer.
-    fn scale(&self) -> f32 {
-        10.0 * PITCH / self.about.cell_angstrom[1] as f32
-    }
-
-    /// Where the surface carbon is that belongs to a place.
-    fn surface(&self, [i, j]: [usize; 2]) -> Vec3 {
-        let place = self.about.places.iter().find(|place| [place.i, place.j] == [i, j]);
-        let place = place.expect("steps are at places");
-        first_cap() + Vec3::new(place.x_nm as f32, 0.0, place.z_nm as f32) * self.scale()
-    }
-
-    /// Where an atom is in some frame: always next to the place it belongs to, even if the tile has repeated in between.
-    fn at(&self, frame: usize, atom: usize) -> Vec3 {
-        let place = self.surface(self.about.atoms[atom].place);
-        let away = first_cap() + upright(self.run.frame(frame)[atom]) * self.scale() - place;
-        let within = |away: f32, whole: f32| away - whole * (away / whole).round();
-        place + Vec3::new(within(away.x, PITCH), away.y, within(away.z, ROW))
-    }
-
-    /// Number of the carbon of a certain kind at a place, if it is there in that frame.
-    fn carbon(&self, frame: usize, kind: &str, place: [usize; 2]) -> Option<usize> {
-        let is_it = |atom: &LayerAtom| {
-            atom.kind == kind && atom.place == place && (atom.first..=atom.last).contains(&frame)
+    /// The new atoms after so many pairs. They have moved a little from where they belong.
+    fn state(&self, pairs: usize) -> Vec<Atom> {
+        let edges = edges().with_z(f64::INFINITY);
+        let frame = self.run.frame(pairs);
+        let atom = |n: usize| {
+            let away = Vec3::from(frame[n]).as_dvec3() - site(1, n);
+            // It may be recorded on the other side of the cell.
+            let moved = away - DVec3::select(edges.is_finite_mask(), edges * (away / edges).round(), DVec3::ZERO);
+            Atom::new(on_tile(place(1, n)) + upright(moved.as_vec3().to_array()), Paint::Block)
         };
-        self.about.atoms.iter().position(is_it)
-    }
-
-    fn state(&self, frame: usize) -> State {
-        let mut state = State::default();
-        for (number, atom) in self.about.atoms.iter().enumerate() {
-            let (is_there, of_old) = ((atom.first..=atom.last).contains(&frame), atom.first == 0);
-            match atom.kind.as_str() {
-                // The surface itself is drawn with the block, but for one hydrogen.
-                "H" if of_old && !is_there && self.carbon(frame, "A", atom.place).is_none() => {
-                    let at = self.surface(atom.place);
-                    state.bare = Some(Vec2::new(at.x, at.z));
-                }
-                "H" if is_there && !of_old => state.atoms.push(Atom::cap(self.at(frame, number), Paint::Block)),
-                "A" | "B" if is_there => state.atoms.push(Atom::new(self.at(frame, number), Paint::Block)),
-                _ => {}
-            }
-        }
-        state
+        (0..2 * pairs).map(atom).collect()
     }
 }
 
-/// Where the first surface carbon is.
-fn first_cap() -> Vec3 {
-    let mut caps: Vec<Vec2> = TOP.atoms.iter().filter(|atom| atom.hydrogen).map(|atom| atom.at).collect();
-    caps.sort_by(|a, b| a.y.total_cmp(&b.y));
-    Vec3::new(caps[0].y, 0.0, caps[0].x)
-}
+/// Steps, and what there is before the first and after each of them.
+type Course = (Vec<Step>, Vec<Vec<Atom>>);
 
-/// The atoms on a flat top.
-static TOP: LazyLock<Facet> = LazyLock::new(|| Facet::new(1));
+/// Everything that happens to a tile, with the atoms.
+struct Plan {
+    laying: Course,
+    crowning: [Course; CROWN],
+}
 
 impl Plan {
     fn of(grown: &Grown) -> Self {
-        let step = |(frame, step): (usize, &LayerStep)| {
-            // Carbon that is laid is not there before.
-            let (deed, frame, carbon) = match step.kind.as_str() {
-                "take" => (Deed::Take, frame, step.carbon.as_str()),
-                "lay" => (Deed::Lay, frame + 1, "A"),
-                _ => (Deed::Give, frame, step.carbon.as_str()),
+        let pairs = grown.about.pairs.len();
+        assert_eq!(pairs, PAIRS * ROWS, "a tile has room for so many");
+        let lay = |pair: usize| {
+            let middle = 0.5 * (place(1, 2 * pair) + place(1, 2 * pair + 1));
+            Step { deed: Deed::Lay, at: on_tile(middle).with_y(LAYER) }
+        };
+        // Hydrogen goes where the next layer would.
+        let hydrogen = |n: usize| {
+            let from = place(0, n);
+            let up = nearest(from, (0..2 * pairs).map(|m| place(1, m)));
+            on_tile(from + up.normalize() * CH_BOND)
+        };
+        let give = |foot: usize| {
+            let places: Vec<Vec3> = (0..pairs).map(|pair| hydrogen(2 * pair + foot)).collect();
+            // What the passes before have left.
+            let before: Vec<Vec3> =
+                (0..foot).flat_map(|foot| (0..pairs).map(move |pair| hydrogen(2 * pair + foot))).collect();
+            let atoms = |given: usize| {
+                before.iter().chain(&places[..given]).map(|at| Atom::cap(*at, Paint::Block)).collect()
             };
-            let carbon = grown.carbon(frame, carbon, step.place).expect("a step is at a carbon");
-            Step { deed, at: grown.at(frame, carbon) }
+            let states = (0..=pairs).map(atoms).collect();
+            (places.iter().map(|at| Step { deed: Deed::Give, at: *at }).collect(), states)
         };
         Self {
-            steps: grown.about.steps.iter().enumerate().map(step).collect(),
-            states: (0..grown.run.frame_count()).map(|frame| grown.state(frame)).collect(),
+            laying: ((0..pairs).map(lay).collect(), (0..=pairs).map(|pairs| grown.state(pairs)).collect()),
+            crowning: std::array::from_fn(give),
         }
     }
+}
+
+/// The way from a place to the nearest of others, if every tile looks the same.
+fn nearest(from: Vec3, others: impl Iterator<Item = Vec3>) -> Vec3 {
+    let within = |away: f32, whole: f32| away - whole * (away / whole).round();
+    others
+        .map(|to| to - from)
+        .map(|away| Vec3::new(within(away.x, PITCH), away.y, within(away.z, ROW)))
+        .min_by(|a, b| a.length().total_cmp(&b.length()))
+        .expect("there are others")
+}
+
+/// How far a place on a tile is from the nearest atom, while a certain pair of the layer is to come.
+#[cfg(test)]
+pub(crate) fn off_lattice(at: Vec3, step: usize) -> f32 {
+    let of = |layer: i32, atoms: usize| (0..atoms).map(move |n| place(layer, n));
+    let all = (-2..=0).flat_map(|layer| of(layer, 2 * PAIRS * ROWS)).chain(of(1, 2 * step));
+    nearest(at, all).length()
 }
 
 #[cfg(test)]
 mod tests {
-    use apm_geom::mill::{LAYER, STEPS};
+    use apm_geom::mill::STEPS;
 
     use super::*;
-    use crate::library::CAP;
-
-    /// Rows of atoms in a tile, along the belt and across it.
-    const PAIRS: usize = 90;
 
     fn grown() -> Grown {
-        let run = include_bytes!("../../../web/assets/md/layer.apmt");
-        Grown::read(include_bytes!("../../../web/assets/md/layer.json"), run).unwrap()
+        let run = include_bytes!("../../../web/assets/md/ridges.apmt");
+        Grown::read(include_bytes!("../../../web/assets/md/ridges.json"), run).unwrap()
     }
 
     pub(super) fn plan() -> Plan {
@@ -232,92 +258,88 @@ mod tests {
         Plan::of(&GROWN)
     }
 
-    fn is_hydrogen(atom: &Atom) -> bool {
-        atom.look[0] == Paint::Hydrogen as u8
-    }
-
-    /// Distance along the belt and across it to the nearest place where the lattice, shifted by so much, has an atom.
-    fn off(at: Vec3, shift: f32) -> f32 {
-        let cell = TOP.cell;
-        let caps = [Vec3::ZERO, Vec3::new(0.5 * cell.y, 0.0, 0.5 * cell.x)];
-        let away = caps.map(|cap| {
-            let away = at - first_cap() - cap - Vec3::X * shift;
-            let within = |away: f32, whole: f32| away - whole * (away / whole).round();
-            Vec2::new(within(away.x, cell.y), within(away.z, cell.x)).length()
-        });
-        away[0].min(away[1])
+    /// Distance to the nearest atom of the pattern that blocks are drawn with, shifted by so much, along the belt and across it.
+    fn off(at: Vec3, shift: Vec2, hydrogen: bool) -> f32 {
+        let facet = Facet::new(1);
+        let cell = Vec2::new(facet.cell.y, facet.cell.x);
+        let top = facet.atoms.iter().filter(|atom| atom.hydrogen == hydrogen && atom.depth < 0.1);
+        top.map(|atom| {
+            let away = Vec2::new(at.x, at.z) - Vec2::new(atom.at.y, atom.at.x) - shift;
+            (away - cell * (away / cell).round()).length()
+        })
+        .fold(f32::MAX, f32::min)
     }
 
     #[test]
     fn a_layer_takes_as_many_steps_as_there_are_drums() {
-        let plan = plan();
-        assert_eq!(plan.steps.len(), STEPS);
-        assert_eq!(plan.states.len(), STEPS + 1);
+        let Plan { laying, crowning } = plan();
+        for (steps, states) in [&laying].into_iter().chain(&crowning) {
+            assert_eq!([steps.len(), states.len()], [STEPS, STEPS + 1]);
+        }
     }
 
-    /// Hydrogen is only borrowed: as much of it is taken as is given, and what is left is a surface like the one before.
-    #[test]
-    fn every_atom_of_a_layer_is_accounted_for() {
-        let Plan { steps, states } = plan();
-        let count = |deed: Deed| steps.iter().filter(|step| step.deed == deed).count();
-        let last = states.last().expect("there are steps");
-        let hydrogens = last.atoms.iter().filter(|atom| is_hydrogen(atom)).count();
-        assert_eq!(count(Deed::Lay), PAIRS);
-        assert_eq!(last.atoms.len() - hydrogens, 2 * PAIRS);
-        assert_eq!(hydrogens, PAIRS);
-        assert_eq!(count(Deed::Give), count(Deed::Take));
-        assert!(last.bare.is_none() && states[0].bare.is_none() && states[0].atoms.is_empty());
-    }
-
-    /// Nothing comes or goes but what a tool brings or takes.
+    /// Nothing comes or goes but what a tool brings.
     #[test]
     fn a_step_changes_only_what_its_tool_does() {
-        let Plan { steps, states } = plan();
-        let count = |state: &State| {
-            let hydrogens = state.atoms.iter().filter(|atom| is_hydrogen(atom)).count() as i32;
-            (state.atoms.len() as i32 - hydrogens, hydrogens - i32::from(state.bare.is_some()))
-        };
-        for (number, (step, pair)) in steps.iter().zip(states.windows(2)).enumerate() {
-            let [(carbon, hydrogen), (more_carbon, more_hydrogen)] = [&pair[0], &pair[1]].map(count);
-            // Under a pair that is laid, the bare atom is no longer to be seen.
-            let covered = i32::from(step.deed == Deed::Lay);
-            let expected = match step.deed {
-                Deed::Take => (0, -1),
-                Deed::Lay => (2, covered),
-                Deed::Give => (0, 1),
-            };
-            assert_eq!((more_carbon - carbon, more_hydrogen - hydrogen), expected, "step {number}: {step:?}");
+        let Plan { laying, crowning } = plan();
+        for (steps, states) in [&laying].into_iter().chain(&crowning) {
+            for (step, pair) in steps.iter().zip(states.windows(2)) {
+                let brought = if step.deed == Deed::Lay { 2 } else { 1 };
+                assert_eq!(pair[1].len() - pair[0].len(), brought, "{step:?}");
+            }
         }
     }
 
     /// The simulated crystal lies just like the one that blocks are drawn with, and goes on where it ends.
     #[test]
     fn a_finished_layer_looks_like_the_one_below_shifted() {
-        let states = plan().states;
-        let mut found = 0;
-        for atom in &states.last().expect("there are steps").atoms {
+        let Plan { laying: (_, states), .. } = plan();
+        let last = states.last().expect("there are steps");
+        assert_eq!(last.len(), 2 * STEPS);
+        for atom in last {
             let at = Vec3::from(atom.position);
-            if is_hydrogen(atom) {
-                assert!(off(at, shift(1)) < 0.02, "{at}");
-                assert!((at.y - LAYER - CAP).abs() < 0.02, "{at}");
-                found += 1;
-            } else {
-                assert!(off(at, 0.0).min(off(at, shift(1))) < 0.02, "{at}");
-            }
+            assert!(off(at, shift(1), false) < 0.02, "{at}: {}", off(at, shift(1), false));
+            assert!(off(at, Vec2::ZERO, false) > 0.05, "{at} is right above one of the layer below");
+            assert!((at.y - LAYER).abs() < 0.025, "{at}");
         }
-        assert_eq!(found, PAIRS);
-        assert!((PITCH * ROW - 0.5 * PAIRS as f32 * TOP.cell.element_product()).abs() < 1e-3);
+        let area = Facet::new(1).cell.element_product();
+        assert!((PITCH * ROW - 0.5 * last.len() as f32 * area).abs() < 1e-3);
     }
 
-    /// The upper atom of a pair stands half a place aside from the lower.
+    /// Every bond of the new layer is as long as in diamond, also those to the surface that blocks are drawn with.
     #[test]
-    fn steps_are_at_places_of_the_lattice() {
-        const ASIDE: f32 = 0.15;
-        for (number, step) in plan().steps.iter().enumerate() {
-            let Step { at, .. } = step;
-            assert!((-ASIDE..PITCH + ASIDE).contains(&at.x), "{number}: {at}");
-            assert!((-ASIDE..ROW + ASIDE).contains(&at.z), "{number}: {at}");
-            assert!((-0.05..LAYER + 0.1).contains(&at.y), "{number}: {at}");
+    fn new_atoms_are_bonded_to_the_surface() {
+        const BOND: f32 = 0.1545;
+        for n in 0..2 * STEPS {
+            let down = nearest(place(1, n), (0..2 * STEPS).map(|m| place(0, m)));
+            assert!((down.length() - BOND).abs() < 1e-3, "{n}: {down}");
+            assert!(off(place(0, n), Vec2::ZERO, false) < 1e-3, "{n}");
+        }
+    }
+
+    /// When the last drum has given its hydrogen, the top looks just like the pattern that takes over.
+    #[test]
+    fn the_crown_is_that_of_a_finished_block() {
+        let Plan { crowning, .. } = plan();
+        let last = crowning[CROWN - 1].1.last().expect("there are steps").clone();
+        assert_eq!(last.len(), 2 * STEPS);
+        for atom in &last {
+            let at = Vec3::from(atom.position);
+            assert!(off(at, Vec2::ZERO, true) < 2e-3, "{at}: {}", off(at, Vec2::ZERO, true));
+        }
+        for (n, a) in last.iter().enumerate() {
+            let others = last.iter().enumerate().filter(|(m, _)| *m != n).map(|(_, b)| Vec3::from(b.position));
+            assert!(nearest(a.position.into(), others).length() > 0.18);
+        }
+    }
+
+    #[test]
+    fn steps_are_on_their_tile() {
+        let Plan { laying, crowning } = plan();
+        for step in laying.0.iter().chain(crowning.iter().flat_map(|course| &course.0)) {
+            let at = step.at;
+            assert!((0.0..PITCH).contains(&at.x) && (0.0..ROW).contains(&at.z), "{at}");
+            assert!((0.0..LAYER + 0.01).contains(&at.y), "{at}");
         }
     }
 }

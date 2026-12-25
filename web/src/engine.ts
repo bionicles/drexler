@@ -109,6 +109,8 @@ export interface Facts {
   timeline: Timeline;
   /** Colours of the paints in the picture, for legends. */
   paints: { name: string; light: string; dark: string }[];
+  /** Which of them a film explains, and when. */
+  keys: { span: [number, number]; meanings: [string, string][] }[];
 }
 
 export interface Product {

@@ -1,0 +1,14 @@
+{
+  "method": "GFN2-xTB with tblite, Langevin dynamics at 300 K; heavy hydrogens, 4 u",
+  "frame_dt_fs": 10.0,
+  "events": [
+    {
+      "name": "bonded",
+      "frame": 6
+    },
+    {
+      "name": "released",
+      "frame": 8
+    }
+  ]
+}

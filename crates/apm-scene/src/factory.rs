@@ -891,7 +891,7 @@ struct Painter<'a> {
     /// The blocks on the belt of the mill that is being drawn.
     on_belt: Vec<mills::OnBelt>,
     /// Where on them recorded tools are at work.
-    recorded: Vec<Vec2>,
+    recorded: Vec<(Vec2, AtomsId)>,
     /// Half the size of a part, in units of the chamber that puts it in its place: the same at every stage.
     half: Vec3,
 }

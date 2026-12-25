@@ -2,6 +2,7 @@
 
 use apm_core::{
     Factory,
+    mill::{TOOLS_AROUND, tool_rate},
     strategy::{
         LATCHES, Latch, Placement,
         latch::{BOLT, NEEDED, Trial, trials},
@@ -39,16 +40,28 @@ fn latch(latch: &dyn Latch, factory: &Factory) -> String {
 fn placement(placement: &dyn Placement) -> String {
     let went =
         |(Tries { right, all }, evidence): (Tries, Evidence)| format!("{right} of {all}, {}", evidence.describe());
+    let or_not = |trial: Option<(Tries, Evidence)>| trial.map_or("not tried".into(), went);
     format!(
-        "| **{}**. {} | {:.0} | {} | {} | {} | {} |\n",
+        "| **{}**. {} | {:.0} | {} | {} | {} | {} | {} |\n",
         placement.name(),
         placement.how(),
         placement.steps(),
         went(placement.first_of_a_row()),
         went(placement.beside_a_neighbour()),
+        or_not(placement.beside_a_row()),
         percent(placement.beside_a_neighbour().0.expected()),
         placement.doubt()
     )
+}
+
+/// Time that a tile takes from one drum to the next, s, if a factory makes a car a day.
+fn between_drums(factory: &Factory) -> f64 {
+    /// Three drums stand in every bay, 49.56 nanometres long, and tools are 2.14 apart.
+    const PITCHES: f64 = 49.56 / 3.0 / 2.14;
+    /// Mass of a car, kg.
+    const CAR: f64 = 1300.0;
+    let [_, height, width] = factory.chamber;
+    PITCHES / (tool_rate([height, width], CAR, 86_400.0) * TOOLS_AROUND)
 }
 
 fn page() -> String {
@@ -90,18 +103,37 @@ simulated it.
 ## 2. A way to lay carbon
 
 **The test.** Two carbon atoms have to end up next to two others that a tool has laid before, each bonded to its own place
-on the diamond, and the tool has to let go. The first pair of a row is easier or harder, so it is listed as well.
+on the diamond, and the tool has to let go. First on open ground, and then beside a finished row, for most of a layer is
+like that. The first pair of a row is easier or harder, so it is listed as well.
 
-| Idea | Steps per pair | First pair of a row | Next to another pair | Chance that the next try works | Doubt |
-| --- | --- | --- | --- | --- | --- |
+| Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well next to another pair | Doubt |
+| --- | --- | --- | --- | --- | --- | --- |
 {placements}
-The chance is Laplace's rule: one more success than we saw, out of two more tries. So two of two count for 75 %, and not for
-certainty. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
+The chance is Laplace's rule: one more success than we saw, out of two more tries. So two of three count for 60 %, and not
+for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
 month of work, and nothing more.
 
-**The trials on the ridged face are being repeated.** They use a small piece of diamond, closed with hydrogen at its rim. In
-the first set, pairs of these hydrogens were squeezed into one place, some of them close to where the carbon lands. So the
-numbers above are provisional.
+**What is hard about it.** On bare ridges, the tool let go of the pair in all eleven trials in which it went straight up. But on
+its way, the pair stands up: its lower atom holds on to both places at once, and mostly it still does so when the tool is
+gone. Then nothing keeps it from lying down, and it gains 3.3 electronvolts beside a finished row. Five of the ten
+that we finished did lie down in their places. For two of them, that was in the final settling without heat, and the one beside a finished row took
+half a trillionth of a second more than the trial had lasted, in both of two repeats. One was still upright at the end. Three
+leaned on the pair before them and got stuck there, and one bonded to places that belong to others. The eleventh,
+beside a finished row, we stopped when the tool was gone. Its pair stood half on a wrong place, so it would hardly have made
+the count better.
+
+We also tried to lay the pair down by force. Pulled sideways, it held on to one place only, and in the one such trial that we
+finished, the tool did not let go of it. Pressed down harder, no pair lay down either. We stopped the other five pulls and all
+four of these before the tool was gone, so they are a hint and not a result.
+
+**What to try next.** From where it leans, a pair needs about 0.9 electronvolts to lie down in its place, and gains 1.3. The
+two other ways that we followed lead uphill. At room temperature it would need many seconds, and the next drum comes after
+{next:.0} milliseconds. In a mill at 180 °C it should need about half a millisecond. That is an estimate from one path. A
+trial has to show it.
+
+**The trials on covered ridges are provisional.** They use a small piece of diamond, closed with hydrogen at its rim. In that
+first set, pairs of these hydrogens were squeezed into one place, some of them close to where the carbon lands. For bare
+ridges, all trials have been repeated without that mistake.
 
 Freitas and Merkle published a whole set of tools in 2008, with 65 reactions calculated one by one. We have not put it
 through this test. It would be the obvious next one.
@@ -110,6 +142,7 @@ through this test. It would be the obvious next one.
         force = BOLT.force * 1e9,
         slides = BOLT.slides[0] * 1e9,
         area = BOLT.area * 1e18,
+        next = between_drums(&factory) * 1e3,
     )
 }
 

@@ -17,7 +17,7 @@ fn read(folder: &str, name: &str, extension: &str) -> Result<Vec<u8>, Box<dyn Er
 
 /// The growth of a whole layer, step by step.
 fn layer(folder: &str) -> Result<Grown, Box<dyn Error>> {
-    Grown::read(&read(folder, "layer", "json")?, &read(folder, "layer", "apmt")?)
+    Grown::read(&read(folder, "ridges", "json")?, &read(folder, "ridges", "apmt")?)
 }
 
 /// A recording by name, with the frames at which things happen.
@@ -40,8 +40,7 @@ fn footage(folder: &str, name: &str) -> Result<Footage, Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     let clock = Instant::now();
     let folder = std::env::args().nth(1).unwrap_or_else(|| RECORDINGS.into());
-    let tools = ["abstract", "place"].map(|name| footage(&folder, name)).into_iter().collect::<Result<_, _>>()?;
-    let library = Library::build(tools, &layer(&folder)?, footage(&folder, "etch")?);
+    let library = Library::build(Some(footage(&folder, "lay")?), &layer(&folder)?, footage(&folder, "etch")?);
     let bytes = library.to_bytes();
     let path = Path::new(apm_tools::LIBRARY);
     fs::create_dir_all(path.parent().expect("has a folder"))?;

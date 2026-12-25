@@ -2,14 +2,14 @@
 //!
 //! A block grows on a belt, under one drum of tools after another. Each drum does one thing in one place of every
 //! [tile](crate::layer), and nothing is ever added but by one of them. The drums for one layer make up a *section*, which
-//! has gas of its own, and there is a section for each layer.
+//! has gas of its own, and there is a section for each layer. The last [`CROWN`] sections close the top with hydrogen.
 //!
 //! Lengths are nanometres, measured from the middle of the bay at the hatch. Everything is driven by the belt. While it
 //! moves on by one [`PITCH`], a *beat*, one tool of every drum meets the block, one pocket of every roller meets a tool,
 //! and one molecule for each row settles in a pocket. A molecule's way is a function of how many beats are left until it
 //! is handed over, so any moment can be drawn directly.
 //!
-//! Between two sections, the belt sinks by the thickness of a layer. So every drum works at the same height.
+//! After each layer, the belt sinks by its thickness. So every drum works at the same height.
 
 use std::f32::consts::{PI, TAU};
 
@@ -19,7 +19,7 @@ use apm_geom::{
     machines::{DEPTH, HEIGHT, TABLE},
     mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
 };
-use glam::{Affine3A, Quat, Vec3, Vec3A, Vec4};
+use glam::{Affine3A, Quat, Vec2, Vec3, Vec3A, Vec4};
 
 mod afar;
 mod blocks;
@@ -34,8 +34,8 @@ use super::{Painter, Place, Row, Work, dissolution, slot};
 use crate::{
     ease::ramp,
     frame::{AtomsId, Instance, MeshId},
-    layer::{Deed, Layer, Step, shift},
-    library::{CAP, Part},
+    layer::{CROWN, Deed, Layer, Step, shift},
+    library::{Part, SUNK},
 };
 
 /// From one drum to the next: three stand in every bay.
@@ -48,23 +48,21 @@ const FIRST: f32 = LAST - GAP * (STEPS - 1) as f32;
 const STATION: f32 = 2.0 * BAY;
 /// From one section to the next: whole bays.
 const SECTION: f32 = STEPS.div_ceil(3) as f32 * BAY + STATION;
-/// Where the belt begins, 0.4 millimetres from here.
-const BEGINNING: f32 = LAST - SECTION * LAYERS as f32;
+/// Where the belt begins, 0.09 millimetres from here.
+const BEGINNING: f32 = LAST - SECTION * (LAYERS + CROWN) as f32;
 
 /// The top of the table, where finished blocks go.
 const FLOOR: f32 = TABLE * BAY;
-/// Height of the last layer in every section. It is that of the tallest blocks on the table.
+/// Height of what blocks have when they come into a section. It is that of the tallest on the table.
 const WORK: f32 = FLOOR + LAYERS as f32 * LAYER;
-/// The solids that stand for blocks reach a little higher than their last layer, and the middles of the carbon atoms at the
-/// surface are so far below that: by their hydrogen, and the size of it.
+/// The solids that stand for blocks reach a little higher than their last layer.
 const RIM: f32 = 0.03;
-const SUNK: f32 = CAP + 0.10;
 /// How high the carbon atoms are that a section begins with.
-const SURFACE: f32 = WORK - LAYER + RIM - SUNK;
-/// Heights of the axes of drums and rollers. Tools that lay carbon come down this far; those for hydrogen stay a little
-/// higher.
-const DRUMS: f32 = WORK - LAYER + DRUM + 0.02;
-const HIGHER: f32 = 0.5 * LAYER;
+const SURFACE: f32 = WORK + RIM - SUNK;
+/// How close a tool brings its load to the place where that belongs, as in the quantum trials.
+const ABOVE: f32 = 0.06;
+/// Heights of the axes of drums that lay carbon, and of their rollers.
+const DRUMS: f32 = SURFACE + LAYER + ABOVE + DRUM;
 const ROLLERS: f32 = DRUMS + DRUM + POCKET + 0.16;
 /// Where the belt ends and the table begins.
 const END: f32 = -0.5 * BAY;
@@ -147,7 +145,7 @@ struct Mill<'a> {
     is_front: bool,
     /// How many layers its blocks get.
     layers: usize,
-    /// How many of them are still missing after this section, and how far it is from the last one.
+    /// Its number, counted from the hatch, and how far it is from the last one.
     section: usize,
     origin: f32,
 }
@@ -175,10 +173,10 @@ impl Mill<'_> {
     fn along(&self, block: i64) -> f32 {
         line::center(self.beats / TIPS_PER_BLOCK as f64 - block as f64) as f32 * BAY
     }
-    /// How far the layer that this section begins with is shifted along the belt. They are counted from the top, which is the
-    /// same for all blocks.
-    fn shift(&self) -> f32 {
-        shift(LAYERS - 1 - self.section)
+    /// How far the layer that this section begins with is shifted. They are counted from the top, which is the same for all
+    /// blocks.
+    fn shift(&self) -> Vec2 {
+        shift_in(self.section)
     }
     /// How many tools of the drum at `x` have met the place on a tile that belongs to `step`, and beats since the latest did,
     /// 0–1.
@@ -187,13 +185,18 @@ impl Mill<'_> {
         (met.floor() as i64, met.rem_euclid(1.0) as f32)
     }
     fn met(&self, step: &Step, x: f32) -> f64 {
-        met(self.beats, self.origin + x - step.at.x - self.shift())
+        met(self.beats, self.origin + x - step.at.x - self.shift().x)
     }
     /// How far that drum has turned since a certain one of its tools met a block. Its atoms do not look the same from tool to
     /// tool, so it matters which.
     fn turned(&self, step: &Step, x: f32) -> f32 {
         self.met(step, x).rem_euclid(TIPS as f64) as f32 * STEP
     }
+}
+
+/// How far the surface that a section begins with is shifted, along the belt and across it.
+fn shift_in(section: usize) -> Vec2 {
+    shift((LAYERS + CROWN - 1 - section).min(LAYERS))
 }
 
 /// How many corners of tiles have passed `x` when the belt has moved so many pitches. One is under the middle of every
@@ -353,7 +356,9 @@ impl<'w> Painter<'w> {
     pub(super) fn sort(&mut self, row: &Row, beats: f64) {
         self.halls(row, None);
         let (number, is_front, layers, section, origin) = (row.bay.number, true, LAYERS, 0, 0.0);
-        self.sorting(&Mill { row, beats, number, is_front, layers, section, origin });
+        let mill = Mill { row, beats, number, is_front, layers, section, origin };
+        // Those that [`sights::rotors`] looks at.
+        self.sorting(&mill.section(sights::LAYING));
     }
 
     /// The sections of a mill that can be seen.
@@ -362,10 +367,11 @@ impl<'w> Painter<'w> {
         let first = ((LAST - high) / SECTION).max(0.0) as usize;
         // The duct of each goes on beyond its last drum, but no further than to the first of the next.
         let end = |section: usize| LAST + STATION - SECTION * section as f32;
-        for section in (first..mill.layers).take_while(|section| end(*section) > low) {
+        for section in (first..mill.layers + CROWN).take_while(|section| end(*section) > low) {
             let mill = mill.section(section);
             self.drums(&mill);
-            if mill.is_front {
+            // Only carbon comes as a gas.
+            if mill.is_front && section >= CROWN {
                 self.supply(&mill);
                 self.sorting(&mill);
             }

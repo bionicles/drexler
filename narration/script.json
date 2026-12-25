@@ -4,14 +4,14 @@
   "model": "eleven_multilingual_v2",
   "chapters": [
     { "id": "button", "title": "Press the button", "lines": [
-      { "id": "garage", "text": "This is a factory the size of a one-car garage. Nothing here is magnified.", "pause": 0.5 },
+      { "id": "garage", "text": "This is a factory the size of a one-car garage, as Eric Drexler describes it in his book, Radical Abundance. Nothing here is magnified.", "pause": 0.5 },
       { "id": "wall", "text": "On the left is a wall of smaller chambers. Each one is a complete copy of this factory, one third the size. And each of those has a wall of smaller factories behind it.", "pause": 0.6 },
       { "id": "press", "text": "Now, press the button.", "pause": 1.4 },
       { "id": "wait", "text": "At first, nothing seems to happen. The smallest machines are already working, but it takes fifteen seconds for the parts to reach us.", "pause": 4.8 }
     ] },
     { "id": "build", "title": "Thirty seconds", "lines": [
       { "id": "arrive", "text": "Here they come. Four arms lift the parts from the wall, and snap them together. No welds, no screws, no glue.", "pause": 0.8 },
-      { "id": "inside", "text": "Watch the cut faces as they go in: battery, motors, seats, frame. Every part arrives finished, inside and out.", "pause": 0.8 },
+      { "id": "inside", "text": "Look at the cut faces as they go in. Yellow is battery, red is motor, grey is frame. The green is only the skin.", "pause": 0.8 },
       { "id": "thirty", "text": "Each arm places a part every few seconds. Thirty seconds, and there it is: one car.", "pause": 1.1 },
       { "id": "exit", "text": "The way out is a gate no bigger than the car, and behind it waits a sealed sleeve. Only when the gate has shut again does the sleeve open, and fold away. So no dust gets in.", "pause": 1.4 }
     ] },
@@ -23,11 +23,11 @@
       { "id": "length", "text": "Add up all the layers: one, plus a third, plus a ninth, and on, and on. The whole chain is only half as long again as the first chamber.", "pause": 1.0 }
     ] },
     { "id": "blocks", "title": "Microblocks", "lines": [
-      { "id": "smallest", "text": "Fourteen layers in, the whole chamber is four thousandths of a millimetre long. This is as small as robot arms go. Any smaller, and the computer that steers the arm would be far bigger than the arm.", "pause": 0.8 },
+      { "id": "smallest", "text": "Fourteen layers in, the whole chamber is four thousandths of a millimetre long. This is as small as robot arms go. Any smaller, and the computer that steers an arm would take up far more room than the arm. The factory would be mostly computers, and make very little.", "pause": 0.8 },
       { "id": "electron", "text": "The blocks they hold are about half a micron across, close to the wavelength of light. To see one clearly, you would need an electron microscope.", "pause": 0.8 },
-      { "id": "kinds", "text": "Some blocks are plain structure. Others are motors, computers, batteries, or wires. None of them is made to order. They are taken from stock.", "pause": 0.7 },
+      { "id": "kinds", "text": "The colours are the same here. Grey blocks are plain structure. Others are motors, batteries, wires, or, in purple, computers. None of them is made to order. They are taken from stock.", "pause": 0.7 },
       { "id": "store", "text": "This is the stock. Behind every hatch runs a shelf, seventy-five centimetres deep. Together, the shelves hold a whole car's worth of blocks, already in the order in which the arms will need them.", "pause": 0.8 },
-      { "id": "source", "text": "In the book, the blocks are made somewhere else. We'll go and look for that place, at the far end of a shelf of computer blocks.", "pause": 2.4 }
+      { "id": "source", "text": "In Drexler's book, the blocks are made somewhere else. We'll go and look for that place, at the far end of a shelf of computer blocks.", "pause": 2.4 }
     ] },
     { "id": "works", "title": "Machines without minds", "lines": [
       { "id": "motion", "text": "There are no arms here, and no computers. These machines know one motion, and repeat it. Tongues bring the pieces out, and presses close them up.", "pause": 0.8 },
@@ -36,13 +36,13 @@
       { "id": "grain", "text": "Three layers on, you can see what it is all made of. Every wall, every machine and every block is atoms, each one in its place.", "pause": 1.0 }
     ] },
     { "id": "mill", "title": "Atom by atom", "lines": [
-      { "id": "belt", "text": "Behind the last hatch, a belt carries blocks that aren't finished. Follow it back, and the top layer opens up. First there are gaps, and then only rows of atoms.", "pause": 1.0 },
-      { "id": "drums", "text": "Every drum does one small thing, in one place on each tile of the block. A single layer takes more than four hundred of them. Here, at the first, it has not even begun.", "pause": 1.4 },
-      { "id": "abstract", "text": "The tools on this drum come down on the diamond, and each pulls away a single hydrogen atom.", "pause": 1.4 },
-      { "id": "place", "text": "That leaves an open bond. The next drum brings two carbon atoms on every tool, and the surface takes them.", "pause": 1.6 },
-      { "id": "guard", "text": "Others put hydrogen back. Without it, open bonds along an edge can pair up, and the next atoms may go in wrong. So no atom appears by itself. There's a tool for every one.", "pause": 0.8 },
-      { "id": "order", "text": "We simulated the whole order, atom by atom, and it does end in diamond. But not yet with a tool. Beside a finished row, the carbon that ours set down never bonded to its neighbours. A tool that can do that still has to be invented.", "pause": 1.0 },
-      { "id": "rate", "text": "The book reckons that one tool could do this ten million times a second. Nobody has come close. But there are so many here that for one car a day, two hundred times would be plenty.", "pause": 0.7 },
+      { "id": "belt", "text": "Behind the last hatch, a belt carries blocks that are nearly finished. Follow it back, and we'll see how they are made.", "pause": 1.0 },
+      { "id": "guard", "text": "The last drums of tools only close the top. Every carbon atom there still has an open bond, and each tool puts a hydrogen on one.", "pause": 0.8 },
+      { "id": "drums", "text": "Before them, the last layer is laid. It opens up: first there are gaps, and then only rows of atoms. Fifty-four drums share the work. Each does one thing, in one place on every tile of the block.", "pause": 1.4 },
+      { "id": "bare", "text": "At the first of them, the layer has not begun. Here the block is bare: ridges of carbon, and an open bond on every atom.", "pause": 1.4 },
+      { "id": "place", "text": "Every tool brings two carbon atoms, loosely held by two atoms of germanium. The diamond holds them more firmly. So when the tool goes up again, they stay.", "pause": 1.6 },
+      { "id": "order", "text": "We simulated the whole layer, pair by pair, and it ends in perfect diamond. The hard part is the tool. In our trials with quantum mechanics, it let go every time it went straight up. But beside a finished row, only one pair in four lay down in its groove. Two leaned on their neighbour, and one went astray. By our sums, a warmer mill would tip the leaning ones over. That is what we'll test next.", "pause": 1.0 },
+      { "id": "rate", "text": "Drexler reckons that one tool could do this ten million times a second. Nobody has come close. But there are so many here that for one car a day, two hundred times would be plenty.", "pause": 0.7 },
       { "id": "alone", "text": "Even at full speed, one tool alone would need trillions of years to build a car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.0 }
     ] },
     { "id": "molecules", "title": "Sorting molecules", "lines": [
@@ -51,7 +51,7 @@
       { "id": "sort", "text": "Every layer has gas of its own. It comes in from outside, still mixed. These wheels have pockets shaped to fit acetylene, and very little else. Each row cuts the impurities by a constant factor. A few in a row, and the stream is as good as perfect.", "pause": 1.0 }
     ] },
     { "id": "heat", "title": "Getting the heat out", "lines": [
-      { "id": "spent", "text": "Every new bond lets go of energy, and it ends up as heat. The book reckons with thirty million joules for each kilogram, much like burning coal. The reactions published so far would give off three times that.", "pause": 0.9 },
+      { "id": "spent", "text": "Every new bond lets go of energy, and it ends up as heat. Drexler reckons with thirty million joules for each kilogram, much like burning coal. The reactions published so far would give off three times that.", "pause": 0.9 },
       { "id": "water", "text": "So behind the mills runs a film of water, thinner than a hair. At one car a day, it leaves nine degrees warmer. With those reactions, nearly thirty.", "pause": 0.9 },
       { "id": "pace", "text": "But make the same blocks in thirty seconds, and they give off more than a gigawatt. That is a nuclear power station. So blocks are made ahead of time, and a whole car's worth is kept in stock.", "pause": 0.9 },
       { "id": "rise", "text": "And out we go again, past the presses, the stockroom and the arms, to the car.", "pause": 3.0 },

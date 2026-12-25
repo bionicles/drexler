@@ -12,6 +12,7 @@ use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIA
 use apm_render::{Quality, Renderer, STYLES, theme, wgpu};
 use apm_scene::{
     Frame, Library,
+    acts::key::{self, Key},
     shot::{Orbit, Viewport},
     story::{Director, Status},
     workshop::{self, Workshop},
@@ -277,12 +278,14 @@ pub fn facts() -> Result<String, JsError> {
         questions: &'static [programme::Question],
         experiments: &'static [programme::Experiment],
         timeline: apm_scene::timeline::Timeline,
+        keys: Vec<Key>,
     }
     let swatch = |(paint, light, dark)| Swatch {
         name: format!("{paint:?}"),
         light: format!("#{light:06X}"),
         dark: format!("#{dark:06X}"),
     };
+    let timeline = apm_scene::timeline::Timeline::load();
     Ok(serde_json::to_string(&Facts {
         paints: theme::swatches().map(swatch).collect(),
         styles: STYLES.iter().map(|style| Choice { id: style.id, name: style.name }).collect(),
@@ -290,6 +293,7 @@ pub fn facts() -> Result<String, JsError> {
         gaps: GAPS,
         questions: programme::QUESTIONS,
         experiments: programme::EXPERIMENTS,
-        timeline: apm_scene::timeline::Timeline::load(),
+        keys: key::keys(&timeline.cues()),
+        timeline,
     })?)
 }

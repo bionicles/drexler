@@ -2,6 +2,7 @@
 
 mod clock;
 pub mod factory;
+pub mod key;
 mod recycler;
 mod store;
 

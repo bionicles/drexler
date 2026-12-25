@@ -12,8 +12,8 @@
 use crate::{factory::PRODUCT_FILL, schedule::EXIT_AT};
 
 /// Distance from one product to the next along the flow: its own length, and a gap to tell them apart. For blocks from the
-/// mills, that is 150 rows of atoms, so that all of them lie the same way under the tools.
-pub const PITCH: f64 = PRODUCT_FILL + 0.051_763;
+/// mills, that is 90 rows of atoms, so that all of them lie the same way under the tools.
+pub const PITCH: f64 = PRODUCT_FILL + 0.038_401;
 
 /// Parts that follow each other out of the same hatch.
 const RATIO: f64 = 3.0;

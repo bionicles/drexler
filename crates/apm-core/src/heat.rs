@@ -313,8 +313,8 @@ mod tests {
         let jacket = Jacket::behind([3.2, 3.9], CAR, 86_400.0);
         assert!((8.5..9.5).contains(&jacket.warming()), "{} K", jacket.warming());
         assert!(jacket.film() < 1.0, "{} K", jacket.film());
-        let inside = jacket.inside(0.39e-3);
-        assert!((5.0..10.0).contains(&inside), "{inside} K");
+        let inside = jacket.inside(0.09e-3);
+        assert!((1.0..2.0).contains(&inside), "{inside} K");
         assert!(jacket.gap < 50e-6, "thinner than a hair");
     }
 

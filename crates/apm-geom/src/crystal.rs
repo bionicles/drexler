@@ -13,7 +13,7 @@ use crate::{palette::Paint, shape::Shape};
 /// Cubic lattice constant of diamond, nm.
 pub const DIAMOND: f32 = 0.3567;
 /// C–H bond length, nm.
-pub(crate) const CH_BOND: f32 = 0.109;
+pub const CH_BOND: f32 = 0.109;
 /// Atoms this far below the surface can never be seen, nm.
 const VISIBLE_DEPTH: f32 = 0.27;
 /// Radius of the neighbourhood used for baked occlusion, nm.

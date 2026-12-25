@@ -12,9 +12,9 @@ struct Globals {
   backdrop: vec4f,   // background colour at the centre
   vignette: vec4f,   // background colour at the edges
   ink: vec4f,        // outline colour
-  palette: array<vec4f, 24>, // linear rgb; a: gloss
-  radii: array<vec4f, 6>,    // atom radius by paint, packed four to a vector
-  recipes: array<vec4u, 6>,  // paints of a block's corner, edge and core bars, by paint
+  palette: array<vec4f, 25>, // linear rgb; a: gloss
+  radii: array<vec4f, 7>,    // atom radius by paint, packed four to a vector
+  recipes: array<vec4u, 7>,  // paints of a block's corner, edge and core bars, by paint
   grain: vec4f,              // nanometres per unit of length, or 0; width of the smallest blocks, nm; number of holes; length of a microblock
   facets: array<Pattern, 3>, // atoms on flat faces, by the axis that they face
   holes: array<vec4f, 16>,   // where recorded atoms take their place: centre, seen from the eye, and half width in nm

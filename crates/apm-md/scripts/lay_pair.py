@@ -13,10 +13,14 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     md=1                run it: down, rest, up. Without it, only relax the start
     lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
     speed, dwell        of the tool, Å/ps and ps
+    press               how much further the tool goes down after it has rested, Å
+    over                how far the tool pulls the pair sideways before it goes up, Å: towards the place of its second atom
     dx, dy, turn        misplacement of the tool, Å and degrees
     t, seed, dt, every  temperature, K; random numbers; time step, ps; steps between reports
+    film=n              also keep the atoms after every n steps, in OUT.film.xyz
     load=OUT later=ps   go on from the end of an earlier run, without the tool
-    scan=1              with load: what it costs the loose end to bond, and to steal a hydrogen
+    from=OUT:n          go on from frame n of an earlier run, with the tool at its lowest
+    scan=1              with load: what it costs the loose end to bond, and to go to other open places instead
 """
 
 import json
@@ -164,6 +168,11 @@ if "load" in key:  # what an earlier run left, without the tool
     assert [line.split()[0] for line in lines] == atoms, "another surface"
     x = np.array([[float(v) for v in line.split()[1:]] for line in lines])[: surface + 2]
     atoms, role, germanium = atoms[: surface + 2], role[: surface + 2], []
+if "from" in key:
+    path, frame = key["from"].rsplit(":", 1)
+    lines = open(path).read().splitlines()[int(frame) * (len(atoms) + 2) + 2 :][: len(atoms)]
+    assert [line.split()[0] for line in lines] == atoms, "another surface"
+    x = np.array([[float(v) for v in line.split()[1:]] for line in lines])
 numbers = np.array([NUMBER[a] for a in atoms])
 mass = np.array([MASS[a] for a in atoms])[:, None]
 odd = int(numbers.sum() % 2)
@@ -217,20 +226,25 @@ def neighbours(x, i):
     return [f"{name(k)}{k}:{d[k]:.2f}" for k in np.argsort(d)[1:] if d[k] < reach[k]]
 
 
-def note(tag, x, **more):
-    print(json.dumps({"at": tag, **more, "pair": [neighbours(x, p) for p in pair]}), flush=True)
-    with open(out, "a") as file:
+def keep_frame(path, tag, x):
+    with open(path, "a") as file:
         print(len(atoms), f"\n{tag}", file=file)
         for s, q in zip(atoms, x):
             print(s, *np.round(q, 4), file=file)
+
+
+def note(tag, x, **more):
+    print(json.dumps({"at": tag, **more, "pair": [neighbours(x, p) for p in pair]}), flush=True)
+    keep_frame(out, tag, x)
 
 
 places = [int(np.argmin(np.linalg.norm(body - p, axis=1))) for p in pair_sites(int(num("at", 0)))]
 assert places[0] != places[1], "each end has a place of its own"
 print("the pair belongs on", places, flush=True)
 begin = time.time()
-x, e, worst, n = relax(x, role != "held", 250)
-note("relaxed", x, energy_ev=round(e, 3), worst=round(worst, 3), steps=n, seconds_per_step=round((time.time() - begin) / (n + 1), 3))
+if "from" not in key:
+    x, e, worst, n = relax(x, role != "held", 250)
+    note("relaxed", x, energy_ev=round(e, 3), worst=round(worst, 3), steps=n, seconds_per_step=round((time.time() - begin) / (n + 1), 3))
 if "time" in key:
     rng = np.random.default_rng(1)
     begin = time.time()
@@ -267,10 +281,11 @@ if "scan" in key:  # the ways open to the loose end, and what each costs
     loose = pair[int(np.argmax(ends))]
     fixed_at = min(range(len(body)), key=lambda k: min(np.linalg.norm(x[p] - x[k]) for p in pair))
     place = [k for k in places if k != fixed_at][0]
-    hydrogens = [k for k in range(len(atoms)) if atoms[k] == "H" and role[k] == "free"]
-    near = min(hydrogens, key=lambda k: np.linalg.norm(x[k] - x[loose]))
+    held_by = lambda k: sum(0.1 < np.linalg.norm(x[k] - q) < 1.75 for q in x)
+    open_ones = [k for k in range(len(atoms)) if atoms[k] == "C" and k not in pair + places and role[k] == "free" and held_by(k) < 4]
+    near = sorted(open_ones, key=lambda k: np.linalg.norm(x[k] - x[loose]))[: int(num("strays", 3))]
     zero = energy(x)[0]
-    for name, other, end in (("close", place, 1.47), ("steal hydrogen", near, 1.07)):
+    for name, other, end in [("close", place, 1.50)] + [(f"stray to {k}", k, 1.50) for k in near]:
         y, begin_at = x.copy(), float(np.linalg.norm(x[loose] - x[other]))
         way = []
         for goal in np.append(np.arange(begin_at, end, -0.15), end):
@@ -287,9 +302,17 @@ dt, rub = num("dt", 0.0015), 2.0
 free = (role == "free")[:, None]
 v = np.where(free, rng.normal(size=x.shape) * np.sqrt(kt * ACCEL / mass), 0.0)
 speed, dwell, high = num("speed", 2.0), num("dwell", 0.5), num("up", 3.5)
-stages = [("down", clear / speed, -speed), ("rest", dwell, 0.0), ("up", high / speed, speed)]
+over = num("over", 0.0)
+aside = np.sign(over) * speed * along / np.linalg.norm(along)
+press = num("press", 0.0)
+stages = [("down", clear / speed, [0, 0, -speed]), ("rest", dwell, [0, 0, 0])]
+if press:
+    stages += [("press", press / speed, [0, 0, -speed]), ("pressed", dwell, [0, 0, 0])]
+stages += [("over", abs(over) / speed, aside), ("up", high / speed, [0, 0, speed])]
+if "from" in key:
+    stages = stages[2:]
 if "load" in key:
-    stages = [("later", num("later", 5.0), 0.0)]
+    stages = [("later", num("later", 5.0), [0, 0, 0])]
 _, slope = energy(x)
 keep, noise = np.exp(-rub * dt), np.sqrt(1 - np.exp(-2 * rub * dt))
 clock = 0
@@ -299,10 +322,12 @@ for tag, length, way in stages:
         x = x + 0.5 * dt * v
         v = np.where(free, keep * v + noise * rng.normal(size=x.shape) * np.sqrt(kt * ACCEL / mass), 0.0)
         x = x + 0.5 * dt * v
-        x[role == "tool", 2] += way * dt
+        x[role == "tool"] += np.multiply(way, dt)
         e, slope = energy(x)
         v += np.where(free, -0.5 * dt * ACCEL * slope / mass, 0.0)
         clock += 1
+        if "film" in key and clock % int(key["film"]) == 0:
+            keep_frame(out + ".film.xyz", tag, x)
         if clock % int(num("every", 50)) == 0:
             note(f"{tag} {clock * dt:.1f} ps", x, energy_ev=round(e, 2), **({"height": round(float(x[germanium][:, 2].mean() - target[2] - 1.95), 2)} if germanium else {}))
 x, e, worst, n = relax(x, role == "free", 250)

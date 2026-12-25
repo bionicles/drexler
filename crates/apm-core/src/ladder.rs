@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::{
     Factory,
     material::{Element, MaterialId},
-    mill::{ATOMS_PER_MONOMER, BLOCK_PAIRS, TILES, TOOLS_AROUND, mills},
+    mill::{ATOMS_PER_MONOMER, BLOCK_PAIRS, LAYERS, PAIRS_PER_TILE, TILES, TOOLS_AROUND, mills},
     units::DALTON,
 };
 
@@ -214,15 +214,13 @@ pub fn share_of_factory(factory: &Factory, per_kilogram: f64, products: f64) -> 
     mass(factory) * per_kilogram / products
 }
 
-/// Drums for each layer of a block: one for every step.
-const DRUMS: f64 = 434.0;
-
 /// Germanium at the tips of all tools in the mills of a factory with a back wall of this height and width, kg, if there are
-/// `times` as many tools as on the drums.
+/// `times` as many tools as on the drums that lay carbon: one drum for every pair of atoms on a tile, in every layer.
 pub fn germanium(wall: [f64; 2], times: f64) -> f64 {
     const ATOMS_PER_TOOL: f64 = 2.0;
     const GERMANIUM: f64 = 72.63;
-    mills(wall) * DRUMS * TOOLS_AROUND * TILES[1] * times * ATOMS_PER_TOOL * GERMANIUM * DALTON
+    let tools = mills(wall) * LAYERS * PAIRS_PER_TILE * TOOLS_AROUND * TILES[1];
+    tools * times * ATOMS_PER_TOOL * GERMANIUM * DALTON
 }
 
 #[cfg(test)]

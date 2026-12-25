@@ -169,8 +169,8 @@ mod tests {
     fn joining_everything_at_once_is_eight_times_as_quick() {
         let arms = Factory::demo();
         let line = arms.with(Method::Line);
-        close(line.stage(0).period, 3.84, 0.01);
-        close(arms.stage(0).period / line.stage(0).period, 7.8, 0.01);
+        close(line.stage(0).period, 3.77, 0.01);
+        close(arms.stage(0).period / line.stage(0).period, 7.96, 0.01);
         close(line.latency(), 12.4, 0.01);
         // Both obey the scaling law: every stage delivers the same mass per second.
         let volume_rate = |stage: Stage| stage.products_per_second * stage.product.powi(3);

@@ -20,23 +20,23 @@ use crate::{
 
 /// Length of the bay that a mill's hatch belongs to: a chamber three stages into the works, of a factory for cars.
 pub const BAY: f32 = 6.4e9 / 129_140_163.0;
-/// Thickness of one layer of carbon atoms, as [111] faces grow: a pair of flat sheets.
-pub const LAYER: f32 = DIAMOND * 0.577_350_3;
+/// Thickness of one layer of carbon atoms, as [110] faces grow: zigzag rows, each over a groove of the layer below.
+pub const LAYER: f32 = DIAMOND * 0.353_553_4;
 /// Layers in a finished block.
-pub const LAYERS: usize = 54;
+pub const LAYERS: usize = 88;
 
 /// Tools around a drum, and pockets around a roller.
 pub const TIPS: usize = 7;
 /// Tools side by side on a drum, and their distance.
 pub const ROWS: usize = 6;
-/// From one row of tools to the next: nine rows of atoms.
+/// From one row of tools to the next: nine pairs of atoms in a row that runs across the belt.
 pub const ROW: f32 = 9.0 * DIAMOND * 0.707_106_77;
 /// Tools that pass while one block does, and the gap behind it.
 pub const TIPS_PER_BLOCK: usize = 15;
-/// From one tool to the next along the block: ten rows of atoms.
-pub const PITCH: f32 = 5.0 * DIAMOND * 1.224_744_9;
-/// Steps that a layer takes: a drum of tools for each.
-pub const STEPS: usize = 434;
+/// From one tool to the next along the block: six rows of atoms.
+pub const PITCH: f32 = 6.0 * DIAMOND;
+/// Steps that a layer takes, a drum of tools for each: one for every pair of carbon atoms on a tile.
+pub const STEPS: usize = 54;
 /// Radius at which the ends of a drum's tools move just as fast as the block.
 pub const DRUM: f32 = TIPS as f32 * PITCH / std::f32::consts::TAU;
 /// Distance of the centre of a bound molecule from the axis of its roller.
@@ -238,14 +238,18 @@ mod tests {
         let radius = f64::from(CORE + 0.08) * 1e-9;
         let length = f64::from(2.0 * (LONG + JOURNAL[0])) * 1e-9;
         let drum = Beam { length, inertia: round(radius), modulus: DIAMOND_MODULUS, held: Held::AtBothEnds };
-        assert!(drum.stiffness() > 60.0, "{} N/m", drum.stiffness());
+        assert!(drum.stiffness() > 55.0, "{} N/m", drum.stiffness());
         assert!(drum.wobble() < 0.01e-9, "{} m", drum.wobble());
     }
 
     #[test]
     fn tools_are_whole_rows_of_atoms_apart() {
-        let row = 0.5 * 6f32.sqrt() / 2.0 * DIAMOND;
-        assert!((PITCH / (10.0 * row) - 1.0).abs() < 0.0035, "{PITCH} nm is {} rows", PITCH / row);
+        let (row, pair) = (DIAMOND, DIAMOND / 2f32.sqrt());
+        let [rows, pairs] = [PITCH / row, ROW / pair].map(f32::round);
+        assert!((PITCH - rows * row).abs() < 1e-5 && (ROW - pairs * pair).abs() < 1e-5);
+        assert_eq!(STEPS, (rows * pairs) as usize);
+        // Every layer is shifted by half a row against the one below, and begins on the other foot.
+        assert_eq!(LAYERS % 2, 0, "blocks end as they begin");
     }
 
     #[test]

@@ -2,12 +2,9 @@
 
 use std::ops::Range;
 
-use apm_geom::{
-    Atom, Mesh, Paint,
-    mill::{PITCH, ROW},
-};
+use apm_geom::{Atom, Mesh, Paint};
 use bytemuck::{Pod, Zeroable};
-use glam::{Affine3A, Mat4, Quat, Vec2, Vec3};
+use glam::{Affine3A, Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 /// Handle to an uploaded mesh.
@@ -182,12 +179,10 @@ impl Instance {
         self.extent = [place(from), place(to)];
         self.cells(pack(x) | pack(y) << 13)
     }
-    /// A block from a mill with so many finished layers, which has lost the hydrogen of one carbon atom on every tile of its
-    /// top, `bare` nanometres from the corner of the tile. See [`crate::layer`].
-    pub fn surface(mut self, layers: usize, bare: Option<Vec2>) -> Self {
-        let share = |part: f32| 1 + (part.clamp(0.0, 1.0) * 16_000.0).round() as u16;
-        let [x, z] = bare.map_or([0; 2], |at| [share(at.x / PITCH), share(at.y / ROW)]);
-        self.extent = [x, z | ((layers % 3) as u16) << 14];
+    /// A block from a mill with so many finished layers. While it grows, its top is `bare`: there is no hydrogen on it. See
+    /// [`crate::layer`].
+    pub fn surface(mut self, layers: usize, bare: bool) -> Self {
+        self.extent = [0, ((layers % 2) as u16) << 14 | u16::from(bare) << 15];
         self
     }
     /// Showing only some sub-cells.

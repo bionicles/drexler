@@ -109,7 +109,7 @@ So it can be built from both ends:
 ### Rules for every part
 
 1. **Made of what the factory makes.** Carbon and hydrogen only. The exceptions are bought: water, a coolant for the cold
-   mills, and about 0.2 kilograms of germanium at the tips of all tools.
+   mills, and about 2.4 kilograms of germanium at the tips of all tools.
 2. **Small enough to be checked.** Nothing goes in that has not passed the gauge. What fails is thrown away, not mended.
 3. **Can be taken out again.** Every part is held by latches, so that the machine can replace its own.
 4. **No part does its job alone.** Two mills for every one that is needed, and repairs every week.

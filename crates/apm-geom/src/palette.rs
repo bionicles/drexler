@@ -32,18 +32,19 @@ pub enum Paint {
     Nitrogen,
     Tool,
     Block,
+    Germanium,
 }
 
 impl Paint {
     /// Number of paints.
-    pub const COUNT: usize = Self::Block as usize + 1;
+    pub const COUNT: usize = Self::Germanium as usize + 1;
 
     /// Every paint in index order.
     pub const ALL: [Self; Self::COUNT] = {
         use Paint::*;
         [
             Frame, Skin, Window, Tread, Battery, Motor, Computer, Conductor, Cushion, Lamp, Solar, Ivory, Slate,
-            Mustard, Coral, Floor, Wall, Glow, Carbon, Hydrogen, Oxygen, Nitrogen, Tool, Block,
+            Mustard, Coral, Floor, Wall, Glow, Carbon, Hydrogen, Oxygen, Nitrogen, Tool, Block, Germanium,
         ]
     };
 }

@@ -9,7 +9,13 @@ use apm_geom::{
     mill::{self, Molecule},
     shape::layered,
 };
-use apm_md::{build::Tool, element::Element};
+use apm_md::{
+    build::{
+        Tool,
+        ridge_tool::{self, Kind, Part as ToolPart, ridge_tool},
+    },
+    element::Element,
+};
 use glam::{DVec3, UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -140,17 +146,15 @@ pub struct Part {
     pub meshes: [MeshId; 3],
 }
 
-/// The states of the tools on the drums, each pointing down with its end at the origin.
+/// The states of the tools on the drums, each pointing down with the middle of its load at the origin.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Tools {
-    /// Ready to take a hydrogen: at the end of two carbon atoms, a bond is open.
-    pub open: AtomsId,
-    /// With the hydrogen that it took.
-    pub used: AtomsId,
-    /// Bringing two carbon atoms.
-    pub loaded: AtomsId,
-    /// After leaving them.
-    pub bare: AtomsId,
+    /// For pairs of carbon atoms: with one, and without.
+    pub pair: [AtomsId; 2],
+    /// Of the same tool, what goes on above the end that has been simulated.
+    pub holder: AtomsId,
+    /// For hydrogen: with one, and without.
+    pub hydrogen: [AtomsId; 2],
 }
 
 /// Parts of the molecular mill. Lengths in nanometres.
@@ -210,53 +214,81 @@ impl MillKit {
         let mut molecule = |kind: Molecule| assets.atoms(kind.atoms());
         let (acetylene, hydrogen) = (molecule(Molecule::Acetylene), molecule(Molecule::Hydrogen));
         let impurities = [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(molecule);
+        let of_pair_tool = |wanted: &dyn Fn(ToolPart) -> bool| -> Vec<Atom> {
+            pair_tool().iter().filter(|atom| wanted(atom.part)).map(ToolAtom::drawn).collect()
+        };
         let tools = Tools {
-            open: assets.atoms(tool_atoms(Some(Paint::Tool), false)),
-            used: assets.atoms(tool_atoms(Some(Paint::Tool), true)),
-            loaded: assets.atoms(tool_atoms(Some(Paint::Coral), false)),
-            bare: assets.atoms(tool_atoms(None, false)),
+            pair: [
+                assets.atoms(of_pair_tool(&|part| part != ToolPart::Cut)),
+                assets.atoms(of_pair_tool(&|part| !matches!(part, ToolPart::Cut | ToolPart::Pair))),
+            ],
+            holder: assets.atoms(of_pair_tool(&|part| part == ToolPart::Rest)),
+            hydrogen: [true, false].map(|is_loaded| assets.atoms(hydrogen_tool(is_loaded))),
         };
         Self { rotor, axle, drum, spikes, roller, tools, bulkhead, slab, acetylene, hydrogen, impurities }
     }
 }
 
 /// From the axes of the simulations, in ångström, to the scene's, in nanometres: *z* is up, and *x* and *y* run along
-/// [1̄10] and [1̄1̄2], so that recorded diamond lies just like the diamond of [`apm_geom::facet`].
+/// [1̄10] and [001], so that simulated layers lie just like the diamond of [`apm_geom::facet`].
 pub(crate) fn upright([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(-y, z, -x) * 0.1
 }
 
-/// How the tool of the simulations stands in the mill: pointing down, with its outermost carbon at the origin.
-fn in_mill(tool: &Tool, p: DVec3) -> Vec3 {
-    upright((p - tool.structure.atoms[tool.tip].position).as_vec3().to_array())
+/// The same as in a mirror. Diamond looks the same there, and forces do not know left from right. In the quantum trials, the
+/// finished row is on the other side than in the mill.
+pub(crate) fn mirrored([x, y, z]: [f32; 3]) -> Vec3 {
+    upright([x, -y, z])
 }
 
-/// Where the atoms of that tool are, in the order in which recordings have them.
-pub(crate) fn tool_at_rest() -> Vec<Vec3> {
-    let tool = Tool::new();
-    tool.structure.atoms.iter().map(|atom| in_mill(&tool, atom.position)).collect()
+/// An atom of a tool as it hangs in the mill.
+pub(crate) struct ToolAtom {
+    pub at: Vec3,
+    pub paint: Paint,
+    pub part: ToolPart,
 }
 
-/// Where a hydrogen is that it has pulled off.
-pub(crate) fn catch_at_rest() -> Vec3 {
-    let tool = Tool::new();
-    in_mill(&tool, tool.structure.atoms[tool.tip].position - DVec3::Z * 1.06)
-}
-
-/// That tool. The two carbon atoms at its end are there if they have a paint, and may hold a hydrogen.
-fn tool_atoms(end: Option<Paint>, hydrogen: bool) -> Vec<Atom> {
-    let tool = Tool::new();
-    let mut atoms: Vec<Atom> = Vec::new();
-    for (index, atom) in tool.structure.atoms.iter().enumerate() {
-        let paint = if index >= tool.inner {
-            end
-        } else {
-            Some(if atom.element == Element::H { Paint::Hydrogen } else { Paint::Tool })
-        };
-        atoms.extend(paint.map(|paint| capped(in_mill(&tool, atom.position), paint, Paint::Tool)));
+impl ToolAtom {
+    fn drawn(&self) -> Atom {
+        capped(self.at, self.paint, Paint::Tool)
     }
-    if hydrogen {
-        atoms.push(Atom::new(catch_at_rest(), Paint::Hydrogen));
+}
+
+/// The tool that lays pairs, first the atoms that were simulated, in the order in which recordings have them.
+pub(crate) fn pair_tool() -> Vec<ToolAtom> {
+    let atom = |atom: ridge_tool::ToolAtom| ToolAtom {
+        at: mirrored(atom.at.as_vec3().to_array()),
+        paint: match (atom.part, atom.kind) {
+            (ToolPart::Pair, _) => Paint::Coral,
+            (_, Kind::Carbon) => Paint::Tool,
+            (_, Kind::Hydrogen) => Paint::Hydrogen,
+            (_, Kind::Germanium) => Paint::Germanium,
+        },
+        part: atom.part,
+    };
+    ridge_tool().into_iter().map(atom).collect()
+}
+
+/// The tool that gives hydrogen: a cone of diamond with a germanium atom at its end. That holds hydrogen less firmly than
+/// carbon does.
+fn hydrogen_tool(is_loaded: bool) -> Vec<Atom> {
+    /// How far germanium stands out further than the carbon whose place it takes, and hydrogen from it, Å.
+    const OUT: f64 = 0.79;
+    const BOND: f64 = 1.53;
+    let tool = Tool::new();
+    let end = tool.structure.atoms[tool.apex].position - DVec3::Z * OUT;
+    let hydrogen = end - DVec3::Z * BOND;
+    let seen = |at: DVec3| upright((at - hydrogen).as_vec3().to_array());
+    let mut atoms: Vec<Atom> = (tool.structure.atoms.iter().enumerate())
+        .filter(|(index, _)| *index < tool.inner && *index != tool.apex)
+        .map(|(_, atom)| (seen(atom.position), atom.element))
+        .map(|(at, element)| {
+            capped(at, if element == Element::H { Paint::Hydrogen } else { Paint::Tool }, Paint::Tool)
+        })
+        .collect();
+    atoms.push(Atom::new(seen(end), Paint::Germanium));
+    if is_loaded {
+        atoms.push(Atom::cap(Vec3::ZERO, Paint::Germanium));
     }
     atoms
 }
@@ -266,8 +298,11 @@ pub(crate) fn capped(position: Vec3, paint: Paint, owner: Paint) -> Atom {
     if paint == Paint::Hydrogen { Atom::cap(position, owner) } else { Atom::new(position, paint) }
 }
 
-/// How far hydrogens stand above the carbon they cap, nm.
+/// How far hydrogens stand above the carbon they cap, nm, if they stand upright.
 pub const CAP: f32 = 0.109;
+/// How far the middles of the topmost carbon atoms are below the outside of a block, nm: by hydrogen that leans to one side,
+/// and by its size.
+pub const SUNK: f32 = 0.089 + 0.10;
 
 /// Handles for everything in [`Assets`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -288,8 +323,8 @@ pub struct Kits {
     pub layer: Layer,
     /// Distance from the origin to the farthest point of each atom group, by [`AtomsId`].
     pub reach: Vec<f32>,
-    /// Recorded molecular dynamics.
-    pub lab: Vec<Recording>,
+    /// A tool that lays a pair, as recorded.
+    pub laying: Option<Recording>,
     /// The last crumb of a block in the oven.
     pub crumb: Dissolving,
     /// Products, the car first.
@@ -315,15 +350,7 @@ impl Kits {
 
     /// Every recorded run, in the order in which the library's file has them.
     pub(crate) fn runs(&mut self) -> impl Iterator<Item = &mut std::sync::Arc<apm_md::traj::Trajectory>> {
-        self.lab.iter_mut().map(|recording| &mut recording.run).chain([&mut self.crumb.run])
-    }
-
-    /// The recording called `name`.
-    pub fn recording(&self, name: &str) -> &Recording {
-        self.lab
-            .iter()
-            .find(|recording| recording.name == name)
-            .unwrap_or_else(|| panic!("no recording of {name}"))
+        self.laying.iter_mut().map(|recording| &mut recording.run).chain([&mut self.crumb.run])
     }
 }
 
@@ -337,9 +364,9 @@ pub struct Library {
 }
 
 impl Library {
-    /// Builds everything from scratch, around footage of `tools` at work, of a `layer` that grows, and of a `crumb` that dissolves. Native
-    /// only: it uses threads.
-    pub fn build(tools: Vec<Footage>, layer: &Grown, crumb: Footage) -> Self {
+    /// Builds everything from scratch, around footage of a tool at work, if there is any, of a `layer` that grows, and of a
+    /// `crumb` that dissolves. Native only: it uses threads.
+    pub fn build(laying: Option<Footage>, layer: &Grown, crumb: Footage) -> Self {
         let mut assets = Assets::default();
         let arms = [
             Detail::light(0.0030),
@@ -357,13 +384,13 @@ impl Library {
         let mill = MillKit::build(&mut assets);
         let layer = Layer::build(&mut assets, layer);
         let crumb = Dissolving::new(&mut assets, crumb);
-        let lab = tools.into_iter().map(|footage| Recording::new(&mut assets, footage)).collect();
+        let laying = laying.map(|footage| Recording::new(&mut assets, footage));
         let products =
             Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make())).collect();
         let reach = assets.atoms.iter().map(|group| reach(group)).collect();
         Self {
             assets,
-            kits: Kits { arms, fixtures, sticks, cubes, pebbles, mill, layer, reach, lab, crumb, products },
+            kits: Kits { arms, fixtures, sticks, cubes, pebbles, mill, layer, reach, laying, crumb, products },
         }
     }
 }
@@ -709,35 +736,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// Recorded atoms take the place of drawn ones in the top of a block. If they did not lie exactly where those were,
-    /// there would be a gap around them.
-    #[test]
-    fn recorded_diamond_lies_just_like_drawn_diamond() {
-        let surface = apm_md::build::slab(12.0, 4);
-        let facet = apm_geom::facet::Facet::new(1);
-        // The recording has its middle atom at the origin; take the one in the pattern that is like it.
-        let origin = facet.atoms.iter().find(|atom| atom.hydrogen).expect("hydrogen on top").at;
-        let mut checked = 0;
-        for atom in &surface.atoms {
-            let p = upright(atom.position.as_vec3().to_array());
-            let depth = CAP - p.y;
-            if depth > 0.2 || Vec3::new(p.x, 0.0, p.z).length() > 0.9 {
-                continue;
-            }
-            let at = glam::Vec2::new(p.z, p.x) + origin;
-            let apart = |other: &apm_geom::facet::FacetAtom| {
-                let away = at - other.at;
-                (away - facet.cell * (away / facet.cell).round()).length() + (depth - other.depth).abs()
-            };
-            let hydrogen = atom.element == Element::H;
-            let nearest = facet.atoms.iter().filter(|other| other.hydrogen == hydrogen).map(apart);
-            let nearest = nearest.fold(f32::MAX, f32::min);
-            assert!(nearest < 0.02, "{p} is {nearest} nm from the nearest drawn atom");
-            checked += 1;
-        }
-        assert!(checked > 60, "only {checked} atoms");
-    }
-
     #[test]
     fn files_round_trip() {
         let mut assets = Assets::default();
@@ -773,7 +771,7 @@ pub(crate) mod tests {
             mill,
             layer: Layer::default(),
             reach: vec![],
-            lab: vec![],
+            laying: None,
             crumb: Dissolving::default(),
             products: vec![outline_of_car()],
         };

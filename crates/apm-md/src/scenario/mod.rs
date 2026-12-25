@@ -15,8 +15,10 @@
 pub mod abstraction;
 pub mod etch;
 pub mod layer;
+pub mod laying;
 pub mod peel;
 pub mod placement;
+pub mod ridges;
 pub mod snap;
 pub mod stiffness;
 

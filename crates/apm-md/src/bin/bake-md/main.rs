@@ -3,10 +3,10 @@
 //! ```text
 //! cargo run --release --bin bake-md -- [--only NAME]... [--out DIR] [--threads N]
 //!     [--seeds N] [--slow-seeds N] [--snap-seeds N] [--peel-seeds N] [--etch-seeds N]
-//!     [--layer-tries N] [--stages DIR]
+//!     [--layer-tries N] [--stages DIR] [--film FILE]
 //! ```
 //!
-//! The names are `abstract`, `place`, `snap`, `peel`, `etch`, `layer` and `layer-tools`; without
+//! The names are `abstract`, `place`, `snap`, `peel`, `etch`, `layer`, `layer-tools`, `ridges` and `lay`; without
 //! `--only` all are baked. `peel` starts from the end of the `snap.apmt` found in the output folder.
 //! `layer` takes about 45 minutes with 6 threads. It writes every state to the folder given by
 //! `--stages` and goes on from there when it is started again. `layer-tools` runs a tool in some
@@ -36,10 +36,11 @@ use apm_md::scenario::peel::{self, PeelExperiment, SPEEDS, Way};
 use apm_md::scenario::snap::SnapExperiment;
 use apm_md::scenario::tool_run::{SLOWER, ToolExperiment, ToolRun};
 use apm_md::scenario::{abstraction, placement};
+use apm_md::scenario::{laying, ridges};
 use apm_md::traj::Trajectory;
 
 /// Everything there is to bake, in this order.
-const NAMES: [&str; 7] = ["abstract", "place", "snap", "peel", "etch", "layer", "layer-tools"];
+const NAMES: [&str; 9] = ["abstract", "place", "snap", "peel", "etch", "layer", "layer-tools", "ridges", "lay"];
 
 /// What came of one run of a trial.
 struct ToolOutcome {
@@ -64,6 +65,7 @@ struct Options {
     etch_seeds: u64,
     layer_tries: usize,
     stages: PathBuf,
+    film: Option<PathBuf>,
     threads: usize,
 }
 
@@ -79,6 +81,7 @@ impl Options {
             etch_seeds: 4,
             layer_tries: 3,
             stages: std::env::temp_dir().join("apm-layer"),
+            film: None,
             threads: thread::available_parallelism()?.get(),
         };
         let mut args = std::env::args().skip(1);
@@ -95,6 +98,7 @@ impl Options {
                 "--etch-seeds" => options.etch_seeds = value.parse()?,
                 "--layer-tries" => options.layer_tries = value.parse()?,
                 "--stages" => options.stages = value.into(),
+                "--film" => options.film = Some(value.into()),
                 "--threads" => options.threads = value.parse()?,
                 _ => return Err(format!("unknown option {flag}").into()),
             }
@@ -250,6 +254,41 @@ fn grow_half(options: &Options, name: &str, range: Range<usize>) -> Result<Vec<S
     failed.map_or(Ok(stages), |e| Err(format!("{}: {e}", path.display())))
 }
 
+/// The layer that grows on bare ridges.
+fn bake_ridges(options: &Options) -> Result<(), Box<dyn Error>> {
+    let (recording, about) = ridges::grow(1, |laid| println!("ridges: {:?}", laid));
+    fs::create_dir_all(&options.out)?;
+    fs::write(options.out.join("ridges.apmt"), recording.to_bytes())?;
+    fs::write(options.out.join("ridges.json"), serde_json::to_string_pretty(&about)? + "\n")?;
+    let count = |of: fn(&ridges::Laid) -> usize| about.pairs.iter().filter(|laid| of(laid) > 0).count();
+    println!(
+        "ridges: {} pairs; a bond is missing after {} of them, and there is a wrong one after {}",
+        about.pairs.len(),
+        count(|laid| laid.missing),
+        count(|laid| laid.wrong)
+    );
+    Ok(())
+}
+
+/// A tool that lays a pair, from what `lay_pair.py` left at `--film`: the film, and next to it what the script printed.
+fn bake_lay(options: &Options) -> Result<(), Box<dyn Error>> {
+    let path = options.film.as_ref().ok_or("`lay` needs --film")?;
+    let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()));
+    let said = read(&path.with_extension("").with_extension("").with_extension("txt"))?;
+    let supports = said.lines().find_map(|line| line.strip_prefix("the pair belongs on "));
+    let supports: [usize; 2] = serde_json::from_str(supports.ok_or("it does not say where the pair belongs")?)?;
+    let (recording, events) = laying::read(&read(path)?, supports, FILM_DT)?;
+    println!("lay: {} frames, {events:?}", recording.frame_count());
+    let about = laying::About { method: laying::METHOD.into(), frame_dt_fs: FILM_DT, events };
+    fs::create_dir_all(&options.out)?;
+    fs::write(options.out.join("lay.apmt"), recording.to_bytes())?;
+    fs::write(options.out.join("lay.json"), serde_json::to_string_pretty(&about)? + "\n")?;
+    Ok(())
+}
+
+/// Time between two frames of that film, fs.
+const FILM_DT: f64 = 10.0;
+
 /// Where the outcome of the tool runs is kept.
 const TOOLS: &str = "layer-tools.json";
 
@@ -316,6 +355,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("peel", bake_peel),
         ("etch", bake_etch),
         ("layer", bake_layer),
+        ("ridges", bake_ridges),
+        ("lay", bake_lay),
         ("layer-tools", bake_layer_tools),
     ] {
         if options.wants(name) {

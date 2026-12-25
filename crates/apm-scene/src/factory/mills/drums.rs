@@ -1,10 +1,16 @@
 //! The drums, what makes their tools ready, and the tools at work.
 
-use apm_geom::mill::{DUCT, JOURNAL, LONG, ROW, ROWS, rows};
-use glam::Vec2;
+use apm_geom::{
+    crystal::Atom,
+    mill::{DUCT, JOURNAL, LONG, ROW, ROWS, rows},
+};
 
 use super::*;
-use crate::{layer, recording::PATCH};
+use crate::{
+    layer,
+    library::SUNK,
+    recording::{PATCH, is_in_patch},
+};
 
 /// How far the hydrogens of a molecule are from its middle.
 const APART: f32 = 0.166;
@@ -21,22 +27,22 @@ struct Drum<'a> {
     /// Its number in the section, and what it does.
     index: usize,
     step: &'a Step,
-    /// Its axis. It lies so far along the drum that the tools meet the row of atoms that is their job.
+    /// Its axis. It lies so far along the drum that the tools meet the places that are their job.
     axis: Vec3,
 }
 
 impl<'a> Drum<'a> {
-    fn new(index: usize, step: &'a Step) -> Self {
-        let raised = if step.deed == Deed::Lay { 0.0 } else { HIGHER + step.at.y };
-        let axis = Vec3::new(drum(index), DRUMS + raised, step.at.z - 0.5 * ROW);
-        Self { index, step, axis }
+    /// One on a surface that is shifted by so much.
+    fn new(index: usize, step: &'a Step, shift: Vec2) -> Self {
+        let high = SURFACE + step.at.y + ABOVE + DRUM;
+        Self { index, step, axis: Vec3::new(drum(index), high, step.at.z + shift.y - 0.5 * ROW) }
     }
     fn number(&self) -> u32 {
         10 * self.index as u32
     }
 }
 
-/// Where the roller is that takes hydrogen off the tools of a drum, or puts it on them, seen from the axis of the drum.
+/// Where the roller is that puts hydrogen on the tools of a drum, seen from the axis of the drum.
 fn beside() -> Vec3 {
     let turn = GIVEN * STEP;
     (DRUM + POCKET + 0.16) * Vec3::new(turn.sin(), -turn.cos(), 0.0)
@@ -45,17 +51,17 @@ fn beside() -> Vec3 {
 impl Painter<'_> {
     /// The drums of a section, the rollers that feed them, and the floor of the duct above.
     pub(super) fn drums(&mut self, mill: &Mill) {
-        let layer = &self.kits.layer;
+        let pass = self.kits.layer.pass(mill.section);
         let [low, high] = self.in_sight(mill.row).map(|x| x - mill.origin);
         let low = if mill.is_front { low } else { low.max(HIDDEN) };
         // As far as from one drum to the next, and what stands beside it.
         let range = [low - 1.5 * GAP, high + 1.5 * GAP].map(|x| ((x - FIRST) / GAP).max(0.0) as usize);
-        for (index, step) in layer.steps.iter().enumerate().take(range[1]).skip(range[0]) {
-            let drum = Drum::new(index, step);
+        for (index, step) in pass.steps.iter().enumerate().take(range[1]).skip(range[0]) {
+            let drum = Drum::new(index, step, mill.shift());
             self.bearing(mill, &drum, drum.axis);
             match step.deed {
                 Deed::Lay => self.carbon(mill, &drum),
-                Deed::Take | Deed::Give => self.hydrogen(mill, &drum),
+                Deed::Give => self.hydrogen(mill, &drum),
             }
         }
         self.closed(mill);
@@ -65,7 +71,7 @@ impl Painter<'_> {
     fn carbon(&mut self, mill: &Mill, drum: &Drum) {
         let kit = self.kits.mill;
         let Vec3 { x, z, .. } = drum.axis;
-        self.drum(mill, drum, [kit.tools.loaded, kit.tools.bare], CARRIED);
+        self.drum(mill, drum, kit.tools.pair, CARRIED);
         // The roller turns against the drum below it, pocket on tool: half a beat after another tool met the block.
         let axis = Vec3::new(x, ROLLERS, z);
         let roll = -0.5 * PI + 0.5 * STEP - mill.turned(drum.step, x);
@@ -94,13 +100,11 @@ impl Painter<'_> {
         self.molecules(mill, kit.hydrogen, sharp, poses);
     }
 
-    /// A drum that takes hydrogen off, or puts it on. The roller beside it carries the hydrogen from the tools into a
-    /// housing, or the other way. What some drums take, others give: that leads through the back.
+    /// A drum that puts hydrogen on. The roller beside it carries it from a housing to the tools: some of what the molecules
+    /// lose at the other drums. It gets there through the back.
     fn hydrogen(&mut self, mill: &Mill, drum: &Drum) {
         let kit = self.kits.mill;
-        let is_taking = drum.step.deed == Deed::Take;
-        let looks = [kit.tools.open, kit.tools.used];
-        self.drum(mill, drum, if is_taking { looks } else { [looks[1], looks[0]] }, GIVEN);
+        self.drum(mill, drum, kit.tools.hydrogen, GIVEN);
         self.floor(mill, drum.axis.x - 0.5 * GAP, drum.axis.x + 0.5 * GAP, 9000 + 2 * drum.index as u32);
 
         let axis = drum.axis + beside();
@@ -118,10 +122,9 @@ impl Painter<'_> {
         if !mill.is_front || sharp <= MOLECULES_FROM[0] {
             return;
         }
-        // Half a turn takes them well into the housing, or out of it.
+        // Half a turn brings them well out of the housing.
         let half = TIPS as i64 / 2;
-        let carried = if is_taking { 0..=half } else { -1 - half..=-1 };
-        let poses: Vec<_> = carried
+        let poses: Vec<_> = (-1 - half..=-1)
             .flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)))
             .map(|(n, row, z)| {
                 let angle = meeting - (since + n as f32) * STEP;
@@ -185,8 +188,8 @@ impl Painter<'_> {
         // How much the tools there look as they were recorded: all of it, if they are close and in the middle of the view.
         let close = ramp(RECORDED_FROM, 1.3 * RECORDED_FROM, self.sharpness(mill, nearest));
         let aside = (self.looks_at(mill, nearest) - axis.x).abs() / GAP;
-        let film = layer::film(drum.index).filter(|_| mill.section == 0);
-        let recorded = if film.is_some() { close * (1.0 - ramp(0.7, 0.9, aside)) } else { 0.0 };
+        let is_filmed = drum.step.deed == Deed::Lay && layer::is_filmed(drum.index);
+        let recorded = if is_filmed { close * (1.0 - ramp(0.7, 0.9, aside)) } else { 0.0 };
         for tool in 0..TIPS as i64 {
             // Beats since it met the block. The tools on the other half of the drum have yet to meet it.
             let ago = since + tool as f32;
@@ -198,7 +201,7 @@ impl Painter<'_> {
             for (row, z) in rows().enumerate().filter(|(row, _)| as_atoms(*row)) {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
                 let is_recorded = recorded > 0.0 && row == front;
-                if !(is_recorded && self.at_work(mill, film, shift, (age, count), pose, recorded)) {
+                if !(is_recorded && self.at_work(mill, drum, shift, (age, count), pose, recorded)) {
                     let look = tools[usize::from(ago < beats)];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
                 }
@@ -221,14 +224,14 @@ impl Painter<'_> {
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, shift * rod);
     }
 
-    /// Shows a tool as it was filmed, together with the surface under it. It met the block `age` beats ago, and is the one
-    /// numbered `count`; `row` is where the axis of its drum is in its row. False if that is not when it is at work. Over
+    /// Shows a tool of a drum as it was filmed, together with the surface under it. It met the block `age` beats ago, and is the
+    /// one numbered `count`; `row` is where the axis of the drum is in its row. False if that is not when it is at work. Over
     /// the first part of its way down, and the last of its way up, it turns from the drawn tool, which is at `pose`, into
     /// the filmed one and back; and so it does as `recorded` goes from 0 to 1.
     fn at_work(
         &mut self,
         mill: &Mill,
-        film: Option<&str>,
+        drum: &Drum,
         row: Affine3A,
         (age, count): (f32, i64),
         pose: Affine3A,
@@ -236,9 +239,8 @@ impl Painter<'_> {
     ) -> bool {
         // Around its lowest point, a tool on a drum hardly moves up or down. That is when the recorded one rests.
         const REST: f32 = 0.05;
-        let Some(recording) = self.kits.lab.iter().find(|recording| Some(&*recording.name) == film) else {
-            return false;
-        };
+        let kits = self.kits;
+        let Some(recording) = &kits.laying else { return false };
         let rise = DRUM * (1.0 - ((age.abs() - REST).max(0.0) * STEP).cos());
         let dwell = (age + REST) / (2.0 * REST);
         let Some(moment) = recording.moment(rise, age < 0.0, dwell) else { return false };
@@ -246,16 +248,26 @@ impl Painter<'_> {
         let Some(block) = self.on_belt.iter().find(|block| block.holds(site.x, PATCH)) else { return false };
         let paint = block.paint;
         let site = Affine3A::from_translation(site);
-        let atoms = recording.atoms[count.rem_euclid(3) as usize];
+        let copy = count.rem_euclid(3) as usize;
+        let atoms = recording.atoms[copy];
         let share = recorded * (1.0 - ramp(0.6 * recording.height(), recording.height(), rise));
         let instead = (site.inverse() * row * pose, share);
         self.out.atom_updates.push((atoms, recording.atoms_at(moment, paint, Some(instead))));
-        self.recorded.push(Vec2::new(site.translation.x, site.translation.z));
+        // The other atoms of the unfinished layer there. Those that are not to be seen are deep in the block.
+        let grown = kits.layer.grown(drum.index).iter();
+        let others = grown.filter(|at| !is_in_patch((**at - drum.step.at).with_y(0.0)));
+        let mut others: Vec<Atom> = others.map(|at| Atom::new(*at, Paint::Block)).collect();
+        others.resize(2 * STEPS, Atom::new(Vec3::NEG_Y, Paint::Block));
+        self.out.atom_updates.push((recording.tiles[copy], others));
+        self.recorded.push((Vec2::new(site.translation.x, site.translation.z), recording.tiles[copy]));
         if self.out.holes.len() < crate::Frame::MOST_HOLES {
             self.out.holes.push((mill.point(site.transform_point3(Vec3::Y * SUNK)), PATCH));
         }
         // The recording trembles by itself.
         self.group(mill, atoms, [(1, site)], 0.0);
+        // What holds the end of the tool goes where that has been driven.
+        let holder = Affine3A::from_translation(share * recording.aside(moment)) * row * pose;
+        self.group(mill, kits.mill.tools.holder, [(count.rem_euclid(97) as u32, holder)], SOLID);
         true
     }
 }
@@ -264,37 +276,57 @@ impl Painter<'_> {
 mod tests {
     use super::*;
 
-    /// It has room between the block, the duct and the next drum, and takes each hydrogen where the tool holds it.
+    /// It has room between the block, the duct and the next drum, and hands each hydrogen over where the tool holds it.
     #[test]
     fn the_roller_beside_a_drum_fits_and_meets_the_tools() {
-        const HYDROGEN: f32 = 0.106;
-        // The highest place that any of them works at.
-        let highest = crate::layer::steps().iter().map(|step| step.at.y).fold(0.0, f32::max);
-        for raised in [0.0, highest] {
-            let drum = Vec3::new(0.0, DRUMS + HIGHER + raised, 0.0);
+        let layer = Layer::planned();
+        for step in &layer.pass(0).steps {
+            assert_eq!(step.deed, Deed::Give);
+            let drum = Drum::new(0, step, Vec2::ZERO).axis.with_x(0.0).with_z(0.0);
             let axis = drum + beside();
             assert!(axis.y - DRUM > WORK + 0.2, "{} nm above the block", axis.y - DRUM - WORK);
             let below = DUCT[0] - DUCT[1] - axis.y - DRUM;
             assert!(below > 0.0, "{below} nm below the duct");
             // The tools of the next drum swing out by their own length.
             assert!(axis.x + HOUSING[1] > DRUM + 1.0 - GAP);
-            let held = drum + Vec3::from(tool_at(GIVEN * STEP).translation) * (1.0 + HYDROGEN / DRUM);
+            let held = drum + Vec3::from(tool_at(GIVEN * STEP).translation);
             let pocket = axis + (drum - axis).normalize() * POCKET;
-            assert!(held.distance(pocket) < 0.1, "{held} {pocket}");
+            assert!(held.distance(pocket) < 0.25, "{held} {pocket}");
         }
     }
 
     /// The tools of every drum come down where its step says.
     #[test]
     fn tools_reach_the_atoms_that_are_their_job() {
-        for (index, step) in crate::layer::steps().iter().enumerate() {
-            let drum = Drum::new(index, step);
-            for (row, z) in rows().enumerate() {
-                let corner = row as f32 * ROW - 0.5 * ROWS as f32 * ROW;
-                assert!((drum.axis.z + z - corner - step.at.z).abs() < 1e-4, "step {index}");
+        let layer = Layer::planned();
+        for section in 0..CROWN + 2 {
+            let shift = shift_in(section);
+            for (index, step) in layer.pass(section).steps.iter().enumerate() {
+                let drum = Drum::new(index, step, shift);
+                for (row, z) in rows().enumerate() {
+                    let corner = row as f32 * ROW - 0.5 * ROWS as f32 * ROW;
+                    assert!((drum.axis.z + z - corner - step.at.z - shift.y).abs() < 1e-4, "step {index}");
+                }
+                assert!((drum.axis.y - DRUM - ABOVE - SURFACE - step.at.y).abs() < 1e-5, "step {index}");
             }
-            let end = drum.axis.y - DRUM;
-            assert!((0.0..0.4).contains(&(end - SURFACE - step.at.y)), "step {index}");
         }
+    }
+
+    /// Atoms that stand on other tiles are drawn as ever, so none of them may be where recorded ones take over.
+    #[test]
+    fn filmed_steps_have_their_surroundings_for_themselves() {
+        let layer = Layer::planned();
+        let at = |step: usize| layer.laying().steps[step].at.with_y(0.0);
+        let filmed: Vec<_> = (0..STEPS).filter(|step| layer::is_filmed(*step)).collect();
+        for step in &filmed {
+            for other in 0..*step {
+                for (x, z) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                    let away = at(other) + Vec3::new(x * PITCH, 0.0, z * ROW) - at(*step);
+                    // Half the length of a pair.
+                    assert!(away.length() > PATCH + 0.08, "{step}: {other} is {away} away on the next tile");
+                }
+            }
+        }
+        assert!(filmed.len() > 5, "{filmed:?}");
     }
 }

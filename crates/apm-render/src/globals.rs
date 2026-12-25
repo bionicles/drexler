@@ -14,7 +14,7 @@ use apm_scene::{
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, UVec4, Vec3, Vec4};
 
-use crate::theme::{Colors, radii};
+use crate::theme::{Colors, FOURS, radii};
 
 /// Blocks narrower than this are not made of blocks but of atoms, nm.
 const SMALLEST_BLOCK: f32 = 25.0;
@@ -36,8 +36,8 @@ pub(crate) struct Globals {
     vignette: Vec4,
     ink: Vec4,
     palette: [Vec4; Paint::COUNT],
-    radii: [Vec4; Paint::COUNT / 4],
-    recipes: [UVec4; Paint::COUNT / 4],
+    radii: [Vec4; FOURS],
+    recipes: [UVec4; FOURS],
     grain: Vec4,
     facets: [Pattern; 3],
     holes: [Vec4; Frame::MOST_HOLES],
@@ -120,10 +120,12 @@ fn shadow_projection(sun: Vec3, focus: f32, resolution: u32) -> Mat4 {
 }
 
 /// Block recipes, one `u32` per paint: corner, edge and core from the low byte up.
-fn recipes() -> [UVec4; Paint::COUNT / 4] {
+fn recipes() -> [UVec4; FOURS] {
     let packed = |paint: Paint| {
         let [corner, edge, core] = recipe(paint).map(|paint| paint as u8);
         u32::from_le_bytes([corner, edge, core, 0])
     };
-    std::array::from_fn(|i| UVec4::from_array(std::array::from_fn(|j| packed(Paint::ALL[4 * i + j]))))
+    std::array::from_fn(|i| {
+        UVec4::from_array(std::array::from_fn(|j| Paint::ALL.get(4 * i + j).map_or(0, |paint| packed(*paint))))
+    })
 }

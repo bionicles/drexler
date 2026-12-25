@@ -24,6 +24,7 @@ const LIGHT: Theme = Theme {
         Slate 0x5F6E7C 0.25, Mustard 0xDDA63A 0.30, Coral 0xDE6E58 0.30, Floor 0xA9B1B6 0.10,
         Wall 0xD9D2C1 0.05, Glow 0xFFF3D0 0.00, Carbon 0x5C6670 0.20, Hydrogen 0xF6F2E8 0.20,
         Oxygen 0xD9543F 0.20, Nitrogen 0x4C74B8 0.20, Tool 0x2F9A8E 0.20, Block 0xCFC7B4 0.20,
+        Germanium 0xC24E93 0.25,
     ],
     haze: 0x8E969B,
     backdrop: 0xEDE6D8,
@@ -39,6 +40,7 @@ const DARK: Theme = Theme {
         Slate 0x4C5A68 0.25, Mustard 0xD49C32 0.30, Coral 0xD4634E 0.30, Floor 0x4B5661 0.10,
         Wall 0x6B7078 0.05, Glow 0xFFEDC2 0.00, Carbon 0x6B7681 0.20, Hydrogen 0xE6E1D4 0.20,
         Oxygen 0xD9543F 0.20, Nitrogen 0x5A84CC 0.20, Tool 0x35A598 0.20, Block 0xA9A394 0.20,
+        Germanium 0xD264A6 0.25,
     ],
     haze: 0x343D47,
     backdrop: 0x1B232D,
@@ -52,6 +54,7 @@ fn radius(paint: Paint) -> f32 {
     match paint {
         Paint::Hydrogen => 0.100,
         Paint::Oxygen | Paint::Nitrogen => 0.132,
+        Paint::Germanium => 0.180,
         _ => 0.145,
     }
 }
@@ -88,9 +91,13 @@ pub fn swatches() -> impl Iterator<Item = (Paint, u32, u32)> {
     LIGHT.paints.iter().zip(&DARK.paints).map(|((paint, light, _), (_, dark, _))| (*paint, *light, *dark))
 }
 
+/// Vectors that it takes to hold a number for every paint, four to each.
+pub(crate) const FOURS: usize = Paint::COUNT.div_ceil(4);
+
 /// Atom radii, four to a vector as the shader wants them.
-pub(crate) fn radii() -> [Vec4; Paint::COUNT / 4] {
-    std::array::from_fn(|i| Vec4::from_array(std::array::from_fn(|j| radius(Paint::ALL[4 * i + j]))))
+pub(crate) fn radii() -> [Vec4; FOURS] {
+    let radius = |index: usize| Paint::ALL.get(index).map_or(0.0, |paint| radius(*paint));
+    std::array::from_fn(|i| Vec4::from_array(std::array::from_fn(|j| radius(4 * i + j))))
 }
 
 fn linear(hex: u32) -> Vec3 {

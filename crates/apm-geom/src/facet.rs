@@ -1,7 +1,7 @@
 //! The atoms on a flat face of diamond, as a pattern that repeats.
 //!
-//! Everything that stands upright is taken to be cut from crystals that all lie the same way: *y* along [111], *x*
-//! along [11̄2] and *z* along [1̄10]. Each of the three kinds of face then repeats a small rectangle of atoms for ever,
+//! Everything that stands upright is taken to be cut from crystals that all lie the same way: *y* along [110], *x*
+//! along [001] and *z* along [1̄10]. Each of the three kinds of face then repeats a small rectangle of atoms for ever,
 //! which the graphics card can draw on a surface of any size without anyone storing its atoms.
 //!
 //! As with carved parts, positions are those of the undisturbed lattice, capped with hydrogen.
@@ -40,22 +40,47 @@ pub struct Facet {
 
 /// Directions of the scene's axes in the crystal's own.
 fn axes() -> [Vec3; 3] {
-    [Vec3::new(1.0, 1.0, -2.0), Vec3::ONE, Vec3::new(1.0, -1.0, 0.0)].map(Vec3::normalize)
+    [Vec3::Z, Vec3::new(1.0, 1.0, 0.0), Vec3::new(-1.0, 1.0, 0.0)].map(Vec3::normalize)
 }
 
 /// How far one has to go along each axis until the lattice repeats, nm.
 fn periods() -> [f32; 3] {
-    [6f32.sqrt() / 2.0, 3f32.sqrt(), 2f32.sqrt() / 2.0].map(|period| period * DIAMOND)
+    [1.0, 0.5f32.sqrt(), 0.5f32.sqrt()].map(|period| period * DIAMOND)
 }
 
 impl Facet {
     /// The pattern on the face whose normal is axis number `normal`.
     pub fn new(normal: usize) -> Self {
+        if normal == 0 {
+            return Self::dimers();
+        }
         // Where to cut? Where the fewest bonds are left dangling.
         let period = periods()[normal];
         let cuts = (0..24).map(|n| Self::cut(normal, (n as f32 + 0.5) / 24.0 * period));
         let dangling = |facet: &Self| facet.atoms.iter().filter(|atom| atom.hydrogen).count();
         cuts.min_by_key(dangling).expect("some cut")
+    }
+
+    /// The face (001). As it is cut, every carbon would have two hydrogens, and those of neighbours would share one place.
+    /// So neighbours pair up, and each keeps one. Bond lengths from the literature on C(001)-(2×1):H.
+    fn dimers() -> Self {
+        /// Half the length of the bond between the two, and how far their hydrogens lean out and stand up.
+        const HALF: f32 = 0.0808;
+        const LEAN: f32 = 0.042;
+        const UP: f32 = 0.102;
+        let [below, step] = [0.25 * DIAMOND, 0.5f32.sqrt() * DIAMOND];
+        let cell = Vec2::new(2.0 * step, step);
+        let atom = |x: f32, y: f32, depth: f32, hydrogen: bool| FacetAtom { at: Vec2::new(x, y), depth, hydrogen };
+        // The two atoms on both sides of the middle of the rectangle, and then those that they stand on.
+        let both = |from_middle: f32, y: f32, depth: f32, hydrogen: bool| {
+            [-1.0, 1.0].map(|side| atom(step + side * from_middle, y, depth, hydrogen))
+        };
+        let atoms = [
+            both(HALF + LEAN, 0.0, 0.0, true),
+            both(HALF, 0.0, UP, false),
+            both(0.5 * step, 0.5 * step, UP + below, false),
+        ];
+        Self { cell, atoms: atoms.concat() }
     }
 
     /// The pattern if everything above `height` is cut away.
@@ -135,18 +160,35 @@ mod tests {
     }
 
     #[test]
-    fn the_top_of_a_block_is_the_well_known_hydrogenated_111_face() {
+    fn the_top_of_a_block_has_zigzag_rows_with_a_hydrogen_on_every_atom() {
         let facet = Facet::new(1);
-        // One hydrogen straight above each surface carbon, 0.252 nm apart in triangles: two in the rectangle.
+        // Along z and x: one pair of a row, and the distance between two rows.
+        assert!((facet.cell - Vec2::new(0.5f32.sqrt(), 1.0) * DIAMOND).length() < 1e-5);
+        let top: Vec<_> = facet.atoms.iter().filter(|atom| !atom.hydrogen && atom.depth < 0.10).collect();
         let hydrogens: Vec<_> = facet.atoms.iter().filter(|atom| atom.hydrogen).collect();
-        assert_eq!(hydrogens.len(), 2);
-        assert!((facet.cell.x - 0.2522).abs() < 1e-3 && (facet.cell.y - 0.4369).abs() < 1e-3);
-        for hydrogen in &hydrogens {
-            let below = |atom: &&FacetAtom| !atom.hydrogen && atom.at.distance(hydrogen.at) < 1e-3;
-            let carbon = facet.atoms.iter().find(below).expect("its carbon");
-            assert!((carbon.depth - CH_BOND).abs() < 1e-4);
+        assert_eq!([top.len(), hydrogens.len()], [2, 2]);
+        // Neighbours in a row are bonded, and lie by turns on one side and on the other.
+        let apart = top[0].at - top[1].at;
+        let apart = (apart - facet.cell * (apart / facet.cell).round()).abs();
+        assert!((apart - Vec2::new(0.5f32.sqrt() * 0.5, 0.25) * DIAMOND).length() < 1e-4, "{apart}");
+    }
+
+    /// Nowhere do two hydrogens share one place.
+    #[test]
+    fn hydrogens_keep_their_distance() {
+        for normal in 0..3 {
+            let facet = Facet::new(normal);
+            let hydrogens: Vec<_> = facet.atoms.iter().filter(|atom| atom.hydrogen).collect();
+            let near = |a: &FacetAtom, b: &FacetAtom, shift: Vec2| (a.at - b.at + shift * facet.cell).length();
+            for (n, a) in hydrogens.iter().enumerate() {
+                for (m, b) in hydrogens.iter().enumerate() {
+                    for shift in (0..9).map(|k| Vec2::new((k % 3) as f32 - 1.0, (k / 3) as f32 - 1.0)) {
+                        let distance = near(a, b, shift);
+                        assert!((n == m && shift == Vec2::ZERO) || distance > 0.18, "{normal}: {distance} nm");
+                    }
+                }
+            }
         }
-        assert!((hydrogens[0].at.distance(hydrogens[1].at) - 0.2522).abs() < 1e-3);
     }
 
     #[test]

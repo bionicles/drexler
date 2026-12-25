@@ -48,6 +48,31 @@ async function priceList(time: (t: number) => string): Promise<string[]> {
   return [say("Sheet", 1, sheet), heading, ...lines, sum];
 }
 
+/** What the colours mean, in the corner below the clock, while there is something to explain. */
+async function colourKeys(time: (t: number) => string): Promise<string[]> {
+  await init({ module_or_path: Bun.file(`${import.meta.dir}/pkg/apm_web_bg.wasm`).arrayBuffer() });
+  const { keys, paints } = JSON.parse(facts()) as Facts;
+  const step = tall ? width * 0.04 : height * 0.04;
+  const [left, top, side] = [height * 0.02, height * 0.065, step * 0.6];
+  const fill = (name: string) => {
+    const { light, dark } = paints.find((paint) => paint.name === name)!;
+    const rgb = args.get("dark") === "1" ? dark : light;
+    return `&H${rgb.slice(5)}${rgb.slice(3, 5)}${rgb.slice(1, 3)}&`;
+  };
+  return keys.flatMap(({ span: [begins, ends], meanings }) =>
+    meanings.flatMap(([paint, meaning], row) => {
+      const y = Math.round(top + (row + 0.5) * step);
+      const say = (text: string) =>
+        `Dialogue: 1,${time(begins - from)},${time(ends - from)},Key,,0,0,0,,{\\fad(400,300)}${text}`;
+      const box = `m 0 0 l ${[side, 0, side, side, 0, side].map(Math.round).join(" ")}`;
+      return [
+        say(`{\\an4\\pos(${Math.round(left)},${y})\\1c${fill(paint)}\\p1}${box}`),
+        say(`{\\an4\\pos(${Math.round(left + side * 1.5)},${y})}${meaning[0]!.toUpperCase()}${meaning.slice(1)}`),
+      ];
+    }),
+  );
+}
+
 /** Captions in the Advanced SubStation format. Words are pale until they are spoken. */
 async function subtitles(): Promise<string> {
   const letter = Math.round(tall ? width * 0.052 : height * 0.04);
@@ -80,11 +105,12 @@ Style: Said,DejaVu Serif,${letter},${colour(ink)},${colour(pale)},${colour(paper
 Style: Sheet,DejaVu Sans,20,&H10${colour(paper).slice(4)},&H00000000,${colour(pale)},&H00000000,0,1,1.5,0,7,0,0,0
 Style: Head,DejaVu Serif,${small * 1.25},${colour(ink)},${colour(ink)},${colour(paper)},&H00000000,0,1,0,0,7,0,0,0
 Style: Item,DejaVu Sans,${small},${colour(ink)},${colour(ink)},${colour(paper)},&H00000000,0,1,0,0,7,0,0,0
+Style: Key,DejaVu Sans,${small * 1.1},${colour(ink)},${colour(ink)},${colour(paper)},&H00000000,0,1,${small * 0.12},0,7,0,0,0
 Style: Quiet,DejaVu Sans,${small},${colour(pale)},${colour(pale)},${colour(paper)},&H00000000,0,1,0,0,7,0,0,0
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-${[...(await priceList(time)), ...visible.map((page) => event(page, shown.indexOf(page)))].join("\n")}
+${[...(await priceList(time)), ...(await colourKeys(time)), ...visible.map((page) => event(page, shown.indexOf(page)))].join("\n")}
 `;
 }
 

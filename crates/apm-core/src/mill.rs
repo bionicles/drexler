@@ -18,12 +18,12 @@ pub const COMPONENT_ATOMS: f64 = 1000.0;
 /// every tile; and the layers in a block.
 pub const TILES: [f64; 2] = [14.0, 6.0];
 /// See [`TILES`].
-pub const PAIRS_PER_TILE: f64 = 90.0;
+pub const PAIRS_PER_TILE: f64 = 54.0;
 /// See [`TILES`].
-pub const LAYERS: f64 = 54.0;
+pub const LAYERS: f64 = 88.0;
 /// Tools around a drum, of which one after the other meets the block.
 pub const TOOLS_AROUND: f64 = 7.0;
-/// Pairs of carbon atoms in a block as it leaves a mill: 30.6 by 13.6 by 11.1 nm of diamond.
+/// Pairs of carbon atoms in a block as it leaves a mill: 30.0 by 13.6 by 11.1 nm of diamond.
 pub const BLOCK_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * LAYERS;
 /// How much of the back wall belongs to one mill, m².
 const MILL_FRONT: f64 = 24.78e-9 * 30.2e-9;
@@ -166,17 +166,17 @@ mod tests {
         let tools = 3.2 * 3.9 / MILL_FRONT * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
         let each = pairs / tools / 86_400.0;
         assert!((each * (TILES[0] + 1.0) / TILES[0] / rate - 1.0).abs() < 0.01, "{each} {rate}");
-        assert!((BLOCK_PAIRS / (0.5 * 176.2 * 30.58 * 13.62 * 11.12) - 1.0).abs() < 0.01);
+        assert!((BLOCK_PAIRS / (0.5 * 176.2 * 29.96 * 13.62 * 11.10) - 1.0).abs() < 0.01);
     }
 
     #[test]
     fn a_duct_carries_what_a_layer_takes() {
         // Every section has gas of its own for one tool in each of its rows, at each of the drums that lay carbon.
         let taken = |rate: f64| PAIRS_PER_TILE * TILES[1] * rate;
-        let carried = duct_flow(1.5e5, [4.5e-9, 28e-9, 7.2e-6], 26.0);
+        let carried = duct_flow(1.5e5, [4.5e-9, 28e-9, 0.99e-6], 26.0);
         let enough = carried / taken(tool_rate([3.2, 3.9], 1300.0, 86_400.0));
-        assert!((6.5e3..8e3).contains(&enough), "{enough} times");
-        assert!(carried < taken(1e7), "at the book's rate, it takes more openings");
+        assert!((8.0e4..9.5e4).contains(&enough), "{enough} times");
+        assert!((1.0..1.3).contains(&(carried / taken(1e7))), "at the book's rate, it only just does");
     }
 
     #[test]

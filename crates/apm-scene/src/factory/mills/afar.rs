@@ -71,12 +71,13 @@ impl Painter<'_> {
         let across = 0.5 * apm_geom::mill::ROWS as f32 * apm_geom::mill::ROW;
         // The same ones share it wherever the picture ends.
         let nearest = ((LAST - high) / SECTION).max(0.0) as usize / several * several;
-        for section in (nearest..make.layers).step_by(several).take_while(|section| end(*section) > low) {
-            let next = (section + several).min(make.layers);
-            let top = WORK - LAYER * if section == 0 { 0.0 } else { 1.0 };
-            let thick = (make.layers - (section + next).div_ceil(2)) as f32 * LAYER;
+        let sections = make.layers + CROWN;
+        for section in (nearest..sections).step_by(several).take_while(|section| end(*section) > low) {
+            let next = (section + several).min(sections);
+            // Nothing is added where hydrogen is given.
+            let layers = (sections - (section + next).div_ceil(2)).min(make.layers);
             let ends = [LAST - SECTION * next as f32, end(section)];
-            long(ends, [top - thick, top], [-across, across], make.paint, 0.5 * self.heat);
+            long(ends, [WORK - layers as f32 * LAYER, WORK], [-across, across], make.paint, 0.5 * self.heat);
         }
     }
 }

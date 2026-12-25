@@ -41,7 +41,7 @@ pub const PUSHER: Vec3 = Vec3::new(0.012, 0.027, 0.115);
 /// The rod of a press: half its thickness, half its height, and how far it reaches to the front from the middle.
 pub const ROD: Vec3 = Vec3::new(0.0058, 0.013, 0.262);
 /// Half the size of the pads that hold the bars on a line.
-pub const PAD: Vec3 = Vec3::new(0.006, 0.018, 0.036);
+pub const PAD: Vec3 = Vec3::new(0.0052, 0.018, 0.036);
 
 const HALF: Vec3 = Vec3::new(0.5, 0.5 * HEIGHT, 0.5 * DEPTH);
 

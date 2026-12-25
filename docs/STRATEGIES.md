@@ -38,22 +38,41 @@ simulated it.
 ## 2. A way to lay carbon
 
 **The test.** Two carbon atoms have to end up next to two others that a tool has laid before, each bonded to its own place
-on the diamond, and the tool has to let go. The first pair of a row is easier or harder, so it is listed as well.
+on the diamond, and the tool has to let go. First on open ground, and then beside a finished row, for most of a layer is
+like that. The first pair of a row is easier or harder, so it is listed as well.
 
-| Idea | Steps per pair | First pair of a row | Next to another pair | Chance that the next try works | Doubt |
-| --- | --- | --- | --- | --- | --- |
-| **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 1 of 2, simulated, with fast, approximate quantum mechanics | 2 of 2, simulated, with fast, approximate quantum mechanics | 75 % | Every place of a bare face takes whatever hits it. The vacuum has to be ten times better. |
-| **Pairs on the ridged face, covered**. The same face and the same tool, but hydrogen stays on the face, except in the two places where the pair goes. | 3 | 2 of 2, simulated, with fast, approximate quantum mechanics | 0 of 2, simulated, with fast, approximate quantum mechanics | 25 % | The second pair of a row bonded to the first one instead of the diamond. |
-| **One carbon at a time**. A tool sets down one carbon with two hydrogens. Another takes one of these off, and the next carbon goes there. | 6 | 5 of 5, simulated, with fast, approximate quantum mechanics | 0 of 5, simulated, with fast, approximate quantum mechanics | 14 % | The second carbon went to the wrong place every time. |
-| **Pairs on the flat face, covered**. Diamond's flat face (111) stays covered with hydrogen. One tool takes hydrogens off where they are in the way, the next lays a pair, and others put hydrogen back. | 5 | 24 of 24, simulated, with a force field | 0 of 41, simulated, with a force field | 2 % | Beside a finished row, there is no room for the tool. |
+| Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well next to another pair | Doubt |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | 2 of 3, simulated, with fast, approximate quantum mechanics | 1 of 4, simulated, with fast, approximate quantum mechanics | 60 % | Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be ten times better. |
+| **Pairs on the ridged face, covered**. The same face and the same tool, but hydrogen stays on the face, except in the two places where the pair goes. | 3 | 2 of 2, simulated, with fast, approximate quantum mechanics | 0 of 2, simulated, with fast, approximate quantum mechanics | not tried | 25 % | The second pair of a row bonded to the first one instead of the diamond. |
+| **One carbon at a time**. A tool sets down one carbon with two hydrogens. Another takes one of these off, and the next carbon goes there. | 6 | 5 of 5, simulated, with fast, approximate quantum mechanics | 0 of 5, simulated, with fast, approximate quantum mechanics | not tried | 14 % | The second carbon went to the wrong place every time. |
+| **Pairs on the flat face, covered**. Diamond's flat face (111) stays covered with hydrogen. One tool takes hydrogens off where they are in the way, the next lays a pair, and others put hydrogen back. | 5 | 24 of 24, simulated, with a force field | 0 of 41, simulated, with a force field | not tried | 2 % | Beside a finished row, there is no room for the tool. |
 
-The chance is Laplace's rule: one more success than we saw, out of two more tries. So two of two count for 75 %, and not for
-certainty. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
+The chance is Laplace's rule: one more success than we saw, out of two more tries. So two of three count for 60 %, and not
+for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
 month of work, and nothing more.
 
-**The trials on the ridged face are being repeated.** They use a small piece of diamond, closed with hydrogen at its rim. In
-the first set, pairs of these hydrogens were squeezed into one place, some of them close to where the carbon lands. So the
-numbers above are provisional.
+**What is hard about it.** On bare ridges, the tool let go of the pair in all eleven trials in which it went straight up. But on
+its way, the pair stands up: its lower atom holds on to both places at once, and mostly it still does so when the tool is
+gone. Then nothing keeps it from lying down, and it gains 3.3 electronvolts beside a finished row. Five of the ten
+that we finished did lie down in their places. For two of them, that was in the final settling without heat, and the one beside a finished row took
+half a trillionth of a second more than the trial had lasted, in both of two repeats. One was still upright at the end. Three
+leaned on the pair before them and got stuck there, and one bonded to places that belong to others. The eleventh,
+beside a finished row, we stopped when the tool was gone. Its pair stood half on a wrong place, so it would hardly have made
+the count better.
+
+We also tried to lay the pair down by force. Pulled sideways, it held on to one place only, and in the one such trial that we
+finished, the tool did not let go of it. Pressed down harder, no pair lay down either. We stopped the other five pulls and all
+four of these before the tool was gone, so they are a hint and not a result.
+
+**What to try next.** From where it leans, a pair needs about 0.9 electronvolts to lie down in its place, and gains 1.3. The
+two other ways that we followed lead uphill. At room temperature it would need many seconds, and the next drum comes after
+9 milliseconds. In a mill at 180 °C it should need about half a millisecond. That is an estimate from one path. A
+trial has to show it.
+
+**The trials on covered ridges are provisional.** They use a small piece of diamond, closed with hydrogen at its rim. In that
+first set, pairs of these hydrogens were squeezed into one place, some of them close to where the carbon lands. For bare
+ridges, all trials have been repeated without that mistake.
 
 Freitas and Merkle published a whole set of tools in 2008, with 65 reactions calculated one by one. We have not put it
 through this test. It would be the obvious next one.

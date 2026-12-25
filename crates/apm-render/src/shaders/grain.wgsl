@@ -4,6 +4,11 @@
 const CARBON = 18u;
 const HYDROGEN = 19u;
 
+// How far the carbon on top of a block is below its hydrogen, nm.
+const BARE = 0.089;
+// A bare block is drawn lower by so much (`BARE` in `blocks.rs`): its carbon atoms touch the outside.
+const LOWER = 0.044;
+
 struct Grain {
   normal: vec3f,   // in the axes of the object
   tint: vec3f,     // how white, how bright, and how clearly atoms show at all
@@ -31,19 +36,13 @@ fn near_hole(p: vec3f) -> bool {
 
 // What the top of a block from a mill looks like while it grows (`Instance::surface`).
 struct Top {
-  shift: f32,    // how far the newest layer is shifted along x, in thirds of the pattern
-  is_bare: bool, // whether every tile has lost the hydrogen of one carbon atom
-  bare: vec2f,   // and where that is, in shares of the tile: across the belt, then along it
+  shift: f32,    // how far the newest layer is shifted both ways, in patterns: every other one by half
+  is_bare: bool, // whether it has no hydrogen yet
 };
 
 fn top_of(extent: u32) -> Top {
-  let code = extent >> 30u;
-  let place = vec2f(f32((extent >> 16u) & 0x3fffu), f32(extent & 0xffffu)) - 1.0;
-  return Top(select(f32(code), -1.0, code == 2u), (extent & 0xffffu) != 0u, place / 16000.0);
+  return Top(0.5 * f32((extent >> 30u) & 1u), (extent >> 31u) != 0u);
 }
-
-// Rows of atoms in the pattern that make up a tile, across the belt and along it: nine and ten, two in each pattern.
-const TILE = vec2f(9.0, 5.0);
 
 // What a line of sight along `ray` meets at `p` on a face with normal `n`. All in the object's axes and nanometres;
 // `pixels` is how many of them a nanometre covers, and `world` is the same place seen from the eye. A negative brightness
@@ -63,7 +62,11 @@ fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: Top)
   let sight = vec3f(ray[u], ray[v], min(ray[axis] * up, -0.08));
   let cell = G.facets[axis].cell.xy;
   let is_top = axis == 1u && up > 0.0;
-  let start = vec2f(p[u], p[v] - select(0.0, top.shift * cell.y / 3.0, is_top));
+  // Atoms are as dark as they are deep. On a bare top, that counts from the carbon.
+  let is_bare = is_top && top.is_bare;
+  let surface = select(0.0, BARE, is_bare);
+  let lower = select(0.0, LOWER, is_bare);
+  let start = vec2f(p[u], p[v]) - select(0.0, top.shift, is_top) * cell;
 
   let holed = axis == 1u && G.grain.z > 0.0;
   if (holed && up < 0.0 && in_hole(world)) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
@@ -77,18 +80,14 @@ fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: Top)
   var tint = vec2f(0.0, 0.25);
   for (var i = 0u; i < u32(G.facets[axis].cell.z); i++) {
     let atom = G.facets[axis].atoms[i];
+    if (is_bare && atom.w > 0.5) { continue; }
     let radius = select(carbon, hydrogen, atom.w > 0.5);
     for (var look = 0u; look < looks; look++) {
       // Where the line is as deep as the atom's middle, or on its way there, and the nearest of its copies to there.
-      let deep = (atom.z + hydrogen) / -sight.z;
+      let deep = (atom.z + hydrogen - lower) / -sight.z;
       let along = deep - f32(look) / f32(looks) * radius / -sight.z;
       let apart = atom.xy - (start + sight.xy * along);
       let flat = apart - cell * round(apart / cell);
-      if (is_top && top.is_bare && atom.w > 0.5) {
-        let away = (start + sight.xy * along + flat) / (cell * TILE) - top.bare;
-        let apart = (away - round(away)) * cell * TILE;
-        if (dot(apart, apart) < 0.0025) { continue; }
-      }
       let middle = vec3f(flat, sight.z * (deep - along));
       let past = dot(middle, sight) / dot(sight, sight);
       let miss = middle - sight * past;
@@ -103,7 +102,7 @@ fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: Top)
         // Outlined in ink like everything else, unless the line would be as thick as the atom.
         let rim = smoothstep(0.7, 1.7, (radius - sqrt(dot(miss, miss))) * pixels);
         let ink = 0.62 * smoothstep(4.0, 9.0, radius * pixels);
-        tint = vec2f(0.30 * atom.w, (1.0 - 2.2 * atom.z) * (1.0 - ink * (1.0 - rim)));
+        tint = vec2f(0.30 * atom.w, (1.0 - 2.2 * (atom.z - surface)) * (1.0 - ink * (1.0 - rim)));
       }
     }
   }
