@@ -21,6 +21,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     load=OUT later=ps   go on from the end of an earlier run, without the tool
     from=OUT:n          go on from frame n of an earlier run, with the tool at its lowest
     scan=1              with load: what it costs the loose end to bond, and to go to other open places instead
+    step, strays        with scan: Å from one point of a way to the next, and how many other places to try
 """
 
 import json
@@ -288,7 +289,7 @@ if "scan" in key:  # the ways open to the loose end, and what each costs
     for name, other, end in [("close", place, 1.50)] + [(f"stray to {k}", k, 1.50) for k in near]:
         y, begin_at = x.copy(), float(np.linalg.norm(x[loose] - x[other]))
         way = []
-        for goal in np.append(np.arange(begin_at, end, -0.15), end):
+        for goal in np.append(np.arange(begin_at, end, -num("step", 0.15)), end):
             y, e, d, worst = draw(y, loose, other, goal)
             way.append((round(d, 2), round(e - zero, 2)))
         print(json.dumps({"way": name, "from": round(begin_at, 2), "steps": way, "barrier_ev": max(e for _, e in way), "gain_ev": way[-1][1]}), flush=True)
