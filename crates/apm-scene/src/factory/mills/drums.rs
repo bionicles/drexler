@@ -89,6 +89,7 @@ impl Painter<'_> {
         }
         let (tool, since) = mill.meets(drum.step, x - 0.5 * PITCH);
         let left = (0..2).flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)));
+        let left = left.filter(|(n, ..)| has_work(drum.step, loaded_by(tool - n)));
         let poses = left.flat_map(|(n, row, z)| {
             let angle = -0.5 * PI - (since + n as f32) * STEP;
             let at = axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0) + Vec3::Z * z;
@@ -124,6 +125,8 @@ impl Painter<'_> {
         // Half a turn brings them well out of the housing.
         let half = TIPS as i64 / 2;
         let poses: Vec<_> = (-1 - half..=-1)
+            // A tool goes round once more before it meets the block.
+            .filter(|n| has_work(drum.step, tool - n + TIPS as i64))
             .flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)))
             .map(|(n, row, z)| {
                 let angle = meeting - (since + n as f32) * STEP;
@@ -199,9 +202,9 @@ impl Painter<'_> {
             let pose = tool_at(age * STEP);
             for (row, z) in rows().enumerate().filter(|(row, _)| as_atoms(*row)) {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
-                let is_recorded = recorded > 0.0 && row == front;
+                let is_recorded = recorded > 0.0 && row == front && has_work(drum.step, count);
                 if !(is_recorded && self.at_work(mill, drum, shift, (age, count), pose, recorded)) {
-                    let look = tools[usize::from(ago < beats)];
+                    let look = tools[usize::from(ago < beats || !has_work(drum.step, count))];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
                 }
                 self.stem(mill, age * STEP, shift, 40_000 + tag + 11 * row as u32);

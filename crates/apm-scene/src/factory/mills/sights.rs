@@ -6,7 +6,7 @@ use glam::Vec3;
 use super::{
     BAY, CROWN, DRUMS, FIRST, HELD, ROLLERS, SECTION, SURFACE,
     gas::{self, Roller, SETTLING, bound},
-    met,
+    has_work, loaded_by, met,
 };
 use crate::layer::Layer;
 
@@ -62,7 +62,9 @@ impl Molecule {
         const NEAR: f32 = 60.0;
         let of_drum = |roller: Roller| {
             let next = met(pitches + 0.5, corner_at(layer, roller.index)).ceil() as i64 + (HELD + SETTLING) as i64;
+            let step = *roller.step;
             (next + 1..=next + TOOLS)
+                .filter(move |tool| has_work(&step, loaded_by(*tool)))
                 .flat_map(move |tool| (0..ROWS as i64).map(move |row| Self { drum: roller.index, tool, row }))
         };
         let worth = |molecule: &Self| {

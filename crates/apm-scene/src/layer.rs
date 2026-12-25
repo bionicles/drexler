@@ -54,19 +54,48 @@ pub struct Step {
     pub at: Vec3,
 }
 
+/// Which tile a tool meets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tile {
+    /// The one at the rear end of a block.
+    Rear,
+    /// One in the middle.
+    Inner,
+    /// The place in front of a block: the gap behind the next one.
+    Front,
+}
+
+impl Tile {
+    /// All of them, in the order in which things for each are kept.
+    pub const ALL: [Self; 3] = [Self::Rear, Self::Inner, Self::Front];
+}
+
+impl Step {
+    /// Whether there is something to do on that tile. The first row of a tile may lie over its edge. At the rear end of a
+    /// block, only what is on this side of the edge has a place, and at its front, only what is on the other.
+    pub fn is_for(&self, tile: Tile) -> bool {
+        const EDGE: f32 = 0.01;
+        match tile {
+            Tile::Rear => self.at.x > EDGE,
+            Tile::Inner => true,
+            Tile::Front => self.at.x < -EDGE,
+        }
+    }
+}
+
 /// What one section of a mill does to a tile.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Pass {
     /// In the order in which it happens.
     pub steps: Vec<Step>,
-    /// What stands on the finished layers after so many steps.
-    states: Vec<Option<AtomsId>>,
+    /// What stands on the finished layers after so many steps, for each [`Tile`].
+    states: [Vec<Option<AtomsId>>; 3],
 }
 
 impl Pass {
     /// The atoms on a tile after so many steps, if there are any.
-    pub fn after(&self, steps: usize) -> Option<AtomsId> {
-        self.states[steps]
+    pub fn after(&self, steps: usize, tile: Tile) -> Option<AtomsId> {
+        self.states[tile as usize][steps]
     }
 }
 
@@ -127,11 +156,18 @@ pub fn layers_below(section: usize) -> usize {
 impl Layer {
     pub(crate) fn build(assets: &mut Assets, grown: &Grown) -> Self {
         let Plan { laying, crowning } = Plan::of(grown);
-        let places = |state: &Vec<Atom>| state.iter().map(|atom| atom.position.into()).collect();
+        let places = |state: &State| state.iter().map(|(_, atom)| atom.position.into()).collect();
         let grown = laying[0].1.iter().map(places).collect();
-        let mut pass = |(steps, states): (Vec<Step>, Vec<Vec<Atom>>)| {
-            let group = |state: Vec<Atom>| (!state.is_empty()).then(|| assets.atoms(state));
-            Pass { steps, states: states.into_iter().map(group).collect() }
+        let mut pass = |(steps, states): Course| {
+            let states = Tile::ALL.map(|tile| {
+                let mut group = |state: &State| {
+                    let there = state.iter().filter(|(step, _)| step.is_for(tile));
+                    let atoms: Vec<Atom> = there.map(|(_, atom)| *atom).collect();
+                    (!atoms.is_empty()).then(|| assets.atoms(atoms))
+                };
+                states.iter().map(&mut group).collect()
+            });
+            Pass { steps, states }
         };
         Self { laying: laying.map(&mut pass), grown, crowning: crowning.map(pass) }
     }
@@ -140,7 +176,7 @@ impl Layer {
     #[cfg(test)]
     pub(crate) fn planned() -> Self {
         let Plan { laying, crowning } = tests::plan();
-        let pass = |(steps, states): (Vec<Step>, Vec<Vec<Atom>>)| Pass { steps, states: vec![None; states.len()] };
+        let pass = |(steps, states): Course| Pass { steps, states: Tile::ALL.map(|_| vec![None; states.len()]) };
         Self { laying: laying.map(pass), grown: vec![], crowning: crowning.map(pass) }
     }
 
@@ -187,8 +223,9 @@ impl Grown {
         Ok(Self { about: serde_json::from_slice(about)?, run: Trajectory::from_bytes(run)? })
     }
 
-    /// The new atoms after so many pairs. They have moved a little from where they belong.
-    fn state(&self, pairs: usize) -> Vec<Atom> {
+    /// The new atoms after these steps, two for each. They have moved a little from where they belong.
+    fn state(&self, laid: &[Step]) -> State {
+        let pairs = laid.len();
         let edges = edges().with_z(f64::INFINITY);
         let frame = self.run.frame(pairs);
         let atom = |n: usize| {
@@ -197,7 +234,7 @@ impl Grown {
             let moved = away - DVec3::select(edges.is_finite_mask(), edges * (away / edges).round(), DVec3::ZERO);
             Atom::new(place(1, n) + upright(moved.as_vec3().to_array()), Paint::Block)
         };
-        self.atoms(pairs).map(atom).collect()
+        laid.iter().flat_map(|step| [*step; 2]).zip(self.atoms(pairs).map(atom)).collect()
     }
 
     /// The numbers of the atoms that are there after so many pairs, in the order in which they come.
@@ -206,8 +243,11 @@ impl Grown {
     }
 }
 
+/// Atoms, and the step that has brought each of them.
+type State = Vec<(Step, Atom)>;
+
 /// Steps, and what there is before the first and after each of them.
-type Course = (Vec<Step>, Vec<Vec<Atom>>);
+type Course = (Vec<Step>, Vec<State>);
 
 /// Everything that happens to a tile, with the atoms.
 struct Plan {
@@ -219,7 +259,7 @@ struct Plan {
 fn turned((steps, states): Course, hand: Hand) -> Course {
     let step = |step: Step| Step { at: hand.turn(step.at), ..step };
     let atom = |atom: Atom| Atom { position: hand.turn(atom.position.into()).into(), ..atom };
-    let state = |state: Vec<Atom>| state.into_iter().map(atom).collect();
+    let state = |state: State| state.into_iter().map(|(by, brought)| (step(by), atom(brought))).collect();
     (steps.into_iter().map(step).collect(), states.into_iter().map(state).collect())
 }
 
@@ -239,18 +279,19 @@ impl Plan {
             from + up.normalize() * CH_BOND - Vec3::Y * LAYER
         };
         let give = |foot: usize| {
-            let places: Vec<Vec3> = (0..pairs).map(|pair| hydrogen(2 * pair + foot)).collect();
-            // What the passes before have left.
-            let before: Vec<Vec3> =
-                (0..foot).flat_map(|foot| (0..pairs).map(move |pair| hydrogen(2 * pair + foot))).collect();
-            let atoms = |given: usize| {
-                before.iter().chain(&places[..given]).map(|at| Atom::cap(*at, Paint::Block)).collect()
-            };
-            let states = (0..=pairs).map(atoms).collect();
-            (places.iter().map(|at| Step { deed: Deed::Give, at: *at }).collect(), states)
+            // All that is given to the first foot of every pair, and then to the second.
+            let all: Vec<Step> = (0..=foot)
+                .flat_map(|foot| (0..pairs).map(move |pair| 2 * pair + foot))
+                .map(|n| Step { deed: Deed::Give, at: hydrogen(n) })
+                .collect();
+            let given = |step: &Step| (*step, Atom::cap(step.at, Paint::Block));
+            let before = foot * pairs;
+            let states = (before..=before + pairs).map(|count| all[..count].iter().map(given).collect()).collect();
+            (all[before..].to_vec(), states)
         };
-        let laying: Course =
-            ((0..pairs).map(lay).collect(), (0..=pairs).map(|pairs| grown.state(pairs)).collect());
+        let steps: Vec<Step> = (0..pairs).map(lay).collect();
+        let states = (0..=pairs).map(|pairs| grown.state(&steps[..pairs])).collect();
+        let laying: Course = (steps, states);
         Self { laying: Hand::BOTH.map(|hand| turned(laying.clone(), hand)), crowning: std::array::from_fn(give) }
     }
 }
@@ -338,7 +379,7 @@ mod tests {
         for below in BELOW {
             let last = laying[Hand::on(below) as usize].1.last().expect("there are steps");
             assert_eq!(last.len(), 2 * STEPS);
-            for atom in last {
+            for (_, atom) in last {
                 let at = Vec3::from(atom.position);
                 assert!(off(at, below + 1, false) < 0.02, "{at}: {}", off(at, below + 1, false));
                 assert!(off(at, below, false) > 0.05, "{at} is right above one of the layer below");
@@ -421,14 +462,32 @@ mod tests {
         let Plan { crowning, .. } = plan();
         let last = crowning[CROWN - 1].1.last().expect("there are steps").clone();
         assert_eq!(last.len(), 2 * STEPS);
-        for atom in &last {
+        for (_, atom) in &last {
             let at = Vec3::from(atom.position);
             assert!(off(at, LAYERS, true) < 2e-3, "{at}: {}", off(at, LAYERS, true));
         }
-        for (n, a) in last.iter().enumerate() {
-            let others = last.iter().enumerate().filter(|(m, _)| *m != n).map(|(_, b)| Vec3::from(b.position));
+        for (n, (_, a)) in last.iter().enumerate() {
+            let others =
+                last.iter().enumerate().filter(|(m, _)| *m != n).map(|(_, (_, b))| Vec3::from(b.position));
             assert!(nearest(a.position.into(), others).length() > 0.18);
         }
+    }
+
+    /// Over a whole block, every place of a layer gets one pair, and nothing hangs over an edge: 84 rows, or 83 between two
+    /// halves. On top, there is one hydrogen for each atom.
+    #[test]
+    fn a_block_gets_what_belongs_on_it() {
+        const TILES: usize = apm_geom::mill::TIPS_PER_BLOCK - 1;
+        let Plan { laying, crowning } = plan();
+        let count = |steps: &[Step]| {
+            let times = |tile: Tile| if tile == Tile::Inner { TILES - 1 } else { 1 };
+            let of_step =
+                |step: &Step| Tile::ALL.into_iter().filter(|tile| step.is_for(*tile)).map(times).sum::<usize>();
+            steps.iter().map(of_step).sum::<usize>()
+        };
+        assert_eq!(count(&laying[Hand::Mirrored as usize].0), 84 * PAIRS);
+        assert_eq!(count(&laying[Hand::AsFilmed as usize].0), 83 * PAIRS);
+        assert_eq!(crowning.iter().map(|course| count(&course.0)).sum::<usize>(), (2 * 83 + 2) * PAIRS);
     }
 
     #[test]

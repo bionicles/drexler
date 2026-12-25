@@ -34,7 +34,7 @@ use super::{Painter, Place, Row, Work, dissolution, slot};
 use crate::{
     ease::ramp,
     frame::{AtomsId, Instance, MeshId},
-    layer::{CROWN, Deed, Hand, Layer, Pass, Step, layers_below},
+    layer::{CROWN, Deed, Hand, Layer, Pass, Step, Tile, layers_below},
     library::{Part, SUNK},
 };
 
@@ -76,6 +76,10 @@ const CAUGHT: f32 = 0.70 * PI;
 const HELD: f32 = (CAUGHT + 0.5 * PI) / STEP;
 /// Beats from roller to block: half a turn of the drum.
 const CARRIED: f32 = TIPS as f32 / 2.0;
+/// The number of the tool that gets the load of a pocket, from that of the pocket: these are counted as they meet a tool.
+const fn loaded_by(pocket: i64) -> i64 {
+    pocket + TIPS as i64 / 2
+}
 /// Angle from one tool to the next.
 const STEP: f32 = TAU / TIPS as f32;
 /// Beats from the block to the roller that takes hydrogen off the tools, or puts it on: 266 degrees round the drum, on its
@@ -188,6 +192,19 @@ impl Mill<'_> {
     fn turned(&self, step: &Step, x: f32) -> f32 {
         self.met(step, x).rem_euclid(TIPS as f64) as f32 * STEP
     }
+}
+
+/// Which tile the tool with that number meets, in the order in which tools of a drum meet the belt. Tiles are counted from the
+/// rear of a block, and the last is the gap in front of it.
+fn tile(tool: i64) -> usize {
+    // Corner number 0 is under the middle of a block.
+    ((TIPS_PER_BLOCK / 2) as i64 - tool).rem_euclid(TIPS_PER_BLOCK as i64) as usize
+}
+
+/// Whether the tool with that number has something to do. If not, it comes empty: a cam keeps the pocket of the roller shut
+/// that would load it. Or what it brings would be lost.
+fn has_work(step: &Step, tool: i64) -> bool {
+    step.is_for(blocks::kind(tile(tool)))
 }
 
 /// How many corners of tiles have passed `x` when the belt has moved so many pitches. One is under the middle of every

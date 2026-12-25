@@ -106,7 +106,8 @@ impl Painter<'_> {
             // Tools are at the top of their drum half a beat after others meet the block.
             let (met, since) = mill.meets(roller.step, roller.axis.x - 0.5 * PITCH);
             let last = (HELD + SETTLING + ROAMING + since - 1.0) as i64;
-            for (n, row) in (0..=last).flat_map(|n| (0..ROWS as i64).map(move |row| (n, row))) {
+            let wanted = (0..=last).filter(|n| has_work(roller.step, loaded_by(met + 1 + n)));
+            for (n, row) in wanted.flat_map(|n| (0..ROWS as i64).map(move |row| (n, row))) {
                 let (seed, since) = (seed(met + 1 + n, row, roller.index), since - 1.0 - n as f32);
                 let ago = -since - HELD;
                 if is_fed && file(row).is_some() && ago > JOINED {
@@ -219,6 +220,7 @@ impl Painter<'_> {
         let first = (JOINED + HELD) as i64 - 1;
         let last = (JOINED + HELD + PASSING) as i64 + 1;
         let poses = (first..=last)
+            .filter(|n| has_work(roller.step, loaded_by(met + 1 + n)))
             .flat_map(|n| (0..ROWS as i64).filter_map(move |row| Some((n, row, file(row)?))))
             .filter_map(|(n, row, file)| {
                 let (seed, ago) = (seed(met + 1 + n, row, roller.index), 1.0 + n as f32 - since - HELD);

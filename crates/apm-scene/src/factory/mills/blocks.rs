@@ -35,8 +35,8 @@ pub(in super::super) struct OnBelt {
     pub(super) x: f32,
     pub(super) paint: Paint,
     number: u32,
-    /// How far each of its tiles has come, from the rear to the front.
-    tiles: [Progress; TILES],
+    /// How far each of its tiles has come, from the rear to the front, and the place in front of it.
+    tiles: [Progress; TILES + 1],
 }
 
 /// How far a tile has come: sections that it has passed, and steps in the next.
@@ -80,6 +80,15 @@ fn belt(wanted: usize, x: f32) -> (f32, f32) {
         FLOOR + spare + LAYER * (behind.floor() + into.min(1.0))
     };
     (height(x), height(x + 0.5) - height(x - 0.5))
+}
+
+/// What kind of tile this is, counted from the rear of a block.
+pub(super) fn kind(tile: usize) -> Tile {
+    match tile {
+        0 => Tile::Rear,
+        TILES => Tile::Front,
+        _ => Tile::Inner,
+    }
 }
 
 /// Where a tile of a block begins, from the middle of the block.
@@ -143,7 +152,7 @@ impl<'w> Painter<'w> {
         for block in &blocks {
             let started = block.tiles.iter().enumerate().filter_map(|(tile, progress)| {
                 let section = (mill.layers + CROWN).checked_sub(1 + progress.sections)?;
-                let atoms = layer.pass(section).after(progress.steps)?;
+                let atoms = layer.pass(section).after(progress.steps, kind(tile))?;
                 Some((block.x + corner(tile), atoms))
             });
             for (x, atoms) in started {
@@ -242,7 +251,7 @@ impl OnBelt {
     /// they are bare.
     fn stretches(&self, wanted: usize) -> Vec<(std::ops::Range<usize>, usize, bool)> {
         let mut found: Vec<(std::ops::Range<usize>, usize, bool)> = vec![];
-        for (tile, progress) in self.tiles.iter().enumerate() {
+        for (tile, progress) in self.tiles.iter().enumerate().take(TILES) {
             let look = (progress.layers(wanted), progress.is_bare(wanted));
             match found.last_mut() {
                 Some((tiles, layers, is_bare)) if (*layers, *is_bare) == look => tiles.end = tile + 1,
@@ -307,6 +316,19 @@ mod tests {
         }
         assert_eq!((last.sections, last.steps, count), (LAYERS + CROWN, 0, (LAYERS + CROWN) * STEPS));
         assert!(last.layers(LAYERS) == LAYERS && !last.is_bare(LAYERS));
+    }
+
+    /// Tools know what they will meet.
+    #[test]
+    fn tools_know_their_tile() {
+        for (tool, beats) in [(0, 1000.0), (7, 1234.5), (-8, 77.25), (100, 50.0)] {
+            // Where the corner with that number is then, and on which block, or in front of which.
+            let corner = line::center(0.0) as f32 * BAY + (beats - tool as f64) as f32 * PITCH;
+            let blocks = (-2000..2000).map(|block| line::center(beats / TIPS_PER_BLOCK as f64 - f64::from(block)));
+            let mut on = blocks.map(|middle| (corner - middle as f32 * BAY + HALF.x) / PITCH);
+            let on = on.find(|tiles| (-0.1..TIPS_PER_BLOCK as f32 - 0.1).contains(tiles)).expect("there is one");
+            assert!((on - tile(tool) as f32).abs() < 0.01, "{tool}: {on}, not {}", tile(tool));
+        }
     }
 
     /// The tool of a drum meets a tile just when the tile takes its next step.
