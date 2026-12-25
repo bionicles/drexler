@@ -73,7 +73,9 @@ impl Progress {
         }
         let section = (wanted + CROWN).checked_sub(self.sections)?;
         let closing = layer.closing(section)?;
-        let is_done = |(n, step): &(usize, &Step)| x + step.at.x >= drum(STEPS + n) - SECTION * section as f32;
+        // Until then, it is drawn with the tool that brings it.
+        let x = x + SECTION * section as f32 - drums::NEW * PITCH;
+        let is_done = |(n, step): &(usize, &Step)| x + step.at.x >= drum(STEPS + n);
         closing.after(closing.steps.iter().enumerate().take_while(is_done).count(), end)
     }
     /// Whether the top has no hydrogen yet, or not all of it.

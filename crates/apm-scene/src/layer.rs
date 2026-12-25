@@ -276,13 +276,18 @@ struct Plan {
     crowning: [Course; CROWN],
 }
 
+/// Where acetylene has its carbon atoms at the end of a block, by the quantum trials. From the middle between the two along the
+/// row, how much further out than the atoms of a whole row on this side of the edge, and how far above the middle of the new
+/// layer, nm.
+pub const CLOSED: [f32; 3] = [0.067, -0.008, -0.009];
+/// The angle that its hydrogens have there about the line between these, from straight down, towards the outside.
+pub const RISEN: f32 = 2.54;
+
 /// Acetylene at the ends of a block, three molecules for every tool: at the rear, and then in front. Until the next layer comes,
 /// a double bond is left between its carbon atoms. Places are those from the quantum trials.
 fn closing() -> Course {
-    /// From the middle between the two: to a carbon and its hydrogen along the row, how much further out these are than the
-    /// middle of a finished row would be on this side of the edge, and how far above the middle of the new layer.
-    const CARBON: [f32; 3] = [0.067, -0.008, -0.009];
-    const HYDROGEN: [f32; 3] = [0.1315, 0.040, 0.062];
+    /// The same for the hydrogens.
+    const HYDROGEN: [f32; 3] = [0.1325, CLOSED[1] + 0.047, CLOSED[2] + 0.069];
     let step = 0.5f32.sqrt() * DIAMOND;
     let edge = 0.125 * DIAMOND;
     // Neighbours pair up so that rows are complete at both sides of the block.
@@ -298,7 +303,7 @@ fn closing() -> Course {
         };
         [-1.0, 1.0].into_iter().flat_map(move |side| {
             let hydrogen = Atom::cap(at(HYDROGEN, side), Paint::Block);
-            [(step, Atom::new(at(CARBON, side), Paint::Block)), (step, hydrogen)]
+            [(step, Atom::new(at(CLOSED, side), Paint::Block)), (step, hydrogen)]
         })
     };
     let states = (0..=steps.len()).map(|count| steps[..count].iter().flat_map(atoms).collect()).collect();

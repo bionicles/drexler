@@ -7,6 +7,7 @@ use apm_geom::{
 
 use super::*;
 use crate::{
+    ease::{linstep, smoother},
     layer,
     library::SUNK,
     recording::{HOLE, PATCH, is_in_patch},
@@ -17,6 +18,8 @@ const APART: f32 = 0.166;
 
 /// From so many pixels a nanometre on, the tools in the front row are the recorded ones.
 const RECORDED_FROM: f32 = 26.0;
+/// Beats after which what a tool has brought counts as part of the block.
+pub(super) const NEW: f32 = 1.0;
 /// Room between the floor of the duct and the axis of a roller.
 const CLEAR: f32 = 2.5;
 /// How far the housing beside a roller reaches, from its axis.
@@ -38,6 +41,22 @@ impl<'a> Drum<'a> {
     }
     fn number(&self) -> u32 {
         10 * self.index as u32
+    }
+    /// Where a molecule is that goes from a tool to the end of a block, which it meets at `age` 0: with the tool, which has this
+    /// `pose` on its drum, and then with the block. In between, it turns its hydrogens outwards and up. `row` is where the axis
+    /// of the drum is in its row.
+    fn handing_over(&self, age: f32, pose: Affine3A, row: Affine3A) -> Affine3A {
+        /// Beats before and after they meet in which it goes over.
+        const GOING: f32 = 0.07;
+        let out = -self.step.at.x.signum();
+        let place = Vec3::from(row.translation).with_y(SURFACE + self.step.at.y + layer::CLOSED[2]);
+        let place = place + Vec3::X * (age * PITCH + out * layer::CLOSED[1]);
+        let gone = smoother(linstep(-GOING, GOING, age));
+        // The angle of its hydrogens about the pair, from straight down, towards the outside.
+        let held = out * f32::atan2(pose.x_axis.y, pose.x_axis.x);
+        let angle = held + (layer::RISEN - held) * gone;
+        let at = Vec3::from((row * pose).translation).lerp(place, gone);
+        Affine3A::from_rotation_translation(Quat::from_rotation_z(out * angle), at)
     }
     /// How far its tools lean, about its axis. Those for the ends of a block lean over it, so that the hydrogens of what they
     /// bring point away from it.
@@ -79,8 +98,8 @@ impl Painter<'_> {
         let kit = self.kits.mill;
         let x = drum.axis.x;
         let is_whole = drum.step.deed == Deed::Close;
-        let [loaded, empty] = kit.tools.pair[mill.hand() as usize];
-        self.drum(mill, drum, [if is_whole { kit.tools.whole } else { loaded }, empty], CARRIED);
+        let tools = if is_whole { [kit.tools.turned; 2] } else { kit.tools.pair[mill.hand() as usize] };
+        self.drum(mill, drum, tools, CARRIED);
         // The roller turns against the drum below it, pocket on tool: half a beat after another tool met the block.
         let axis = drum.axis + Vec3::Y * ROLLER;
         let roll = -0.5 * PI + 0.5 * STEP - mill.turned(drum.step, x);
@@ -217,6 +236,10 @@ impl Painter<'_> {
                     let look = tools[usize::from(ago < beats || !has_work(drum.step, count))];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
                 }
+                if drum.step.deed == Deed::Close && age < NEW && has_work(drum.step, count) {
+                    let molecule = drum.handing_over(age, pose, shift);
+                    self.group(mill, kit.tools.handed, [(50_000 + tag + 11 * row as u32, molecule)], SOLID);
+                }
                 self.stem(mill, age * STEP, shift, pose, 40_000 + tag + 11 * row as u32);
             }
         }
@@ -251,8 +274,7 @@ impl Painter<'_> {
         let Some(recording) = &kits.laying else { return false };
         let rise = DRUM * (1.0 - ((age.abs() - REST).max(0.0) * STEP).cos());
         let dwell = (age + REST) / (2.0 * REST);
-        // Beats after which a new pair counts as part of the block. Until then, it stays as the recording leaves it.
-        const NEW: f32 = 1.0;
+        // Until it counts as part of the block, a new pair stays as the recording leaves it.
         let after = (0.0..NEW).contains(&age).then_some(1.0);
         let Some(moment) = recording.moment(rise, age < 0.0, dwell).or(after) else { return false };
         let site = Vec3::from(row.translation).with_y(SURFACE) + Vec3::X * age * PITCH;

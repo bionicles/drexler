@@ -26,6 +26,10 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     over                how far the tool pulls the pair sideways before it goes up, Å: towards the place of its second atom
     dx, dy, turn        misplacement of the tool, Å and degrees
     t, seed, dt, every  temperature, K; random numbers; time step, ps; steps between reports
+    light=1             hydrogen as heavy as it is, which needs dt=0.0005; otherwise it weighs four times as much
+    rub                 how fast heat is taken away, 1/ps. It is taken only from atoms further than `calm` Å from the
+                        pair, if that is given; otherwise from all, also from those that react
+    te, spin            temperature of the electrons, K; with spin=n, their spins are treated, n of them unpaired
     film=n              also keep the atoms after every n steps, in OUT.film.xyz
     load=OUT later=ps   go on from the end of an earlier run, without the tool
     from=OUT:n          go on from frame n of an earlier run, with the tool at its lowest
@@ -44,14 +48,14 @@ HARTREE, BOHR = 27.211386, 0.529177
 A = 3.567
 STEP, RISE, BOND = A / 2**0.5, A / 8**0.5, A * 3**0.5 / 4
 NUMBER = {"H": 1, "C": 6, "Ge": 32}
-# Heavy hydrogens allow the longer step and leave what is favoured unchanged.
-MASS = {"H": 4.0, "C": 12.011, "Ge": 72.63}
 CAP = {"C": 1.09, "Ge": 1.54}
 ACCEL = 9648.533  # Å/ps² for 1 eV/Å on 1 u
 
 tip_file, out = sys.argv[1:3]
 key = dict(a.split("=") for a in sys.argv[3:])
 num = lambda k, d: float(key.get(k, d))
+# Heavy hydrogens allow a longer step and leave what is favoured unchanged, but they are slower to change places.
+MASS = {"H": 1.008 if "light" in key else 4.0, "C": 12.011, "Ge": 72.63}
 
 
 def lattice(reach):
@@ -252,7 +256,9 @@ odd = int(numbers.sum() % 2)
 print(len(atoms), "atoms", {s: atoms.count(s) for s in ("H", "C", "Ge")}, "tool", len(atoms) - surface, "odd" if odd else "even", flush=True)
 
 
-method = Calculator("GFN2-xTB", numbers, x / BOHR, uhf=odd)
+method = Calculator("GFN2-xTB", numbers, x / BOHR, uhf=int(num("spin", odd)))
+if "spin" in key:
+    method.add("spin-polarization", 1.0)
 method.set("verbosity", 0)
 method.set("temperature", num("te", 1500) * 3.166808e-6)
 method.set("max-iter", 300)
@@ -373,7 +379,7 @@ if "md" not in key:
 
 rng = np.random.default_rng(int(num("seed", 1)))
 kt = num("t", 300) * 8.617333e-5
-dt, rub = num("dt", 0.0015), 2.0
+dt = num("dt", 0.0015)
 free = (role == "free")[:, None]
 v = np.where(free, rng.normal(size=x.shape) * np.sqrt(kt * ACCEL / mass), 0.0)
 speed, dwell, high = num("speed", 2.0), num("dwell", 0.5), num("up", 3.5)
@@ -389,6 +395,8 @@ if "from" in key:
 if "load" in key:
     stages = [("later", num("later", 5.0), [0, 0, 0])]
 _, slope = energy(x)
+near = np.linalg.norm(x[:, None] - x[pair], axis=2).min(axis=1) < num("calm", -1)
+rub = np.where(near, 0.0, num("rub", 2.0))[:, None]
 keep, noise = np.exp(-rub * dt), np.sqrt(1 - np.exp(-2 * rub * dt))
 clock = 0
 for tag, length, way in stages:
