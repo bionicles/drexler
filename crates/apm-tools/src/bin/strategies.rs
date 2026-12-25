@@ -133,12 +133,11 @@ at least 1.15 are needed to get there. Our first look at that way went in steps 
 row. Two leaned on their neighbour. The third still stood upright when the tool was gone, and lay down in its place within a
 fifth of a trillionth of a second. That is no better than at room temperature.
 
-**Another order goes better so far.** A pair can only lean on the pair before it. So we laid every second pair first, and then
-one into the gap between two others, all beside a finished row. In both trials of the first step, the pair got to its two
-places and the tool let go. But it still stood upright, and we have not yet followed it until it lies down. In both trials
-of the second step, it lay flat, bonded to its places and to both neighbours. The tool was well away from it when our
-computer ran short of memory, so the last settling without heat is missing. Four trials are few, but in none of them did a
-pair lean or go astray.
+**Another order works better.** A pair can only lean on the pair before it. So we laid every second pair first, and then one
+into the gap between two others, all beside a finished row. In both trials of each step, the pair ended up flat in its
+places, and the tool let go. The first ones still stood upright when it left, and lay down within half a trillionth of a
+second. That makes four of four, where the old order got one of four. It is still few, and the film shows the old order: our
+tile has nine pairs in a row, and an odd number always leaves one pair with a single neighbour. It needs ten.
 
 **A tool that keeps the pair flat.** Two bridges of carbon can tie the two germanium atoms together, so that the pair is the
 third bridge and lies in a cage. By our sums, it would rather lie than stand on this tool, by 0.4 electronvolts, while on the
