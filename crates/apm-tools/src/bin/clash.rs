@@ -41,7 +41,7 @@ impl Solid {
     fn new(asset: &MeshAsset) -> Self {
         let at = |index: &u32| Vec3::from(asset.mesh.vertices[*index as usize].position);
         let triangles: Vec<[Vec3; 3]> =
-            asset.mesh.indices.chunks_exact(3).map(|three| [0, 1, 2].map(|n| at(&three[n]))).collect();
+            asset.mesh.indices.as_chunks::<3>().0.iter().map(|three| three.each_ref().map(at)).collect();
         let (min, max) =
             triangles.iter().flatten().fold((Vec3::MAX, Vec3::MIN), |(low, high), p| (low.min(*p), high.max(*p)));
         let area = |[a, b, c]: &[Vec3; 3]| (b - a).cross(c - a).length();
