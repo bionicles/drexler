@@ -115,9 +115,9 @@ impl Clock {
     }
 }
 
-/// What to tell a clock: what `reading` it has when things are where `beats` want them.
-pub fn told<'a>(beats: &'a Beats, reading: impl Fn(f64) -> f64 + 'a) -> impl Fn(f32) -> Option<f64> + 'a {
-    move |t| beats.cover(t).then(|| reading(beats.at(t)))
+/// What to tell a clock: what `reading` it has when things are where any of these `beats` want them.
+pub fn told<'a>(beats: &'a [Beats], reading: impl Fn(f64) -> f64 + 'a) -> impl Fn(f32) -> Option<f64> + 'a {
+    move |t| beats.iter().find(|beats| beats.cover(t)).map(|beats| reading(beats.at(t)))
 }
 
 /// Leaves the clock alone.

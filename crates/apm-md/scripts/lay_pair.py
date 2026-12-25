@@ -17,6 +17,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     side=1              the same place, but the block ends a quarter of a lattice cell earlier. Then all outermost atoms
                         have something below them. Neighbours pair up along the row, as on C(001)-(2x1):H, and each has one
                         hydrogen. The tool brings such a pair as whole acetylene
+    rim=1, rim=2        an ordinary pair near such a side: on top of its outermost atoms, or next to them in the same layer
     tilt                how far the tool leans over the block, degrees
     md=1                run it: down, rest, up. Without it, only relax the start
     lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
@@ -79,9 +80,13 @@ pair_sites = lambda m: chain[start + 4 * m : start + 4 * m + 3 : 2] if side else
 centre = pair_sites(0).mean(axis=0)
 walls = {0: [], 1: [A], 2: [A, -A], -1: [-A]}[int(num("wall", 0))]
 brink = "brink" in key
-# At a brink, no layer goes further out than the row to be built; at a side, no further than the pair.
-limit = 0.05 * A if side else 0.2 * A if brink else np.inf
-beyond = sites[:, 1] - centre[1] > limit
+rim = int(num("rim", 0))
+# At a brink, no layer goes further out than the row to be built; at a side, no further than its outermost atoms are.
+rows_out = lambda y: (y - centre[1]) / A
+outer = 0.0 if side else {1: 0.375, 2: 0.875}.get(rim, np.inf)
+limit = 0.2 if brink else outer + 0.05
+beyond = rows_out(sites[:, 1]) > limit
+is_outermost = lambda p: abs(rows_out(p[1]) - outer) < 0.02
 
 units, layers = num("units", 4), int(num("layers", 3))
 half = units * STEP / 2
@@ -95,9 +100,10 @@ for k in range(layers):
     ends = min(half, (num("edge", units) + 0.55) * STEP)
     inside |= (layer == -k) & (along > -half) & (along < ends) & (y < (1.70 - 0.5 * k) * A) & ~beyond
 touching = lambda: close(sites, sites[inside], BOND + 0.1).sum(1) - inside
-while (loose := inside & (touching() < 2)).any():  # nothing may hang by one bond
+paired = np.array([is_outermost(p) for p in sites])  # these also have a bond to their neighbour
+while (loose := inside & (touching() + paired < 2)).any():  # nothing may hang by one bond
     inside &= ~loose
-shared = ~inside & (layer <= 0) & (touching() > 1) & ~(side & beyond)
+shared = ~inside & (layer <= 0) & (touching() > 1) & ~((side or rim > 0) & beyond)
 assert not shared.any(), f"{shared.sum()} missing atoms touch two others"
 body = sites[inside]
 atoms, x, role = ["C"] * len(body), list(body), ["held" if z < (1.5 - layers) * RISE else "free" for z in body[:, 2]]
@@ -106,19 +112,29 @@ bonds = close(body, body, BOND + 0.1).sum(1) - 1
 
 def closed(p):
     """Where an outermost atom goes when it bonds to its neighbour in the row, and where its hydrogen is."""
-    n = round((p[0] - centre[0]) / STEP - 0.5)
-    middle = centre[0] + 2 * STEP * ((n + 1) // 2)
+    first = chain[start][0] if side else edge_row[np.argmin(abs(edge_row - centre[0]))]
+    n = round((p[0] - first) / STEP)
+    middle = first + (2 * (n // 2) + 0.5) * STEP
     way = np.sign(p[0] - middle)
     q = np.array([middle + 0.81 * way, p[1], p[2]])
     return q, q + [0.42 * way, 1.02, 0]
 
 
-outermost = [i for i, p in enumerate(body) if side and abs(p[1] - centre[1]) < 0.1]
+edge_row = np.unique(np.round([p[0] for p in body if is_outermost(p)], 3)) if side or rim else np.array([])
+outermost = [i for i, p in enumerate(body) if is_outermost(p)]
+if len(edge_row):
+    even = lambda xs: len(xs) % 2 == 0
+    for k in {round(body[i][2] / RISE) for i in outermost}:
+        assert even([i for i in outermost if round(body[i][2] / RISE) == k]), "each of them has a neighbour to pair up with"
 
 # What stands on the surface: pairs laid before, and finished rows, as far as there is diamond under them.
 laid = [int(m) for m in key["laid"].split(",")] if key.get("laid") else []
 rows = [chain + [0, shift, 0] for shift in walls]
 rows = [row[close(row, body, BOND + 0.1).any(1)] for row in rows]
+if rim == 2:  # the outermost atoms of the same layer
+    there = sites[(layer == 1) & [is_outermost(p) for p in sites]]
+    there = there[close(there, body, BOND + 0.1).any(1)]
+    rows.append(there[np.argsort(there[:, 0])])
 standing = np.concatenate([np.zeros((0, 3)), *map(pair_sites, laid), *rows])
 taken = lambda q: len(standing) > 0 and close(standing, q[None], 0.1).any()
 # Hydrogen closes all bonds that were cut. On the surface, only a covered face has it, except under what stands there and
@@ -128,6 +144,9 @@ for i, (p, n, is_goal) in enumerate(zip(body, bonds, goal)):
     if i in outermost:
         x[i], cap = closed(p)
         atoms.append("H"), x.append(cap), role.append(role[i])
+        for q in sites[(~inside) & close(sites, p[None], BOND + 0.1)[:, 0]]:
+            if q[2] < p[2] - 0.1:  # the lowest layer goes on below
+                atoms.append("H"), x.append(x[i] + (q - p) * CAP["C"] / BOND), role.append("held")
         continue
     for q in sites[(~inside) & close(sites, p[None], BOND + 0.1)[:, 0]]:
         up = q[2] > p[2] + 0.1 and p[2] > -0.1
@@ -145,11 +164,11 @@ if "cover" not in key and sum(NUMBER[a] for a in atoms) % 2:
     far = max(open_ones, key=lambda p: np.linalg.norm(p[:2] - centre[:2]))
     atoms.append("H"), x.append(far + (above(far) - far) * CAP["C"] / BOND), role.append("free")
 for p in standing:
-    if side and abs(p[1] - centre[1]) < 0.1:
+    if is_outermost(p):
         p, cap = closed(p)
         atoms.append("H"), x.append(cap), role.append("free")
     atoms.append("C"), x.append(p), role.append("free")
-for row in rows:
+for row in rows[: len(walls)]:
     for end, inner in ((row[0], row[1]), (row[-1], row[-2])):
         away = (end - inner) * [1, -1, 0]
         atoms.append("H"), x.append(end + away * CAP["C"] / BOND), role.append("free")

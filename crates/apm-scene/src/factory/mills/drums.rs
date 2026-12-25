@@ -2,7 +2,7 @@
 
 use apm_geom::{
     crystal::Atom,
-    mill::{DUCT, JOURNAL, LONG, ROW, ROWS, rows},
+    mill::{DUCT, JOURNAL, LEAN, LONG, ROW, ROWS, leaning, rows},
 };
 
 use super::*;
@@ -23,21 +23,29 @@ const CLEAR: f32 = 2.5;
 const HOUSING: [f32; 2] = [-0.9, -3.0];
 
 /// One drum of a section.
-struct Drum<'a> {
+pub(super) struct Drum<'a> {
     /// Its number in the section, and what it does.
     index: usize,
     step: &'a Step,
     /// Its axis. It lies so far along the drum that the tools meet the places that are their job.
-    axis: Vec3,
+    pub axis: Vec3,
 }
 
 impl<'a> Drum<'a> {
-    fn new(index: usize, step: &'a Step) -> Self {
+    pub(super) fn new(index: usize, step: &'a Step) -> Self {
         let high = SURFACE + step.at.y + ABOVE + DRUM;
         Self { index, step, axis: Vec3::new(drum(index), high, step.at.z - 0.5 * ROW) }
     }
     fn number(&self) -> u32 {
         10 * self.index as u32
+    }
+    /// How far its tools lean, about its axis. Those for the ends of a block lean over it, so that the hydrogens of what they
+    /// bring point away from it.
+    fn lean(&self) -> f32 {
+        match self.step.deed {
+            Deed::Close => -LEAN * self.step.at.x.signum(),
+            Deed::Lay | Deed::Give => 0.0,
+        }
     }
 }
 
@@ -50,16 +58,16 @@ fn beside() -> Vec3 {
 impl Painter<'_> {
     /// The drums of a section, the rollers that feed them, and the floor of the duct above.
     pub(super) fn drums(&mut self, mill: &Mill) {
-        let pass = self.kits.layer.pass(mill.section);
+        let layer = &self.kits.layer;
         let [low, high] = self.in_sight(mill.row).map(|x| x - mill.origin);
         let low = if mill.is_front { low } else { low.max(HIDDEN) };
         // As far as from one drum to the next, and what stands beside it.
-        let range = [low - 1.5 * GAP, high + 1.5 * GAP].map(|x| ((x - FIRST) / GAP).max(0.0) as usize);
-        for (index, step) in pass.steps.iter().enumerate().take(range[1]).skip(range[0]) {
+        let near = low - 1.5 * GAP..high + 0.5 * GAP;
+        for (index, step) in layer.steps(mill.section).filter(|(index, _)| near.contains(&drum(*index))) {
             let drum = Drum::new(index, step);
             self.bearing(mill, &drum, drum.axis);
             match step.deed {
-                Deed::Lay => self.carbon(mill, &drum),
+                Deed::Lay | Deed::Close => self.carbon(mill, &drum),
                 Deed::Give => self.hydrogen(mill, &drum),
             }
         }
@@ -69,10 +77,12 @@ impl Painter<'_> {
     /// A drum that lays pairs of carbon atoms, and the roller above it that brings them.
     fn carbon(&mut self, mill: &Mill, drum: &Drum) {
         let kit = self.kits.mill;
-        let Vec3 { x, z, .. } = drum.axis;
-        self.drum(mill, drum, kit.tools.pair[mill.hand() as usize], CARRIED);
+        let x = drum.axis.x;
+        let is_whole = drum.step.deed == Deed::Close;
+        let [loaded, empty] = kit.tools.pair[mill.hand() as usize];
+        self.drum(mill, drum, [if is_whole { kit.tools.whole } else { loaded }, empty], CARRIED);
         // The roller turns against the drum below it, pocket on tool: half a beat after another tool met the block.
-        let axis = Vec3::new(x, ROLLERS, z);
+        let axis = drum.axis + Vec3::Y * ROLLER;
         let roll = -0.5 * PI + 0.5 * STEP - mill.turned(drum.step, x);
         self.part_of_mill(mill, kit.roller, drum.number() + 8, turned(roll, axis));
         self.bearing(mill, drum, axis);
@@ -84,7 +94,7 @@ impl Painter<'_> {
         // Both hydrogens of a molecule stay in the pocket. A housing on the far side leads them away.
         self.housing(mill, axis, [DUCT[0] + DUCT[1], ROLLERS + 0.9], 20_000 + drum.index as u32);
         let sharp = self.sharpness(mill, axis);
-        if !mill.is_front || sharp <= MOLECULES_FROM[0] {
+        if !mill.is_front || is_whole || sharp <= MOLECULES_FROM[0] {
             return;
         }
         let (tool, since) = mill.meets(drum.step, x - 0.5 * PITCH);
@@ -199,7 +209,7 @@ impl Painter<'_> {
             let (age, count) =
                 if ago < CARRIED { (ago, met - tool) } else { (ago - TIPS as f32, met - tool + TIPS as i64) };
             let tag = number + 97 * count.rem_euclid(TIPS as i64) as u32;
-            let pose = tool_at(age * STEP);
+            let pose = leaning(age * STEP, drum.lean());
             for (row, z) in rows().enumerate().filter(|(row, _)| as_atoms(*row)) {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
                 let is_recorded = recorded > 0.0 && row == front && has_work(drum.step, count);
@@ -207,15 +217,15 @@ impl Painter<'_> {
                     let look = tools[usize::from(ago < beats || !has_work(drum.step, count))];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
                 }
-                self.stem(mill, age * STEP, shift, 40_000 + tag + 11 * row as u32);
+                self.stem(mill, age * STEP, shift, pose, 40_000 + tag + 11 * row as u32);
             }
         }
     }
 
     /// What holds a tool: a stem that bends as the tool swings. We draw it straight.
-    fn stem(&mut self, mill: &Mill, angle: f32, shift: Affine3A, number: u32) {
+    fn stem(&mut self, mill: &Mill, angle: f32, shift: Affine3A, tool: Affine3A, number: u32) {
         let from = STEM[0] * Vec3::new(angle.sin(), -angle.cos(), 0.0);
-        let to = tool_at(angle).transform_point3(Vec3::Y * STEM[1]);
+        let to = tool.transform_point3(Vec3::Y * STEM[1]);
         let along = Quat::from_rotation_arc(Vec3::Y, (to - from).normalize());
         let size = Vec3::new(0.30, (to - from).length(), 0.30);
         let rod = Affine3A::from_scale_rotation_translation(size, along, 0.5 * (from + to));
@@ -301,7 +311,7 @@ mod tests {
             assert!(below > 0.0, "{below} nm below the duct");
             // The tools of the next drum swing out by their own length.
             assert!(axis.x + HOUSING[1] > DRUM + 1.0 - GAP);
-            let held = drum + Vec3::from(tool_at(GIVEN * STEP).translation);
+            let held = drum + Vec3::from(leaning(GIVEN * STEP, 0.0).translation);
             let pocket = axis + (drum - axis).normalize() * POCKET;
             assert!(held.distance(pocket) < 0.25, "{held} {pocket}");
         }
@@ -376,10 +386,10 @@ mod tests {
         let drum = apm_geom::mill::drum();
         let drum = drum.iter().flat_map(|(shape, paint)| apm_geom::crystal::carve(shape, *paint));
         let drum = sized(drum.filter(|atom| (atom.position[2] - z).abs() < 1.2));
-        for (name, tool) in crate::library::tools_of_drums() {
+        for (name, tool, lean) in crate::library::tools_of_drums() {
             let tool = sized(tool);
             let put = |angle: f32, back: f32| -> Vec<(Vec3, f32)> {
-                let pose = turned(back, Vec3::ZERO) * tool_at(angle);
+                let pose = turned(back, Vec3::ZERO) * leaning(angle, lean);
                 tool.iter().map(|(at, size)| (pose.transform_point3(*at) + Vec3::Z * z, *size)).collect()
             };
             for step in -60..60 {

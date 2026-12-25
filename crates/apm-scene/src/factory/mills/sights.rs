@@ -8,7 +8,7 @@ use super::{
     gas::{self, Roller, SETTLING, bound},
     has_work, loaded_by, met,
 };
-use crate::layer::Layer;
+use crate::layer::{Layer, Step};
 
 /// Depth of the front row of tools, from the middle of the drum.
 const FRONT: f32 = 0.5 * (ROWS - 1) as f32 * ROW;
@@ -20,16 +20,35 @@ pub fn drum(section: usize, step: usize) -> f32 {
     super::drum(step) - SECTION * section as f32
 }
 
-/// Where the front row of tools of a certain drum meets the block.
-pub fn meeting(layer: &Layer, section: usize, step: usize) -> Vec3 {
-    let at = layer.pass(section).steps[step].at;
-    Vec3::new(drum(section, step), SURFACE + at.y, FRONT + at.z - 0.5 * ROW)
+/// Where a certain drum is at work.
+#[derive(Clone, Copy, Debug)]
+pub struct Spot {
+    /// The section, and the drum there.
+    pub section: usize,
+    /// See above.
+    pub step: usize,
 }
 
-/// Pitches that the belt has to move until a tool of that drum meets a block again, when it has moved so many.
-pub fn until_met(layer: &Layer, section: usize, step: usize, pitches: f64) -> f64 {
-    let corner = drum(section, step) - layer.pass(section).steps[step].at.x;
-    1.0 - met(pitches, corner).rem_euclid(1.0)
+impl Spot {
+    fn todo(self, layer: &Layer) -> Step {
+        *layer.steps(self.section).nth(self.step).expect("the section has that drum").1
+    }
+
+    /// Where the front row of its tools meets the block.
+    pub fn meeting(self, layer: &Layer) -> Vec3 {
+        let at = self.todo(layer).at;
+        Vec3::new(drum(self.section, self.step), SURFACE + at.y, FRONT + at.z - 0.5 * ROW)
+    }
+
+    /// Pitches that the belt has to move until one of its tools has something to do, if it has moved so many, but not less than
+    /// `least`.
+    pub fn until_work(self, layer: &Layer, pitches: f64, least: f64) -> f64 {
+        let step = self.todo(layer);
+        let met = met(pitches, drum(self.section, self.step) - step.at.x);
+        let next = (met + least).ceil() as i64;
+        let tool = (next..).find(|tool| has_work(&step, *tool)).expect("some tool always has");
+        tool as f64 - met
+    }
 }
 
 /// Where the corner of a tile is when the tool of a drum of the last layer meets it.
@@ -78,7 +97,7 @@ impl Molecule {
                 .into_iter()
                 .fold(f32::MAX, f32::min)
         };
-        Roller::between(layer.pass(LAYING), [FIRST, FIRST + 2.0 * NEAR])
+        Roller::between(layer, LAYING, [FIRST, FIRST + 2.0 * NEAR])
             .flat_map(of_drum)
             .max_by(|a, b| worth(a).total_cmp(&worth(b)))
             .expect("there are always some")
@@ -87,7 +106,7 @@ impl Molecule {
     /// Where it is then.
     pub fn at(&self, layer: &Layer, pitches: f64) -> Vec3 {
         let there = [super::drum(self.drum); 2];
-        let roller = Roller::between(layer.pass(LAYING), there).next().expect("it feeds a drum");
+        let roller = Roller::between(layer, LAYING, there).next().expect("it feeds a drum");
         let since = (met(pitches + 0.5, corner_at(layer, self.drum)) - self.tool as f64) as f32;
         let seed = gas::seed(self.tool, self.row, self.drum);
         let beats = pitches.rem_euclid(1e5) as f32;

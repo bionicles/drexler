@@ -37,6 +37,8 @@ pub(in super::super) struct OnBelt {
     number: u32,
     /// How far each of its tiles has come, from the rear to the front, and the place in front of it.
     tiles: [Progress; TILES + 1],
+    /// Where the middle of its bottom is on the belt, and how it lies there.
+    pose: Affine3A,
 }
 
 /// How far a tile has come: sections that it has passed, and steps in the next.
@@ -62,6 +64,17 @@ impl Progress {
     /// Finished layers, of those that are wanted.
     fn layers(self, wanted: usize) -> usize {
         self.sections.min(wanted)
+    }
+    /// What has been done at the end of a block, whose corner is at `x`, for the layer that comes next. It stays until that is
+    /// finished, and part of the block.
+    fn closed(self, layer: &Layer, wanted: usize, x: f32, end: Tile) -> Option<AtomsId> {
+        if self == Self::default() {
+            return None;
+        }
+        let section = (wanted + CROWN).checked_sub(self.sections)?;
+        let closing = layer.closing(section)?;
+        let is_done = |(n, step): &(usize, &Step)| x + step.at.x >= drum(STEPS + n) - SECTION * section as f32;
+        closing.after(closing.steps.iter().enumerate().take_while(is_done).count(), end)
     }
     /// Whether the top has no hydrogen yet, or not all of it.
     fn is_bare(self, wanted: usize) -> bool {
@@ -118,7 +131,7 @@ impl<'w> Painter<'w> {
             let (height, slope) = belt(mill.layers, x);
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0));
             let number = 100 + 4 * block.rem_euclid(1024) as u32;
-            let on_belt = OnBelt { x, paint, number, tiles };
+            let on_belt = OnBelt { x, paint, number, tiles, pose };
             let missing = LAYERS - mill.layers.min(LAYERS);
             for (tiles, layers, is_bare) in on_belt.stretches(mill.layers) {
                 // On its way to the table, a block gets exactly the size of its place: the rest of a layer more or less.
@@ -143,6 +156,28 @@ impl<'w> Painter<'w> {
                 part.haze(near)
             });
         }
+    }
+
+    /// What closes the ends of the blocks for a layer that is still to come, or is not finished.
+    pub(super) fn ends(&mut self, mill: &Mill) {
+        let layer = &self.kits.layer;
+        let blocks = std::mem::take(&mut self.on_belt);
+        for block in &blocks {
+            for tile in [0, TILES] {
+                let at = block.x + corner(tile);
+                let Some(atoms) = block.tiles[tile].closed(layer, mill.layers, at, kind(tile)) else { continue };
+                if self.sharpness(mill, Vec3::new(at, SURFACE, HALF.y)) < TILES_FROM {
+                    continue;
+                }
+                let high = (block.tiles[tile].layers(mill.layers) as f32 - 1.0) * LAYER + RIM - SUNK;
+                let pose = |row: usize| {
+                    let place = Vec3::new(corner(tile), high, row as f32 * ROW - HALF.y);
+                    (block.number, block.pose * Affine3A::from_translation(place))
+                };
+                self.group_like(mill, atoms, (0..ROWS).map(pose), SOLID, |atoms| atoms.paint(block.paint));
+            }
+        }
+        self.on_belt = blocks;
     }
 
     /// What there is of layers that are not finished, atom by atom.

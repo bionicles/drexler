@@ -16,7 +16,7 @@ use apm_md::{
     },
     element::Element,
 };
-use glam::{DVec3, UVec3, Vec3};
+use glam::{DVec3, Quat, UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::cut::{Fill, Layers};
@@ -155,6 +155,8 @@ pub struct Tools {
     pub holder: [AtomsId; 2],
     /// For hydrogen: with one, and without.
     pub hydrogen: [AtomsId; 2],
+    /// The tool for pairs with whole acetylene.
+    pub whole: AtomsId,
 }
 
 /// Parts of the molecular mill. Lengths in nanometres.
@@ -227,6 +229,7 @@ impl MillKit {
             }),
             holder: Hand::BOTH.map(|hand| of_pair_tool(hand, &|part| part == ToolPart::Rest)),
             hydrogen: [true, false].map(|is_loaded| assets.atoms(hydrogen_tool(is_loaded))),
+            whole: assets.atoms(whole_tool()),
         };
         Self { rotor, axle, drum, spikes, roller, tools, bulkhead, slab, acetylene, hydrogen, impurities }
     }
@@ -275,9 +278,29 @@ pub(crate) fn pair_tool() -> Vec<ToolAtom> {
 
 /// Both kinds of tools as they come from the rollers, with their names.
 #[cfg(test)]
-pub(crate) fn tools_of_drums() -> [(&'static str, Vec<Atom>); 2] {
+pub(crate) fn tools_of_drums() -> [(&'static str, Vec<Atom>, f32); 4] {
     let pair = pair_tool().iter().filter(|atom| atom.part != ToolPart::Cut).map(ToolAtom::drawn).collect();
-    [("the tool for pairs", pair), ("the tool for hydrogen", hydrogen_tool(true))]
+    [
+        ("the tool for pairs", pair, 0.0),
+        ("the tool for hydrogen", hydrogen_tool(true), 0.0),
+        ("the tool for the rear", whole_tool(), mill::LEAN),
+        ("the tool for the front", whole_tool(), -mill::LEAN),
+    ]
+}
+
+/// The tool for pairs as it holds whole acetylene, by the quantum trials.
+fn whole_tool() -> Vec<Atom> {
+    /// From the middle of the molecule to a hydrogen, along the pair and downwards, nm.
+    const HYDROGEN: [f32; 2] = [0.135, 0.081];
+    // For the ends of a block, the molecule lies along the row.
+    let along =
+        |end: usize| pair_tool().iter().filter(|atom| atom.part == ToolPart::Pair).nth(end).map(|atom| atom.at);
+    let pair = along(1).expect("a pair has two atoms") - along(0).expect("a pair has two atoms");
+    let turn = Quat::from_rotation_arc(pair.with_y(0.0).normalize(), Vec3::Z);
+    let tool = pair_tool().into_iter().filter(|atom| atom.part != ToolPart::Cut);
+    let tool = tool.map(|atom| ToolAtom { at: turn * atom.at, ..atom }.drawn());
+    let ends = [-1.0, 1.0].map(|side| Vec3::new(0.0, -HYDROGEN[1], side * HYDROGEN[0]));
+    tool.chain(ends.map(|at| Atom::cap(at, Paint::Coral))).collect()
 }
 
 /// The tool that gives hydrogen: a cone of diamond with a germanium atom at its end. That holds hydrogen less firmly than

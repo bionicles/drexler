@@ -13,7 +13,7 @@ use std::{f32::consts::PI, sync::LazyLock};
 use apm_geom::mill::{AXES, DUCT, PASSAGE, POCKETS, ROTOR, ROTORS, ROW, ROWS, TALL};
 use glam::Vec2;
 
-use super::*;
+use super::{drums::Drum, *};
 use crate::ease::smoother;
 
 /// Walls with sorting rotors, from the raw gas to the pure.
@@ -28,8 +28,8 @@ pub(super) const MIDDLE: f32 = PURE - SPACING;
 const START: f32 = FIRST - 14.0;
 /// Where the room with the raw gas ends.
 const RAW: f32 = PURE - SPACING * (WALLS - 1) as f32 - THICK - 33.0;
-/// Where the ducts of all sections end but the last.
-const CLOSED: f32 = LAST + 15.0;
+/// How far behind their last drum the ducts of all sections end but the last.
+const CLOSED: f32 = 15.0;
 /// Half the depth of floors and walls.
 const DEEP: f32 = 0.5 * DEPTH * BAY - 0.8;
 
@@ -70,15 +70,18 @@ pub(super) struct Roller<'a> {
 }
 
 impl<'a> Roller<'a> {
-    /// All rollers between two places of a section that lays carbon in such steps.
-    pub(super) fn between(laying: &'a Pass, [low, high]: [f32; 2]) -> impl Iterator<Item = Self> + 'a {
-        let range = [low, high + GAP].map(|x| ((x - FIRST) / GAP).max(0.0) as usize);
-        let steps = laying.steps.iter().enumerate().take(range[1]).skip(range[0]);
-        steps.map(move |(index, step)| Self {
+    /// All rollers between two places of a section that lays carbon.
+    pub(super) fn between(
+        layer: &'a Layer,
+        section: usize,
+        [low, high]: [f32; 2],
+    ) -> impl Iterator<Item = Self> + 'a {
+        let rollers = layer.steps(section).map(|(index, step)| Self {
             index,
             step,
-            axis: Vec3::new(drum(index), ROLLERS, step.at.z - 0.5 * ROW),
-        })
+            axis: Drum::new(index, step).axis + Vec3::Y * ROLLER,
+        });
+        rollers.filter(move |roller| (low - 0.01..=high + 0.01).contains(&roller.axis.x))
     }
 }
 
@@ -94,9 +97,8 @@ impl Painter<'_> {
         /// Room for a molecule and its wandering, nm.
         const REACH: f32 = 0.9;
         let radius = REACH * mill.row.bay.scale / BAY;
-        let laying = self.kits.layer.pass(mill.section);
         let mut poses = Vec::with_capacity(1024);
-        for roller in Roller::between(laying, [low - FAR, high + FAR]) {
+        for roller in Roller::between(&self.kits.layer, mill.section, [low - FAR, high + FAR]) {
             // All its molecules are in the duct near it. Whole mills are out of sight, and only cast shadows.
             let reach = Vec3::new(FAR + 3.0, TALL - DUCT[0] + 1.0, DEEP + 3.0);
             if !self.sees_around(mill, Vec3::new(roller.axis.x, DUCT[0], 0.0), reach) {
@@ -139,8 +141,9 @@ impl Painter<'_> {
 
     /// The end of the duct, and what is left of its floor.
     pub(super) fn closed(&mut self, mill: &Mill) {
-        let end = if mill.section == 0 { END } else { CLOSED };
-        self.floor(mill, LAST + 0.5 * GAP, end, 9998);
+        let last = self.kits.layer.steps(mill.section).map(|(index, _)| drum(index)).last().unwrap_or(LAST);
+        let end = if mill.section == 0 { END } else { last + CLOSED };
+        self.floor(mill, last + 0.5 * GAP, end, 9998);
         let lid = [Vec3::new(end - 0.8, DUCT[0], -DEEP), Vec3::new(end, TALL, DEEP)];
         self.wall(mill, 9999, Paint::Ivory, lid);
     }
@@ -153,7 +156,7 @@ impl Painter<'_> {
         }
         let kit = self.kits.mill;
         let beats = mill.beats.rem_euclid(1e5) as f32;
-        let roller = Roller::between(self.kits.layer.pass(mill.section), [FIRST; 2]).next();
+        let roller = Roller::between(&self.kits.layer, mill.section, [FIRST; 2]).next();
         for wall in 0..WALLS {
             let x = wall_at(wall);
             let number = 50_000 + 20 * wall as u32;
@@ -349,7 +352,7 @@ fn roaming(x: f32, ago: f32, seed: u32) -> Vec3 {
     // It has to be through the opening before it goes anywhere.
     let at = curve(along, ramp(0.035, 1.0, 1.0 - left)).x + (SETTLING - ago).max(0.0) * 0.4;
     // How much room there is between rollers.
-    let nearest = ((at - FIRST) / GAP).round().clamp(0.0, (STEPS - 1) as f32);
+    let nearest = ((at - FIRST) / GAP).round().clamp(0.0, (STEPS + SIDES - 1) as f32);
     let open = smoother(((at - drum(nearest as usize)).abs().min(GAP) - 3.0) / 8.0);
     let deep = |least: f32, most: f32| side * (least + (most - least) * noise(seed, 2));
     let high = 8.4 + (TALL - 9.0) * noise(seed, 3);
@@ -453,7 +456,7 @@ mod tests {
 
     fn first(layer: &Layer) -> Roller<'_> {
         let roller =
-            Roller::between(layer.pass(sights::LAYING), [FIRST; 2]).next().expect("the first drum lays carbon");
+            Roller::between(layer, sights::LAYING, [FIRST; 2]).next().expect("the first drum lays carbon");
         Roller { axis: roller.axis.with_z(0.0), ..roller }
     }
 

@@ -38,6 +38,12 @@ pub const TIPS_PER_BLOCK: usize = 15;
 pub const PITCH: f32 = 6.0 * DIAMOND;
 /// Steps that a layer takes, a drum of tools for each: one for every pair of carbon atoms on a tile.
 pub const STEPS: usize = 36;
+/// Drums that close the two ends of a block along the belt, for every other layer: three at each, as one tool reaches three
+/// places there.
+pub const SIDES: usize = 6;
+/// How far their tools lean over the block: 30 degrees. In the quantum trials, acetylene lost a hydrogen to the block if the
+/// tool stood upright, and the tool did if it leaned by 60.
+pub const LEAN: f32 = TAU / 12.0;
 /// Radius at which the ends of a drum's tools move just as fast as the block.
 pub const DRUM: f32 = TIPS as f32 * PITCH / std::f32::consts::TAU;
 /// Distance of the centre of a bound molecule from the axis of its roller.
@@ -101,6 +107,13 @@ pub fn tool_at(angle: f32) -> Affine3A {
         Quat::from_rotation_z(angle * loose),
         DRUM * Vec3::new(along, -angle.cos(), 0.0),
     )
+}
+
+/// The same for a tool that leans over the block while it is at work: by so much, about its outer end. In time before it meets
+/// the next one, it stands like all others.
+pub fn leaning(angle: f32, lean: f32) -> Affine3A {
+    const AT_WORK: [f32; 2] = [0.42, 0.85];
+    tool_at(angle) * Affine3A::from_rotation_z(lean * (1.0 - ramp(AT_WORK[0], AT_WORK[1], angle.abs())))
 }
 
 /// The room that a tool needs on its drum, axis along z, on all of its ways: that of the tool which points along x.

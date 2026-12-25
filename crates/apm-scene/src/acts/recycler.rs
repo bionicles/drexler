@@ -148,7 +148,7 @@ impl Recycler {
         });
         recycler.hurry = Some(hurry);
         recycler.worn = worn;
-        recycler.undone = recycler.run(duration, told(&beats, reading));
+        recycler.undone = recycler.run(duration, told(std::slice::from_ref(&beats), reading));
         recycler
     }
 

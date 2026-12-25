@@ -17,7 +17,7 @@ use apm_core::{line, schedule::EXIT_AT};
 use apm_geom::{
     Paint,
     machines::{DEPTH, HEIGHT, TABLE},
-    mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, STEPS, TIPS, TIPS_PER_BLOCK, TOOL, tool_at},
+    mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, SIDES, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
 };
 use glam::{Affine3A, Quat, Vec2, Vec3, Vec3A, Vec4};
 
@@ -34,7 +34,7 @@ use super::{Painter, Place, Row, Work, dissolution, slot};
 use crate::{
     ease::ramp,
     frame::{AtomsId, Instance, MeshId},
-    layer::{CROWN, Deed, Hand, Layer, Pass, Step, Tile, layers_below},
+    layer::{CROWN, Deed, Hand, Layer, Step, Tile, layers_below},
     library::{Part, SUNK},
 };
 
@@ -46,9 +46,10 @@ const LAST: f32 = -2.0 * BAY;
 const FIRST: f32 = LAST - GAP * (STEPS - 1) as f32;
 /// The beginning of every section has no drums: there the gas comes in.
 const STATION: f32 = 2.0 * BAY;
-/// From one section to the next: whole bays.
-const SECTION: f32 = STEPS.div_ceil(3) as f32 * BAY + STATION;
-/// Where the belt begins, 0.06 millimetres from here.
+/// From one section to the next: whole bays. After every other layer, drums at the end of its section begin with the sides of
+/// the next one. The others leave that place free.
+const SECTION: f32 = (STEPS.div_ceil(3) + SIDES.div_ceil(3)) as f32 * BAY + STATION;
+/// Where the belt begins, 0.07 millimetres from here.
 const BEGINNING: f32 = LAST - SECTION * (LAYERS + CROWN) as f32;
 
 /// The top of the table, where finished blocks go.
@@ -63,7 +64,9 @@ const SURFACE: f32 = WORK + RIM - SUNK;
 const ABOVE: f32 = 0.06;
 /// Heights of the axes of drums that lay carbon, and of their rollers.
 const DRUMS: f32 = SURFACE + LAYER + ABOVE + DRUM;
-const ROLLERS: f32 = DRUMS + DRUM + POCKET + 0.16;
+const ROLLERS: f32 = DRUMS + ROLLER;
+/// How far a roller is above the drum that it feeds.
+const ROLLER: f32 = DRUM + POCKET + 0.16;
 /// Where the belt ends and the table begins.
 const END: f32 = -0.5 * BAY;
 /// Mills that stand behind others are hidden by their walls up to here.
@@ -319,6 +322,7 @@ impl<'w> Painter<'w> {
             self.finished(&mill, made, &work);
             self.belt(&mill);
             self.sections(&mill);
+            self.ends(&mill);
             self.tiles(&mill);
         }
     }

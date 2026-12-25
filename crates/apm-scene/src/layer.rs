@@ -13,6 +13,10 @@
 //! of six pairs each. Lengths are nanometres. Places are measured from the corner of a tile that is furthest back, along
 //! the belt and across it, and upwards from the middles of the carbon atoms at the surface.
 //!
+//! At the ends of a block along the belt, every other layer has half a row: only those of its atoms that have one below them.
+//! Neighbours pair up there, as on the face (001) of real diamond, and each keeps one hydrogen. So whole acetylene is what it
+//! takes. Drums of their own lay it before the rest of the layer, with tools that lean over the block.
+//!
 //! The rows of one layer lie over the grooves of the one below, and their zigzag begins on the other foot. So every other
 //! layer is the mirror image of the one that was simulated, and all rows end where the block does.
 
@@ -21,7 +25,7 @@ use std::error::Error;
 use apm_geom::{
     Paint,
     crystal::{Atom, CH_BOND, DIAMOND},
-    mill::{LAYER, LAYERS, PITCH, ROW},
+    mill::{LAYER, LAYERS, PITCH, ROW, STEPS},
 };
 use apm_md::{
     build::ridges::{PAIRS, ROWS, edges, site},
@@ -41,6 +45,8 @@ use crate::{
 pub enum Deed {
     /// It leaves a pair of carbon atoms.
     Lay,
+    /// It leaves whole acetylene at an end of a block.
+    Close,
     /// It puts a hydrogen on.
     Give,
 }
@@ -77,7 +83,7 @@ impl Step {
         const EDGE: f32 = 0.01;
         match tile {
             Tile::Rear => self.at.x > EDGE,
-            Tile::Inner => true,
+            Tile::Inner => self.deed != Deed::Close,
             Tile::Front => self.at.x < -EDGE,
         }
     }
@@ -111,6 +117,8 @@ pub struct Layer {
     grown: Vec<Vec<Vec3>>,
     /// What closes the top.
     crowning: [Pass; CROWN],
+    /// What closes the ends of a block for the next layer.
+    closing: Pass,
 }
 
 /// Which way round a layer is, seen from above.
@@ -169,7 +177,7 @@ impl Layer {
             });
             Pass { steps, states }
         };
-        Self { laying: laying.map(&mut pass), grown, crowning: crowning.map(pass) }
+        Self { laying: laying.map(&mut pass), grown, crowning: crowning.map(&mut pass), closing: pass(closing()) }
     }
 
     /// The same without the atoms, for tests.
@@ -177,13 +185,26 @@ impl Layer {
     pub(crate) fn planned() -> Self {
         let Plan { laying, crowning } = tests::plan();
         let pass = |(steps, states): Course| Pass { steps, states: Tile::ALL.map(|_| vec![None; states.len()]) };
-        Self { laying: laying.map(pass), grown: vec![], crowning: crowning.map(pass) }
+        Self { laying: laying.map(pass), grown: vec![], crowning: crowning.map(pass), closing: pass(closing()) }
     }
 
     /// What a section of a mill does, counted from its hatch: the last ones give hydrogen, and all before them lay carbon.
     pub fn pass(&self, section: usize) -> &Pass {
         let laying = &self.laying[Hand::on(layers_below(section)) as usize];
         CROWN.checked_sub(1 + section).map_or(laying, |round| &self.crowning[round])
+    }
+
+    /// What happens at the ends of a block, once a section of a mill has finished its layer. That is where the next one has half
+    /// a row.
+    pub fn closing(&self, section: usize) -> Option<&Pass> {
+        let is_next_halved = Hand::on(layers_below(section) + 1) == Hand::AsFilmed;
+        (section > CROWN && is_next_halved).then_some(&self.closing)
+    }
+
+    /// All steps of a section, each with the number of its drum.
+    pub fn steps(&self, section: usize) -> impl Iterator<Item = (usize, &Step)> {
+        let closing = self.closing(section).into_iter().flat_map(|pass| &pass.steps);
+        self.pass(section).steps.iter().enumerate().chain((STEPS..).zip(closing))
     }
 
     /// Where the atoms of the new layer are after so many steps, as filmed.
@@ -255,6 +276,35 @@ struct Plan {
     crowning: [Course; CROWN],
 }
 
+/// Acetylene at the ends of a block, three molecules for every tool: at the rear, and then in front. Until the next layer comes,
+/// a double bond is left between its carbon atoms. Places are those from the quantum trials.
+fn closing() -> Course {
+    /// From the middle between the two: to a carbon and its hydrogen along the row, how much further out these are than the
+    /// middle of a finished row would be on this side of the edge, and how far above the middle of the new layer.
+    const CARBON: [f32; 3] = [0.067, -0.008, -0.009];
+    const HYDROGEN: [f32; 3] = [0.1315, 0.040, 0.062];
+    let step = 0.5f32.sqrt() * DIAMOND;
+    let edge = 0.125 * DIAMOND;
+    // Neighbours pair up so that rows are complete at both sides of the block.
+    let places = [(1.0, 0.75), (-1.0, 1.25)].into_iter();
+    let places =
+        places.flat_map(|(end, first)| (0..PAIRS / 2).map(move |pair| (end, (first + 2.0 * pair as f32) * step)));
+    let steps: Vec<Step> =
+        places.map(|(end, z)| Step { deed: Deed::Close, at: Vec3::new(end * edge, 2.0 * LAYER, z) }).collect();
+    let atoms = |step: &Step| {
+        let step = *step;
+        let at = move |[along, out, up]: [f32; 3], side: f32| {
+            step.at + Vec3::new(-out * step.at.x.signum(), up, side * along)
+        };
+        [-1.0, 1.0].into_iter().flat_map(move |side| {
+            let hydrogen = Atom::cap(at(HYDROGEN, side), Paint::Block);
+            [(step, Atom::new(at(CARBON, side), Paint::Block)), (step, hydrogen)]
+        })
+    };
+    let states = (0..=steps.len()).map(|count| steps[..count].iter().flat_map(atoms).collect()).collect();
+    (steps, states)
+}
+
 /// The same for the other hand.
 fn turned((steps, states): Course, hand: Hand) -> Course {
     let step = |step: Step| Step { at: hand.turn(step.at), ..step };
@@ -320,7 +370,7 @@ mod tests {
 
     use apm_geom::{
         facet::{Facet, LOWEST},
-        mill::STEPS,
+        mill::SIDES,
     };
     use glam::Vec2;
 
@@ -456,6 +506,38 @@ mod tests {
         }
     }
 
+    /// Acetylene at the ends of a block is where the pattern of its sides has pairs, bonded to the layer below, and clear of the
+    /// rest of its own.
+    #[test]
+    fn closed_ends_go_on_where_the_block_does() {
+        const BOND: f32 = 0.152;
+        let (_, states) = closing();
+        let all = states.last().expect("there are steps");
+        assert_eq!(all.len(), 4 * SIDES);
+        let carbon = || all.iter().filter(|(_, atom)| atom.look[0] == Paint::Block as u8);
+        let surface = |n: usize| Hand::Mirrored.turn(place(1, n)) - Vec3::X * PITCH;
+        for (step, atom) in carbon() {
+            // Seen from the end that it is at, and on top of a finished layer that ends there.
+            let at = Vec3::from(atom.position) - Vec3::Y * LAYER;
+            let below =
+                (0..2 * STEPS).flat_map(|n| [surface(n).with_y(0.0), (surface(n) + Vec3::X * PITCH).with_y(0.0)]);
+            let is_there = |p: &Vec3| p.x * step.at.x > 0.0;
+            let down = below.filter(is_there).map(|p| (p - at).length()).fold(f32::MAX, f32::min);
+            assert!((down - BOND).abs() < 0.012, "{at}: {down}");
+            let next = (0..2 * STEPS).map(|n| place(1, n)).filter(|p| p.x.abs() > 0.2 * DIAMOND);
+            let apart = nearest(at, next).length();
+            assert!(apart > 0.2, "{at}: {apart}");
+        }
+        // Each has one neighbour as near as in a double bond.
+        for (n, (_, a)) in carbon().enumerate() {
+            // Those at the other end are on the next block.
+            let is_other = |(m, (_, b)): &(usize, &(Step, Atom))| *m != n && a.position[0] * b.position[0] > 0.0;
+            let others = carbon().enumerate().filter(is_other).map(|(_, (_, b))| Vec3::from(b.position));
+            let apart: Vec<f32> = others.map(|b| b.distance(a.position.into())).collect();
+            assert_eq!(apart.iter().filter(|apart| **apart < 0.14).count(), 1, "{apart:?}");
+        }
+    }
+
     /// When the last drum has given its hydrogen, the top looks just like the pattern that takes over.
     #[test]
     fn the_crown_is_that_of_a_finished_block() {
@@ -487,6 +569,7 @@ mod tests {
         };
         assert_eq!(count(&laying[Hand::Mirrored as usize].0), 84 * PAIRS);
         assert_eq!(count(&laying[Hand::AsFilmed as usize].0), 83 * PAIRS);
+        assert_eq!([closing().0.len(), count(&closing().0)], [SIDES, 2 * PAIRS / 2]);
         assert_eq!(crowning.iter().map(|course| count(&course.0)).sum::<usize>(), (2 * 83 + 2) * PAIRS);
     }
 
