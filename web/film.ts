@@ -185,8 +185,8 @@ const COPIES: Record<string, Copy> = {
   // Signal takes 100 MB. H.264 plays on every device. At this size, fewer lines look better than more: 720 score 68 of 100
   // (VMAF) in the oven, and 1080 score 56.
   signal: { fits: 99.99, codec: ["libx264", "-preset", "veryslow", "-tune", "animation"], high: 720 },
-  // AV1 needs about half as many bits for the same picture.
-  chat: { fits: 31, codec: ["libsvtav1", "-preset", "4"], high: 900 },
+  // AV1 needs about half as many bits for the same picture. It is still too little for the gas in the oven, at any size.
+  chat: { fits: 31, codec: ["libsvtav1", "-preset", "6"], high: 900 },
 };
 
 for (const name of args.get("copies")?.split(",") ?? []) {
