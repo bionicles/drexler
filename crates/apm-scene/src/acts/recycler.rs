@@ -128,7 +128,8 @@ impl Recycler {
                 (within("joints", 0.76), when(0.0008)),
                 (within("joints", 0.95), when(0.0032)),
                 (cues.end("joints") + 1.0, when(0.0036)),
-                (within("check", 0.22), check::passing(first, 0.0)),
+                // Not earlier, or everything would rush to get the next block there in time.
+                (within("check", 0.38), check::passing(first, 0.0)),
                 (within("check", 0.85), check::passing(first, 0.95)),
                 (within("shelf", 0.10), check::passing(first - 1, 0.0)),
                 (within("shelf", 0.35), check::passing(first - 1, 1.0)),

@@ -1396,6 +1396,8 @@ impl<'w> Painter<'w> {
             // Behind the beams, or their faces would flicker where they cross.
             high.z -= 0.15 * (high.z - low.z);
         }
+        // Bars that can hardly be seen are further behind, or they would cut others where they cross.
+        let front = |seen: f32| high.z - 0.25 * (1.0 - seen) * (high.z - low.z);
         let slab = self.kits.mill.slab;
         for level in 0..framework::LEVELS {
             let apart = 3f32.powi(level as i32);
@@ -1408,7 +1410,7 @@ impl<'w> Painter<'w> {
             let half = 0.5 * framework::thick(pixels * apart) * pitch / pixels;
             let all = number(low[axis]).ceil() as i64..=number(high[axis]).floor() as i64;
             for n in all.filter(|n| level + 1 == framework::LEVELS || !framework::is_stronger(*n)) {
-                let (mut low, mut high) = (low, high);
+                let (mut low, mut high) = (low, high.with_z(front(seen)));
                 (low[axis], high[axis]) = (place(n as f32) - half, place(n as f32) + half);
                 let pose = Affine3A::from_scale_rotation_translation(
                     high - low,
