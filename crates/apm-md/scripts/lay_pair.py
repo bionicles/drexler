@@ -4,7 +4,8 @@
     uv run --python 3.11 --with tblite --with "numpy<2.3" lay_pair.py ridge_tip.txt OUT.xyz key=value...
 
 The surface is a cluster cut from diamond, with hydrogen on the cut bonds. The tip is a ridge of
-diamond whose two holding atoms become germanium; it brings the pair without hydrogens. Keys:
+diamond whose two holding atoms become germanium; it brings the pair without hydrogens. Or it is ready made, such as
+`../data/cage_end.txt`. Keys:
 
     units, layers       size of the cluster
     cover=1             hydrogen on the face too, except in the places in use
@@ -118,23 +119,48 @@ for row in rows:
         atoms.append("H"), x.append(end + away * CAP["C"] / BOND), role.append("free")
 surface = len(atoms)
 
-# The tip: the holding atoms, two shells of what is behind them, and hydrogen beyond.
-frame = open(tip_file).read().split("FRAME")[1].splitlines()[1:]
-rows = [r.split() for r in frame if r.split()[1] in ("G", "T")]
-tip = np.array([[float(v) for v in r[2:5]] for r in rows])
-kind = [r[0] for r in rows]
-hold = [i for i, r in enumerate(rows) if r[1] == "G"]
-bonded = lambda i: [k for k in range(len(rows)) if k != i and np.linalg.norm(tip[k] - tip[i]) < (1.3 if "H" in (kind[i], kind[k]) else 1.85)]
-chosen = set(hold)
-for _ in range(int(num("shells", 2))):
-    chosen |= {k for i in chosen for k in bonded(i) if kind[k] == "C"}
-while True:
-    more = {k for i in chosen for k in bonded(i) if kind[k] == "C" and k not in chosen}
-    more = {k for k in more if len([b for b in bonded(k) if b in chosen]) > 1}
-    if not more:
-        break
-    chosen |= more
-mid = tip[hold].mean(axis=0)
+
+def ready_made(text):
+    """A tip as its file says: elements, `pair`, `free` or `tool` for atoms that are held, and places from the middle of the
+    pair, which lies along x."""
+    rows = [r.split() for r in text.splitlines() if not r.startswith("#")]
+    return [(r[0], np.array([float(v) for v in r[2:5]]), "tool" if r[1] == "tool" else "free") for r in rows]
+
+
+def from_ridge(text):
+    """The end of a ridge, with a pair below it: the holding atoms, two shells of what is behind them, and hydrogen beyond."""
+    rows = [r.split() for r in text.split("FRAME")[1].splitlines()[1:]]
+    rows = [r for r in rows if r[1] in ("G", "T")]
+    tip = np.array([[float(v) for v in r[2:5]] for r in rows])
+    kind = [r[0] for r in rows]
+    hold = [i for i, r in enumerate(rows) if r[1] == "G"]
+    bonded = lambda i: [k for k in range(len(rows)) if k != i and np.linalg.norm(tip[k] - tip[i]) < (1.3 if "H" in (kind[i], kind[k]) else 1.85)]
+    chosen = set(hold)
+    for _ in range(int(num("shells", 2))):
+        chosen |= {k for i in chosen for k in bonded(i) if kind[k] == "C"}
+    while True:
+        more = {k for i in chosen for k in bonded(i) if kind[k] == "C" and k not in chosen}
+        more = {k for k in more if len([b for b in bonded(k) if b in chosen]) > 1}
+        if not more:
+            break
+        chosen |= more
+    above = lambda p: p - tip[hold].mean(axis=0) + [0, 0, 1.95]
+    whole = [("C", np.array([side, 0, 0]), "free") for side in (-0.65, 0.65)]
+    order = sorted(chosen, key=lambda i: (i not in hold, tip[i][0]))
+    top = max(tip[i][2] for i in chosen)
+    for i in order:
+        whole.append(("Ge" if i in hold else "C", above(tip[i]), "free" if tip[i][2] < top - 0.6 else "tool"))
+    for i in order:
+        for k in bonded(i):
+            if k in chosen or (i in hold and tip[k][2] < tip[i][2]):
+                continue
+            d = tip[k] - tip[i]
+            place = above(tip[i] + d / np.linalg.norm(d) * CAP["Ge" if i in hold else "C"])
+            whole.append(("H", place, "free" if kind[k] == "H" else "tool"))
+    return whole
+
+
+text = open(tip_file).read()
 along = np.subtract(*pair_sites(int(num("at", 0)))[::-1])
 angle = np.arctan2(along[1], along[0]) + np.radians(num("turn", 0.0))
 spin = np.array([[np.cos(angle), -np.sin(angle), 0], [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
@@ -143,25 +169,11 @@ clear = num("clear", 3.0)
 lowest = num("lowest", 0.6)
 lift = target + [0, 0, lowest + clear]
 pair = [surface, surface + 1]
-for s in sorted((-1, 1), key=lambda s: s):
-    atoms.append("C"), x.append(lift + spin @ [0.65 * s, 0, 0]), role.append("free")
 germanium = []
-order = sorted(chosen, key=lambda i: (i not in hold, tip[i][0]))
-top = max(tip[i][2] for i in chosen)
-for i in order:
-    if i in hold:
+for name, place, part in from_ridge(text) if "FRAME" in text else ready_made(text):
+    if name == "Ge":
         germanium.append(len(atoms))
-    atoms.append("Ge" if i in hold else "C")
-    x.append(lift + [0, 0, 1.95] + spin @ (tip[i] - mid))
-    role.append("free" if tip[i][2] < top - 0.6 else "tool")
-for i in order:
-    for k in bonded(i):
-        if k in chosen or (i in hold and tip[k][2] < tip[i][2]):
-            continue
-        d = tip[k] - tip[i]
-        atoms.append("H")
-        x.append(lift + [0, 0, 1.95] + spin @ (tip[i] + d / np.linalg.norm(d) * CAP["Ge" if i in hold else "C"] - mid))
-        role.append("free" if kind[k] == "H" else "tool")
+    atoms.append(name), x.append(lift + spin @ place), role.append(part)
 
 x, role = np.array(x), np.array(role)
 if "load" in key:  # what an earlier run left, without the tool

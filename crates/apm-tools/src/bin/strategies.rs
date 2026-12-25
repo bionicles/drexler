@@ -130,11 +130,20 @@ four of these before the tool was gone, so they are a hint and not a result.
 at least 1.15 are needed to get there. Our first look at that way went in steps so coarse that it missed the top and showed
 0.87. At room temperature, a pair would need weeks, and at 180 °C more than half a second, while the next drum comes after
 {next:.0} milliseconds. Only above about 260 °C would it be fast enough. We also tried three pairs at 180 °C, beside a finished
-row. Two leaned on their neighbour, and one still stood upright at the end.
+row. Two leaned on their neighbour. The third still stood upright when the tool was gone, and lay down in its place within a
+fifth of a trillionth of a second. That is no better than at room temperature.
 
-**What to try next: another order.** A pair can only lean on the pair before it. None of the three first pairs of a row did,
-for they had none. So one could lay every second pair first, and then fill the gaps. Trials of both steps, beside a finished
-row, are under way.
+**Another order goes better so far.** A pair can only lean on the pair before it. So we laid every second pair first, and then
+one into the gap between two others, all beside a finished row. In both trials of the first step, the pair got to its two
+places and the tool let go. But it still stood upright, and we have not yet followed it until it lies down. In both trials
+of the second step, it lay flat, bonded to its places and to both neighbours. The tool was well away from it when our
+computer ran short of memory, so the last settling without heat is missing. Four trials are few, but in none of them did a
+pair lean or go astray.
+
+**A tool that keeps the pair flat.** Two bridges of carbon can tie the two germanium atoms together, so that the pair is the
+third bridge and lies in a cage. By our sums, it would rather lie than stand on this tool, by 0.4 electronvolts, while on the
+present one it would rather stand, by 1.1. Beside a finished row, two of three pairs lay down in their places, and the tool
+let go. The third stood up after all, and stayed on the tool. How to make such a tool, and how to load it again, is open.
 
 **The trials on covered ridges are provisional.** They use a small piece of diamond, closed with hydrogen at its rim. In that
 first set, pairs of these hydrogens were squeezed into one place, some of them close to where the carbon lands. For bare

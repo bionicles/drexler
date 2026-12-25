@@ -2,6 +2,9 @@
 // [copies=signal,chat] [out=../out/tour.mp4]`, or free play with `workshop=2`. The film itself is large. `copies` are
 // smaller ones, see `COPIES`; `again=1` makes them from a film that is there already. Needs `ffmpeg`, or another one that
 // the variable FFMPEG names, for example if yours cannot write AV1. Whatever the `film` tool does not know, it ignores.
+//
+// The film is made in parts of a minute. If it is stopped, the same command goes on where it was, unless anything that
+// goes into the picture has changed since.
 
 import { $ } from "bun";
 import timeline from "../narration/timeline.json";
@@ -26,7 +29,7 @@ async function priceList(time: (t: number) => string): Promise<string[]> {
   const { title, items, total } = prices(JSON.parse(programme(EVERYTHING, "[]")), experiments);
   const [begins, ends] = mentioned(timeline as unknown as Facts["timeline"]);
   const say = (style: string, layer: number, text: string) =>
-    `Dialogue: ${layer},${time(begins - from)},${time(ends - from)},${style},,0,0,0,,{\\fad(400,300)}${text}`;
+    `Dialogue: ${layer},${time(begins)},${time(ends)},${style},,0,0,0,,{\\fad(400,300)}${text}`;
   const columns = tall ? 1 : 2;
   const rows = Math.ceil(items.length / columns);
   const [left, top, right] = [width * 0.03, height * 0.12, width * 0.97];
@@ -64,7 +67,7 @@ async function colourKeys(time: (t: number) => string): Promise<string[]> {
     meanings.flatMap(([paint, meaning], row) => {
       const y = Math.round(top + (row + 0.5) * step);
       const say = (text: string) =>
-        `Dialogue: 1,${time(begins - from)},${time(ends - from)},Key,,0,0,0,,{\\fad(400,300)}${text}`;
+        `Dialogue: 1,${time(begins)},${time(ends)},Key,,0,0,0,,{\\fad(400,300)}${text}`;
       const box = `m 0 0 l ${[side, 0, side, side, 0, side].map(Math.round).join(" ")}`;
       return [
         say(`{\\an4\\pos(${Math.round(left)},${y})\\1c${fill(paint)}\\p1}${box}`),
@@ -93,7 +96,7 @@ async function subtitles(): Promise<string> {
       const wait = i ? "" : `{\\k${Math.round((begins - start) * 100)}}`;
       return `${wait}{\\k${Math.max(1, Math.round((next - begins) * 100))}}${text}`;
     });
-    return `Dialogue: 0,${time(start - from)},${time(end - from)},Said,,0,0,0,,${words.join(" ")}`;
+    return `Dialogue: 0,${time(start)},${time(end)},Said,,0,0,0,,${words.join(" ")}`;
   };
   const visible = shown.filter((page) => page.at(-1)![2] > from && page[0]![1] < to);
   return `[Script Info]
@@ -121,10 +124,12 @@ const captions = `${root}/out/captions.ass`;
 await Bun.write(captions, await subtitles());
 await $`cargo build -q --release -p apm-tools --bin film`.cwd(root);
 
-const passed = [...args].filter(([key]) => key !== "out").map(([key, value]) => `${key}=${value}`);
+// What changes the picture, and what else the tool has to know.
+const looks = [...args].filter(([key]) => !["out", "from", "to", "share", "copies", "again"].includes(key)).map(([key, value]) => `${key}=${value}`);
+const passed = [...looks, `share=${args.get("share") ?? 1}`];
 // The clock in the corner makes it easy to say which moment one means.
 const clock =
-  `drawtext=font=DejaVu Sans Mono:text='%{pts\\:gmtime\\:${Math.round(from)}\\:%M\\\\\\:%S}'` +
+  `drawtext=font=DejaVu Sans Mono:text='%{pts\\:gmtime\\:0\\:%M\\\\\\:%S}'` +
   `:x=h*0.02:y=h*0.02:fontsize=h*0.028:fontcolor=0x${ink}:borderw=${Math.ceil(height * 0.0035)}:bordercolor=0x${paper}`;
 const picture = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-r", `${fps}`, "-i", "-"];
 // Free play has nothing to say.
@@ -135,11 +140,40 @@ const hd = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "
 const video = ["-c:v", "libx264", "-crf", args.get("crf") ?? "16", "-pix_fmt", "yuv420p", "-threads", "6", ...hd];
 const sound = ["-c:a", "aac", "-b:a", "160k"];
 const ffmpeg = process.env.FFMPEG ?? "ffmpeg";
-if (args.get("again") !== "1") {
-  const filters = `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,${silent ? "" : `ass=${captions},`}${clock}`;
-  await $`${root}/target/release/film ${passed} below=${below} 2> /dev/null | ffmpeg -v error -y ${picture} ${voice} -vf ${filters} ${video} ${sound} -movflags +faststart -shortest ${out}`.cwd(
+/** Films from one moment to another, without the voice. */
+async function part(begins: number, ends: number, file: string) {
+  // Captions and clock go by the time of the whole film.
+  const written = `setpts=PTS+${begins}/TB,${silent ? "" : `ass=${captions},`}${clock},setpts=PTS-STARTPTS`;
+  const filters = `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,${written}`;
+  const span = [`from=${begins}`, `to=${ends}`];
+  await $`${root}/target/release/film ${passed} ${span} below=${below} 2> /dev/null | ffmpeg -v error -y ${picture} -vf ${filters} ${video} ${file}.new.mp4`.cwd(
     root,
   );
+  if (!Bun.file(`${file}.new.mp4`).size) throw new Error(`${file} is empty`);
+  await $`mv ${file}.new.mp4 ${file}`;
+}
+
+if (args.get("again") !== "1") {
+  const all = new Bun.CryptoHasher("sha256");
+  for (const file of [`${root}/target/release/film`, `${root}/web/public/library.apm`, captions]) {
+    all.update(await Bun.file(file).arrayBuffer());
+  }
+  const parts = `${root}/out/parts/${all.update([...looks, clock, ...video].join()).digest("hex").slice(0, 16)}`;
+  await $`mkdir -p ${parts}`;
+  // Free play only runs on, from one picture to the next.
+  const long = silent ? to - from : 60;
+  const files = [];
+  for (let begins = from; begins < to - 0.5 / fps; begins += long) {
+    const ends = Math.min(begins + long, to);
+    const file = `${parts}/${begins.toFixed(2)}-${ends.toFixed(2)}.mp4`;
+    if (!(await Bun.file(file).exists())) await part(begins, ends, file);
+    files.push(file);
+    console.log(`filmed ${begins}–${ends.toFixed(1)} s`);
+  }
+  await Bun.write(`${parts}/list`, files.map((file) => `file '${file}'\n`).join(""));
+  const joined = ["-f", "concat", "-safe", "0", "-i", `${parts}/list`];
+  await $`ffmpeg -v error -y ${joined} ${voice} -c:v copy ${sound} -movflags +faststart -shortest ${out}`;
+  await $`rm -r ${root}/out/parts`;
 }
 const megabytes = (file: string) => Bun.file(file).size / 1e6;
 if (!megabytes(out)) throw new Error(`${out} is empty`);

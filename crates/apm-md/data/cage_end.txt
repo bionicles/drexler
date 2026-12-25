@@ -1,0 +1,21 @@
+# An end that holds the pair in a cage: element, part, x, y, z (Å), from the middle of the pair. Two germanium atoms, two
+# CH2-CH2 bridges between them, and the pair as the third; relaxed in GFN2-xTB. Four hydrogens stand in for the rest of the
+# tool. One of the ends that scripts/groove_tool.py compares; see docs/STRATEGIES.md for what became of its trials.
+C pair -0.6201 -0.0009 0.002
+C pair 0.6201 0.0009 -0.002
+Ge free -1.5846 -0.0229 1.6309
+Ge free 1.5887 -0.0195 1.6251
+C free -0.7597 -1.6138 2.5439
+H free -1.1402 -2.5245 2.0798
+H tool -1.1346 -1.6121 3.5701
+C free 0.7727 -1.6139 2.5436
+H free 1.1501 -2.5249 2.0779
+H tool 1.1507 -1.6121 3.5701
+C free -0.7628 1.5702 2.545
+H free -1.1428 2.4796 2.0783
+H tool -1.1346 1.5727 3.5701
+C free 0.7702 1.5702 2.5447
+H free 1.146 2.4789 2.0736
+H tool 1.1507 1.5727 3.5701
+H free -3.1097 -0.0485 1.5953
+H free 3.1129 -0.0154 1.5804

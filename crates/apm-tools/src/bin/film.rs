@@ -34,7 +34,7 @@ fn main() -> std::io::Result<()> {
 
     let mut film = BufWriter::new(stdout().lock());
     let mut frame = Frame::default();
-    for index in 0..((to - from) / step) as usize {
+    for index in 0..((to - from) / step).round() as usize {
         let orbit = Orbit::default();
         let status = match design {
             Some(methods) => {
