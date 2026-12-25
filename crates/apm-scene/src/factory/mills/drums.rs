@@ -9,7 +9,7 @@ use super::*;
 use crate::{
     layer,
     library::SUNK,
-    recording::{PATCH, is_in_patch},
+    recording::{HOLE, PATCH, is_in_patch},
 };
 
 /// How far the hydrogens of a molecule are from its middle.
@@ -243,9 +243,17 @@ impl Painter<'_> {
         let Some(recording) = &kits.laying else { return false };
         let rise = DRUM * (1.0 - ((age.abs() - REST).max(0.0) * STEP).cos());
         let dwell = (age + REST) / (2.0 * REST);
-        let Some(moment) = recording.moment(rise, age < 0.0, dwell) else { return false };
+        // Beats after which a new pair counts as part of the block. Until then, it stays as the recording leaves it.
+        const NEW: f32 = 1.0;
+        let after = (0.0..NEW).contains(&age).then_some(1.0);
+        let Some(moment) = recording.moment(rise, age < 0.0, dwell).or(after) else { return false };
         let site = Vec3::from(row.translation).with_y(SURFACE) + Vec3::X * age * PITCH;
-        let Some(block) = self.on_belt.iter().find(|block| block.holds(site.x, PATCH)) else { return false };
+        // Blocks are counted along the whole belt, and not from the section that the drum is in.
+        let on_belt = Vec2::new(site.x + mill.origin, site.z);
+        if site.z.abs() + PATCH > blocks::HALF.y {
+            return false; // Recorded atoms would hang over the edge.
+        }
+        let Some(block) = self.on_belt.iter().find(|block| block.holds(on_belt.x, PATCH)) else { return false };
         let paint = block.paint;
         let site = Affine3A::from_translation(site);
         let copy = count.rem_euclid(3) as usize;
@@ -259,9 +267,9 @@ impl Painter<'_> {
         let mut others: Vec<Atom> = others.map(|at| Atom::new(*at, Paint::Block)).collect();
         others.resize(2 * STEPS, Atom::new(Vec3::NEG_Y, Paint::Block));
         self.out.atom_updates.push((recording.tiles[copy], others));
-        self.recorded.push((Vec2::new(site.translation.x, site.translation.z), recording.tiles[copy]));
+        self.recorded.push((on_belt, recording.tiles[copy]));
         if self.out.holes.len() < crate::Frame::MOST_HOLES {
-            self.out.holes.push((mill.point(site.transform_point3(Vec3::Y * SUNK)), PATCH));
+            self.out.holes.push((mill.point(site.transform_point3(Vec3::Y * SUNK)), HOLE));
         }
         // The recording trembles by itself.
         self.group(mill, atoms, [(1, site)], 0.0);

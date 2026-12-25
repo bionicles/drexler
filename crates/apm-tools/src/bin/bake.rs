@@ -5,7 +5,14 @@
 use std::{error::Error, fs, path::Path, time::Instant};
 
 use apm_md::traj::Trajectory;
-use apm_scene::{Library, layer::Grown, recording::Footage};
+use apm_scene::{
+    Frame, Library,
+    frame::AtomsId,
+    layer::Grown,
+    recording::Footage,
+    shot::{Orbit, Viewport},
+    story::Director,
+};
 
 /// Where `bake-md` puts its recordings.
 const RECORDINGS: &str = "web/assets/md";
@@ -37,6 +44,29 @@ fn footage(folder: &str, name: &str) -> Result<Footage, Box<dyn Error>> {
     })
 }
 
+/// Fails unless the tour shows its recordings while the narrator speaks of them. Drawn atoms would do in their place, and
+/// nobody would notice.
+fn check_tour(library: &Library) -> Result<(), Box<dyn Error>> {
+    let director = Director::new(library.kits.clone());
+    let cues = director.timeline().cues();
+    let view = Viewport::new((1280, 720), 1.0, [0.0, 0.0], 1.0);
+    let mut frame = Frame::default();
+    let mut is_shown = |line: &str, atoms: &[AtomsId]| {
+        (0..=40).any(|tick| {
+            let t = cues.start(line) + (cues.end(line) - cues.start(line)) * tick as f32 / 40.0;
+            director.compose(t, &view, &Orbit::default(), &mut frame);
+            frame.atom_updates.iter().any(|(updated, _)| atoms.contains(updated))
+        })
+    };
+    let laying = library.kits.laying.as_ref().ok_or("no recording of a pair being laid")?;
+    for (line, atoms) in [("place", &laying.atoms[..]), ("etch", &[library.kits.crumb.atoms])] {
+        if !is_shown(line, atoms) {
+            return Err(format!("the tour never shows its recording during the line {line}").into());
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let clock = Instant::now();
     let folder = std::env::args().nth(1).unwrap_or_else(|| RECORDINGS.into());
@@ -53,5 +83,5 @@ fn main() -> Result<(), Box<dyn Error>> {
         bytes.len() as f64 / 1e6,
         clock.elapsed(),
     );
-    Ok(())
+    check_tour(&library)
 }

@@ -136,14 +136,14 @@ fn on_tile(at: Vec3) -> Vec3 {
 }
 
 /// Where the first atom of the simulated surface is on a tile: at one of the pattern that blocks are drawn with whose
-/// neighbours in the row are further back.
+/// neighbours in the row are further on along the belt.
 static BEGINNING: LazyLock<Vec3> = LazyLock::new(|| {
     let facet = Facet::new(1);
     let top: Vec<Vec2> = (facet.atoms.iter().filter(|atom| !atom.hydrogen && atom.depth < 0.1))
         .map(|atom| Vec2::new(atom.at.y, atom.at.x))
         .collect();
     let back = |from: Vec2, to: Vec2| (from.x - to.x).rem_euclid(DIAMOND);
-    let first = if back(top[0], top[1]) < 0.5 * DIAMOND { top[0] } else { top[1] };
+    let first = if back(top[0], top[1]) < 0.5 * DIAMOND { top[1] } else { top[0] };
     Vec3::new(first.x, 0.0, first.y)
 });
 

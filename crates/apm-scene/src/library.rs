@@ -230,9 +230,10 @@ impl MillKit {
 }
 
 /// From the axes of the simulations, in ångström, to the scene's, in nanometres: *z* is up, and *x* and *y* run along
-/// [1̄10] and [001], so that simulated layers lie just like the diamond of [`apm_geom::facet`].
+/// [1̄10] and [001], so that simulated layers lie just like the diamond of [`apm_geom::facet`]. Rows grow towards the front,
+/// where they can be seen.
 pub(crate) fn upright([x, y, z]: [f32; 3]) -> Vec3 {
-    Vec3::new(-y, z, -x) * 0.1
+    Vec3::new(y, z, x) * 0.1
 }
 
 /// The same as in a mirror. Diamond looks the same there, and forces do not know left from right. In the quantum trials, the

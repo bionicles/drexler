@@ -202,7 +202,7 @@ pub const GAPS: &[Gap] = &[
         title: "Adding atoms with a tool",
         chapter: "Bonding",
         evidence: Evidence::Simulated,
-        shown: "In our first trials, on diamond's flat face, one tool pulled a hydrogen off, and another left two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature. But beside a finished row, no pair ever bonded as it should, in 41 runs. So the film now shows another face and another tool. For now, its close-up plays an early trial of that tool, on a piece of diamond with a flawed rim. There the pair lies down under the tool. In the proper trials, it does so once the tool rises or has gone.",
+        shown: "In our first trials, on diamond's flat face, one tool pulled a hydrogen off, and another left two carbon atoms in its place. Each step worked in 24 of 24 simulated runs at room temperature. But beside a finished row, no pair ever bonded as it should, in 41 runs. So the film now shows another face and another tool. Its close-up plays one of the trials that went well, on open ground.",
         missing: "The force field approximates quantum mechanics. It makes it 0.8 to 1.0 eV too hard for a hydrogen to pass from one atom to another. With that put right, both steps still worked in 24 of 24 runs. The tools are aligned perfectly, and a carbon atom, with its bond made as long and as soft as that of germanium, stands in for it. They move at 50 m/s, far faster than real ones. That leaves unwanted reactions, which take time, no chance to show up. With 24 runs, a failure rate of up to about 12 % could go unseen.",
         closes_with: "Quantum-chemistry checks of each step, then experiments on diamond.",
     },

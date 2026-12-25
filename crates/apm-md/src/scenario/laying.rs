@@ -31,7 +31,8 @@ pub struct About {
     pub method: String,
     /// Time between two frames, fs.
     pub frame_dt_fs: f64,
-    /// `bonded`: from here on, both atoms of the pair are bonded to the surface. `released`: from here on, none is to the tool.
+    /// From here on, the pair is bonded to the surface with one atom at least (`landed`), to the tool with none (`released`),
+    /// and with both atoms to their own places (`bonded`).
     pub events: Vec<Event>,
 }
 
@@ -67,6 +68,8 @@ pub fn read(film: &str, supports: [usize; 2], frame_dt_fs: f64) -> Result<(Traje
     frames.iter().for_each(|frame| run.push(frame, Observables::default()));
 
     let near = |frame: &[DVec3], a: usize, b: usize, reach: f64| frame[a].distance(frame[b]) < reach;
+    let has_landed =
+        |frame: &[DVec3]| pair.iter().any(|&atom| supports.iter().any(|&place| near(frame, atom, place, BONDED)));
     let is_bonded = |frame: &[DVec3]| {
         let on = |[a, b]: [usize; 2]| near(frame, a, supports[0], BONDED) && near(frame, b, supports[1], BONDED);
         on(pair) || on([pair[1], pair[0]])
@@ -82,26 +85,29 @@ pub fn read(film: &str, supports: [usize; 2], frame_dt_fs: f64) -> Result<(Traje
     let event = |name: &str, frame: Option<usize>| {
         frame.map(|frame| Event { name: name.into(), frame }).ok_or(format!("the pair is never {name}"))
     };
-    let events = vec![event("bonded", from(&is_bonded))?, event("released", from(&is_free))?];
-    Ok((run, events))
+    let events =
+        [event("landed", from(&has_landed)), event("released", from(&is_free)), event("bonded", from(&is_bonded))];
+    Ok((run, events.into_iter().collect::<Result<_, _>>()?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Two frames: the pair on the tool, and on the surface.
+    /// The pair on the tool, then on both, and in the end only on the surface: first upright, and then in its places.
     #[test]
     fn a_film_tells_when_the_pair_has_changed_hands() {
-        let frame = |pair: f64, tool: f64| {
-            format!("6\nframe\nC 0 0 0\nC 1.2 0 0\nC 0 0 {pair}\nC 1.2 0 {pair}\nGe 0 0 {tool}\nGe 1.2 0 {tool}\n")
+        let leaning = |pair: [f64; 2], tool: f64| {
+            let [a, b] = pair;
+            format!("6\nframe\nC 0 0 0\nC 1.2 0 0\nC 0 0 {a}\nC 1.2 0 {b}\nGe 0 0 {tool}\nGe 1.2 0 {tool}\n")
         };
-        let film = [frame(4.0, 6.0), frame(1.5, 3.5), frame(1.5, 6.0)].concat();
+        let frame = |pair: f64, tool: f64| leaning([pair; 2], tool);
+        let film = [frame(4.0, 6.0), leaning([1.5, 2.7], 4.7), leaning([1.5, 2.7], 6.0), frame(1.5, 9.0)].concat();
         let (run, events) = read(&film, [1, 0], 10.0).unwrap();
-        assert_eq!((run.frame_count(), run.atom_count()), (3, 6));
+        assert_eq!((run.frame_count(), run.atom_count()), (4, 6));
         assert_eq!(run.roles[2], Role::Payload);
-        assert_eq!(events.iter().map(|event| event.frame).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(events.iter().map(|event| event.frame).collect::<Vec<_>>(), [1, 2, 3]);
         let failed = read(&[frame(4.0, 6.0), frame(4.0, 9.0)].concat(), [0, 1], 10.0);
-        assert!(failed.unwrap_err().contains("bonded"));
+        assert!(failed.unwrap_err().contains("landed"));
     }
 }

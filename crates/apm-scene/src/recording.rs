@@ -63,7 +63,11 @@ enum Kind {
 /// and their neighbours. Those further out hardly move.
 pub const PATCH: f32 = 0.30;
 
-/// Whether a place, seen from where the pair belongs, is in that hexagon. Shaders have to decide the same.
+/// Half the width of the hole that is left for them in the drawn surface, nm. The atoms at its rim reach into it from both
+/// sides, so it is a little smaller.
+pub const HOLE: f32 = PATCH - 0.10;
+
+/// Whether a place, seen from where the pair belongs, is in that hexagon. Shaders have to decide the same about holes.
 pub fn is_in_patch(p: Vec3) -> bool {
     p.z.abs().max(p.x.abs() * 0.75f32.sqrt() + p.z.abs() * 0.5) < PATCH
 }
@@ -129,10 +133,11 @@ impl Recording {
         found.unwrap_or_else(|| panic!("there is no event {name}")).1
     }
 
-    /// How much the pair belongs to the tool at moment `t01`, 0–1.
+    /// How much the pair belongs to the tool at moment `t01`, 0–1: until it has landed. From then on, both hold it for a while,
+    /// and it must not follow the tool when that goes.
     fn carried(&self, t01: f32) -> f32 {
         const HANDING_OVER: f32 = 0.04;
-        1.0 - ramp(0.0, HANDING_OVER, t01 - self.event("bonded"))
+        1.0 - ramp(0.0, HANDING_OVER, t01 - self.event("landed"))
     }
 
     /// The moment at which the tool is `rise` nanometres above its lowest place, on its way down or on its way up. While
@@ -361,7 +366,11 @@ mod tests {
         };
         for share in [0.0, 0.5, 1.0] {
             let end = heights(1.0, share);
-            assert!(end.len() == 2 && end.iter().all(|y| (y - LAYER).abs() < 0.04), "{share}: {end:?}");
+            // It has only just lain down, leans to one side and trembles.
+            assert!(end.len() == 2 && end.iter().all(|y| (y - LAYER).abs() < 0.05), "{share}: {end:?}");
+            // Nor does the tool drag it along on its way up, whichever way that is drawn.
+            let released = heights(recording.event("released"), share);
+            assert!(released.iter().all(|y| *y < 0.3), "{share}: {released:?}");
         }
         assert!(heights(0.0, 0.0).iter().all(|height| *height > 0.9));
     }

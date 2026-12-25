@@ -3,12 +3,16 @@
   "frame_dt_fs": 10.0,
   "events": [
     {
-      "name": "bonded",
-      "frame": 6
+      "name": "landed",
+      "frame": 35
     },
     {
       "name": "released",
-      "frame": 8
+      "frame": 190
+    },
+    {
+      "name": "bonded",
+      "frame": 235
     }
   ]
 }

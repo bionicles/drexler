@@ -32,7 +32,7 @@ const AT_REST: f64 = 1.22;
 /// The section of the mill that lays the last layer. Those behind it, towards the hatch, give hydrogen.
 const LAST_LAYER: usize = CROWN;
 /// The drum there that we look at closely. It lays a pair next to another, like the recorded tool.
-const LAYING: usize = 2;
+const LAYING: usize = 5;
 /// One of the last that give hydrogen. Every third drum stands between two posts, where nothing hides it.
 const GIVING: usize = 47;
 /// One that works where the last layer has two or three rows of atoms on every tile.
@@ -181,8 +181,10 @@ impl FactoryTour {
         let within = |line: &str, share: f32| cues.start(line) + share * (cues.end(line) - cues.start(line));
         let keys = vec![
             (start, begin),
-            (within("place", 0.55), meet - 0.05),
-            (within("place", 1.0), meet + 0.5),
+            // The tool rests on the block, and then goes up. The pair lies down when it is nearly gone.
+            (within("place", 0.45), meet - 0.05),
+            (within("place", 0.60), meet + 0.05),
+            (within("place", 0.97), meet + 0.70),
             (cues.end("place") + 2.0, meet + 1.8),
         ];
         let keyed = Beats { keys };
@@ -332,7 +334,7 @@ fn journey(cues: &Cues, stages: i32, layer: &Layer, [site, gas]: [[Vec3; 2]; 2])
         let center = v(sights::drum(LAST_LAYER, 0) - 0.5 * wide, 1.5, 2.0);
         mill(center, v(wide, 0.36 * wide, 0.25 * wide), [20.0, 26.0], [12.0, 14.0])
     };
-    let tool = v(1.7, 1.05, 1.0);
+    let tool = v(1.25, 0.78, 0.8);
     let trench = sights::meeting(layer, LAST_LAYER, TRENCH) + v(-1.0, 1.3, 0.0);
     let film = jacket::WALL[0];
     Journey::default()
@@ -358,7 +360,7 @@ fn journey(cues: &Cues, stages: i32, layer: &Layer, [site, gas]: [[Vec3; 2]; 2])
         .along(cues.end("bare") - 0.5, bare(12.0))
         .along(cues.start("place") + 1.0, mill(site[0], tool, [22.0, 26.0], [24.0, 12.0]))
         .at(cues.end("place") + 0.6, mill(site[1], tool, [30.0, 34.0], [26.0, 13.0]))
-        .along(cues.start("order") + 4.5, mill(trench, v(5.6, 3.2, 3.0), [26.0, 30.0], [13.0, 10.0]))
+        .along(cues.start("order") + 4.5, mill(trench, v(6.6, 3.8, 3.0), [26.0, 30.0], [13.0, 10.0]))
         .at(cues.end("order") - 1.0, mill(trench, v(5.0, 2.9, 3.0), [30.0, 34.0], [15.0, 12.0]))
         .at(cues.start("rate") + 3.0, laying(TRENCH, 24.0))
         .at(cues.start("alone"), laying(TRENCH, 26.0))

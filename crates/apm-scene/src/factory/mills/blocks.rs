@@ -9,7 +9,7 @@ use super::*;
 use crate::ease::{linstep, smoother};
 
 /// Half the size of a block along the belt and across it: whole tiles.
-const HALF: Vec2 = Vec2::new(0.5 * TILES as f32 * PITCH, 0.5 * ROWS as f32 * ROW);
+pub(super) const HALF: Vec2 = Vec2::new(0.5 * TILES as f32 * PITCH, 0.5 * ROWS as f32 * ROW);
 /// A block that has no hydrogen on top is drawn lower by so much, so that its carbon atoms touch the outside (`LOWER` in
 /// `grain.wgsl`).
 const BARE: f32 = 0.044;
