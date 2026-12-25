@@ -9,7 +9,8 @@ use glam::{DVec3, Vec3};
 use crate::{
     ease::linstep,
     factory::{
-        HERO, LIMIT, Moment, RATIO, STOCK_BAYS, Site, WORKS_STAGES, feeder_center, works_center, works_zoom,
+        HERO, LIMIT, Moment, RATIO, STOCK_BAYS, Site, WORKS_STAGES, feeder_center, joint::Seam, works_center,
+        works_zoom,
     },
     shot::Shot,
 };
@@ -89,9 +90,21 @@ impl Look {
         (-0.5..STOCK_BAYS as f64 - 0.5).contains(&deep).then_some(deep)
     }
 
+    /// Whether the middle of it is in the last chamber with arms, or in one that is larger.
+    pub fn is_among_arms(&self) -> bool {
+        self.center.x > STOCK_BAYS as f64 + 0.5
+    }
+
     /// The same with `center` in the middle, in lengths of the works' first chamber.
     pub fn centered(self, center: DVec3) -> Self {
         Self { center, ..self }
+    }
+
+    /// A joint between two blocks in the last chamber with arms, from where it opens and closes, so `wide`.
+    pub fn at_joint(seam: &Seam, wide: f32, stages: i32) -> Self {
+        let center = seam.hinge + Vec3::X * 0.62 * wide;
+        let shot = Shot::new(center, Vec3::new(1.0, 0.56, 0.3) * wide, [14.0, 18.0], [5.0, 7.0]);
+        Self::at_stage(f64::from(stages - 1), &shot, stages).as_magnified_as_it_looks(stages)
     }
 
     /// The same, with time slowed as much as if it showed a chamber as wide as the picture.

@@ -12,6 +12,8 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     at=m, laid=m,m      the pair to lay, and those already there
     wall=1, wall=2      a finished row beside this one, or one on both sides; with -1, it is on the other side
     edge=n              the diamond ends n pairs after the one to lay: with 0, it is the last one of its row
+    slant=1             with edge: the diamond ends at a wall (111), which stands upright on the face and cuts across the
+                        rows. It cuts one bond in each row, always between two pairs
     brink=1             the row to be built is the outermost one of its layer, and of the two rows below that it stands on,
                         the outer one is missing: it sticks out, like every second layer at the side of a block
     side=1              the same place, but the block ends a quarter of a lattice cell earlier. Then all outermost atoms
@@ -98,10 +100,13 @@ half = units * STEP / 2
 # the facets (111), and it ends at (110): there, no two cut bonds point to the same missing atom, where two hydrogens
 # would share one place.
 inside = np.zeros(len(sites), bool)
+if "slant" in key:
+    cut = chain[start + 2] - chain[start + 1]
+    beyond |= (sites - chain[start + 1] - 0.5 * cut - [num("edge", 0) * STEP, 0, 0]) @ cut > 0
 for k in range(layers):
     y = np.abs(sites[:, 1] - centre[1])
     along = sites[:, 0] - centre[0]
-    ends = min(half, (num("edge", units) + 0.55) * STEP)
+    ends = half + STEP if "slant" in key else min(half, (num("edge", units) + 0.55) * STEP)
     inside |= (layer == -k) & (along > -half) & (along < ends) & (y < (1.70 - 0.5 * k) * A) & ~beyond
 touching = lambda: close(sites, sites[inside], BOND + 0.1).sum(1) - inside
 paired = np.array([is_outermost(p) for p in sites])  # these also have a bond to their neighbour
@@ -133,7 +138,10 @@ if len(edge_row):
 
 # What stands on the surface: pairs laid before, and finished rows, as far as there is diamond under them.
 laid = [int(m) for m in key["laid"].split(",")] if key.get("laid") else []
+within = sites[~beyond]
 rows = [chain + [0, shift, 0] for shift in walls]
+if "slant" in key:
+    rows = [row[close(row, within, 0.1).any(1)] for row in rows]
 rows = [row[close(row, body, BOND + 0.1).any(1)] for row in rows]
 if rim == 2:  # the outermost atoms of the same layer
     there = sites[(layer == 1) & [is_outermost(p) for p in sites]]

@@ -26,6 +26,7 @@
       { "id": "smallest", "text": "Fourteen layers in, the whole chamber is four thousandths of a millimetre long. This is as small as robot arms go. Any smaller, and the computer that steers an arm would take up far more room than the arm. The factory would be mostly computers, and make very little.", "pause": 0.8 },
       { "id": "electron", "text": "The blocks they hold are about half a micron across, close to the wavelength of light. To see one clearly, you would need an electron microscope.", "pause": 0.8 },
       { "id": "kinds", "text": "The colours are the same here. Grey blocks are plain structure. Others are motors, batteries, wires, or, in purple, computers. None of them is made to order. They are taken from stock.", "pause": 0.7 },
+      { "id": "latch", "text": "Now watch one go in. Small joints hold by themselves, but in large ones, a crack could run on. So from here on, blocks are latched. Rows of tiny bolts hang from the upper block, and drop into wide holes in the lower one. Then a key pushes them all aside at once, under narrow slots. The joint is locked.", "pause": 0.8 },
       { "id": "store", "text": "This is the stock. Behind every hatch runs a shelf, seventy-five centimetres deep. Together, the shelves hold a whole car's worth of blocks, already in the order in which the arms will need them.", "pause": 0.8 },
       { "id": "source", "text": "In Drexler's book, the blocks are made somewhere else. We'll go and look for that place, at the far end of a shelf of computer blocks.", "pause": 2.4 }
     ] },
@@ -60,7 +61,7 @@
     ] },
     { "id": "recycle", "title": "Run it backwards", "lines": [
       { "id": "reverse", "text": "When you're done with the car, run the factory backwards. A shuttle pulls it in, the arms take it apart, and smaller chambers do the same with the pieces, all the way down to microblocks.", "pause": 0.8 },
-      { "id": "joints", "text": "Small joints hold by themselves. In large ones, a crack would run on, more easily than through glass. So the blocks are latched, with rows of bolts a few millionths of a millimetre long. A key pushes all of them aside at once, and the block comes off. Nobody has built such a latch. But in our simulation, the bolts hold until the diamond itself breaks.", "pause": 0.8 },
+      { "id": "joints", "text": "Here, the latches open again. The key pushes all the bolts back over their wide holes, and the block comes off. Nobody has built such a latch, and we have not worked out how to make one. But in our simulation, the bolts hold until the diamond itself breaks.", "pause": 0.8 },
       { "id": "check", "text": "Every block that comes back is checked. It passes through a gate lined with needles, each as fine as an atom. They run over every face, like the needle of a record player. One atom out of place, and the needle jumps.", "pause": 0.8 },
       { "id": "shelf", "text": "Good blocks go back on the shelf. When it is full, this machine can run forwards again, and build the next car from them.", "pause": 0.8 },
       { "id": "worn", "text": "Perhaps two in a hundred fail. Radiation has knocked atoms out of place, or something has stuck to them. Nobody can mend a block that small. But its atoms are as good as new. So it is pushed aside, and goes on to the far end.", "pause": 0.8 }

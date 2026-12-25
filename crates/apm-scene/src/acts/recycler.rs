@@ -271,11 +271,7 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
     let arms = |shot: &Shot| Look::at_stage(last, shot, stages);
     let bench = Shot::new(v(0.02, -0.04, 0.0), v(0.44, 0.20, 0.26), [28.0, 50.0], [13.0, 17.0]);
     let within = |line: &str, share: f32| cues.start(line) + share * (cues.end(line) - cues.start(line));
-    let joint = |wide: f32| {
-        let center = seam.hinge + v(0.62 * wide, 0.0, 0.0);
-        arms(&Shot::new(center, v(1.0, 0.56, 0.3) * wide, [14.0, 18.0], [5.0, 7.0]))
-            .as_magnified_as_it_looks(stages)
-    };
+    let joint = |wide: f32| Look::at_joint(seam, wide, stages);
     // So many bays behind the hatch, and how wide.
     let shelf = |bays: f32, wide: f32| {
         let center = v(-0.5 - (bays + 0.5) / RATIO as f32, -0.01, 0.10);
