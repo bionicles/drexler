@@ -70,14 +70,13 @@ fn main() {
     for t in (0..=steps).map(|n| from + n as f32 * step) {
         director.compose(t, &view, &Orbit::default(), &mut frame);
         let now = things(&frame, &radii, size, least);
-        // Most things keep their size, so what most sizes do is what the camera does.
+        // Things keep their size, so what more sizes do than anything else is what the camera does.
         let mut ratios: Vec<f32> = now
             .iter()
             .filter_map(|(name, b)| Some(b.size.x / before.get(name).map(|a: &Thing| a.size.x)?))
             .collect();
         if !ratios.is_empty() && frame.veil < 0.5 {
-            let middle = ratios.len() / 2;
-            let zoom = *ratios.select_nth_unstable_by(middle, f32::total_cmp).1;
+            let zoom = most_common(&mut ratios);
             for (name, b) in &now {
                 let Some(a) = before.get(name) else { continue };
                 let growth = (b.size / a.size / zoom).map(f32::ln);
@@ -122,6 +121,15 @@ fn main() {
     }
     let count: usize = found.values().map(Vec::len).sum();
     println!("{count} changes of size in {} moments", steps + 1);
+}
+
+/// The middle of the largest group of numbers that are nearly the same.
+fn most_common(ratios: &mut [f32]) -> f32 {
+    const NEARLY: f32 = 1.0001;
+    ratios.sort_unstable_by(f32::total_cmp);
+    let group = |first: usize| ratios[first..].partition_point(|ratio| *ratio < ratios[first] * NEARLY);
+    let first = (0..ratios.len()).max_by_key(|first| group(*first)).unwrap_or(0);
+    ratios[first + group(first) / 2]
 }
 
 /// Everything worth a look, unless two things share a name.
