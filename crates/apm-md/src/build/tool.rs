@@ -40,11 +40,23 @@ impl Default for Tool {
 impl Tool {
     /// Builds the unrelaxed tool.
     pub fn new() -> Self {
+        Self::carved(|height| CONE.0 + CONE.1 * height)
+    }
+
+    /// One that is no wider than `most`, Å, and narrows again towards its end, so that many fit around a drum.
+    pub fn slender(most: f64) -> Self {
+        const WAIST: f64 = 6.0;
+        const NARROWS: f64 = 0.35;
+        Self::carved(|height| (CONE.0 + CONE.1 * height).min(most - NARROWS * (height - WAIST).max(0.0)))
+    }
+
+    /// A cone as wide as `radius` says for every height above its apex, Å.
+    fn carved(radius: impl Fn(f64) -> f64) -> Self {
         // The lattice origin bonds straight up to the site that becomes the apex.
         let apex_site = dvec3(0.0, 0.0, CC_BOND);
         let mut structure = Carve::new(2.0 * HEIGHT, |p| {
             let q = p - apex_site;
-            q.z > -0.1 && q.z < HEIGHT && q.truncate().length() < CONE.0 + CONE.1 * q.z
+            q.z > -0.1 && q.z < HEIGHT && q.truncate().length() < radius(q.z)
         })
         .passivated(Role::Tool);
         structure.translate(-apex_site);

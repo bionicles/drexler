@@ -1,6 +1,7 @@
 // Films the tour, with its voice and captions: `bun film.ts [size=1280x720] [from=0] [to=305] [dark=0] [share=1]
-// [fit=29] [out=../out/tour.mp4]`, or free play with `workshop=2`. `fit` squeezes the film into so many megabytes.
-// Needs `ffmpeg`. Whatever the `film` tool does not know, it ignores.
+// [copies=signal,chat] [out=../out/tour.mp4]`, or free play with `workshop=2`. The film itself is large. `copies` are
+// smaller ones, see `COPIES`; `again=1` makes them from a film that is there already. Needs `ffmpeg`, or another one that
+// the variable FFMPEG names, for example if yours cannot write AV1. Whatever the `film` tool does not know, it ignores.
 
 import { $ } from "bun";
 import timeline from "../narration/timeline.json";
@@ -73,11 +74,13 @@ async function colourKeys(time: (t: number) => string): Promise<string[]> {
   );
 }
 
+/** Colours of what is written over the picture: letters, letters that wait, and what surrounds them. */
+const [ink, pale, paper] = args.get("dark") === "1" ? ["ECE5D9", "8C8A88", "1D2024"] : ["2B2F36", "9A978F", "F1EADC"];
+
 /** Captions in the Advanced SubStation format. Words are pale until they are spoken. */
 async function subtitles(): Promise<string> {
   const letter = Math.round(tall ? width * 0.052 : height * 0.04);
   const small = tall ? width * 0.019 : height * 0.0222;
-  const [ink, pale, paper] = args.get("dark") === "1" ? ["ECE5D9", "8C8A88", "1D2024"] : ["2B2F36", "9A978F", "F1EADC"];
   // Colours are written blue first.
   const colour = (rgb: string) => `&H00${rgb.slice(4)}${rgb.slice(2, 4)}${rgb.slice(0, 2)}`;
   const time = (t: number) => new Date(Math.max(0, t) * 1000).toISOString().slice(12, 22);
@@ -122,28 +125,50 @@ const passed = [...args].filter(([key]) => key !== "out").map(([key, value]) => 
 // The clock in the corner makes it easy to say which moment one means.
 const clock =
   `drawtext=font=DejaVu Sans Mono:text='%{pts\\:gmtime\\:${Math.round(from)}\\:%M\\\\\\:%S}'` +
-  ":x=h*0.02:y=h*0.02:fontsize=h*0.022:fontcolor=0x7A7F88";
+  `:x=h*0.02:y=h*0.02:fontsize=h*0.028:fontcolor=0x${ink}:borderw=${Math.ceil(height * 0.0035)}:bordercolor=0x${paper}`;
 const picture = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-r", `${fps}`, "-i", "-"];
 // Free play has nothing to say.
 const silent = args.has("workshop");
 const voice = silent ? [] : ["-ss", `${from}`, "-t", `${to - from}`, "-i", `${import.meta.dir}/public/narration.mp3`];
 // Without these, players guess how colours are stored, and guess wrong.
 const hd = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"];
-const video = ["-c:v", "libx264", "-crf", args.get("crf") ?? "22", "-pix_fmt", "yuv420p", "-threads", "4", ...hd];
-const sound = ["-c:a", "aac", "-b:a", "128k"];
-await $`${root}/target/release/film ${passed} below=${below} 2> /dev/null | ffmpeg -v error -y ${picture} ${voice} -vf ${`scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,${silent ? "" : `ass=${captions},`}${clock}`} ${video} ${sound} -movflags +faststart -shortest ${out}`.cwd(root);
-
-const fit = Number(args.get("fit") ?? Infinity);
-if (Bun.file(out).size > fit * 1e6) {
-  // In two passes, so that still moments leave room for busy ones.
-  const master = out.replace(/\.mp4$/, "-master.mp4");
-  await $`mv ${out} ${master}`;
-  const voices = silent ? 0 : 64;
-  const rate = Math.floor((fit * 0.97 * 8000) / (to - from) - voices);
-  const again = ["-v", "error", "-y", "-i", master, "-c:v", "libx264", "-preset", "slow", "-tune", "animation"];
-  const small = [...again, "-b:v", `${rate}k`, "-pix_fmt", "yuv420p", "-threads", "4", "-passlogfile", `${out}.log`, ...hd];
-  await $`nice -n 19 ffmpeg ${small} -pass 1 -an -f null /dev/null`;
-  await $`nice -n 19 ffmpeg ${small} -pass 2 -c:a aac -b:a ${voices || 64}k -movflags +faststart ${out}`;
-  await $`rm -f ${out}.log-0.log ${out}.log-0.log.mbtree`;
+const video = ["-c:v", "libx264", "-crf", args.get("crf") ?? "16", "-pix_fmt", "yuv420p", "-threads", "6", ...hd];
+const sound = ["-c:a", "aac", "-b:a", "160k"];
+const ffmpeg = process.env.FFMPEG ?? "ffmpeg";
+if (args.get("again") !== "1") {
+  const filters = `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,${silent ? "" : `ass=${captions},`}${clock}`;
+  await $`${root}/target/release/film ${passed} below=${below} 2> /dev/null | ffmpeg -v error -y ${picture} ${voice} -vf ${filters} ${video} ${sound} -movflags +faststart -shortest ${out}`.cwd(
+    root,
+  );
 }
-console.log(`wrote ${out}, ${(Bun.file(out).size / 1e6).toFixed(1)} MB`);
+const megabytes = (file: string) => Bun.file(file).size / 1e6;
+if (!megabytes(out)) throw new Error(`${out} is empty`);
+console.log(`wrote ${out}, ${megabytes(out).toFixed(1)} MB`);
+
+type Copy = { fits: number; codec: string[]; high: number };
+/** Copies for places that take no large files: how many megabytes each may have, how it is coded, and lines of picture. */
+const COPIES: Record<string, Copy> = {
+  // Signal takes 100 MB. H.264 plays on every device. At this size, fewer lines look better than more: 720 score 68 of 100
+  // (VMAF) in the oven, and 1080 score 56.
+  signal: { fits: 99.99, codec: ["libx264", "-preset", "veryslow", "-tune", "animation"], high: 720 },
+  // AV1 needs about half as many bits for the same picture.
+  chat: { fits: 31, codec: ["libsvtav1", "-preset", "4"], high: 900 },
+};
+
+for (const name of args.get("copies")?.split(",") ?? []) {
+  const { fits, codec, high } = COPIES[name]!;
+  const copy = out.replace(/\.mp4$/, `-${name}.mp4`);
+  const voices = silent ? 0 : 96;
+  const lines = Math.min(high, height);
+  // In two passes, so that still moments leave room for busy ones. They do not hit the size exactly.
+  for (let share = 0.985; share > 0.9; share -= 0.02) {
+    const rate = Math.floor((fits * share * 8000) / (to - from) - voices);
+    const small = ["-i", out, "-vf", `scale=-2:${lines}:flags=lanczos`, "-c:v", ...codec, "-b:v", `${rate}k`, "-g", "300"];
+    const both = ["-v", "error", "-y", ...small, "-pix_fmt", "yuv420p", "-passlogfile", `${copy}.log`, ...hd];
+    await $`nice -n 19 ${ffmpeg} ${both} -pass 1 -an -f null /dev/null`;
+    await $`nice -n 19 ${ffmpeg} ${both} -pass 2 -c:a aac -b:a ${voices || 96}k -movflags +faststart ${copy}`;
+    if (megabytes(copy) <= fits) break;
+  }
+  await $`rm -f ${copy}.log-0.log ${copy}.log-0.log.mbtree`;
+  console.log(`wrote ${copy}, ${megabytes(copy).toFixed(1)} MB`);
+}

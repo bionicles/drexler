@@ -40,6 +40,8 @@ pub const GRIPPER: Vec3 = Vec3::new(0.030, 0.0, 0.014);
 pub const PUSHER: Vec3 = Vec3::new(0.012, 0.027, 0.115);
 /// The rod of a press: half its thickness, half its height, and how far it reaches to the front from the middle.
 pub const ROD: Vec3 = Vec3::new(0.0058, 0.013, 0.262);
+/// Half the size of what carries a rod at either end. Those of the next rows come as close as the flattest parts are high.
+pub const CARRIAGE: Vec3 = Vec3::new(0.016, 0.022, 0.011);
 /// Half the size of the pads that hold the bars on a line.
 pub const PAD: Vec3 = Vec3::new(0.0052, 0.018, 0.036);
 
@@ -193,7 +195,10 @@ pub fn press() -> [Vec<Solid>; 2] {
     let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
     let back = -HALF.z + WALL;
     let rod = slab(v(-ROD.x, -ROD.y, back), ROD).painted(Paint::Ivory);
-    let carriage = |from: f32| slab(v(-0.016, -0.034, from), v(0.016, 0.034, from + 0.022)).painted(Paint::Slate);
+    let carriage = |from: f32| {
+        let low = v(-CARRIAGE.x, -CARRIAGE.y, from);
+        slab(low, low + 2.0 * CARRIAGE).painted(Paint::Slate)
+    };
     let pad = slab(-PAD, PAD).painted(Paint::Mustard);
     [vec![rod, carriage(back - 0.002), carriage(ROD.z)], vec![pad]]
 }
@@ -342,7 +347,7 @@ fn pin(radius: f32, half_width: f32) -> Shape {
     Shape::rod(Vec3::Z, radius, half_width, 0.002)
 }
 
-/// Half the height and half the width of the way out, and the radius of its corners. It stands on the table. The sleeve
+/// Half the height and half the width of the way out, and the radius of its upper corners. It stands on the table. The sleeve
 /// is just as wide, so that nothing but the sleeve can be seen through the open door.
 pub const PORT: [f32; 3] = [0.125, 0.165, 0.05];
 /// Height of its middle.
@@ -351,13 +356,16 @@ pub const PORT_AT: f32 = TABLE + PORT[0];
 /// that the sleeve is sealed to.
 pub const END_WALL: [f32; 3] = [0.504, 0.512, 0.519];
 
-/// A bar along x with rounded corners, `less` smaller on every side than the way out.
+/// A bar along x, as wide as the way out or `less`, and round at its upper corners. If it is narrower, it goes on below, so
+/// that what is cut out with it has no sill: a car could not roll over one.
 fn passage(less: f32) -> Shape {
     let [half_y, half_z, r] = PORT.map(|size| size - less);
-    let bounds = Aabb::centered(Vec3::ZERO, v(1.1, half_y + 0.01, half_z + 0.01));
+    let floor = -PORT[0] + if less > 0.0 { -0.01 } else { less };
+    let bounds = Aabb::centered(Vec3::ZERO, v(1.1, PORT[0] + 0.02, half_z + 0.01));
     Shape::new(bounds, move |p| {
-        let q = glam::Vec2::new(p.y.abs() - half_y + r, p.z.abs() - half_z + r);
-        q.max(glam::Vec2::ZERO).length() + q.max_element().min(0.0) - r
+        let q = glam::Vec2::new(p.y.max(0.0) - half_y + r, p.z.abs() - half_z + r);
+        let side = q.max(glam::Vec2::ZERO).length() + q.max_element().min(0.0) - r;
+        side.max(floor - p.y)
     })
 }
 

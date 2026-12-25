@@ -73,7 +73,11 @@ defects *args:
 rigid *args:
     cargo run -q --release -p apm-tools --bin rigid -- {{args}}
 
-# Film the tour with voice and captions, e.g. `just film fit=29`. Needs ffmpeg.
+# Play the tour and look for things that run into each other. Takes minutes, e.g. `just clash from=440 to=460`.
+clash *args:
+    cargo run -q --release -p apm-tools --bin clash -- {{args}}
+
+# Film the tour with voice and captions, e.g. `just film copies=signal`. Needs ffmpeg.
 film *args:
     cd web && bun film.ts {{args}}
 

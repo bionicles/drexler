@@ -126,9 +126,6 @@ impl<'w> Painter<'w> {
                 let look = |solid: Instance| solid.paint(paint).surface(layers + missing, is_bare);
                 self.solid_like(mill, slab, number, pose * solid, look);
             }
-            if self.heat > 0.0 {
-                self.warmth(mill, &on_belt);
-            }
             self.on_belt.push(on_belt);
             // On the table, a pusher takes over from the belt. It lets go before it gets to the ledge.
             let rear = x - HALF.x;
@@ -179,38 +176,6 @@ impl<'w> Painter<'w> {
             }
         }
         self.on_belt = blocks;
-    }
-
-    /// The heat of the bonds that were just made: at its strongest under a drum that lays carbon, and spreading from there.
-    fn warmth(&mut self, mill: &Mill, block: &OnBelt) {
-        const STRIPE: f32 = 1.3;
-        let section = ((LAST - block.x - HALF.x) / SECTION).floor().max(0.0) as usize;
-        let steps = &self.kits.layer.pass(section).steps;
-        let first = FIRST - SECTION * section as f32;
-        let near = |x: f32| ((x - first) / GAP).max(0.0) as usize;
-        for step in near(block.x - HALF.x - 9.0 * STRIPE)..=near(block.x + HALF.x) {
-            if steps.get(step).is_none_or(|step| step.deed != Deed::Lay) {
-                continue;
-            }
-            let at = first + GAP * step as f32 - block.x;
-            for n in 0..9 {
-                let from = at - 0.4 + n as f32 * STRIPE;
-                let (low, high) = (from.max(-HALF.x), (from + STRIPE).min(HALF.x));
-                if low >= high {
-                    continue;
-                }
-                let hot = self.heat * (-(n as f32) * STRIPE / 4.5).exp();
-                let deep = 0.35 + 0.5 * n as f32 * STRIPE;
-                let top = SURFACE + SUNK;
-                let skin = span(
-                    Vec3::new(block.x + low, top - deep, -HALF.y),
-                    Vec3::new(block.x + high, top + 0.005, HALF.y + 0.02),
-                );
-                self.solid_like(mill, self.kits.mill.slab, block.number, skin, |skin| {
-                    skin.paint(block.paint).heat(hot)
-                });
-            }
-        }
     }
 
     /// The belt that carries them: plates on a rail, which go round behind the blocks and back to the beginning.

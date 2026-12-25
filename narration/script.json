@@ -41,7 +41,7 @@
       { "id": "drums", "text": "Before them, the last layer is laid. It opens up: first there are gaps, and then only rows of atoms. Fifty-four drums share the work. Each does one thing, in one place on every tile of the block.", "pause": 1.4 },
       { "id": "bare", "text": "At the first of them, the layer has not begun. Here the block is bare: ridges of carbon, and an open bond on every atom.", "pause": 1.4 },
       { "id": "place", "text": "Every tool brings two carbon atoms, loosely held by two atoms of germanium. The diamond holds them more firmly. So when the tool goes up again, they stay.", "pause": 1.6 },
-      { "id": "order", "text": "We simulated the whole layer, pair by pair, and it ends in perfect diamond. The hard part is the tool. In our trials with quantum mechanics, it let go every time it went straight up. But beside a finished row, only one pair in four lay down in its groove. Two leaned on their neighbour, and one went astray. By our sums, a warmer mill would tip the leaning ones over. That is what we'll test next.", "pause": 1.0 },
+      { "id": "order", "text": "We simulated the whole layer, pair by pair, and it ends in perfect diamond. The hard part is the tool. In our trials with quantum mechanics, it let go every time it went straight up. But beside a finished row, only one pair in four lay down in its groove. Two leaned on their neighbour, and one went astray. Warming the mill did not help. So next we'll test another order, in which a new pair has no neighbour to lean on.", "pause": 1.0 },
       { "id": "rate", "text": "Drexler reckons that one tool could do this ten million times a second. Nobody has come close. But there are so many here that for one car a day, two hundred times would be plenty.", "pause": 0.7 },
       { "id": "alone", "text": "Even at full speed, one tool alone would need trillions of years to build a car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.0 }
     ] },
@@ -52,7 +52,7 @@
     ] },
     { "id": "heat", "title": "Getting the heat out", "lines": [
       { "id": "spent", "text": "Every new bond lets go of energy, and it ends up as heat. Drexler reckons with thirty million joules for each kilogram, much like burning coal. The reactions published so far would give off three times that.", "pause": 0.9 },
-      { "id": "water", "text": "So behind the mills runs a film of water, thinner than a hair. At one car a day, it leaves nine degrees warmer. With those reactions, nearly thirty.", "pause": 0.9 },
+      { "id": "water", "text": "The heat spreads through the whole mill in about a hundredth of a second. At the far end, it meets a film of water, thinner than a hair. At one car a day, that leaves nine degrees warmer. With those reactions, nearly thirty.", "pause": 0.9 },
       { "id": "pace", "text": "But make the same blocks in thirty seconds, and they give off more than a gigawatt. That is a nuclear power station. So blocks are made ahead of time, and a whole car's worth is kept in stock.", "pause": 0.9 },
       { "id": "rise", "text": "And out we go again, past the presses, the stockroom and the arms, to the car.", "pause": 3.0 },
       { "id": "once", "text": "Hardly any energy goes into moving blocks. And the bonds are inside them, so when you take the car apart, you keep what you paid for.", "pause": 3.2 }

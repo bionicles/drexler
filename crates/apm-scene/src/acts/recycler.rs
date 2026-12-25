@@ -155,9 +155,19 @@ impl Recycler {
     fn run(&self, duration: f32, told: impl Fn(f32) -> Option<f64>) -> Clock {
         let rate = |t: f32| {
             let start = f64::from(ramp(self.from, self.from + 1.0, t));
-            start * self.slowdown(t) * self.hurry.map_or(1.0, |hurry| hurry.at(t)) / self.period
+            start * self.slowdown(t) * self.hurry.map_or(1.0, |hurry| hurry.at(t)) * self.haste(t) / self.period
         };
         Clock::run(0.0, duration, rate, told)
+    }
+
+    /// How much faster time passes on the way to the oven. Few blocks get there, and there would be nothing to see.
+    fn haste(&self, t: f32) -> f64 {
+        /// Bays in front of the wall, between the end of the shelves and where it has sped up.
+        const SPEEDING_UP: [f32; 2] = [7.0, 4.0];
+        let in_front = |look: Look| (look.center().x - oven::PORT.x - oven::THICK) as f32;
+        let there = self.look(t).map_or(0.0, |look| ramp(SPEEDING_UP[0], SPEEDING_UP[1], in_front(look)));
+        let there = there * (1.0 - ramp(self.apart[1] - 1.0, self.apart[1], t));
+        1.0 + (check::FAILS - 1) as f64 * f64::from(there)
     }
 
     /// Real seconds that pass for each second of watching.

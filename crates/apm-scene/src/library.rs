@@ -270,13 +270,22 @@ pub(crate) fn pair_tool() -> Vec<ToolAtom> {
     ridge_tool().into_iter().map(atom).collect()
 }
 
+/// Both kinds of tools as they come from the rollers, with their names.
+#[cfg(test)]
+pub(crate) fn tools_of_drums() -> [(&'static str, Vec<Atom>); 2] {
+    let pair = pair_tool().iter().filter(|atom| atom.part != ToolPart::Cut).map(ToolAtom::drawn).collect();
+    [("the tool for pairs", pair), ("the tool for hydrogen", hydrogen_tool(true))]
+}
+
 /// The tool that gives hydrogen: a cone of diamond with a germanium atom at its end. That holds hydrogen less firmly than
 /// carbon does.
 fn hydrogen_tool(is_loaded: bool) -> Vec<Atom> {
     /// How far germanium stands out further than the carbon whose place it takes, and hydrogen from it, Å.
     const OUT: f64 = 0.79;
     const BOND: f64 = 1.53;
-    let tool = Tool::new();
+    /// Å.
+    const MOST: f64 = 3.3;
+    let tool = Tool::slender(MOST);
     let end = tool.structure.atoms[tool.apex].position - DVec3::Z * OUT;
     let hydrogen = end - DVec3::Z * BOND;
     let seen = |at: DVec3| upright((at - hydrogen).as_vec3().to_array());

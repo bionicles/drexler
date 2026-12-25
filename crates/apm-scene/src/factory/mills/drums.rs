@@ -210,16 +210,12 @@ impl Painter<'_> {
         }
     }
 
-    /// What holds a tool that does not point straight away from the axis: a short rod from its socket.
+    /// What holds a tool: a stem that bends as the tool swings. We draw it straight.
     fn stem(&mut self, mill: &Mill, angle: f32, shift: Affine3A, number: u32) {
-        let from = SOCKET[0] * Vec3::new(angle.sin(), -angle.cos(), 0.0);
-        let to = tool_at(angle).transform_point3(Vec3::Y * SOCKET[1]);
-        let reach = (to - from).length();
-        if reach < 0.12 {
-            return;
-        }
-        let along = Quat::from_rotation_arc(Vec3::Y, (to - from) / reach);
-        let size = Vec3::new(0.42, reach + 0.3, 0.42);
+        let from = STEM[0] * Vec3::new(angle.sin(), -angle.cos(), 0.0);
+        let to = tool_at(angle).transform_point3(Vec3::Y * STEM[1]);
+        let along = Quat::from_rotation_arc(Vec3::Y, (to - from).normalize());
+        let size = Vec3::new(0.30, (to - from).length(), 0.30);
         let rod = Affine3A::from_scale_rotation_translation(size, along, 0.5 * (from + to));
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, shift * rod);
     }
@@ -336,5 +332,48 @@ mod tests {
             }
         }
         assert!(filmed.len() > 5, "{filmed:?}");
+    }
+
+    /// Atoms with how large they are drawn.
+    fn sized(atoms: impl IntoIterator<Item = Atom>) -> Vec<(Vec3, f32)> {
+        let size = |atom: &Atom| match atom.look[0] {
+            paint if paint == Paint::Hydrogen as u8 => 0.10,
+            paint if paint == Paint::Germanium as u8 => 0.18,
+            _ => 0.145,
+        };
+        atoms.into_iter().map(|atom| (atom.position.into(), size(&atom))).collect()
+    }
+
+    /// Room between two groups of atoms, nm. Negative if they are inside each other.
+    fn between(some: &[(Vec3, f32)], others: &[(Vec3, f32)]) -> f32 {
+        const FAR: f32 = 0.5;
+        let near = |a: Vec3, b: Vec3| (a - b).abs().max_element() < FAR;
+        some.iter()
+            .flat_map(|a| others.iter().filter(|b| near(a.0, b.0)).map(|b| a.0.distance(b.0) - a.1 - b.1))
+            .fold(FAR, f32::min)
+    }
+
+    #[test]
+    fn tools_run_into_neither_their_drum_nor_each_other() {
+        let z = apm_geom::mill::rows().nth(3).expect("there are six");
+        let drum = apm_geom::mill::drum();
+        let drum = drum.iter().flat_map(|(shape, paint)| apm_geom::crystal::carve(shape, *paint));
+        let drum = sized(drum.filter(|atom| (atom.position[2] - z).abs() < 1.2));
+        for (name, tool) in crate::library::tools_of_drums() {
+            let tool = sized(tool);
+            let put = |angle: f32, back: f32| -> Vec<(Vec3, f32)> {
+                let pose = turned(back, Vec3::ZERO) * tool_at(angle);
+                tool.iter().map(|(at, size)| (pose.transform_point3(*at) + Vec3::Z * z, *size)).collect()
+            };
+            for step in -60..60 {
+                let angle = step as f32 * PI / 60.0;
+                // Seen from the drum, on which the first tool points along x.
+                let free = between(&put(angle, 0.5 * PI - angle), &drum);
+                assert!(free > 0.0, "{name}: {free} nm from the drum at {angle}");
+                let next = (angle + STEP + PI).rem_euclid(TAU) - PI;
+                let free = between(&put(angle, 0.0), &put(next, 0.0));
+                assert!(free > 0.0, "{name}: {free} nm from the next one at {angle}");
+            }
+        }
     }
 }

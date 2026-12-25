@@ -10,12 +10,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use apm_scene::{
     Frame, Instance,
-    frame::MeshId,
-    library::{Kits, Library},
     shot::{Orbit, Viewport},
     story::Director,
 };
-use apm_tools::{Args, load_library};
+use apm_tools::{Args, load_library, names::names};
 use glam::Vec3;
 
 /// By how much something may change in all.
@@ -124,47 +122,6 @@ fn main() {
     }
     let count: usize = found.values().map(Vec::len).sum();
     println!("{count} changes of size in {} moments", steps + 1);
-}
-
-/// What each mesh is.
-fn names(library: &Library) -> Vec<String> {
-    let mut names: Vec<_> = (0..library.assets.meshes.len()).map(|mesh| format!("mesh {mesh}")).collect();
-    let mut name = |mesh: MeshId, what: &str| names[mesh.0 as usize] = format!("{what} ({})", mesh.0);
-    let Kits { fixtures: f, arms, sticks, cubes, products, .. } = &library.kits;
-    let single = [
-        (f.frame, "frame"),
-        (f.shutter, "shutter"),
-        (f.table, "table"),
-        (f.ledge, "ledge"),
-        (f.door, "door"),
-        (f.dock, "dock"),
-        (f.pusher, "pusher"),
-        (f.mosaic[0], "mosaic"),
-        (f.mosaic[1], "mosaic"),
-        (f.shell[0], "shell"),
-        (f.shell[1], "shell"),
-        (f.press[0], "press"),
-        (f.press[1], "pad"),
-        (f.sleeve[0], "hoop"),
-        (f.sleeve[1], "cloth"),
-        (sticks[0], "stick"),
-        (sticks[1], "stick"),
-    ];
-    single.into_iter().for_each(|(mesh, what)| name(mesh, what));
-    for arm in arms {
-        [arm.foot, arm.turret, arm.upper, arm.fore, arm.hand].into_iter().for_each(|mesh| name(mesh, "arm"));
-    }
-    for cubes in cubes {
-        name(cubes.full, "cube");
-        name(cubes.cut, "cut cube");
-    }
-    for product in products {
-        for block in product.blocks.iter().flatten() {
-            name(block.mesh, &format!("block of the {}", product.id));
-            block.parts.iter().flatten().for_each(|part| name(part.mesh, "piece of a block"));
-        }
-    }
-    names
 }
 
 /// Everything worth a look, unless two things share a name.

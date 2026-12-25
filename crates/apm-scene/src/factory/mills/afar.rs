@@ -49,22 +49,23 @@ impl Painter<'_> {
         }
         let haze = MIST + (1.0 - MIST) * gone;
         let mesh = self.kits.mill.slab;
-        let mut long = |[from, to]: [f32; 2], [bottom, top]: [f32; 2], [back, front]: [f32; 2], paint, heat| {
+        let warmth = self.warmth();
+        let mut long = |[from, to]: [f32; 2], [bottom, top]: [f32; 2], [back, front]: [f32; 2], paint| {
             let (from, to) = (from.max(low), to.min(high));
             if from < to && bottom < top {
                 let size = BAY.recip();
                 let shape = span(Vec3::new(from, bottom, back) * size, Vec3::new(to, top, front) * size);
-                let solid = row.bay.instance(slot::AFAR, shape).paint(paint).haze(haze).heat(heat);
+                let solid = row.bay.instance(slot::AFAR, shape).paint(paint).haze(haze).heat(warmth);
                 self.out.draw(mesh, solid);
             }
         };
         let all = [BEGINNING, high];
         let (tall, deep) = (0.5 * HEIGHT * BAY, 0.5 * DEPTH * BAY);
         // The wall behind, the floor, the belt's rail, the drums, and the duct above them.
-        long(all, [-tall, tall], [-deep, 0.6 - deep], Paint::Ivory, 0.0);
-        long(all, [-tall, FLOOR - 1.4], [-deep, deep], Paint::Ivory, 0.0);
-        long(all, [DRUMS - 0.6 * DRUM, DRUMS + 0.6 * DRUM], [-6.0, 6.0], Paint::Mustard, 0.0);
-        long(all, [ROLLERS - 0.6, ROLLERS + 0.2], [-deep, deep - 1.0], Paint::Ivory, 0.0);
+        long(all, [-tall, tall], [-deep, 0.6 - deep], Paint::Ivory);
+        long(all, [-tall, FLOOR - 1.4], [-deep, deep], Paint::Ivory);
+        long(all, [DRUMS - 0.6 * DRUM, DRUMS + 0.6 * DRUM], [-6.0, 6.0], Paint::Mustard);
+        long(all, [ROLLERS - 0.6, ROLLERS + 0.2], [-deep, deep - 1.0], Paint::Ivory);
         // The blocks: a layer thinner in every section. Several share a shape while that is less than a pixel.
         let several = (BAY / (LAYER * size)).ceil() as usize;
         let end = |section: usize| if section == 0 { high } else { LAST - SECTION * section as f32 };
@@ -77,7 +78,7 @@ impl Painter<'_> {
             // Nothing is added where hydrogen is given.
             let layers = (sections - (section + next).div_ceil(2)).min(make.layers);
             let ends = [LAST - SECTION * next as f32, end(section)];
-            long(ends, [WORK - layers as f32 * LAYER, WORK], [-across, across], make.paint, 0.5 * self.heat);
+            long(ends, [WORK - layers as f32 * LAYER, WORK], [-across, across], make.paint);
         }
     }
 }

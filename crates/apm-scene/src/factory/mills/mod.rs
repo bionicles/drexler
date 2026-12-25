@@ -17,7 +17,7 @@ use apm_core::{line, schedule::EXIT_AT};
 use apm_geom::{
     Paint,
     machines::{DEPTH, HEIGHT, TABLE},
-    mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
+    mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, STEPS, TIPS, TIPS_PER_BLOCK, TOOL, tool_at},
 };
 use glam::{Affine3A, Quat, Vec2, Vec3, Vec3A, Vec4};
 
@@ -82,11 +82,8 @@ const STEP: f32 = TAU / TIPS as f32;
 /// upstream side.
 const GIVEN: f32 = 266.5 / 360.0 * TIPS as f32;
 
-/// Tools hang upright while they are at work, between the inner two of these angles, and point away from the axis
-/// beyond the outer two.
-const SWIVEL: [f32; 4] = [-1.25, -0.68, 0.80, 1.35];
-/// How far from the axis a drum holds a tool, and how far from its end a tool is held.
-const SOCKET: [f32; 2] = [DRUM - TOOL + 0.10, TOOL - 0.10];
+/// The stem of a tool: how far from the axis it stands on the drum, and how far from the tool's end it holds that.
+const STEM: [f32; 2] = [DRUM - TOOL - 0.45, TOOL - 0.12];
 
 /// Root-mean-square thermal displacement per axis, nm. Bonded atoms in diamond move about 0.004 at 300 K. In acetylene,
 /// the distance between carbon and hydrogen varies by about 0.0075, and this makes it do so: atoms of a molecule tremble
@@ -203,15 +200,6 @@ fn shift_in(section: usize) -> Vec2 {
 /// block.
 pub fn met(beats: f64, x: f32) -> f64 {
     beats + (line::center(0.0) * f64::from(BAY) - f64::from(x)) / f64::from(PITCH)
-}
-
-/// Where the outer end of a tool is, seen from the axis of its drum, and how it is turned, when the drum has turned by
-/// `angle` since the tool was at the bottom. While it is at work, it keeps pace with the block and hangs upright.
-fn tool_at(angle: f32) -> Affine3A {
-    let [a, b, c, d] = SWIVEL;
-    let loose = 1.0 - ramp(a, b, angle) * (1.0 - ramp(c, d, angle));
-    let along = angle + (angle.sin() - angle) * loose;
-    turned(angle * loose, DRUM * Vec3::new(along, -angle.cos(), 0.0))
 }
 
 /// A repeatable random number in 0–1.
@@ -420,10 +408,19 @@ impl<'w> Painter<'w> {
         (ray.x * z / ray.z.min(-1e-3) - bay.at.x) / bay.axes().x * BAY - mill.origin
     }
 
+    /// How red a mill is with the heat of new bonds: the same everywhere. In diamond, heat gets from one drum to the next in
+    /// less than a billionth of a second, and blocks take milliseconds. All of it flows to the far end of the mill, which is
+    /// only a degree or two cooler ([`apm_core::heat::Jacket::inside`]).
+    fn warmth(&self) -> f32 {
+        const RED: f32 = 0.35;
+        RED * self.heat
+    }
+
     /// The rooms that a mill stands in.
     fn halls(&mut self, row: &Row, make: Option<Make>) {
         self.shutter(row);
         let fixtures = &self.kits.fixtures;
+        let warmth = self.warmth();
         let [low, high] = self.in_view(row);
         let first = ((-0.5 * BAY - high).max(0.0) / BAY) as i32;
         let last = ((BAY - low) / BAY) as i32 + 1;
@@ -435,8 +432,8 @@ impl<'w> Painter<'w> {
                 None => return true,
             };
             let bay = Place { number: row.bay.number.wrapping_add(977 * depth as u32), ..row.bay(depth as f32) };
-            self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }));
-            self.out.draw(fixtures.room, bay.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze));
+            self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }).heat(warmth));
+            self.out.draw(fixtures.room, bay.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze).heat(warmth));
             false
         });
         // What comes next: rooms that are lost in haze, or what is behind the inlet for the gas.
@@ -470,7 +467,8 @@ impl<'w> Painter<'w> {
     ) {
         if let Some(haze) = self.misty(mill.row, mill.origin + pose.translation.x) {
             let number = mill.number.wrapping_mul(8191).wrapping_add(number);
-            self.out.draw(mesh, look(Instance::new(mill.put(pose)).tag(number)).haze(haze));
+            let solid = Instance::new(mill.put(pose)).tag(number).heat(self.warmth());
+            self.out.draw(mesh, look(solid).haze(haze));
         }
     }
 
@@ -510,6 +508,8 @@ impl<'w> Painter<'w> {
         let radius = self.kits.reach[atoms.0 as usize] * mill.row.bay.scale / BAY;
         let first = mill.number.wrapping_mul(8191).wrapping_add(1009 * atoms.0);
         let place = mill.put(Affine3A::IDENTITY);
+        // Gas has hardly anything to be warm with.
+        let warmth = if jiggle == LOOSE { 0.0 } else { self.warmth() };
         let mut gathered = std::mem::take(&mut self.atoms);
         let copies = poses.into_iter().filter_map(|(number, local)| {
             let pose = place * local;
@@ -517,7 +517,7 @@ impl<'w> Painter<'w> {
                 return None;
             }
             let haze = self.misty(mill.row, mill.origin + local.translation.x)?;
-            Some(look(Instance::of_atoms(pose, jiggle, first.wrapping_add(number))).haze(haze))
+            Some(look(Instance::of_atoms(pose, jiggle, first.wrapping_add(number)).heat(warmth)).haze(haze))
         });
         gathered.add(&self.eye, atoms, copies);
         self.atoms = gathered;

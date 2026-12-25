@@ -88,7 +88,9 @@ const WORKS_AT: f32 = STOCK_BAYS as f32;
 pub const WORKS_STAGES: i32 = 3;
 /// How many blocks the works are ahead of the hatch: as many as stand in the row. Blocks leave the works at a steady
 /// speed, and join the row at its end just as it moves up.
-const QUEUED: f64 = 50.14;
+const QUEUED: f64 = 49.69;
+/// When the row moves up. Until then, the arms have fetched the block that was handed on before.
+const MOVES_UP: [f32; 2] = [0.75, 1.0];
 /// Blocks in reserve next to a row. They leave room at the end where the works put new blocks down.
 const RESERVES: usize = 6;
 /// How many bays to the left of the eye the stockroom begins to fade into haze, and how many away it is lost.
@@ -822,15 +824,26 @@ impl Row {
     }
 }
 
-/// How far behind the first block of a row its pusher stays towards the end, in the same units, and how far it is up. It
-/// sinks into the table, so it must not follow the block out over the ledge.
-fn let_go(phase: f32) -> (f32, f32) {
-    (0.12 * ramp(0.86, 0.94, phase), 1.0 - ramp(0.94, 1.0, phase))
+/// Where the pusher behind the first block of a row is, when the block's `rear` is there, and how far it is up. It sinks
+/// into the table at the edge of that, before the next block gets there.
+fn let_go(rear: f32) -> (f32, f32) {
+    const EDGE: f32 = 0.5 - PUSHER.x - 0.001;
+    (rear.min(EDGE), 1.0 - ramp(EDGE, EDGE + 0.012, rear))
 }
 
 /// Where the middle of the `turn`th block in a row is, in units of a bay from the middle of the first.
 fn in_row(turn: f32, phase: f32) -> f32 {
-    EXIT_AT as f32 - (turn + 1.0 - ramp(0.6, 1.0, phase)) * QUEUE
+    EXIT_AT as f32 - (turn + 1.0 - ramp(MOVES_UP[0], MOVES_UP[1], phase)) * QUEUE
+}
+
+/// How far from the middle a block in a row is. The works put it down in the middle, and it keeps to the back while it passes
+/// the reserves. In the recycler, it stays at the back to the end, but if it has failed the check, it is pushed over to the
+/// front.
+fn lane(x: f32, is_recycler: bool, failed: f32) -> f32 {
+    let half = 0.5 * PRODUCT_FILL as f32;
+    let from_works = x + WORKS_AT - EXIT_AT as f32;
+    let left = if is_recycler { 1.0 } else { ramp(0.0, 0.5, from_works) };
+    LANE * (2.0 * failed - left * (1.0 - ramp(half - 0.5, 0.5 - half, x)))
 }
 
 /// How much longer blocks in a row seem when they rush past: they run together.
@@ -1525,16 +1538,15 @@ impl<'w> Painter<'w> {
             if haze >= 1.0 {
                 continue;
             }
-            // The works put it down in the middle. It keeps to the back while it passes the reserves. In the recycler, blocks
-            // that have failed the check are pushed over to the front.
-            let half = 0.5 * PRODUCT_FILL as f32;
             let from_works = x + WORKS_AT - EXIT_AT as f32;
             // Its pieces have just been pressed together there.
             let fresh = if bay.mirrored { 0.0 } else { 1.0 - ramp(0.0, 1.5, from_works) };
-            let aside = ramp(0.0, 0.5, from_works) * (1.0 - ramp(half - 0.5, 0.5 - half, x));
             let failed =
                 if bay.mirrored { check::pushed(check::is_worn(self.worn, number), turn, phase) } else { 0.0 };
-            let lane = LANE * (2.0 * failed - aside);
+            if failed == 1.0 && !check::is_underway(turn) {
+                continue; // It has joined the queue.
+            }
+            let lane = lane(x, bay.mirrored, failed);
             let count = number.rem_euclid(RATIO.pow(3) as i64) as u32;
             let bay = Place { number: bay.number.wrapping_add(10 * (1 + count / 4)), ..bay };
             let put = |painter: &mut Self, slot: u32, lane: f32| {
@@ -1546,18 +1558,26 @@ impl<'w> Painter<'w> {
                 whole.draw(painter.out, row.bay.instance(slot, pose).seams(seams).haze(haze));
             };
             put(self, slot::PARTS + count, lane);
-            // Those that have failed close up in front of the oven, and wait there for their turn.
-            let waiting = bay.mirrored && x < -0.5 * WORKS_AT && failed < 1.0;
-            if waiting {
-                put(self, slot::ARMS + count % 28, LANE);
-            }
             // Behind each goes a pusher. When its block is as good as handed on, it lets go, and is above the table still.
-            let (back, up) = if turn == 0 { let_go(phase) } else { (0.0, 1.0) };
-            let rear = home(&whole) - Vec3::X * (whole.half.x + back) + Vec3::new(x - STAND, 0.0, lane.min(0.0));
+            let rear = home(&whole) - Vec3::X * whole.half.x + Vec3::new(x - STAND, 0.0, lane.min(0.0));
+            let (at, up) = if turn == 0 { let_go(rear.x) } else { (rear.x, 1.0) };
             let up = up * (1.0 - self.blur) * (1.0 - failed);
-            self.pusher(&bay, count % 4, Vec2::new(rear.x, rear.z), up, width, |part| part.haze(haze));
+            self.pusher(&bay, count % 4, Vec2::new(at, rear.z), up, width, |part| part.haze(haze));
         }
         if bay.mirrored {
+            for (number, x) in check::waiting(self.worn, made, -seen[0]) {
+                let haze = look(self, x);
+                if x < (-WORKS_AT - 0.5).max(-seen[1] - 1.0) || haze >= 1.0 {
+                    break;
+                }
+                let Some(whole) = blocks(number).lump(cubes) else { continue };
+                let count = number.div_euclid(check::FAILS).rem_euclid(28) as u32;
+                let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::new(x - STAND, 0.0, LANE))
+                    * Affine3A::from_scale(Vec3::new(long, 1.0, 1.0))
+                    * whole.home;
+                let seams = 1.0 - self.blur;
+                whole.draw(self.out, row.bay.instance(slot::ARMS + count, pose).seams(seams).haze(haze));
+            }
             // The gate is as wide as the block that passes it.
             let half =
                 blocks(delivered + check::BEHIND).lump(cubes).map_or(self.half * RATIO as f32, |block| block.half);
@@ -1905,8 +1925,38 @@ mod tests {
             if let Some((gone, up)) = shuttle(true, true, phase) {
                 assert!(up == 1.0 || inside(STAND - half + SLIDE * gone), "the shuttle sinks outside at {phase}");
             }
-            let (back, up) = let_go(phase);
-            assert!(up == 1.0 || inside(in_row(0.0, phase) - half - back), "a pusher sinks outside at {phase}");
+            // As long as blocks get, and as those of a car.
+            for half in [half, 0.2883] {
+                let rear = in_row(0.0, phase) - half;
+                let (at, up) = let_go(rear);
+                assert!(at <= rear && (up == 1.0 || inside(at)), "a pusher sinks outside at {phase}");
+                let next = in_row(1.0, phase) + half;
+                assert!(up == 0.0 || next < at - PUSHER.x, "a pusher is in the way of the next block at {phase}");
+            }
+        }
+    }
+
+    /// Those that come from the works must not run into the end of the row, nor the row into the first, which waits until an
+    /// arm fetches it.
+    #[test]
+    fn blocks_in_a_row_never_run_into_each_other() {
+        let long = PRODUCT_FILL as f32;
+        for step in 0..5000 {
+            let made = 100.0 + f64::from(step) * 0.000_2 * 3.0;
+            let (delivered, _) = split_cycles(made);
+            let at = |block: i64| {
+                let phases = (made + QUEUED - block as f64) as f32;
+                from_works(made, block).unwrap_or(line::center(phases) - WORKS_AT)
+            };
+            for block in delivered..delivered + 52 {
+                let apart = at(block) - at(block + 1);
+                assert!(apart > long, "{block} and the next are {apart} apart at {made}");
+            }
+        }
+        let schedule = Factory::new(Method::Arms).schedule;
+        for task in &schedule.tasks {
+            let waits = (task.pick - schedule.presented(task)) * RATIO as f32;
+            assert!(waits < MOVES_UP[0], "the block for cell {} waits for {waits}", task.cell);
         }
     }
 

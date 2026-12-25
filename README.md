@@ -83,10 +83,10 @@ just serve    # http://localhost:8080
 `just` lists the rest. `just check` runs every test and lint, and `just defects` plays the tour and
 looks for sudden jumps in the picture. It takes hours; `just defects from=95 to=97` searches two seconds, and
 `share=0.1` leaves most of the graphics card to others. `just rigid` takes seconds, and looks for things that grow or
-shrink, which no real thing does.
+shrink, which no real thing does. `just clash` takes minutes, and looks for things that run into each other.
 
-`just film` films the tour, with voice and captions, into `out/tour.mp4`; `fit=29` keeps it below 29 MB, and
-`workshop=2` films the two factories side by side. It needs `ffmpeg`.
+`just film` films the tour, with voice and captions, into `out/tour.mp4`; `copies=signal` adds one below
+100 MB, and `workshop=2` films the two factories side by side. It needs `ffmpeg`.
 
 ## How the code is laid out
 

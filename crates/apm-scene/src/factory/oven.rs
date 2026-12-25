@@ -17,9 +17,8 @@ mod apart;
 pub use apart::CRUMB_LEFT;
 
 use super::{
-    Factory, Kits, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, Row, WORKS_AT, Work, in_row, long,
+    Factory, Kits, LANE, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, Row, WORKS_AT, Work, check, long,
     mills::{self, noise},
-    split_cycles,
 };
 use crate::{
     ease::ramp,
@@ -206,8 +205,8 @@ impl<'w> Painter<'w> {
         let to_port = (PORT.x - f64::from(WORKS_AT)) as f32;
         let bays = [far.max(to_port), near.min(-WORKS_AT - 0.5)];
         if bays[0] < bays[1] {
-            let floor = Vec3::new(bays[0], TABLE - 0.02, -0.12);
-            self.slab(&row, floor, Vec3::new(bays[1], TABLE, 0.12), 5, |slab| slab.paint(Paint::Slate));
+            let floor = Vec3::new(bays[0], TABLE - 0.02, LANE - 0.12);
+            self.slab(&row, floor, Vec3::new(bays[1], TABLE, LANE + 0.12), 5, |slab| slab.paint(Paint::Slate));
         }
         // The corridor from the last of the shared rooms to the wall.
         let haze = super::dissolution(pixels);
@@ -220,9 +219,7 @@ impl<'w> Painter<'w> {
                 room.instance(super::slot::SHELL, Affine3A::IDENTITY).haze(haze),
             );
         }
-        let (delivered, phase) = split_cycles(made);
-        let first = ((-near) / QUEUE).floor().max(5.0) as i64;
-        let count = (2.0 * reach / QUEUE).ceil() as i64 + 2;
+        let count = (2.0 * reach / QUEUE).ceil() as usize + 2;
         let block = apart::block(batch.half, batch.paint, Vec3::ZERO);
         // At full speed, single blocks cannot be told apart: there is only the paint of their nine rows of pieces.
         if batch.blur > 0.95 {
@@ -230,7 +227,7 @@ impl<'w> Painter<'w> {
             let warm = RED * ramp(THICK as f32, 0.0, 0.5 * (from + to) - to_port);
             let piece = 2.0 * batch.half / 3.0;
             for (y, z) in (0..3).flat_map(|y| (0..3).map(move |z| (y, z))) {
-                let low = Vec3::new(from, TABLE + piece.y * y as f32, piece.z * (z as f32 - 1.5));
+                let low = Vec3::new(from, TABLE + piece.y * y as f32, LANE + piece.z * (z as f32 - 1.5));
                 let high = (low + piece).with_x(to);
                 if let (Work::Cube { paint, .. }, true) = (block.work.contents(3 * (y + 3 * z)), from < to) {
                     self.slab(&row, low, high, 99, |slab| slab.paint(paint).heat(warm));
@@ -238,17 +235,13 @@ impl<'w> Painter<'w> {
             }
             return;
         }
-        for turn in first..first + count {
+        for (number, x) in check::waiting(self.worn, made, near.min(-WORKS_AT - 0.5)).take(count) {
             let Some(whole) = block.work.lump(self.kits.cubes(0.0)) else { continue };
-            let x = in_row(turn as f32, phase);
-            if x > -WORKS_AT - 0.5 {
-                continue;
-            }
             // How many blocks ago it came out of the wall.
             let age = (to_port - x) / QUEUE;
-            let seed = (delivered + turn).rem_euclid(1 << 20) as u32;
+            let seed = number.div_euclid(check::FAILS).rem_euclid(1 << 20) as u32;
             let warm = RED * ramp(THICK as f32, 0.0, x - to_port).max(ramp(-1.0, 1.0, age));
-            let center = Vec3::new(x, TABLE + whole.half.y, 0.0);
+            let center = Vec3::new(x, TABLE + whole.half.y, LANE);
             let look = |slab: Instance| slab.heat(warm).fade(fade);
             if age <= 0.0 {
                 let long = Vec3::new(self::long(batch.blur), 1.0, 1.0);
@@ -264,17 +257,23 @@ impl<'w> Painter<'w> {
             // Adrift in the gas: it tumbles, falls apart, and wastes away.
             let loose = ramp(0.0, 3.0, age);
             let path = |stream: u32| (noise(seed, stream) - 0.5) * loose * age.sqrt();
-            let away = Vec3::new(0.0, 1.5 * path(1), 1.2 * path(2) - 0.8 * loose);
+            let away = Vec3::new(0.0, 1.5 * path(1), LANE + 1.2 * path(2) - 0.8 * loose);
             let spin = |stream: u32| 0.5 * loose * age * (noise(seed, stream) - 0.5);
+            let clock = APART * (age - 2.0) / LIFE;
+            let round = |clock: f32| batch.half.length() * apart::grown(clock);
+            // None gets in the way of the block that we follow, while that takes up more and more room.
+            let followed = LEFT.as_vec3() - apart::followed(batch.half, batch.clock);
+            let from = center.with_x(-age * QUEUE) + away - followed;
+            let room = round(clock) + round(batch.clock);
             let piece = apart::Piece {
-                center: center.with_x(-age * QUEUE) + away,
+                center: followed + from * (room / from.length().max(1e-3)).max(1.0),
                 turn: Quat::from_euler(glam::EulerRot::XYZ, spin(3), spin(4), spin(5)),
                 left: 1.0 - ramp(0.4 * LIFE, LIFE, age),
                 seed,
                 is_followed: false,
                 ..block
             };
-            self.apart(&port, &piece, (APART * (age - 2.0) / LIFE, 1), &look);
+            self.apart(&port, &piece, (clock, 1), &look);
         }
     }
 

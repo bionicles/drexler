@@ -3,10 +3,11 @@
 //! Everything is a pure function of time, which is what makes the timeline scrubbable: drawing
 //! minute two never depends on having drawn minute one.
 
+pub use apm_geom::ease;
+
 pub mod acts;
 pub mod arm;
 pub mod cut;
-pub mod ease;
 pub mod factory;
 mod file;
 pub mod frame;

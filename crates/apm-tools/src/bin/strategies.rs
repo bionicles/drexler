@@ -126,11 +126,15 @@ We also tried to lay the pair down by force. Pulled sideways, it held on to one 
 finished, the tool did not let go of it. Pressed down harder, no pair lay down either. We stopped the other five pulls and all
 four of these before the tool was gone, so they are a hint and not a result.
 
-**What to try next.** From where it leans, a pair needs at least 0.9 electronvolts to lie down in its place, and gains 1.3.
-Of three wrong ways that we followed, two lead uphill. The third gains 1.0, but 1.3 are needed to get over it. At room
-temperature, lying down would take many seconds, and the next drum comes after {next:.0} milliseconds. In a mill at 180 °C, it
-should take about half a millisecond. That is an estimate from one path, whose highest point we may have stepped over. A
-finer look at it is under way, and then a trial has to show it.
+**A warmer mill is not enough.** From where most of them lean, a pair gains 1.3 electronvolts by lying down in its place, but
+at least 1.15 are needed to get there. Our first look at that way went in steps so coarse that it missed the top and showed
+0.87. At room temperature, a pair would need weeks, and at 180 °C more than half a second, while the next drum comes after
+{next:.0} milliseconds. Only above about 260 °C would it be fast enough. We also tried three pairs at 180 °C, beside a finished
+row. Two leaned on their neighbour, and one still stood upright at the end.
+
+**What to try next: another order.** A pair can only lean on the pair before it. None of the three first pairs of a row did,
+for they had none. So one could lay every second pair first, and then fill the gaps. Trials of both steps, beside a finished
+row, are under way.
 
 **The trials on covered ridges are provisional.** They use a small piece of diamond, closed with hydrogen at its rim. In that
 first set, pairs of these hydrogens were squeezed into one place, some of them close to where the carbon lands. For bare

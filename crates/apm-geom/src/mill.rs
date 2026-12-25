@@ -9,10 +9,11 @@
 
 use std::f32::consts::TAU;
 
-use glam::{Vec2, Vec3};
+use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 
 use crate::{
     crystal::{Atom, DIAMOND},
+    ease::ramp,
     mesh::Mesh,
     palette::Paint,
     shape::Shape,
@@ -82,24 +83,56 @@ pub fn rows() -> impl Iterator<Item = f32> {
 pub const LONG: f32 = 0.5 * ROWS as f32 * ROW;
 /// How far its journals stick out at either end, and their radius.
 pub const JOURNAL: [f32; 2] = [0.5, 0.80];
-/// Radius of a drum without tools and sockets.
+/// Radius of a drum without what is on it, and of the discs between its rows of tools.
 const CORE: f32 = DRUM - TOOL - 0.30;
+const DISCS: f32 = CORE + 0.80;
+
+/// Tools hang upright while they are at work, between the inner two of these angles, and point away from the axis beyond the
+/// outer two.
+const SWIVEL: [f32; 4] = [-1.25, -0.68, 0.80, 1.35];
+
+/// Where the outer end of a tool is, seen from the axis of its drum, and how it is turned, when the drum has turned by
+/// `angle` since the tool was at the bottom. While it is at work, it keeps pace with the block and hangs upright.
+pub fn tool_at(angle: f32) -> Affine3A {
+    let [a, b, c, d] = SWIVEL;
+    let loose = 1.0 - ramp(a, b, angle) * (1.0 - ramp(c, d, angle));
+    let along = angle + (angle.sin() - angle) * loose;
+    Affine3A::from_rotation_translation(
+        Quat::from_rotation_z(angle * loose),
+        DRUM * Vec3::new(along, -angle.cos(), 0.0),
+    )
+}
+
+/// The room that a tool needs on its drum, axis along z, on all of its ways: that of the tool which points along x.
+fn room_of_tool() -> Shape {
+    /// Half the width of a tool, and as far as the atoms of another part have to stay away from its own.
+    const WIDE: f32 = 0.43;
+    const FREE: f32 = 0.34;
+    const WAYS: usize = 32;
+    // Beyond the discs, nothing is in its way.
+    let ends = [DRUM - DISCS - 0.6, TOOL + FREE];
+    let tool =
+        Shape::rod(Vec3::Y, WIDE + FREE, 0.5 * (ends[1] - ends[0]), 0.1).at(Vec3::Y * 0.5 * (ends[0] + ends[1]));
+    Shape::union((0..=WAYS).map(|way| {
+        let angle = SWIVEL[0] + (SWIVEL[3] - SWIVEL[0]) * way as f32 / WAYS as f32;
+        let seen = Affine3A::from_rotation_z(0.25 * TAU - angle) * tool_at(angle);
+        tool.clone().turned(Mat3::from(seen.matrix3)).at(seen.translation.into())
+    }))
+}
 
 /// Journals at both ends of something that turns about z, and as solid as they are: a thin shaft would shake too much.
 fn turning(body: Shape) -> Shape {
     Shape::union([body, Shape::rod(Vec3::Z, JOURNAL[1], LONG + JOURNAL[0], 0.08)])
 }
 
-/// A drum without its tools, axis along z: solid, with a socket for each.
+/// A drum without its tools, axis along z: solid, with discs between the rows of tools, and room for each to swing in.
 pub fn drum() -> Vec<(Shape, Paint)> {
-    let core = CORE;
-    let body = turning(Shape::rod(Vec3::Z, core, LONG, 0.12));
-    let sockets = rows().map(|z| {
-        Shape::limb(Vec3::X * (core - 0.1), Vec3::X * (core + 0.26), 0.62, 0.70)
-            .at(Vec3::Z * z)
-            .around(Vec3::Z, TIPS)
-    });
-    vec![(body, Paint::Coral), (Shape::union(sockets), Paint::Mustard)]
+    let room = room_of_tool().around(Vec3::Z, TIPS);
+    let room = Shape::union(rows().map(|z| room.clone().at(Vec3::Z * z)));
+    let body = turning(Shape::rod(Vec3::Z, CORE, LONG, 0.12));
+    // None at the ends, where it would hide the tools.
+    let discs = Shape::rod(Vec3::Z, DISCS, LONG - 0.5 * ROW, 0.12).minus(room.clone());
+    vec![(body.minus(room), Paint::Coral), (discs, Paint::Mustard)]
 }
 
 /// The tools in one row of a drum, `z` from its middle, as simple spikes with so many sides, for when nobody can see their
@@ -109,7 +142,7 @@ pub fn tools(z: f32, sides: u32) -> Mesh {
     for tip in 0..TIPS {
         let out = Vec2::from_angle(TAU * tip as f32 / TIPS as f32).extend(0.0);
         let ends = [DRUM - TOOL + 0.12, DRUM].map(|reach| out * reach + Vec3::Z * z);
-        row.append(&Mesh::spike(ends, [0.70, 0.10], sides, Paint::Tool));
+        row.append(&Mesh::spike(ends, [0.50, 0.10], sides, Paint::Tool));
     }
     row
 }
@@ -130,7 +163,7 @@ pub fn roller() -> Vec<(Shape, Paint)> {
 pub fn drum_afar() -> Mesh {
     let mut drum = journals_afar(Paint::Coral);
     drum.append(&bar(LONG, CORE, 10, Paint::Coral));
-    drum.append(&bar(LONG - 0.3, CORE + 0.26, 10, Paint::Mustard));
+    drum.append(&bar(LONG - 0.5 * ROW, CORE + 0.40, 10, Paint::Mustard));
     let mut ridges = tools(0.0, 3);
     for vertex in &mut ridges.vertices {
         vertex.position[2] *= LONG / 0.70;

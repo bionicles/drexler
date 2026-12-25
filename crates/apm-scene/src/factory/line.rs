@@ -108,6 +108,9 @@ pub struct Press {
     pub closed: f32,
 }
 
+/// How far a product moves on while the presses get out of the way of the next.
+const CLEARING: f32 = 0.145;
+
 /// Where the press for a row of bars is. It takes hold of their rear ends, which are at `rear` along the flow, moves
 /// with them until the product is whole, and then goes back between the rows
 /// to wait for the next. The middles of the bars came out of the hatches at height `out`, are now at `bar`, and will
@@ -119,8 +122,8 @@ pub fn press(rear: f32, [out, bar, seat]: [f32; 3], phase: f32) -> Press {
     let room = 0.5 * (HEIGHT / RATIO as f32 - THICK * LEDGE);
     let above = (0.5 * (out + out.max(seat)) + room).min(0.5 * HEIGHT - 0.036);
     let next = OUT + line::PITCH as f32;
-    // Out of the way before the next product arrives: the shorter the way, the sooner.
-    let clear = PRODUCT[1] + 0.02 + 0.6 * (above - bar).abs();
+    // Out of the way before the next product arrives. All rows let go at the same pace, or one would run into the next.
+    let clear = PRODUCT[1] + CLEARING;
     let hold = ramp(OUT, HELD, x) * (1.0 - ramp(PRODUCT[1], clear, x));
     let back = ramp(BACK, next, x);
     let held = rear - PRESS - 0.001;
@@ -288,7 +291,7 @@ impl Painter<'_> {
 
 #[cfg(test)]
 mod tests {
-    use apm_geom::machines::PUSHER;
+    use apm_geom::machines::{CARRIAGE, PUSHER};
 
     use super::*;
 
@@ -340,7 +343,7 @@ mod tests {
             };
             let phase = grasp() as f32 + step_at;
             let speed = place(phase).distance(place(phase + step)) / step / line::PITCH as f32;
-            assert!(speed < 3.0, "press {row} goes {speed} times as fast at {phase}");
+            assert!(speed < 3.2, "press {row} goes {speed} times as fast at {phase}");
         }
     }
 
@@ -381,6 +384,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Whatever the size of the parts: the flatter they are, the closer the rods of two rows come to each other.
+    #[test]
+    fn carriages_of_presses_never_run_into_each_other() {
+        let sizes = [HALF].into_iter().chain(crate::factory::clearance::PLAIN);
+        let mut closest = f32::MAX;
+        for half in sizes {
+            for step in 0..=1000 {
+                let phase = step as f32 / 1000.0 + grasp() as f32;
+                let rows = [0, 1, 2].map(|row| {
+                    let hatch = feeder_center(1 + 3 * row);
+                    let from = Vec3::new(line::TAKEN_OVER as f32, hatch.y + TABLE / 3.0 + half.y, hatch.z);
+                    let home = Vec3::new(STAND - 2.0 * half.x, TABLE + (2 * row + 1) as f32 * half.y, 0.0);
+                    let bar = |phase: f32| part(from, home, [0, row], phase);
+                    let heights = [line::taken_over(2) as f32, phase, 1.0].map(|phase| bar(phase).y);
+                    press(bar(phase).x - half.x, heights, phase).at
+                });
+                for (low, high) in [(rows[0], rows[1]), (rows[1], rows[2])] {
+                    let apart = [high[0] - low[0], high[1] - low[1]].map(f32::abs);
+                    if apart[0] < 2.0 * CARRIAGE.x {
+                        closest = closest.min(apart[1]);
+                    }
+                }
+            }
+        }
+        assert!(closest > 2.0 * CARRIAGE.y + 0.002, "{closest} apart");
     }
 
     /// The pusher behind the product at `x`: centre and half size.

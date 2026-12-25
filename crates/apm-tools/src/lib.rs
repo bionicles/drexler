@@ -12,6 +12,7 @@ use apm_render::{Quality, Renderer, wgpu};
 use apm_scene::{Assets, Frame};
 
 pub mod leaps;
+pub mod names;
 pub mod words;
 
 /// Side of the tiles by which pictures are compared, pixels.

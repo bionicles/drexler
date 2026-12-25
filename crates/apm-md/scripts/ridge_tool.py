@@ -14,6 +14,7 @@ import numpy as np
 
 CH, CC = 1.09, 1.5402
 HIGH, WIDE, OPENS = 9.6, 2.4, 0.3  # height above the germanium, and radius of the cone there and how it grows, Å
+WAIST, NARROWS = 6.0, 0.35  # from that height on it gets narrower again: seven of them have to fit around a drum
 
 rows = [r.split() for r in open(sys.argv[1]).read().split("FRAME")[1].splitlines()[1:]]
 caps = np.array([[float(v) for v in r[2:5]] for r in rows if r[0] == "H" and r[1] == "T"])
@@ -57,7 +58,7 @@ known = [np.linalg.norm(carbons - p, axis=1).min() < 0.6 or i in hold for i, p i
 floor = diamond[hold][:, 2].mean()
 axis = diamond[hold][:, :2].mean(axis=0)
 up = diamond[:, 2] - floor
-kept = np.array(known) | ((up < HIGH) & (up > 0.5) & (np.linalg.norm(diamond[:, :2] - axis, axis=1) < WIDE + OPENS * up))
+kept = np.array(known) | ((up < HIGH) & (up > 0.5) & (np.linalg.norm(diamond[:, :2] - axis, axis=1) < WIDE + OPENS * np.minimum(up, WAIST) - NARROWS * np.maximum(up - WAIST, 0)))
 held_by = lambda: np.array([sum(kept[k] for k in b) for b in bonded])
 while (loose := kept & ~np.array(known) & (held_by() < 2)).any():  # nothing may hang by one bond
     kept &= ~loose

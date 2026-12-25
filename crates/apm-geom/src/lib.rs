@@ -7,6 +7,7 @@
 
 pub mod blocks;
 pub mod crystal;
+pub mod ease;
 pub mod facet;
 pub mod latch;
 pub mod machines;
