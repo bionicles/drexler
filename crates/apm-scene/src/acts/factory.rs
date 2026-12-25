@@ -86,6 +86,8 @@ pub struct FactoryTour {
     recycler: Recycler,
     /// What the mills do.
     layer: Layer,
+    /// The first of the blocks with a fault, in the mill that we look into.
+    faulty: i64,
     /// The joint that is latched before our eyes.
     seam: Option<Seam>,
 }
@@ -145,6 +147,7 @@ impl FactoryTour {
             last: i64::MAX,
             recycler,
             layer: layer.clone(),
+            faulty: 0,
             seam: None,
             model,
         };
@@ -161,7 +164,7 @@ impl FactoryTour {
         /// We are there for a much shorter time than this, in cycles of the outermost chamber.
         const SPELL: f64 = 1e-3;
         /// How much slower or faster the next car may be built between the first one and the dive.
-        const PACE: [f64; 2] = [0.4, 2.5];
+        const PACE: [f64; 2] = [0.4, 4.0];
         let first_car = press + (self.model.fill_time() + self.model.stage(0).period) as f32;
         let span = [first_car.max(cues.end("exit") - 6.0), cues.start("third")];
         let hurried = |hurry: Hurry| {
@@ -228,7 +231,7 @@ impl FactoryTour {
         let table = self.clock.clone();
         for (chase, (line, start, down)) in [
             ("place", self.chases[0].0[0] - 1.0, [0.45, 0.60]),
-            ("sides", cues.start("sides") + 1.0, [0.62, 0.72]),
+            ("sides", cues.start("sides") + 1.0, [0.49, 0.57]),
         ]
         .into_iter()
         .enumerate()
@@ -248,6 +251,23 @@ impl FactoryTour {
             ];
             keyed.push(Beats { keys });
         }
+        // A needle feels a fault, and at the end of the belt, another block is lifted out.
+        let clock = self.run(press, duration, told(&keyed, |pitches| factory.belt_inverse(pitches)));
+        let start = cues.start("flaw") + 1.0;
+        let begin = factory.belt(clock.at(start));
+        let sights::Fault { block, felt, lifted } = sights::Fault::next(begin + 3.0);
+        self.faulty = block;
+        keyed.push(Beats {
+            keys: vec![
+                (start, begin),
+                (within("flaw", 0.33), felt - 0.25),
+                (within("flaw", 0.42), felt + 0.25),
+                (within("flaw", 0.52), felt + 3.2),
+                (within("flaw", 0.67), lifted[0]),
+                (within("flaw", 0.84), lifted[1]),
+                (cues.end("flaw") + 0.8, lifted[1] + 9.0),
+            ],
+        });
         let told = told(&keyed, |pitches| factory.belt_inverse(pitches));
         // Back at the car, the one that is on the bench is the last. It is finished in good time.
         self.last = table.at(cues.start("rise")).floor() as i64 + 1;
@@ -398,6 +418,7 @@ fn journey(
     let mill = |center: Vec3, half: Vec3, yaw: [f32; 2], pitch: [f32; 2]| {
         Look::in_mill(&Shot { center, half, yaw, pitch }, stages)
     };
+    let within = |line: &str, share: f32| cues.start(line) + share * (cues.end(line) - cues.start(line));
     let line = |section: usize, step: usize, wide: f32| {
         let center = v(sights::drum(section, step) + 0.32 * wide, 2.6 - 0.1 * wide, 2.0);
         mill(center, v(wide, 0.36 * wide, 0.25 * wide), [20.0, 30.0], [8.0, 10.0])
@@ -446,9 +467,16 @@ fn journey(
         .along(cues.start("sides") + 0.62 * ARRIVED, closing(14.0))
         .at(cues.start("sides") + ARRIVED, mill(side[0], tool * 1.25, [24.0, 28.0], [20.0, 14.0]))
         .at(cues.end("sides") + 0.6, mill(side[1], tool * 1.25, [32.0, 38.0], [22.0, 14.0]))
-        .at(cues.start("rate") + 3.0, closing(24.0))
-        .at(cues.start("alone"), closing(26.0))
-        .at(cues.end("alone") - 1.0, closing(100.0))
+        // On to the needles behind that drum, and then to the end of the belt.
+        .at(cues.start("flaw") + 3.0, mill(sights::needle(), v(1.9, 1.15, 1.0), [24.0, 28.0], [14.0, 12.0]))
+        .at(within("flaw", 0.51), mill(sights::needle(), v(2.6, 1.55, 1.0), [28.0, 32.0], [15.0, 12.0]))
+        // First out of the mill, and then along it.
+        .at(within("flaw", 0.56), line(CLOSING.section, CLOSING.step, 20.0))
+        .along(within("flaw", 0.67), mill(sights::loft(), v(66.0, 17.0, 12.0), [16.0, 24.0], [6.0, 8.0]))
+        .at(cues.end("flaw") + 0.6, mill(sights::loft(), v(60.0, 16.0, 12.0), [20.0, 28.0], [7.0, 9.0]))
+        .along(cues.start("rate") + 3.0, line(0, STEPS - 2, 30.0))
+        .at(cues.start("alone"), line(0, STEPS - 2, 32.0))
+        .at(cues.end("alone") - 1.0, line(0, STEPS - 2, 100.0))
         .along(cues.start("pockets") + 2.5, mill(sights::roller(), v(6.0, 4.6, 3.0), [26.0, 32.0], [6.0, 8.0]))
         .at(cues.end("pockets") - 0.6, mill(sights::roller(), v(5.4, 4.2, 3.0), [30.0, 36.0], [8.0, 10.0]))
         .at(cues.start("acetylene") + 2.0, mill(gas[0], v(0.9, 0.55, 0.5), [22.0, 28.0], [8.0, 10.0]))
@@ -528,7 +556,19 @@ impl Act for FactoryTour {
         let blur =
             inside.or(is_deep.then(|| self.look(t))).and_then(|look| look.bays_deep()).map_or(0.0, store::blur);
         let cycles = next.unwrap_or(self.cycles_at(t));
-        let moment = Moment { cycles, orders, collected, stages, zoom, site, eye, about, heat, blur, worn: None };
+        let moment = Moment {
+            cycles,
+            orders,
+            collected,
+            stages,
+            zoom,
+            site,
+            eye,
+            about,
+            heat,
+            blur,
+            worn: Some(self.faulty),
+        };
         if inside.is_none() || zoom < NEARBY {
             self.factory.draw(kits, 0, &moment, seen, out);
         }
@@ -544,12 +584,12 @@ impl Act for FactoryTour {
                 self.factory.draw_oven(kits, &kits.products[0], batch, &moment, (from, seen), out);
             }
         }
-        self.status(t, zoom, view, &camera, kits)
+        self.status(t, zoom, view, &camera)
     }
 }
 
 impl FactoryTour {
-    fn status(&self, t: f32, zoom: f64, view: &Viewport, camera: &crate::Camera, kits: &Kits) -> Status {
+    fn status(&self, t: f32, zoom: f64, view: &Viewport, camera: &crate::Camera) -> Status {
         let arms = self.model.stages;
         let unit = self.model.chamber[0] * (RATIO as f64).powf(-zoom);
         let width = f64::from(2.0 * (0.5 * camera.fov_y).tan() * view.aspect * camera.focus) * unit;
@@ -563,7 +603,7 @@ impl FactoryTour {
         let stock = bays.map(|bays| store::whereabouts(bays, self.model.stage(arms).chamber[0]));
         let in_mill = !recycling && !among_arms && zoom > f64::from(DEEPEST) + 0.6;
         let (place, clock) = match depth {
-            _ if recycling => self.recycler.whereabouts(t, arms, &kits.crumb),
+            _ if recycling => self.recycler.whereabouts(t, arms),
             _ if in_mill => ("Molecular mill".into(), self.clock.rate(t) * self.model.stage(0).period),
             _ if stock.is_some() => (stock.unwrap_or_default(), self.slowdown(t)),
             depth if depth < arms => (format!("Stage {} of {arms}", depth + 1), self.slowdown(t)),

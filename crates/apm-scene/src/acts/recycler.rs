@@ -18,11 +18,11 @@ use crate::{
         joint::Seam,
         oven::{self, Batch},
     },
-    journey::{Journey, Look, glide},
+    journey::{Journey, Look},
     library::ProductKit,
-    recording::Dissolving,
     shot::Shot,
     timeline::Cues,
+    wearing,
 };
 
 /// Where it stands.
@@ -67,12 +67,11 @@ pub struct Recycler {
     journey: Journey,
     inside: [f32; 2],
     hurry: Option<Hurry>,
-    /// When the block that we follow falls apart, until only a crumb is left of it.
-    apart: [f32; 2],
+    /// When we see the corner of a block wear away, and when all of it does.
+    wearing: [f32; 2],
+    shrinking: [f32; 2],
     /// Half the size of the blocks.
     half: Vec3,
-    /// When the recorded crumb dissolves.
-    dissolving: [f32; 2],
     /// When we are in the oven, and at the wheels that sort its gas.
     oven: [f32; 2],
     wheels: [f32; 2],
@@ -101,9 +100,9 @@ impl Recycler {
             journey: journey(cues, stages, &seam, inside),
             inside,
             hurry: None,
-            apart: apart(cues),
+            wearing: at_the_corner(cues),
+            shrinking: [cues.end("etch") - 3.4, cues.end("etch") + 1.2],
             half: seam.half * RATIO as f32,
-            dissolving: [apart(cues)[1], cues.end("etch") + 1.0],
             oven: [cues.start("oven") + 2.0, cues.start("pure") + 2.5],
             wheels: [cues.start("pure") + 2.5, cues.end("pure") + 0.5],
             undone: Clock::default(),
@@ -167,7 +166,7 @@ impl Recycler {
         const SPEEDING_UP: [f32; 2] = [7.0, 4.0];
         let in_front = |look: Look| (look.center().x - oven::PORT.x - oven::THICK) as f32;
         let there = self.look(t).map_or(0.0, |look| ramp(SPEEDING_UP[0], SPEEDING_UP[1], in_front(look)));
-        let there = there * (1.0 - ramp(self.apart[1] - 1.0, self.apart[1], t));
+        let there = there * (1.0 - ramp(self.wearing[0] - 1.0, self.wearing[0], t));
         1.0 + (check::FAILS - 1) as f64 * f64::from(there)
     }
 
@@ -198,19 +197,17 @@ impl Recycler {
 
     /// What is in the oven at `t`.
     pub fn batch(&self, t: f32) -> Batch {
-        // The picture gets narrower at the same pace.
-        let clock = oven::CRUMB_LEFT * glide(linstep(self.apart[0], self.apart[1], t));
-        // It goes on, for what has left by then.
-        let clock = clock + 0.3 * (t - self.apart[1]).max(0.0);
-        let dissolved = linstep(self.dissolving[0], self.dissolving[1], t);
+        let worn = linstep(self.wearing[0], self.wearing[1], t);
+        // All faces move inwards at an even pace.
+        let left = 1.0 - linstep(self.shrinking[0], self.shrinking[1], t);
         // Only on the way in: later, we see all of it from afar.
-        let rushing = self.look(t).filter(|_| t < self.apart[0]);
+        let rushing = self.look(t).filter(|_| t < self.wearing[0]);
         let blur = rushing.map_or(0.0, |look| oven::blur(look.center().x - oven::PORT.x));
-        Batch { paint: FOLLOWED, half: self.half, clock, blur, dissolved }
+        Batch { paint: FOLLOWED, half: self.half, worn, left, blur }
     }
 
     /// Where the camera is, in words, and how many real seconds pass for each second of watching.
-    pub fn whereabouts(&self, t: f32, stages: u32, crumb: &Dissolving) -> (String, f64) {
+    pub fn whereabouts(&self, t: f32, stages: u32) -> (String, f64) {
         let clock = self.undone.rate(t) * self.period;
         let within = |[from, to]: [f32; 2]| (from..to).contains(&t);
         // In the end, the factory next to it builds another car, in real time.
@@ -221,14 +218,16 @@ impl Recycler {
                 ("Factory and recycler".into(), 1.0)
             };
         };
-        if within(self.dissolving) {
-            let time = crumb.time(self.batch(t).dissolved);
-            let long = f64::from(self.dissolving[1] - self.dissolving[0]);
-            let place = match time.round() {
-                1.0 => "Oven, after a trillionth of a second".into(),
-                time => format!("Oven, after {time:.0} trillionths of a second"),
-            };
-            return (place, f64::from(crumb.shown()) * 1e-12 / long);
+        // What we see of the corner takes minutes, and all of the block hours.
+        for ([from, to], deep) in [
+            (self.wearing, wearing::DEEP),
+            (self.shrinking, self.half.min_element() * crate::journey::WORKS as f32),
+        ] {
+            if within([from, to]) {
+                /// How much a face loses in an hour, nm: in experiments, between 3 and 100.
+                const PACE: f32 = 10.0;
+                return ("Oven".into(), f64::from(3600.0 * deep / PACE / (to - from)));
+            }
         }
         if within(self.oven) {
             return ("Oven".into(), clock);
@@ -242,7 +241,7 @@ impl Recycler {
 
     /// Whether we see single atoms, and should be told which is which.
     pub fn shows_atoms(&self, t: f32) -> bool {
-        (self.dissolving[0]..self.wheels[1]).contains(&t) && self.look(t).is_some_and(|look| look.zoom > 15.0)
+        (self.wearing[0]..self.wheels[1]).contains(&t) && self.look(t).is_some_and(|look| look.zoom > 15.0)
     }
 
     /// What there is in it. Everything else is as in `moment`.
@@ -259,9 +258,9 @@ impl Recycler {
     }
 }
 
-/// When the block falls apart that we follow.
-fn apart(cues: &Cues) -> [f32; 2] {
-    [cues.start("apart") - 0.8, cues.start("etch") + 3.4]
+/// When atoms leave the corner of the block that we follow.
+fn at_the_corner(cues: &Cues) -> [f32; 2] {
+    [cues.start("apart") + 1.6, cues.end("etch") - 3.4]
 }
 
 /// Into the recycler, down to a joint between two blocks, along the row to the oven, and out again.
@@ -287,7 +286,8 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
     let at = |x: f64, half: Vec3, yaw: [f32; 2], pitch: [f32; 2]| {
         Look::in_works(&Shot::new(Vec3::ZERO, half, yaw, pitch), stages).centered(oven::PORT + glam::DVec3::X * x)
     };
-    let whole = at(320.0, v(760.0, 330.0, 160.0), [14.0, 22.0], [7.0, 9.0]);
+    let whole = at(0.43 * oven::THICK, v(1.02, 0.44, 0.21) * oven::THICK as f32, [14.0, 22.0], [7.0, 9.0]);
+    let half = seam.half * RATIO as f32;
     Journey::default()
         .at(inside[0], Look::at_stage(0.0, &reflected(UNDONE), stages))
         .at(cues.end("reverse") + 0.5, arms(&bench))
@@ -306,9 +306,11 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
         .along(cues.start("oven") + 1.0, shelf(STOCK_BAYS as f32 - 1.0, 0.18))
         .along(within("oven", 0.35), at(oven::THICK + 1.0, v(0.54, 0.36, 0.41), [28.0, 38.0], [10.0, 12.0]))
         .along(within("oven", 0.72), at(0.9, v(0.60, 0.40, 0.45), [20.0, 28.0], [8.0, 10.0]))
-        .along(apart(cues)[0], Look::in_works(&oven::BLOCK, stages).centered(oven::crumb()))
-        .along(apart(cues)[1], Look::in_works(&oven::CRUMB, stages).centered(oven::crumb()))
-        .at(cues.end("etch"), Look::in_works(&oven::CRUMB, stages).centered(oven::crumb()))
+        .along(cues.start("apart") - 0.8, Look::in_works(&oven::BLOCK, stages).centered(oven::middle(half)))
+        .at(cues.start("apart") + 2.2, Look::in_works(&oven::ATOMS[0], stages).centered(oven::corner()))
+        .at(cues.end("etch") - 3.8, Look::in_works(&oven::ATOMS[1], stages).centered(oven::corner()))
+        .at(cues.end("etch") - 1.4, Look::in_works(&oven::BLOCK, stages).centered(oven::middle(half)))
+        .at(cues.end("etch") + 0.6, Look::in_works(&oven::BLOCK, stages).centered(oven::middle(half)))
         .at(cues.start("pure") + 1.8, whole)
         .at(cues.start("pure") + 4.6, Look::in_works(&oven::WHEELS, stages).centered(oven::wheels()))
         .at(cues.end("pure"), Look::in_works(&oven::WHEELS, stages).centered(oven::wheels()))

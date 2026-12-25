@@ -1,8 +1,8 @@
 //! The oven at the end of the recycler, where damaged blocks turn back into molecules.
 //!
-//! It is filled with hydrogen as hot as an electric arc. That much heat would leak through a thin wall in no time, so
-//! this is the one machine that cannot be small: its walls are a millimetre thick, a thousand times as wide as the last
-//! chambers. Everything here is drawn to scale. Lengths are those of the first chamber of the works, 1.3 micrometres,
+//! It is filled with hydrogen that glows, like in the reactors that diamond is grown in. The heat would leak through a thin
+//! wall in no time, so this is the one machine that cannot be small: its walls are five centimetres thick, tens of thousands of
+//! times as wide as the last chambers. Everything here is drawn to scale. Lengths are those of the first chamber of the works, 1.3 micrometres,
 //! unless they say otherwise, and places are seen as if the recycler were not mirrored.
 
 use apm_geom::{
@@ -13,8 +13,6 @@ use apm_geom::{
 use glam::{Affine3A, DVec3, Quat, Vec3};
 
 mod apart;
-
-pub use apart::CRUMB_LEFT;
 
 use super::{
     Bars, Factory, Framework, Kits, LANE, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, Row, WORKS_AT, Work,
@@ -27,24 +25,21 @@ use crate::{
     frame::{Frame, Instance},
     journey::{Eyepoint, WORKS},
     library::ProductKit,
-    recording,
     shot::Shot,
-    wearing,
 };
 
-/// Thickness of the wall: a millimetre.
-pub const THICK: f64 = 1e6 / WORKS;
-/// How far it is across the inside: a centimetre.
-const INSIDE: f64 = 10.0 * THICK;
+/// Thickness of the wall: five centimetres. Through a thinner one, too much heat would leak.
+pub const THICK: f64 = 5e7 / WORKS;
+/// How far it is across the inside: ten centimetres.
+const INSIDE: f64 = 2.0 * THICK;
 /// Between the rows of blocks and the wall.
 const GAP: f64 = 9.0;
 /// Where the row that we follow comes out of the wall.
 pub const PORT: DVec3 = DVec3::new(-0.5 - GAP - THICK, 0.0, 0.0);
 /// Stripes in which the wall is drawn, each as warm as it would be: evenly from cold to hot.
 const STRIPES: usize = 28;
-/// How many blocks further on a block is all gone, and how far it would have come apart by then: see [`apart`].
+/// How many blocks further on a block is all gone.
 const LIFE: f32 = 26.0;
-const APART: f32 = 4.0;
 /// How far blocks drift away from the eye in that time, at most. The picture shows a longer stretch of the row there.
 const DRIFT: f32 = 4.0;
 /// The row of blocks is drawn while they are more than so many pixels apart, and is quite clear from twice as many on.
@@ -54,12 +49,15 @@ const NANOMETRE: f32 = 6.0;
 /// How red things look at the temperature inside.
 const RED: f32 = 0.62;
 
-/// The block that we follow until nothing is left of it, seen from the port: in front of the others.
-const LEFT: DVec3 = DVec3::new(-5.0, 0.34, 1.0);
-/// A view of the whole of it, nanometres.
-pub const BLOCK: Shot = nanometres(Vec3::new(640.0, 435.0, 307.0), [16.0, 24.0], [10.0, 14.0]);
-/// A view of it, nanometres.
-pub const CRUMB: Shot = nanometres(Vec3::new(2.5, 1.7, 1.2), [16.0, 24.0], [10.0, 14.0]);
+/// The upper corner, at the front, of the block that we follow, seen from the port: in front of the others.
+const CORNER: DVec3 = DVec3::new(-5.0, 0.34, 1.0);
+/// A view of the whole block, nanometres.
+pub const BLOCK: Shot = nanometres(Vec3::new(640.0, 435.0, 307.0), [22.0, 30.0], [12.0, 16.0]);
+/// A view of its corner, nanometres.
+pub const ATOMS: [Shot; 2] = [
+    nanometres(Vec3::new(3.8, 2.5, 1.8), [26.0, 32.0], [16.0, 20.0]),
+    nanometres(Vec3::new(3.0, 2.0, 1.5), [36.0, 42.0], [22.0, 26.0]),
+];
 /// A view of the sorting rotors.
 pub const WHEELS: Shot = nanometres(Vec3::new(28.0, 12.0, 9.0), [10.0, 20.0], [5.0, 8.0]);
 /// Where the sorting rotors are, seen from the port: on the cold side of the wall, below the row.
@@ -70,9 +68,13 @@ const fn nanometres(half: Vec3, yaw: [f32; 2], pitch: [f32; 2]) -> Shot {
     Shot::new(Vec3::ZERO, Vec3::new(half.x * unit, half.y * unit, half.z * unit), yaw, pitch)
 }
 
-/// Where the crumb is.
-pub fn crumb() -> DVec3 {
-    PORT + LEFT
+/// Where that corner is.
+pub fn corner() -> DVec3 {
+    PORT + CORNER
+}
+/// Where the middle of that block is, if half its size is this.
+pub fn middle(half: Vec3) -> DVec3 {
+    corner() - half.as_dvec3()
 }
 /// How much the row in the wall blurs as we rush past it, seen from a place so far from the port.
 pub fn blur(from_port: f64) -> f32 {
@@ -93,12 +95,12 @@ pub struct Batch {
     pub paint: Paint,
     /// Half its size, in units of the chamber that puts it down.
     pub half: Vec3,
-    /// How far the block that we follow has come apart: see [`apart`].
-    pub clock: f32,
+    /// How far the corner of the block that we follow has worn away, 0–1, while we see its atoms.
+    pub worn: f32,
+    /// How much of its length is left, once we see all of it again.
+    pub left: f32,
     /// How much the row blurs as we pass it, 0–1.
     pub blur: f32,
-    /// How much of the recording of the last crumb has been shown, 0–1.
-    pub dissolved: f32,
 }
 
 /// Numbers for the tags of things here, apart from those in the factory.
@@ -118,10 +120,15 @@ impl Factory {
         let mut painter = Painter::new(self, kits, product, moment, eye, out);
         painter.wall_of_oven(&from);
         painter.conveyor(&from, self.hero_cycles(moment.cycles, moment.stages as u32) - QUEUED, &batch);
-        let place = around(&from, crumb(), 1.0);
-        let block = apart::block(batch.half, batch.paint, -apart::followed(batch.half, batch.clock));
-        painter.apart(&place, &block, (batch.clock, u32::MAX), &|part| part.heat(apart::red(batch.clock)));
-        painter.crumb(&from, &batch);
+        let place = around(&from, corner(), 1.0);
+        let block = apart::Piece { left: batch.left, ..apart::block(batch.half, batch.paint, -batch.half) };
+        if batch.left > 0.0 {
+            // Single atoms do not glow, so this fades as we get close to them.
+            let near = painter.eye.pixels(place.at, place.scale / WORKS as f32);
+            let red = RED * (1.0 - ramp(0.5, NANOMETRE, near));
+            painter.corner(&place, &block, batch.worn, &|part| part.heat(red));
+            painter.gas(&from);
+        }
         painter.sorter(&from, self.belt(moment.cycles));
         painter.finish();
     }
@@ -269,91 +276,60 @@ impl<'w> Painter<'w> {
             if age > LIFE {
                 break;
             }
-            // Adrift in the gas: it tumbles, falls apart, and wastes away.
+            // Adrift in the gas: it tumbles, and wastes away.
             let loose = ramp(0.0, 3.0, age);
             let path = |stream: u32| (noise(seed, stream) - 0.5) * loose * age.sqrt();
             let away = Vec3::new(0.0, 1.5 * path(1), LANE + 1.2 * path(2) - 0.8 * loose);
             let spin = |stream: u32| 0.5 * loose * age * (noise(seed, stream) - 0.5);
-            let clock = APART * (age - 2.0) / LIFE;
-            let round = |clock: f32| batch.half.length() * apart::grown(clock);
-            // None gets in the way of the block that we follow, while that takes up more and more room.
-            let followed = LEFT.as_vec3() - apart::followed(batch.half, batch.clock);
+            // None gets in the way of the block that we follow.
+            let followed = CORNER.as_vec3() - batch.half;
             let from = center.with_x(-age * QUEUE) + away - followed;
-            let room = round(clock) + round(batch.clock);
+            let room = 2.0 * batch.half.length();
             let piece = apart::Piece {
                 center: followed + from * (room / from.length().max(1e-3)).max(1.0),
                 turn: Quat::from_euler(glam::EulerRot::XYZ, spin(3), spin(4), spin(5)),
-                left: 1.0 - ramp(0.4 * LIFE, LIFE, age),
-                seed,
-                is_followed: false,
+                // All faces move inwards at an even pace.
+                left: 1.0 - age / LIFE,
+                number: seed,
                 ..block
             };
-            self.apart(&port, &piece, (clock, 1), &look);
+            self.whole(&port, &piece, &look);
         }
     }
 
-    /// The last crumb of a block, in hydrogen: a recorded simulation.
-    fn crumb(&mut self, from: &Eyepoint, batch: &Batch) {
-        let place = around(from, crumb(), 1.0 / WORKS);
-        if self.eye.pixels(place.at, place.scale) < NANOMETRE {
-            return;
-        }
-        self.last_piece(&place, batch.clock, apart::paint_of_last(batch.paint));
-        // Until only the crumb is left, there is no room for the gas that it was simulated with.
-        let is_left = batch.clock >= apart::CRUMB_LEFT;
-        let share = ramp(apart::CRUMB_LEFT - 0.12, apart::CRUMB_LEFT + 0.05, batch.clock);
-        let crumb = &self.kits.crumb;
-        // How many nanometres the picture is wide and high. From further away, the atoms are too small to be drawn, and
-        // shrink out of sight.
-        let across = 2.0 * self.eye.tan_half * place.at.length() / place.scale;
-        if is_left {
-            let large = 1.0 - ramp(12.0, 50.0, across.min_element());
-            let scene = crumb.at(batch.dissolved, large, share, apart::paint_of_last(batch.paint));
-            self.out.atom_updates.push((crumb.atoms, scene.atoms));
-            let pose = place.put(Affine3A::from_scale(Vec3::splat(scene.size)));
-            self.gather(crumb.atoms, [Instance::of_atoms(pose, 0.0, NUMBERS + 50)]);
-        }
-
-        // More of the same gas around it, but not in front of it, where it would be in the way. The simulation has it in a
-        // round container.
-        const CELL: f32 = 0.74;
-        const CELLS: [i32; 3] = [9, 10, 4];
-        const CONTAINER: f32 = 2.45;
-        // Until then, it keeps away from the piece.
-        let piece = wearing::HALF * 1.15 * apart::size_of_last(batch.clock) + 0.3;
-        let room = piece.max(Vec3::splat(CONTAINER * share));
-        let clock = self.out.jiggle_clock;
+    /// Hydrogen around the corner that we look at: molecules, and single atoms among them. There would be far less of it: at
+    /// this temperature, a molecule has a cube ten nanometres wide to itself, at least.
+    fn gas(&mut self, from: &Eyepoint) {
+        let place = around(from, corner(), 1.0 / WORKS);
         // It fades before we could see that there is only so much of it.
-        let filled = CELL * glam::Vec2::new(2.0 * CELLS[0] as f32, 2.0 * CELLS[1] as f32);
-        let large = 1.0 - ramp(0.75, 1.0, (across / filled).max_element());
+        let across = 2.0 * self.eye.tan_half * place.at.length() / place.scale;
+        let large = 1.0 - ramp(12.0, 20.0, across.min_element());
         if large <= 0.0 {
             return;
         }
-        let [columns, rows, files] = CELLS.map(|n| -n..=n);
-        let homes = files.flat_map(|k| {
-            rows.clone().flat_map({
-                let columns = columns.clone();
-                move |j| columns.clone().map(move |i| Vec3::new(i as f32, j as f32, k as f32) * CELL)
-            })
-        });
-        let gas: Vec<Instance> = homes
-            .zip(0u32..)
-            .filter_map(|(home, seed)| {
-                let nudge = Vec3::from_array([6, 7, 8].map(|stream| noise(seed, stream) - 0.5));
-                let home = home + 0.6 * nudge;
-                // Each of them stays outside all the time, or it would vanish at the wall.
-                let at = home + 0.45 * mills::drift(seed, 5.0 * clock);
-                let at = at / (at / room).length().clamp(1e-3, 1.0);
+        /// So many of each, in a box around the corner, nm.
+        const COUNT: [u32; 2] = [14, 6];
+        const ROOM: Vec3 = Vec3::new(9.0, 6.0, 5.0);
+        /// How far they stay away from the block.
+        const AWAY: f32 = 0.45;
+        let clock = self.out.jiggle_clock;
+        for (kind, atoms) in [self.kits.mill.dihydrogen, self.kits.mill.hydrogen].into_iter().enumerate() {
+            let gas = (0..COUNT[kind]).filter_map(|n| {
+                let seed = 1000 * kind as u32 + n;
+                let home = Vec3::from_array([6, 7, 8].map(|stream| 2.0 * noise(seed, stream) - 1.0)) * ROOM;
+                let at = home + 1.6 * mills::drift(seed, 9.0 * clock);
                 let pose = Affine3A::from_scale_rotation_translation(
                     Vec3::splat(large),
-                    mills::tumble(seed, 9.0 * clock),
+                    mills::tumble(seed, 14.0 * clock),
                     at,
                 );
-                (home.z < recording::CUT && (home / room).length() > 1.0)
+                // As far as it may wander, it must not get into the block.
+                (home.max_element() > 1.6 + AWAY)
                     .then(|| Instance::of_atoms(place.put(pose), 0.0, NUMBERS + 5000 + seed))
-            })
-            .collect();
-        self.gather(self.kits.mill.hydrogen, gas);
+            });
+            let gas: Vec<Instance> = gas.collect();
+            self.gather(atoms, gas);
+        }
     }
 
     /// Rotors that sort the cooled gas, just like those in front of the mills.

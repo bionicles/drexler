@@ -60,16 +60,14 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-/// Sorting rotor, axis along z: a spoked wheel with binding pockets around its rim.
+/// Sorting rotor, axis along z: a solid wheel with binding pockets around its rim. It nearly touches the wall that it turns in:
+/// spokes, or hollow faces, would let gas past it.
 pub fn rotor() -> Vec<(Shape, Paint)> {
     let disc = Shape::rod(Vec3::Z, ROTOR + 0.05, 0.85, 0.12);
     let pocket = Shape::rod(Vec3::Z, 0.36, 2.0, 0.0).at(Vec3::X * (ROTOR + 0.03)).around(Vec3::Z, POCKETS);
-    let window = Shape::rod(Vec3::Z, 0.78, 2.0, 0.0).at(Vec3::X * 2.35).around(Vec3::Z, 6);
-    let recess = Shape::rod(Vec3::Z, 3.35, 0.35, 0.0);
-    let recess = Shape::union([recess.clone().at(Vec3::Z * 0.95), recess.at(Vec3::NEG_Z * 0.95)]);
     let hub = Shape::rod(Vec3::Z, 1.05, 0.95, 0.1);
     let bore = Shape::rod(Vec3::Z, 0.62, 3.0, 0.0);
-    let wheel = disc.minus(recess).melt(hub, 0.1).minus(Shape::union([pocket, window, bore]));
+    let wheel = disc.melt(hub, 0.1).minus(Shape::union([pocket, bore]));
     vec![(wheel, Paint::Coral)]
 }
 
@@ -83,6 +81,28 @@ pub fn axle() -> Vec<(Shape, Paint)> {
 /// Where the rows of tools are, from the middle of a drum.
 pub fn rows() -> impl Iterator<Item = f32> {
     (0..ROWS).map(|row| (row as f32 - 0.5 * (ROWS - 1) as f32) * ROW)
+}
+
+/// Needles that run over a row of tiles, one for every file of atoms along the belt, and how long they are.
+pub const NEEDLES: usize = 12;
+/// See above.
+pub const NEEDLE: f32 = 1.5;
+
+/// Where all needles behind a section stand, seen from the middle of the belt: along it, and across. Side by side, there would
+/// be no room for them, so they stand in ranks.
+pub fn needles() -> impl Iterator<Item = Vec2> {
+    const RANKS: usize = 6;
+    const APART: f32 = 1.05;
+    let file = ROW / NEEDLES as f32;
+    let middle = 0.5 * (NEEDLES * ROWS) as f32 - 0.5;
+    (0..NEEDLES * ROWS).map(move |n| {
+        Vec2::new(((n % RANKS) as f32 - 0.5 * (RANKS - 1) as f32) * APART, (n as f32 - middle) * file)
+    })
+}
+
+/// One of them. It touches the atoms at the origin.
+pub fn needle() -> Mesh {
+    Mesh::spike([Vec3::Y * (NEEDLE + 0.3), Vec3::ZERO], [0.24, 0.05], 10, Paint::Mustard)
 }
 
 /// Half the length of a drum or a roller.
@@ -237,6 +257,10 @@ pub enum Molecule {
     Nitrogen,
     /// H₂O.
     Water,
+    /// H₂.
+    Dihydrogen,
+    /// CH₄, which hydrogen makes of diamond.
+    Methane,
 }
 
 impl Molecule {
@@ -256,6 +280,13 @@ impl Molecule {
                 at(-0.0757, -0.0521, Paint::Hydrogen),
                 at(0.0757, -0.0521, Paint::Hydrogen),
             ],
+            Self::Dihydrogen => pair(0.0371, Paint::Hydrogen).to_vec(),
+            Self::Methane => {
+                const ALONG: f32 = 0.0629; // of 0.109, along each axis
+                let corners = [v(1.0, 1.0, 1.0), v(1.0, -1.0, -1.0), v(-1.0, 1.0, -1.0), v(-1.0, -1.0, 1.0)];
+                let hydrogens = corners.map(|corner| Atom::new(ALONG * corner, Paint::Hydrogen));
+                [vec![at(0.0, 0.0, Paint::Carbon)], hydrogens.to_vec()].concat()
+            }
         }
     }
 }
@@ -296,6 +327,25 @@ mod tests {
         assert_eq!(STEPS, (rows * pairs) as usize);
         // Every layer is shifted by half a row against the one below, and begins on the other foot.
         assert_eq!(LAYERS % 2, 0, "blocks end as they begin");
+    }
+
+    /// Between a wheel and its wall there is no room for a molecule, but in a pocket. Shapes say where the middles of atoms
+    /// are.
+    #[test]
+    fn no_gas_gets_past_a_rotor() {
+        /// How thick carbon and hydrogen are from there, and how wide the narrowest molecule in the gas is: water.
+        const THICK: f32 = 0.15;
+        const NARROWEST: f32 = 0.27;
+        // Turned so that no pocket is in the middle of the wall.
+        let wheel = rotor()[0].0.clone().turned(Mat3::from_rotation_z(0.5 * TAU / POCKETS as f32));
+        let wheel = Shape::union([wheel, axle()[0].0.clone()]);
+        let wall = bulkhead()[0].0.clone();
+        let room = |p: Vec3| wheel.distance(p).min(wall.distance(p + Vec3::Z * ROTORS[1]));
+        let grid = |n: i32| n as f32 * 0.03;
+        let widest =
+            (-160..=160).flat_map(|y| (-50..=50).map(move |z| Vec3::new(0.0, grid(y), grid(z)))).map(room);
+        let widest = widest.fold(0.0, f32::max);
+        assert!(2.0 * (widest - THICK) < NARROWEST, "a gap {} wide", 2.0 * (widest - THICK));
     }
 
     #[test]

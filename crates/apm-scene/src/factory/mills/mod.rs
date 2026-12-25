@@ -25,6 +25,7 @@ mod afar;
 mod blocks;
 mod drums;
 mod gas;
+mod scrap;
 pub mod sights;
 
 use afar::{MIST, Make};
@@ -40,8 +41,9 @@ use crate::{
 
 /// From one drum to the next: three stand in every bay.
 const GAP: f32 = BAY / 3.0;
-/// Where the last drum is, in the middle of a bay. From there, the belt has room to come down to the table.
-const LAST: f32 = -2.0 * BAY;
+/// Where the last drum is, in the middle of a bay. Behind it, there is room for the loft, and the belt comes down to the
+/// table.
+const LAST: f32 = -6.0 * BAY;
 /// Where the first drum of the last section is.
 const FIRST: f32 = LAST - GAP * (STEPS - 1) as f32;
 /// The beginning of every section has no drums: there the gas comes in.
@@ -324,6 +326,8 @@ impl<'w> Painter<'w> {
             self.sections(&mill);
             self.ends(&mill);
             self.tiles(&mill);
+            self.faults(&mill);
+            self.loft(&mill, made, &work);
         }
     }
 
@@ -375,6 +379,7 @@ impl<'w> Painter<'w> {
             self.drums(&mill);
             // Only carbon comes as a gas.
             if mill.is_front && section >= CROWN {
+                self.reader(&mill);
                 self.supply(&mill);
                 self.sorting(&mill);
             }
@@ -551,5 +556,17 @@ impl<'w> Painter<'w> {
             sharp if sharp >= ATOMS_FROM => self.group(mill, part.atoms, [(number, pose)], SOLID),
             sharp => self.solid(mill, part.meshes[roughness(sharp)], None, number, pose),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sums about heat count on a belt of a certain length.
+    #[test]
+    fn the_belt_is_as_long_as_in_the_sums() {
+        let nanometres = f64::from(END - BEGINNING);
+        assert!((nanometres * 1e-9 / apm_core::mill::BELT - 1.0).abs() < 0.03, "{nanometres} nm");
     }
 }

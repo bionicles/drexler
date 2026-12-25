@@ -30,6 +30,12 @@ pub const GIRTH: [[f32; 2]; 2] = [[0.0185, 0.0150], [0.0145, 0.0095]];
 pub const RAILS: [f32; 2] = [0.235, 0.066];
 /// Length of the receiving dock: just enough for one product and the gates at both ends.
 pub const DOCK: f32 = 0.70;
+/// How far the platform on the dock moves a car to the back, out of the way between the factory and the recycler.
+pub const ASIDE: f32 = 0.50;
+/// How long the road is, from the same place as the dock: it runs behind the recycler.
+pub const ROAD: f32 = 2.4;
+/// Half the size of that platform.
+pub const PLATFORM: Vec3 = Vec3::new(0.29, 0.0012, 0.15);
 /// Wrist axis to gripper face. Short, so that a tall part can be taken from a hatch right under the ceiling.
 pub const HAND: f32 = 0.020;
 
@@ -407,11 +413,20 @@ pub fn door() -> Vec<Solid> {
 
 /// Receiving area outside the exit: same table height, starting at the origin.
 pub fn dock() -> Vec<Solid> {
-    let deck = Shape::span(v(0.003, TABLE - 0.016, -0.20), v(DOCK - 0.003, TABLE, 0.20), 0.006);
-    let legs = Shape::union(
-        [0.15 * DOCK, 0.85 * DOCK].map(|x| Shape::rod(Vec3::Y, 0.03, 0.02, 0.002).at(v(x, TABLE - 0.025, 0.0))),
-    );
-    let apron = Shape::span(v(0.0, -HALF.y, -0.24), v(DOCK, -HALF.y + WALL, 0.24), 0.004);
+    let back = -ASIDE - 0.20;
+    let deck = Shape::span(v(0.003, TABLE - 0.016, back), v(DOCK - 0.003, TABLE, 0.20), 0.006);
+    // The platform slides in these.
+    let slots = [0.2, 0.8].map(|x| {
+        Shape::span(v(x * DOCK - 0.004, TABLE - 0.004, back + 0.03), v(x * DOCK + 0.004, 1.0, 0.17), 0.0)
+    });
+    let road = Shape::span(v(DOCK, TABLE - 0.016, back), v(ROAD, TABLE, 0.18 - ASIDE), 0.006);
+    let deck = Shape::union([deck.minus(Shape::union(slots)), road]);
+    let feet = [0.0, -ASIDE].into_iter().flat_map(|z| [0.15 * DOCK, 0.85 * DOCK].map(|x| v(x, TABLE - 0.025, z)));
+    let feet = feet.chain([1.2, 1.75, 2.3].map(|x| v(x, TABLE - 0.025, -ASIDE)));
+    let legs = Shape::union(feet.map(|foot| Shape::rod(Vec3::Y, 0.03, 0.02, 0.002).at(foot)));
+    let apron = Shape::span(v(0.0, -HALF.y, back - 0.04), v(DOCK, -HALF.y + WALL, 0.24), 0.004);
+    let below = Shape::span(v(DOCK, -HALF.y, back - 0.04), v(ROAD, -HALF.y + WALL, 0.20 - ASIDE), 0.004);
+    let apron = Shape::union([apron, below]);
     layered(vec![apron.painted(Paint::Floor), legs.painted(Paint::Slate), deck.painted(Paint::Ivory)])
 }
 
@@ -424,35 +439,6 @@ pub fn sleeve() -> [Vec<Solid>; 3] {
     let cloth = passage(0.002).minus(passage(0.005)).and(back(0.5));
     let lid = passage(0.002).and(back(0.0015));
     [hoop, cloth, lid].map(|shape| vec![shape.painted(Paint::Hydrogen)])
-}
-
-/// A block a unit wide whose corners have worn away: all points where |2x|ⁿ + |2y|ⁿ + |2z|ⁿ is 1. The larger `n`, the
-/// sharper its edges.
-pub fn pebble(n: f32) -> Mesh {
-    /// Squares along each edge of a face.
-    const SIDE: usize = 8;
-    // Closer together near the edges, where it bends.
-    let step = |k: usize| (std::f32::consts::FRAC_PI_2 * (2.0 * k as f32 / SIDE as f32 - 1.0)).sin();
-    let mut mesh = Mesh::default();
-    for (axis, up) in (0..3).flat_map(|axis| [(axis, 1.0), (axis, -1.0)]) {
-        let first = mesh.vertices.len() as u32;
-        for (a, b) in (0..=SIDE).flat_map(|a| (0..=SIDE).map(move |b| (a, b))) {
-            let mut on_cube = Vec3::ZERO;
-            on_cube[axis] = up;
-            on_cube[(axis + 1) % 3] = step(a);
-            on_cube[(axis + 2) % 3] = step(b);
-            let p = on_cube / on_cube.abs().powf(n).element_sum().powf(1.0 / n);
-            let normal = (p.abs().powf(n - 1.0) * p.signum()).normalize();
-            mesh.vertices.push(Vertex::new(0.5 * p, normal, Paint::Block));
-        }
-        let side = SIDE as u32 + 1;
-        for (a, b) in (0..SIDE as u32).flat_map(|a| (0..SIDE as u32).map(move |b| (a, b))) {
-            let at = |a: u32, b: u32| first + a * side + b;
-            let corners = [at(a, b), at(a + 1, b), at(a + 1, b + 1), at(a, b + 1)];
-            mesh.facet(&if up > 0.0 { corners } else { [corners[3], corners[2], corners[1], corners[0]] });
-        }
-    }
-    mesh
 }
 
 /// A generic block: the unit cube with softly rounded edges.

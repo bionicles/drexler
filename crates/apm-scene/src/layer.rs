@@ -222,7 +222,7 @@ pub fn is_filmed(step: usize) -> bool {
 
 /// Where atom `n` of the new layer (1) or of the surface below it (0) belongs on a tile, as filmed. Rows are cut between two
 /// atoms, and the first new one lies over the edge.
-fn place(layer: i32, n: usize) -> Vec3 {
+pub(crate) fn place(layer: i32, n: usize) -> Vec3 {
     // The simulated diamond is a little smaller than ours.
     let scale = 10.0 * PITCH / edges().y as f32;
     let first = Vec3::new(-0.5, 0.0, 0.25 * 0.5f32.sqrt()) * DIAMOND;

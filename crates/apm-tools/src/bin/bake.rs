@@ -59,7 +59,7 @@ fn check_tour(library: &Library) -> Result<(), Box<dyn Error>> {
         })
     };
     let laying = library.kits.laying.as_ref().ok_or("no recording of a pair being laid")?;
-    for (line, atoms) in [("place", &laying.atoms[..]), ("etch", &[library.kits.crumb.atoms])] {
+    for (line, atoms) in [("place", &laying.atoms[..]), ("etch", &[library.kits.corner.atoms])] {
         if !is_shown(line, atoms) {
             return Err(format!("the tour never shows its recording during the line {line}").into());
         }
@@ -70,7 +70,7 @@ fn check_tour(library: &Library) -> Result<(), Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     let clock = Instant::now();
     let folder = std::env::args().nth(1).unwrap_or_else(|| RECORDINGS.into());
-    let library = Library::build(Some(footage(&folder, "lay")?), &layer(&folder)?, footage(&folder, "etch")?);
+    let library = Library::build(Some(footage(&folder, "lay")?), &layer(&folder)?);
     let bytes = library.to_bytes();
     let path = Path::new(apm_tools::LIBRARY);
     fs::create_dir_all(path.parent().expect("has a folder"))?;

@@ -285,6 +285,16 @@ mod tests {
         assert!(last > 0.4, "{last}");
     }
 
+    /// "Twenty-three experiments … between six and twenty million dollars … about five years."
+    #[test]
+    fn the_narrator_has_the_numbers_right() {
+        let plan = Programme::default().plan(1e9);
+        assert_eq!(plan.steps.len(), 23);
+        let ids = plan.steps.iter().map(|step| &EXPERIMENTS[experiment(step.experiment)]);
+        let [least, most] = [0, 1].map(|end| ids.clone().map(|experiment| experiment.cost[end]).sum::<f64>());
+        assert!((5.5e6..6.5e6).contains(&least) && (19e6..21e6).contains(&most), "{least} to {most}");
+    }
+
     #[test]
     fn first_things_come_first() {
         let plan = Programme::default().plan(1e9);

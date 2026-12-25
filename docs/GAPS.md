@@ -8,8 +8,8 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 - **Demonstrated** (1): done in a laboratory or in industry.
 - **Calculated** (4): follows from established physics, and a test in this repository reproduces it.
 - **Simulated** (4): simulated here with a published model that has known limits.
-- **Assumed** (15): a design choice of ours: plausible, but nobody has built it.
-- **Open** (7): unknown: it needs research before anyone could build it.
+- **Assumed** (16): a design choice of ours: plausible, but nobody has built it.
+- **Open** (8): unknown: it needs research before anyone could build it.
 
 ## Factory
 
@@ -43,7 +43,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Keeping the dust out
 
-**Assumed.** The car leaves through a gate no bigger than itself, into a sleeve that seals the gate. The sleeve opens only when the gate has shut. The recycler takes cars in the same way.
+**Assumed.** The car leaves through a gate no bigger than itself, into a sleeve that seals the gate. The sleeve opens only when the gate has shut. Then a platform moves the car aside, so that it can drive off past the recycler, which takes cars in the same way.
 
 - **Missing:** The front of the sleeve is left out, so that you can see the car. Pumps and filters that clean it are not drawn. A used car brings its own dirt, and nothing here washes it. And machines that rub make dust of their own, inside, where no gate helps.
 - **Closes with:** Counting particles in a closed chamber while arms work in it, and a wash for cars that come back.
@@ -89,9 +89,9 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### A car that holds together
 
-**Simulated.** Blocks are latched, with bolts on rails that slide. We watch one such joint open, drawn to scale. In our simulation, one bolt bore 137 billionths of a newton before its neck broke. By calculation, a face full of them stops a crack a millimetre wide in a hard stop, with a fifth to spare. Six other ideas failed the same test, glue among them.
+**Simulated.** Blocks are latched, with bolts on rails that slide. We watch one such joint being shut in the factory, and opened in the recycler, drawn to scale. In our simulation, one bolt bore 137 billionths of a newton before its neck broke. By calculation, a face full of them stops a crack a millimetre wide in a hard stop, with a fifth to spare. Six other ideas failed the same test, glue among them.
 
-- **Missing:** We pulled a single bolt, far faster than any real crash. A crack that runs from one bolt to the next may find it easier, and so may one that runs through the hollow inside of a block, beside the joint. The bolts are drawn in one joint only, but every joint needs them. Nobody has built one. And whether they stick, or slide by themselves, after years on the road, nobody knows yet.
+- **Missing:** The latch reaches 5 nanometres deep into each block. So it only fits blocks from about 0.3 microns up, which is 15 of the 17 sizes. Smaller pieces are pressed together for good, by a bond that we have not designed. A key can push a rail over some 25 to 40 bolts before it bends. So a long face needs many short rails, and a key for each, and we have not drawn them. Which machine puts rails and bolts into the faces is open. We pulled a single bolt, far faster than any real crash. A crack that runs from one bolt to the next may find it easier, and so may one that runs through the hollow inside of a block, beside the joint. The bolts are drawn in one joint only, but every joint needs them. Nobody has built one. And whether they stick, or slide by themselves, after years on the road, nobody knows yet.
 - **Closes with:** Simulating a crack along a whole row of bolts. Then etching larger ones into silicon and tearing them.
 
 ### Works that make the blocks
@@ -100,6 +100,13 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 - **Missing:** The book says that microblocks come from elsewhere, not how. These machines have fixed motions, checked for collisions in a test. Their rods, tongues and walls are as thick as our sums ask: heat shakes them by less than an atom's width, and they come off again if they touch something. But nothing has been simulated atom by atom, nor have friction and wear. Nobody has designed the grips that let go.
 - **Closes with:** Molecular dynamics of one press, with real walls and a real grip.
+
+### Scrap
+
+**Assumed.** Behind the tools of every layer, a row of needles feels its way over the new atoms. If one jumps, a flag goes up beside the block. At the end of the belt, clamps lift every flagged block into a loft, and a spare comes down into its place. The scrap leaves in blocks of its own, for the same oven as worn-out ones.
+
+- **Missing:** How much scrap there would be, nobody knows. In the film it is one block in 74, and that is our choice. As far as we know, nobody has laid carbon on diamond with a tool, so nobody can say how often it goes wrong. One mistake in 575,000 pairs spoils half of the blocks, and one in 100,000 nearly all. Then every kilogram takes twice the energy, heat and acetylene, and our other figures leave that out. The needles feel only what sticks out or is missing on top. They have bare diamond under them, and might react with it. Nothing is mended: a machine that takes a wrong pair off again would help most, and we have none. Further on, where pieces are pressed together, nothing is inspected.
+- **Closes with:** Error rates from the first hundred placements on diamond. A tool that checks each pair and takes a wrong one off. Smaller blocks, of which fewer are spoilt.
 
 ### A stockroom that is big enough
 
@@ -126,10 +133,10 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Turning damaged blocks into gas
 
-**Simulated.** Damaged blocks go into hot hydrogen behind a wall a millimetre thick. A block falls into the pieces that it was pressed together from. Each piece wears away, and we follow the last one atom by atom, down to a crumb of 186 carbon atoms. That crumb is a recorded simulation: it turned to gas in 240 trillionths of a second, and 46 % of its carbon ended up as acetylene. It worked in 4 of 4 runs.
+**Simulated.** Damaged blocks go into an oven behind a wall five centimetres thick, where hydrogen glows. Single hydrogen atoms pick the carbon off, one atom at a time. We follow the corner of a block while 9,000 atoms leave it. Each leaves as methane, and in the hottest part of the gas that turns into acetylene. From afar, the block shrinks, and stays a block.
 
-- **Missing:** To see the crumb go at all, we made it hotter and far denser than a real oven: 4,000 kelvin at about 5,000 bar. Industrial arcs make acetylene from coal at 1,800 to 3,300 kelvin and 1 bar, in a millisecond or two. That a block falls apart at its joints first is an assumption. How the last piece wears follows a simple rule: with each neighbour that holds it, an atom stays 14 times longer. In our tests with all forces, pieces of 614 atoms kept their shape at 3,500 kelvin, but at 4,200 they melted before they wore away. A piece loses exactly as much as it shrinks by, but only one in about forty of the molecules that leave it is drawn, one in six for the last of it, and no hydrogen in front of the crumb. More than half the carbon turns into other molecules, which have to go round again. Blocks that contain other elements are not simulated. How the gas is cooled fast enough to keep its acetylene is not designed, and nor is the way through the wall.
-- **Closes with:** A model of the oven with real pressure and cooling, checked against arc reactors in industry.
+- **Missing:** The corner is not simulated with forces. It follows a simple rule: at 1,100 kelvin, each neighbour that holds an atom makes it stay about 4,600 times longer. That rule lets rows unzip from their ends. In a laboratory, hydrogen like this takes between 3 and 100 nanometres an hour off diamond, depending on the face and the heat. We show 10. So a block a few hundred nanometres wide is gone in a day, and the oven has to hold a day's worth of them. That all six sides go equally fast is a simplification. We draw one in nine of the methane molecules, and too many of hydrogen. How much of the methane becomes acetylene, and how the gas is cooled fast enough to keep it, is not designed. Nor is the lock that lets blocks through the wall while hydrogen stays in. Blocks that contain other elements are not simulated.
+- **Closes with:** Etching diamond grains a few hundred nanometres wide in a hydrogen plasma, and weighing what comes off. Then a model of the gas, checked against reactors in industry.
 
 ### Reuse without wear
 
@@ -144,7 +151,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Calculated.** Impurities fall by a constant factor at every sorting stage.
 
-- **Missing:** The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed. Each one you see stands for about forty, and we show far more impurities than would get through. Pockets can also stay empty, and gas can leak past a roller. Either would leave a flaw in the block, and we found no measured number for it.
+- **Missing:** The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed. Each one you see stands for about forty, and we show far more impurities than would get through. Each rotor is solid, and a test checks that no molecule fits between it and its wall. But pockets can stay empty, and gas can leak past a roller. Either would leave a flaw in the block, and we found no measured number for it.
 - **Closes with:** Computed binding energies for real pocket designs. Zeolite and membrane separations are today's analogue.
 
 ### Handling acetylene
@@ -158,7 +165,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** Wheels and belts carved from a true diamond lattice, with hydrogen on every surface.
 
-- **Missing:** The carved shapes are not energy-minimised, and curved surfaces would relax or rearrange. Each tool hangs on a stem that bends as the tool swings, so that it stands upright on the block. A test checks that tools stay clear of their drum and of each other, but we draw the stem as a straight rod, and what bends it is not designed. Drums turn in bearings at both ends. You see only the rear ones: the front ones are cut away, like the wall they stand on.
+- **Missing:** The carved shapes are not energy-minimised, and curved surfaces would relax or rearrange. Each tool hangs on a stem that bends as the tool swings, so that it stands upright on the block. A test checks that tools stay clear of their drum and of each other, but we draw the stem as a straight rod that gets more than twice as long and short again. No rod does that. What bends it instead is not designed. Drums turn in bearings at both ends. You see only the rear ones: the front ones are cut away, like the wall they stand on.
 - **Closes with:** Relaxing each part with a quantum-derived force field.
 
 ## Bonding
@@ -172,10 +179,17 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Growing a whole block
 
-**Open.** Every atom is put there by a tool. On a belt 0.06 millimetres long, each drum does one thing in one place on every tile of the block: it lays two carbon atoms on a bare, ridged face of diamond, or closes the finished top with a hydrogen. 36 drums make a layer, and 88 layers a block. In each row, every second pair is laid first, and then those in the gaps. Where each atom sits after every step comes from our simulation of a whole tile. No bond is ever missing, and at the end, all 72 new atoms have the bonds of diamond.
+**Open.** Every atom is put there by a tool. On a belt 0.07 millimetres long, each drum does one thing in one place on every tile of the block: it lays two carbon atoms on a bare, ridged face of diamond, or closes the finished top with a hydrogen. 36 drums make a layer, 6 more close its sides with whole acetylene, and 88 layers make a block. In each row, every second pair is laid first, and then those in the gaps. Where each atom sits after every step comes from our simulation of a whole tile.
 
-- **Missing:** That simulation puts each pair where it belongs, and lets it settle. Whether a tool can do that, we test in fast, approximate quantum mechanics, a few trials at a time. The tool let go every time it went straight up. On open ground, 2 of 3 pairs lay down in their places. In the order that the film shows, 8 of 8 did beside a finished row, 2 of 2 between two finished rows, and 2 of 2 at the end of a row, where the block ends. If each pair is laid next to the last one instead, only 1 of 4 did, beside a finished row. Two leaned on their neighbour, and one went astray. A fifth, which we stopped early, stood half on a wrong place. A leaning pair needs at least 1.15 electronvolts to lie down. That takes far longer than a tool has, at room temperature and also at 180 degrees Celsius, where 1 of 3 did. With a tool that holds the pair in a cage, 2 of 3 lay down in that order. In 13 of the 36 states in between, an atom or two at the open end of a row has a wrong bond, until the row is finished. The first hydrogen on a bare pair gains nothing, and only the second holds it there. What the very first layer grows on is not simulated, nor are the other edges of a block: where a row begins, and its first and last rows. In each layer, one of these sticks out over the layer below, so that every second atom has nothing to stand on, and the tool may not let go of it. And the sides of a block are drawn with hydrogen on every atom, but no tool in the film puts it there. A bare face takes whatever hits it, so the vacuum has to be about five times better than for a covered one.
-- **Closes with:** Many more trials in this order, also at the other edges of a block, and in better quantum chemistry. Drums that give hydrogen to the sides. Then a scanning probe.
+- **Missing:** We have not simulated the building of a whole block. We simulated one tile of one layer, a 14th of the block's length, and the film repeats it. That simulation puts each pair where it belongs, and lets it settle. In 13 of its 36 states in between, up to 6 atoms at the open end of a row have a wrong bond, until the row is finished. Whether a tool can put a pair there, we test in fast, approximate quantum mechanics, once for each place. In the order that the film shows, 8 of 8 pairs lay down right beside a finished row, 2 of 2 between two finished rows, and 9 of 11 where rows begin and end. Whole acetylene closed the sides in 4 of 4 runs, from a tool that leans by 30 to 45 degrees. But in the next layer, on top of a side that is closed like this, 3 of 3 pairs went wrong. So the edges of a block do not work yet. If its sides sloped, as diamond's natural faces do, 4 of 8 worked. And all these trials had crutches. Hydrogen was four times as heavy as it is, friction calmed all atoms, electrons counted as warmer than the atoms, and most tools moved at 200 metres a second. A mill needs only some microns a second. If each pair is laid next to the last one instead, only 1 of 4 worked. A bare face takes whatever hits it, so the vacuum has to be about five times better than for a covered one.
+- **Closes with:** The same trials without crutches, and many of each kind. An order of steps, or a shape of block, whose edges work. Drums that check their work. Then a scanning probe.
+
+### The very first layer
+
+**Open.** A block comes into view when it has some layers already. We do not show what the first one grows on.
+
+- **Missing:** Every layer grows on the one below, so the first one needs a flat, bare plate of diamond under it. And the finished block has to come off that plate. We have no tested way to do that. One idea is a plate that is used again and again, with a few thin posts of carbon that a block grows on, and that are torn at the end. Each block would then keep the stumps of its posts.
+- **Closes with:** Quantum chemistry of a post that is strong enough while a block grows, and weak enough to tear at a known place.
 
 ### Getting tools ready again
 
@@ -209,7 +223,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Open.** Billions of atoms in a row, without a mistake.
 
-- **Missing:** If bad blocks from the mill are sorted out, one mistake in six million steps still leaves half of them good. In the laboratory, it is about one in ten. Our own simulated tools are too soft. By thermal motion alone, the one that places carbon would reach the wrong atom about once in 80,000 steps. That is some seventy times too often, give or take a factor of four. Quantum chemistry on a small piece of it confirms that it is so soft. The best published set of reactions just meets the limit, on paper. Excited tools, empty pockets and stray molecules add to it.
+- **Missing:** If bad blocks from the mill are sorted out, one mistake in six million steps still leaves half of them good. For 99 good ones in a hundred, it has to be one in 400 million. In the laboratory, it is about one in ten. Our own simulated tools are too soft. By thermal motion alone, the one that places carbon would reach the wrong atom about once in 80,000 steps. That is some seventy times too often, give or take a factor of four. Quantum chemistry on a small piece of it confirms that it is so soft. The best published set of reactions just meets the limit, on paper. Excited tools, empty pockets and stray molecules add to it.
 - **Closes with:** Quantum chemistry of every step and its side reactions, then error rates measured over long sequences.
 
 ## Energy
@@ -218,7 +232,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** 30 megajoules for each kilogram, nearly all of it for bonding atoms.
 
-- **Missing:** This is the book's comparison with burning coal, not a calculation. Chemistry sets a floor of 9. Reactions published so far add up to 96, if none of the work of pulling bonds apart is recovered. Every figure here for heat, power and cost grows with it. The energy inside the acetylene itself is not counted; it is part of its price.
+- **Missing:** This is the book's comparison with burning coal, not a calculation. Chemistry sets a floor of 9. Reactions published so far add up to 96, if none of the work of pulling bonds apart is recovered. Most of that, 77, goes into tearing tools off what they have placed. A machine that got 80 % of it back, as a spring does, would need 35. Which mechanism could do that is open. Scrap is not counted either. Every figure here for heat, power and cost grows with it. The energy inside the acetylene itself is not counted; it is part of its price.
 - **Closes with:** A complete, step-by-step reaction sequence with computed energies.
 
 ### What a car would cost
@@ -232,7 +246,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Calculated.** At one car a day, water behind the factory leaves about 9 degrees warmer. If bonding gives off three times as much as the book reckons, as published reactions do, it is 29 degrees. Tests check the sums against a small simulation of heat flow.
 
-- **Missing:** This works because blocks are made ahead of time. At a car every 30 seconds, the mills would give off more than a gigawatt. One film of water could not carry that away, though mills spread out between many could. The pipes to and from the film are not designed. We assume that heat crosses the machines' joints as easily as glass. The mills are 0.06 millimetres deep, so their far end is then only about 1 degree hotter than the wall. If heat crossed ten times worse, that would be 11.
+- **Missing:** This works because blocks are made ahead of time. At a car every 30 seconds, the mills would give off more than a gigawatt. One film of water could not carry that away, though mills spread out between many could. The pipes to and from the film are not designed. We assume that heat crosses the machines' joints as easily as glass. The mills are 0.07 millimetres deep, so their far end is then only about 1 degree hotter than the wall. If heat crossed ten times worse, that would be 12. Scrap that has to be made again adds to the heat, and is not counted.
 - **Closes with:** A full reaction sequence, which says how much heat there is. Then a cooled test plate.
 
 ## Beyond

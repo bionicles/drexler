@@ -18,7 +18,7 @@ carbon. Rival ideas for both go through the same tests in [Two inventions that a
 
 ## What you can do
 
-- **Take the tour.** Nine minutes and not a single cut: from the garage along a shelf of blocks down to one acetylene
+- **Take the tour.** Eleven minutes and not a single cut: from the garage along a shelf of blocks down to one acetylene
   molecule and back, and then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
   word, and a timeline you can drag.
 - **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
@@ -38,15 +38,13 @@ carbon. Rival ideas for both go through the same tests in [Two inventions that a
 |---|---|---|
 | 6 m to 3 µm | 14 nested stages of chambers, each a third the size of the one before | One schedule for 27 parts and four arms, solved once and used at every scale (`apm-core`) |
 | 1.3 µm to 150 nm | Three stages without arms make the microblocks: tongues, presses, pushers | Our design. Tests check that nothing collides, and that rods, tongues and walls are stiff enough by calculation |
-| 50 nm | Blocks grow on a belt 0.06 mm long. Every drum of tools does one thing in one place of each tile: it lays two carbons, or closes the finished top with a hydrogen. 36 drums make a layer, and 88 layers a block; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
-| 2 nm | A tool with two germanium atoms lays a pair of carbon atoms into the gap between two others | Fast, approximate quantum mechanics (GFN2-xTB) at 300 K, `crates/apm-md/scripts/lay_pair.py`. Beside a finished row, 8 of 8 pairs ended in their places if every second one was laid first, 2 of 2 between two finished rows, and 2 of 2 at the end of a row. If each was laid next to the last one, only 1 of 4 did. The film shows one that went well, on a drum that does this job. The last frame stays for a moment, until the pair counts as part of the block |
+| 50 nm | Blocks grow on a belt 0.07 mm long. Every drum of tools does one thing in one place of each tile: it lays two carbons, or closes the finished top with a hydrogen. 36 drums make a layer, 6 more close its sides, and 88 layers make a block. Behind each layer, needles feel for mistakes, and at the end, blocks that have one are taken out; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
+| 2 nm | A tool with two germanium atoms lays a pair of carbon atoms into the gap between two others | Fast, approximate quantum mechanics (GFN2-xTB) at 300 K, `crates/apm-md/scripts/lay_pair.py`. Beside a finished row, 8 of 8 pairs ended in their places if every second one was laid first, 2 of 2 between two finished rows, and 9 of 11 at the ends of rows. On top of a side that is closed, 3 of 3 went wrong, so the edges of a block do not work yet. If each was laid next to the last one, only 1 of 4 did. These trials had crutches, such as heavy hydrogen and fast tools: see [What's real?](docs/GAPS.md) The film shows one that went well, on a drum that does this job. The last frame stays for a moment, until the pair counts as part of the block |
 | 2 nm | A whole layer of diamond on one tile: 36 pairs of carbon atoms on bare ridges | Reactive molecular dynamics in this repository (`apm-md`), checked against LAMMPS and published tables. Each pair is put in its place and left to settle at 300 K. No bond is ever missing, and it ends in diamond. It does not show that tools can do it |
 | 20 µm | Heat leaves with a film of water | Conduction and flow, in closed form and simulated (`apm-core`) |
-| 10 nm | Bolts on rails latch blocks together. A key pushes the rails aside, and the block comes off | Our design. One bolt was pulled until it broke, and slid out of its slot, in molecular dynamics (`cargo run --release -p apm-md --example bolt`) |
+| 10 nm | Bolts on rails latch blocks of 0.3 µm or more together, in the factory. In the recycler, a key pushes the rails aside, and the block comes off | Our design. One bolt was pulled until it broke, and slid out of its slot, in molecular dynamics (`cargo run --release -p apm-md --example bolt`) |
 | 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. Larger joints open as cracks (`apm-core`): most arms are strong enough for that, but without latches such joints are too weak for a car |
-| 800 nm to 10 nm | Damaged blocks fall into the pieces they were pressed together from | Drawn. That they come apart at their joints is an assumption |
-| 10 nm to 1 nm | The last piece wears away, corners first | Kinetic Monte Carlo on the lattice: the fewer neighbours hold an atom, the sooner it leaves |
-| 1 nm | The last crumb boils. Nearly half its carbon becomes acetylene | Molecular dynamics at 4,000 K, hotter and denser than a real oven, to see it happen in 240 picoseconds |
+| 800 nm to 1 nm | Damaged blocks wear away in glowing hydrogen, from their corners and edges, atom by atom | Kinetic Monte Carlo on the lattice for one corner: the fewer neighbours hold an atom, the sooner it leaves. The pace is that of experiments, 3 to 100 nm an hour |
 
 The numbers in the app (times, rates, energy, atoms, error limits) come from `apm-core`, whose tests refer to the
 book's claims by number: C1 to C46 in [our paraphrase of the chapter](docs/source/radical-abundance-ch10-paraphrase.md).

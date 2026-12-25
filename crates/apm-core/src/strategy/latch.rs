@@ -23,6 +23,9 @@ const BREAKS: f64 = 76e9;
 /// than what it is anchored in.
 const HOLLOW: f64 = 7.0;
 
+/// Thickness of a block as a share of its length: that of a block from a mill.
+const THICK: f64 = 11.1 / 29.96;
+
 /// One idea for a latch. All of it is for a square metre of joint between blocks that are `block` metres long.
 pub trait Latch: Sync {
     /// What it is called.
@@ -33,6 +36,10 @@ pub trait Latch: Sync {
     fn shut(&self, block: f64) -> Faces;
     /// How strongly it still holds once it has been told to open. None if it can't be told.
     fn open(&self, block: f64) -> Option<Faces>;
+    /// How deep it reaches into each block, m.
+    fn depth(&self) -> f64 {
+        0.0
+    }
     /// Why it might not work, although the numbers say so.
     fn doubt(&self) -> &'static str;
 }
@@ -48,13 +55,18 @@ pub struct Trial {
     pub stops: f64,
     /// Strength of the arm that opens it, as a multiple of what it needs. Zero if nothing opens it.
     pub opens: f64,
+    /// Share of the block's thickness that is taken up by the latches in its top and in its bottom.
+    pub fills: f64,
 }
 
 impl Trial {
-    /// Whether it holds and lets go.
+    /// Whether it holds and lets go, and leaves something of the block.
     pub fn is_passed(&self) -> bool {
-        self.holds >= 1.0 && self.stops >= 1.0 && self.opens >= 1.0
+        self.fills <= Self::ROOM && self.holds >= 1.0 && self.stops >= 1.0 && self.opens >= 1.0
     }
+
+    /// The most that latches may take up. Our choice.
+    const ROOM: f64 = 0.25;
 
     /// Tries `latch` on blocks of this size, opened by an arm in a chamber of `chamber` metres.
     pub fn new(latch: &dyn Latch, block: f64, chamber: f64) -> Self {
@@ -70,6 +82,7 @@ impl Trial {
             holds: bears(FLAW.min(block)),
             stops: bears(FLAW),
             opens: latch.open(block).map_or(0.0, effort),
+            fills: 2.0 * latch.depth() / (THICK * block),
         }
     }
 }
@@ -192,8 +205,11 @@ impl Latch for Bolts {
     fn open(&self, _: f64) -> Option<Faces> {
         Some(touching(Self::PADS))
     }
+    fn depth(&self) -> f64 {
+        5.38e-9
+    }
     fn doubt(&self) -> &'static str {
-        "Every face needs millions of them, all without a flaw. The rails have to move after years at rest. And a crack may run through the hollow block beside the joint."
+        "They reach 5 nanometres deep into each block, too deep for the smallest ones. Every face needs millions of them, all without a flaw. The rails have to move after years at rest. And a crack may run through the hollow block beside the joint."
     }
 }
 
@@ -329,14 +345,22 @@ mod tests {
         for latch in LATCHES {
             println!("{}", latch.name());
             for trial in trials(*latch, &Factory::demo()) {
-                let Trial { block, holds, stops, opens } = trial;
-                println!("  {block:9.2e} m  holds {holds:8.2}  stops {stops:8.2}  opens {opens:9.3}");
+                let Trial { block, holds, stops, opens, fills } = trial;
+                println!(
+                    "  {block:9.2e} m  holds {holds:8.2}  stops {stops:8.2}  opens {opens:9.3}  fills {fills:5.2}"
+                );
             }
         }
         let count = |latch: &dyn Latch| passed(latch).iter().filter(|&&is_passed| is_passed).count();
-        assert_eq!(count(&Bolts), 17, "bolts do at every size");
+        assert_eq!(count(&Bolts), 15, "bolts do at every size but the two smallest");
+        let least = trials(&Bolts, &Factory::demo())
+            .iter()
+            .filter(|trial| trial.is_passed())
+            .map(|trial| trial.block)
+            .fold(1.0, f64::min);
+        assert!((0.2e-6..0.5e-6).contains(&least), "the list of gaps says {least}");
         for latch in [&Plain as &dyn Latch, &Stalks, &Weld, &Dots, &Chains, &Charge] {
-            assert!(count(latch) < 17, "{}", latch.name());
+            assert!(count(latch) < 15, "{}", latch.name());
         }
     }
 

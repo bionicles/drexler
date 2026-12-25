@@ -1,43 +1,42 @@
-//! How a piece of diamond wears away in hot hydrogen, atom by atom, from more atoms than molecular dynamics can follow
-//! for long enough.
+//! How the corner of a block wears away in glowing hydrogen, atom by atom, over more time than molecular dynamics can
+//! follow.
 //!
-//! This is a kinetic Monte Carlo simulation on the lattice. The carbon leaves in pairs, as acetylene; an atom that has
-//! nobody left to pair with leaves alone, as methane. How soon depends on one thing only: how many carbon neighbours
-//! hold it. Each more makes it [`HOLD`] times slower. That is enough for corners to go first, then edges, and for flat
-//! faces to go layer by layer.
+//! This is a kinetic Monte Carlo simulation on the lattice. Hydrogen takes the carbon away one atom at a time, as methane.
+//! How soon depends on one thing only: how many carbon neighbours hold it. On a face (001) an atom has just two, but there
+//! neighbours pair up, and that counts for a third. At 1,100 K each more makes it thousands of times slower. So edges and
+//! corners go first, and on the ridged faces whole rows: once an atom of one has gone, the others follow, one after another.
+//! What was below is then no better held than the rows beside it. So these faces get grooves, a nanometre or so deep.
 //!
-//! What it leaves out: diamond that turns to graphite before it goes, reactions between neighbours, and the time that
-//! all of this takes. The order is what counts here.
+//! What it leaves out: atoms that come back, diamond that turns to graphite before it goes, and the time that all of this
+//! takes. The order is what counts here. In experiments, a face loses between 3 and 100 nanometres in an hour.
+
+use std::collections::HashMap;
 
 use glam::DVec3;
 
-use crate::build::Carve;
-use crate::rng::Rng;
+use crate::{build::Carve, rng::Rng};
 
-/// How many times longer an atom stays for each carbon neighbour more that holds it. With a barrier that is 0.8 eV
-/// higher for each, it would be that at 3,500 K. An assumption: the barriers have not been computed.
-pub const HOLD: f64 = 14.0;
+/// How much higher the barrier is for each carbon neighbour more that holds an atom, eV. An assumption: nobody has computed
+/// these barriers.
+const BARRIER: f64 = 0.8;
+/// Thermal energy in the oven, eV: at 1,100 K.
+const HEAT: f64 = 8.617e-5 * 1100.0;
+
+/// How many times longer an atom stays for each neighbour more.
+fn hold() -> f64 {
+    (BARRIER / HEAT).exp()
+}
 
 /// One carbon atom.
 #[derive(Clone, Debug)]
 pub struct Wearing {
     /// Where it is, Å.
     pub position: DVec3,
-    /// When it leaves: as a share of the way through, 0–1. Infinite for those that are kept.
+    /// When it leaves: as a share of the way through, 0–1. Infinite for those that stay.
     pub gone: f32,
-    /// Where its four neighbours are, or would be, and when they leave. Less than nothing if they were never there.
+    /// Where its four neighbours are, or would be, and when they leave. Less than nothing if they were never there, and
+    /// infinite if they are in the part of the block that is not simulated.
     pub bonds: [(DVec3, f32); 4],
-}
-
-/// A molecule that leaves.
-#[derive(Clone, Copy, Debug)]
-pub struct Leaving {
-    /// When.
-    pub at: f32,
-    /// From where, Å.
-    pub from: DVec3,
-    /// Whether it is acetylene. If not, it is methane.
-    pub is_pair: bool,
 }
 
 /// The course of it.
@@ -45,113 +44,118 @@ pub struct Leaving {
 pub struct Wear {
     /// All atoms.
     pub atoms: Vec<Wearing>,
-    /// All molecules, in the order in which they leave.
-    pub leaving: Vec<Leaving>,
+    /// Those that leave, in that order: their numbers.
+    pub leaving: Vec<usize>,
 }
 
-/// Wears `piece` down to the atoms that it is told to `keep`. The clock runs so that its width shrinks evenly.
-pub fn wear(piece: &Carve, keep: impl Fn(DVec3) -> bool, seed: u64) -> Wear {
+impl Wear {
+    /// When the one at this place in the order leaves. They do so at an even pace.
+    pub fn when(&self, place: usize) -> f32 {
+        (place as f32 + 0.5) / self.leaving.len() as f32
+    }
+}
+
+/// Takes so many atoms off `piece`, which is part of a larger one: where that goes on, `is_behind`. What the cutter left out
+/// near the cut, because it hung by one bond, counts as part of that.
+pub fn wear(piece: &Carve, is_behind: impl Fn(DVec3) -> bool, count: usize, seed: u64) -> Wear {
     let network = piece.network();
-    let kept: Vec<bool> = network.iter().map(|node| keep(node.position)).collect();
-    let mut crystal = Crystal {
-        partners: network.iter().map(|node| node.bonds.map(|(_, number)| number)).collect(),
-        held: network
-            .iter()
-            .map(|node| node.bonds.iter().filter(|(_, number)| number.is_some()).count())
-            .collect(),
-        is_there: vec![true; network.len()],
-        ready: Default::default(),
-        place: vec![0; network.len()],
-        kept,
-    };
-    (0..network.len()).for_each(|atom| crystal.enter(atom));
+    // Places around the piece get numbers, too: those that are empty from the beginning, or belong to the rest.
+    let mut around: HashMap<[i64; 3], usize> = HashMap::new();
+    let mut there = vec![true; network.len()];
+    let partners: Vec<[usize; 4]> = network
+        .iter()
+        .map(|node| {
+            node.bonds.map(|(at, number)| {
+                number.unwrap_or_else(|| {
+                    *around.entry((at * 100.0).round().to_array().map(|x| x as i64)).or_insert_with(|| {
+                        there.push(is_behind(at));
+                        there.len() - 1
+                    })
+                })
+            })
+        })
+        .collect();
+    let mut beside = vec![Vec::new(); there.len()];
+    for (atom, places) in partners.iter().enumerate() {
+        places.iter().for_each(|&place| beside[place].push(atom));
+    }
+    let mut crystal =
+        Crystal { partners, beside, there, ready: Default::default(), listed: vec![None; network.len()] };
+    (0..network.len()).for_each(|atom| crystal.sort(atom));
 
     let mut rng = Rng::new(seed);
-    let mut order: Vec<(usize, Option<usize>)> = Vec::new();
-    while let Some(first) = crystal.next(&mut rng) {
-        // It takes the neighbour along that is held least, if that one is not held by more than two others.
-        let second = crystal
-            .neighbours(first)
-            .filter(|&other| !crystal.kept[other] && crystal.held[other] <= 3)
-            .min_by_key(|&other| crystal.held[other]);
-        crystal.remove(first);
-        if let Some(second) = second {
-            crystal.remove(second);
-        }
-        order.push((first, second));
-    }
+    let leaving: Vec<usize> = std::iter::from_fn(|| {
+        let next = crystal.next(&mut rng)?;
+        crystal.remove(next);
+        Some(next)
+    })
+    .take(count)
+    .collect();
 
-    let whole = network.len() as f64;
-    let core = crystal.is_there.iter().filter(|is_there| **is_there).count() as f64;
-    // How wide what is left is, compared to the beginning.
-    let width = |left: f64| (left / whole).cbrt();
-    let mut left = whole;
-    let mut gone = vec![f32::INFINITY; network.len()];
-    let leaving = order
-        .iter()
-        .map(|&(first, second)| {
-            left -= 1.0 + f64::from(u8::from(second.is_some()));
-            let at = ((1.0 - width(left)) / (1.0 - width(core))) as f32;
-            let atoms = [Some(first), second];
-            atoms.into_iter().flatten().for_each(|atom| gone[atom] = at);
-            let position = |atom: usize| network[atom].position;
-            let from = second.map_or(position(first), |second| 0.5 * (position(first) + position(second)));
-            Leaving { at, from, is_pair: second.is_some() }
-        })
+    let mut wear = Wear { atoms: Vec::new(), leaving };
+    let mut gone = crystal.there[..].iter().map(|_| f32::INFINITY).collect::<Vec<_>>();
+    around.values().filter(|place| !crystal.there[**place]).for_each(|&place| gone[place] = -1.0);
+    for (place, &atom) in wear.leaving.iter().enumerate() {
+        gone[atom] = wear.when(place);
+    }
+    let bonds = |atom: usize| {
+        let places = crystal.partners[atom];
+        std::array::from_fn(|n| (network[atom].bonds[n].0, gone[places[n]]))
+    };
+    wear.atoms = (0..network.len())
+        .map(|atom| Wearing { position: network[atom].position, gone: gone[atom], bonds: bonds(atom) })
         .collect();
-    let atoms = network
-        .iter()
-        .zip(&gone)
-        .map(|(node, &own)| Wearing {
-            position: node.position,
-            gone: own,
-            bonds: node.bonds.map(|(towards, number)| (towards, number.map_or(-1.0, |number| gone[number]))),
-        })
-        .collect();
-    Wear { atoms, leaving }
+    wear
 }
 
 /// What is left, and who may leave next.
 struct Crystal {
-    /// The neighbours that each atom has at first.
-    partners: Vec<[Option<usize>; 4]>,
-    /// How many of them are still there.
-    held: Vec<usize>,
-    is_there: Vec<bool>,
-    kept: Vec<bool>,
-    /// Those that may leave, by how many neighbours hold them: none to three.
+    /// The four places next to each atom.
+    partners: Vec<[usize; 4]>,
+    /// The atoms that were next to each place at first.
+    beside: Vec<Vec<usize>>,
+    /// Whether there is an atom at each place.
+    there: Vec<bool>,
+    /// Those that may leave, by how firmly they are held: by none, up to three.
     ready: [Vec<usize>; 4],
-    /// Where in its list each one is.
-    place: Vec<usize>,
+    /// In which of these lists each one is, and where.
+    listed: Vec<Option<[usize; 2]>>,
 }
 
 impl Crystal {
-    fn neighbours(&self, atom: usize) -> impl Iterator<Item = usize> + '_ {
-        self.partners[atom].iter().flatten().copied().filter(|&other| self.is_there[other])
+    fn neighbours(&self, atom: usize) -> usize {
+        self.partners[atom].iter().filter(|place| self.there[**place]).count()
     }
 
-    fn enter(&mut self, atom: usize) {
-        if !self.kept[atom] && self.held[atom] < 4 {
-            let list = &mut self.ready[self.held[atom]];
-            self.place[atom] = list.len();
-            list.push(atom);
-        }
+    /// How firmly an atom is held: by so many neighbours. One with only two pairs up with another like it, if there is an empty
+    /// place between them.
+    fn held(&self, atom: usize) -> usize {
+        let count = self.neighbours(atom);
+        let is_like_it = |other: &usize| *other != atom && self.there[*other] && self.neighbours(*other) == 2;
+        let mut empty = self.partners[atom].iter().filter(|place| !self.there[**place]);
+        let is_paired = count == 2 && empty.any(|place| self.beside[*place].iter().any(is_like_it));
+        count + usize::from(is_paired)
     }
 
-    fn leave_list(&mut self, atom: usize) {
-        if !self.kept[atom] && self.held[atom] < 4 {
-            let list = &mut self.ready[self.held[atom]];
-            let place = self.place[atom];
-            list.swap_remove(place);
-            if let Some(&moved) = list.get(place) {
-                self.place[moved] = place;
+    /// Puts an atom into the list where it belongs now.
+    fn sort(&mut self, atom: usize) {
+        if let Some([list, place]) = self.listed[atom].take() {
+            self.ready[list].swap_remove(place);
+            if let Some(&moved) = self.ready[list].get(place) {
+                self.listed[moved] = Some([list, place]);
             }
+        }
+        let held = self.held(atom);
+        if self.there[atom] && held < 4 {
+            self.listed[atom] = Some([held, self.ready[held].len()]);
+            self.ready[held].push(atom);
         }
     }
 
     /// Picks who leaves next.
     fn next(&self, rng: &mut Rng) -> Option<usize> {
-        let rate = |held: usize| self.ready[held].len() as f64 * HOLD.powi(-(held as i32));
+        let slower = hold();
+        let rate = |held: usize| self.ready[held].len() as f64 * slower.powi(-(held as i32));
         let mut pick = rng.uniform() * (0..4).map(rate).sum::<f64>();
         let list = (0..4).find(|&held| {
             pick -= rate(held);
@@ -162,14 +166,17 @@ impl Crystal {
     }
 
     fn remove(&mut self, atom: usize) {
-        self.leave_list(atom);
-        self.is_there[atom] = false;
-        let others: Vec<usize> = self.neighbours(atom).collect();
-        for other in others {
-            self.leave_list(other);
-            self.held[other] -= 1;
-            self.enter(other);
+        self.there[atom] = false;
+        // This changes how its neighbours are held, and those that they pair up with.
+        let mut touched = vec![atom];
+        for &place in self.partners[atom].iter().filter(|place| **place < self.partners.len()) {
+            touched.push(place);
+            let empty = self.partners[place].iter().filter(|place| !self.there[**place]);
+            touched.extend(empty.flat_map(|place| &self.beside[*place]));
         }
+        touched.sort_unstable();
+        touched.dedup();
+        touched.into_iter().for_each(|atom| self.sort(atom));
     }
 }
 
@@ -177,53 +184,66 @@ impl Crystal {
 mod tests {
     use super::*;
 
-    const HALF: DVec3 = DVec3::new(20.0, 14.0, 12.0);
+    /// The corner of a block, with its faces (001), (110) and (1̄10): how far it goes along each, Å.
+    const SIZE: DVec3 = DVec3::new(40.0, 25.0, 30.0);
 
-    fn brick() -> Carve {
-        Carve::new(30.0, |p| p.abs().cmplt(HALF).all())
+    fn axes() -> [DVec3; 3] {
+        [DVec3::Z, DVec3::new(1.0, 1.0, 0.0), DVec3::new(-1.0, 1.0, 0.0)].map(DVec3::normalize)
     }
-    fn is_core(p: DVec3) -> bool {
-        p.length() < 6.0
+    /// How far below each face something is, from the middle of the piece.
+    fn below(p: DVec3) -> DVec3 {
+        let along = DVec3::from_array(axes().map(|axis| axis.dot(p)));
+        0.5 * SIZE - along
     }
-
-    #[test]
-    fn everything_goes_but_the_core() {
-        let wear = wear(&brick(), is_core, 1);
-        assert!(wear.atoms.iter().all(|atom| atom.gone.is_infinite() == is_core(atom.position)));
-        let molecules = |is_pair: bool| wear.leaving.iter().filter(|m| m.is_pair == is_pair).count();
-        let gone = wear.atoms.iter().filter(|atom| atom.gone.is_finite()).count();
-        assert_eq!(2 * molecules(true) + molecules(false), gone);
-        assert!(molecules(true) > 3 * molecules(false), "{} of {} alone", molecules(false), wear.leaving.len());
-        assert!(wear.leaving.is_sorted_by(|a, b| a.at <= b.at));
-        assert!((wear.leaving.last().unwrap().at - 1.0).abs() < 1e-3);
+    fn corner(count: usize) -> Wear {
+        let piece = Carve::rough(32.0, |p| {
+            let below = below(p);
+            below.min_element() > 0.0 && below.cmplt(SIZE).all()
+        });
+        wear(&piece, |p| below(p).cmpge(SIZE - 3.0).any(), count, 1)
     }
 
     #[test]
-    fn corners_go_before_faces() {
-        let wear = wear(&brick(), is_core, 1);
-        // How far out an atom is along each axis, and when those near corners and near the middles of faces leave.
-        let mean = |include: &dyn Fn([f64; 3]) -> bool| {
-            let times: Vec<f32> = wear
-                .atoms
-                .iter()
-                .filter(|atom| include((atom.position.abs() / HALF).to_array()))
-                .map(|atom| atom.gone)
-                .collect();
-            assert!(times.len() > 20, "{} atoms", times.len());
-            times.iter().sum::<f32>() / times.len() as f32
-        };
-        let corner = mean(&|out| out.iter().all(|x| *x > 0.7));
-        let face = mean(&|out| out.iter().any(|x| *x > 0.85) && out.iter().filter(|x| **x < 0.4).count() == 2);
-        assert!(corner < 0.75 * face, "corners at {corner}, faces at {face}");
+    fn exactly_as_many_leave_as_they_should_and_each_only_once() {
+        let wear = corner(1500);
+        assert_eq!(wear.leaving.len(), 1500);
+        assert_eq!(wear.atoms.iter().filter(|atom| atom.gone.is_finite()).count(), 1500);
+        assert!((0..1500).all(|n| wear.atoms[wear.leaving[n]].gone == wear.when(n)));
+    }
+
+    /// Nothing leaves from the inside, or from where the block goes on.
+    #[test]
+    fn only_what_hydrogen_can_reach_leaves() {
+        let wear = corner(1500);
+        for atom in wear.atoms.iter().filter(|atom| atom.gone.is_finite()) {
+            assert!(atom.bonds.iter().any(|(_, gone)| *gone < atom.gone), "{atom:?}");
+        }
+    }
+
+    /// Most go from the ends of rows, where only two others hold them. The first of a row has three. And nothing digs deep
+    /// holes.
+    #[test]
+    fn rows_unzip_from_their_ends() {
+        let wear = corner(900);
+        let gone = || wear.atoms.iter().filter(|atom| atom.gone.is_finite());
+        let held = |atom: &&Wearing| atom.bonds.iter().filter(|(_, gone)| *gone > atom.gone).count();
+        let loose = gone().filter(|atom| held(atom) <= 2).count() as f32 / gone().count() as f32;
+        assert!(loose > 0.8, "only {loose} of them were held by two or less");
+        let deepest = gone().map(|atom| below(atom.position).min_element()).fold(0.0, f64::max);
+        assert!(deepest < 16.0, "a hole {deepest} deep");
     }
 
     #[test]
     fn neighbours_agree_about_each_other() {
-        let wear = wear(&brick(), is_core, 2);
-        for atom in &wear.atoms {
+        let wear = corner(800);
+        let near = |a: DVec3, b: DVec3| a.distance(b) < 1e-6;
+        for atom in wear.atoms.iter().step_by(37) {
             for (towards, gone) in atom.bonds {
-                let other = wear.atoms.iter().find(|other| other.position.distance(towards) < 1e-6);
-                assert_eq!(other.map_or(-1.0, |other| other.gone), gone);
+                if let Some(other) = wear.atoms.iter().find(|other| near(other.position, towards)) {
+                    assert_eq!(other.gone, gone);
+                } else {
+                    assert!(gone == -1.0 || gone.is_infinite());
+                }
             }
         }
     }

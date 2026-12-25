@@ -14,6 +14,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     edge=n              the diamond ends n pairs after the one to lay: with 0, it is the last one of its row
     slant=1             with edge: the diamond ends at a wall (111), which stands upright on the face and cuts across the
                         rows. It cuts one bond in each row, always between two pairs
+    cap=1               with slant: the outer carbon of the pair has kept its hydrogen, which belongs there in the end
     brink=1             the row to be built is the outermost one of its layer, and of the two rows below that it stands on,
                         the outer one is missing: it sticks out, like every second layer at the side of a block
     side=1              the same place, but the block ends a quarter of a lattice cell earlier. Then all outermost atoms
@@ -215,6 +216,9 @@ def from_ridge(text):
     whole = [("C", np.array([way * 0.65, 0, 0]), "free") for way in (-1, 1)]
     if side:
         whole += [("H", np.array([way * 1.2, 0, -0.93]), "free") for way in (-1, 1)]
+    if "cap" in key:
+        # It points to where the row would go on.
+        whole.append(("H", np.array([1.01, -0.98, -0.25]), "free"))
     order = sorted(chosen, key=lambda i: (i not in hold, tip[i][0]))
     top = max(tip[i][2] for i in chosen)
     for i in order:
@@ -240,7 +244,7 @@ clear = num("clear", 3.0)
 lowest = num("lowest", 0.6)
 lift = target + [0, 0, lowest + clear]
 pair = [surface, surface + 1]
-brought = surface + (4 if side else 2)
+brought = surface + (4 if side else 3 if "cap" in key else 2)
 germanium = []
 for name, place, part in from_ridge(text) if "FRAME" in text else ready_made(text):
     if name == "Ge":

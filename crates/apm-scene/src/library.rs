@@ -3,6 +3,8 @@
 //! Building takes a while, so a native tool does it ([`Library::build`]) and the app loads the result
 //! ([`Library::from_bytes`]).
 
+use std::sync::Arc;
+
 use apm_geom::{
     Aabb, Atom, BlockGrid, Detail, Mesh, Paint, Product, Shape, Solid, latch,
     machines::{self, GRIPPER, STAND, TABLE},
@@ -23,8 +25,8 @@ use crate::cut::{Fill, Layers};
 use crate::factory::latch::KEY;
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
 use crate::layer::{Grown, Hand, Layer};
-use crate::recording::{Dissolving, Footage, Recording};
-use crate::wearing;
+use crate::recording::{Footage, Recording};
+use crate::wearing::Wearing;
 
 /// Largest product footprint in chamber units.
 const FIT: Vec3 = Vec3::new(3.9 / 6.4, 0.30, 0.34);
@@ -178,6 +180,13 @@ pub struct MillKit {
     pub slab: MeshId,
     pub acetylene: AtomsId,
     pub hydrogen: AtomsId,
+    /// Feels whether all atoms are where they belong.
+    pub needle: MeshId,
+    /// Two carbon atoms where one should stand on the other's place. The lower is at the origin.
+    pub upright: AtomsId,
+    /// What there is in the oven, besides single atoms of hydrogen.
+    pub dihydrogen: AtomsId,
+    pub methane: AtomsId,
     /// Things that are not acetylene.
     pub impurities: [AtomsId; 3],
 }
@@ -217,7 +226,8 @@ impl MillKit {
             meshes.map(|meshes| Part { atoms: assets.atoms(groups.next().expect("four groups")), meshes });
         let mut molecule = |kind: Molecule| assets.atoms(kind.atoms());
         let (acetylene, hydrogen) = (molecule(Molecule::Acetylene), molecule(Molecule::Hydrogen));
-        let impurities = [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(molecule);
+        let impurities = [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(&mut molecule);
+        let [dihydrogen, methane] = [Molecule::Dihydrogen, Molecule::Methane].map(&mut molecule);
         let mut of_pair_tool = |hand: Hand, wanted: &dyn Fn(ToolPart) -> bool| {
             let atoms = pair_tool().into_iter().filter(|atom| wanted(atom.part));
             assets.atoms(atoms.map(|atom| ToolAtom { at: hand.turn_around(atom.at), ..atom }.drawn()).collect())
@@ -234,7 +244,26 @@ impl MillKit {
             turned: assets.atoms(turned_tool().map(|atom| atom.drawn()).collect()),
             handed: assets.atoms(handed()),
         };
-        Self { rotor, axle, drum, spikes, roller, tools, bulkhead, slab, acetylene, hydrogen, impurities }
+        let needle = assets.plain(mill::needle());
+        let pair = [0.0, 0.131].map(|up| Atom::new(Vec3::Y * up, Paint::Block));
+        let upright = assets.atoms(pair.to_vec());
+        Self {
+            rotor,
+            axle,
+            drum,
+            spikes,
+            roller,
+            tools,
+            bulkhead,
+            slab,
+            acetylene,
+            hydrogen,
+            dihydrogen,
+            methane,
+            needle,
+            upright,
+            impurities,
+        }
     }
 }
 
@@ -353,6 +382,28 @@ pub const CAP: f32 = 0.109;
 /// and by its size.
 pub const SUNK: f32 = 0.089 + 0.10;
 
+/// The corner of a block that wears away.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Corner {
+    /// Its atoms.
+    pub atoms: AtomsId,
+    /// What becomes of them. It is worked out when a library is loaded.
+    #[serde(skip)]
+    pub wearing: Arc<Wearing>,
+}
+
+impl Corner {
+    fn new(assets: &mut Assets) -> Self {
+        let mut corner = Self { atoms: assets.atoms(Wearing::room()), ..Self::default() };
+        corner.prepare();
+        corner
+    }
+
+    pub(crate) fn prepare(&mut self) {
+        self.wearing = Arc::new(Wearing::simulated());
+    }
+}
+
 /// Handles for everything in [`Assets`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Kits {
@@ -364,8 +415,6 @@ pub struct Kits {
     pub sticks: [MeshId; 2],
     /// Generic blocks: with rounded edges, and with sharp ones for where nobody can tell.
     pub cubes: [Cubes; 2],
-    /// Blocks that wear away, more and more round.
-    pub pebbles: Vec<MeshId>,
     /// The molecular mill.
     pub mill: MillKit,
     /// What it does to a block, for one layer.
@@ -374,8 +423,8 @@ pub struct Kits {
     pub reach: Vec<f32>,
     /// A tool that lays a pair, as recorded.
     pub laying: Option<Recording>,
-    /// The last crumb of a block in the oven.
-    pub crumb: Dissolving,
+    /// The corner of a block in the oven.
+    pub corner: Corner,
     /// Products, the car first.
     pub products: Vec<ProductKit>,
 }
@@ -399,7 +448,7 @@ impl Kits {
 
     /// Every recorded run, in the order in which the library's file has them.
     pub(crate) fn runs(&mut self) -> impl Iterator<Item = &mut std::sync::Arc<apm_md::traj::Trajectory>> {
-        self.laying.iter_mut().map(|recording| &mut recording.run).chain([&mut self.crumb.run])
+        self.laying.iter_mut().map(|recording| &mut recording.run)
     }
 }
 
@@ -413,9 +462,9 @@ pub struct Library {
 }
 
 impl Library {
-    /// Builds everything from scratch, around footage of a tool at work, if there is any, of a `layer` that grows, and of a
-    /// `crumb` that dissolves. Native only: it uses threads.
-    pub fn build(laying: Option<Footage>, layer: &Grown, crumb: Footage) -> Self {
+    /// Builds everything from scratch, around footage of a tool at work, if there is any, and of a `layer` that grows.
+    /// Native only: it uses threads.
+    pub fn build(laying: Option<Footage>, layer: &Grown) -> Self {
         let mut assets = Assets::default();
         let arms = [
             Detail::light(0.0030),
@@ -429,33 +478,15 @@ impl Library {
         let sticks = machines::sticks().map(|stick| assets.plain(Mesh::of(&[stick], Detail::light(0.01))));
         let sharp = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Block, &[]);
         let cubes = [machines::block(), sharp].map(|mesh| Cubes::build(&mut assets, &mesh));
-        let pebbles = pebbles().map(|mesh| assets.mesh(pebble(mesh))).collect();
         let mill = MillKit::build(&mut assets);
         let layer = Layer::build(&mut assets, layer);
-        let crumb = Dissolving::new(&mut assets, crumb);
+        let corner = Corner::new(&mut assets);
         let laying = laying.map(|footage| Recording::new(&mut assets, footage));
         let products =
             Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make())).collect();
         let reach = assets.atoms.iter().map(|group| reach(group)).collect();
-        Self {
-            assets,
-            kits: Kits { arms, fixtures, sticks, cubes, pebbles, mill, layer, reach, laying, crumb, products },
-        }
+        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, layer, reach, laying, corner, products } }
     }
-}
-
-/// Blocks a unit wide, from one with sharp edges to one as round as [`wearing::SQUARE`] says.
-fn pebbles() -> impl Iterator<Item = Mesh> {
-    const STEPS: i32 = 40;
-    const SHARP: f32 = 60.0;
-    (0..=STEPS).map(|step| {
-        let round = step as f32 / STEPS as f32;
-        machines::pebble(SHARP.powf(1.0 - round) * wearing::SQUARE.powf(round))
-    })
-}
-
-fn pebble(mesh: Mesh) -> MeshAsset {
-    MeshAsset { mesh, half: Vec3::splat(0.5), structure: Structure::Blocks { bevelled: false } }
 }
 
 /// Distance from the origin to the farthest point of a group of atoms, none of which is wider than half a nanometre.
@@ -816,12 +847,11 @@ pub(crate) mod tests {
             },
             sticks: [id; 2],
             cubes: [Cubes { full: id, cut: id }; 2],
-            pebbles: vec![id],
             mill,
             layer: Layer::default(),
             reach: vec![],
             laying: None,
-            crumb: Dissolving::default(),
+            corner: Corner::default(),
             products: vec![outline_of_car()],
         };
         let library = Library { assets, kits };

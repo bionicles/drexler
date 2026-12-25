@@ -9,7 +9,7 @@ use apm_scene::{
 pub fn names(library: &Library) -> Vec<String> {
     let mut names: Vec<_> = (0..library.assets.meshes.len()).map(|mesh| format!("mesh {mesh}")).collect();
     let mut name = |mesh: MeshId, what: &str| names[mesh.0 as usize] = format!("{what} ({})", mesh.0);
-    let Kits { fixtures: f, arms, sticks, cubes, pebbles, mill, products, .. } = &library.kits;
+    let Kits { fixtures: f, arms, sticks, cubes, mill, products, .. } = &library.kits;
     let single = [
         (f.frame, "frame"),
         (f.shutter, "shutter"),
@@ -42,7 +42,6 @@ pub fn names(library: &Library) -> Vec<String> {
     {
         part.meshes.iter().for_each(|mesh| name(*mesh, what));
     }
-    pebbles.iter().for_each(|mesh| name(*mesh, "worn block"));
     for arm in arms {
         [arm.foot, arm.turret, arm.upper, arm.fore, arm.hand].into_iter().for_each(|mesh| name(mesh, "arm"));
     }

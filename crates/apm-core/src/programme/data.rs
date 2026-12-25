@@ -250,9 +250,9 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How well does heat cross a stack of small parts?",
         unit: "W/(m·K)",
         prior: Decades([0.02, 0.2, 3.0]),
-        limit: AtLeast(7.5e-4),
+        limit: AtLeast(0.013),
         stake: Slower,
-        otherwise: "The far side of the mills gets 100 degrees warmer than the water, even at a car a day.",
+        otherwise: "The far end of the mills gets 100 degrees warmer than the water, even at a car a day.",
         basis: "Faces that only touch conduct 0.1 to 40 megawatts for each square metre and degree.",
     },
 ];
@@ -302,7 +302,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "layer-computed",
         name: "Compute one whole layer of diamond, step by step",
-        how: "Every reaction from acetylene to a finished layer: how it begins, ends and meets an edge, and how each tool is made ready again, with all unwanted reactions beside it. Our order of 434 steps is a start: its products hold together, but our tools fail in the corners. A second group checks it without seeing the first one's numbers.",
+        how: "Every reaction from acetylene to a finished layer: how it begins, ends and meets an edge, and how each tool is made ready again, with all unwanted reactions beside it. Our own trials are a start: they work beside finished rows, and fail at the edges of a block. A second group checks it without seeing the first one's numbers.",
         kind: Computed,
         readings: &[
             reading("side-reactions", 0.10),
@@ -629,7 +629,7 @@ mod tests {
         energy::published_steps,
         heat::{Slab, load, power_density},
         joint::{DIAMOND_MODULUS, Faces},
-        mill::{BLOCK_PAIRS, HALFWAY, stiffness_for},
+        mill::{BELT, BLOCK_PAIRS, HALFWAY, stiffness_for},
         units::{EV, T_ROOM, thermal_energy},
     };
 
@@ -675,9 +675,9 @@ mod tests {
         let holds = |energy: f64, flaw: f64| Faces { energy, strength: f64::MAX }.strength_with_flaw(flaw, frame);
         assert!((holds(limit("tough-joints"), 1e-3) / 4e6 - 1.0).abs() < 0.05);
         assert!((holds(limit("adhesion"), 1e-4) / 1e6 - 1.0).abs() < 0.05);
-        // The far side of 2 µm of mills, at a car a day.
+        // The far end of the mills, at a car a day. They give off heat evenly all the way.
         let [_, height, width] = Factory::demo().stage(0).chamber;
         let flux = load(1352.0, 86_400.0) / (height * width);
-        agrees("conduction", flux * 2e-6 / 100.0);
+        agrees("conduction", flux * BELT / 2.0 / 100.0);
     }
 }

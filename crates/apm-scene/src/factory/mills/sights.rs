@@ -4,9 +4,9 @@ use apm_geom::mill::{AXES, ROTORS, ROW, ROWS};
 use glam::Vec3;
 
 use super::{
-    BAY, CROWN, DRUMS, FIRST, HELD, ROLLERS, SECTION, SURFACE,
+    BAY, CROWN, DRUMS, FIRST, HELD, PITCH, ROLLERS, SECTION, SURFACE,
     gas::{self, Roller, SETTLING, bound},
-    has_work, loaded_by, met,
+    has_work, loaded_by, met, scrap,
 };
 use crate::layer::{Layer, Step};
 
@@ -48,6 +48,36 @@ impl Spot {
         let next = (met + least).ceil() as i64;
         let tool = (next..).find(|tool| has_work(&step, *tool)).expect("some tool always has");
         tool as f64 - met
+    }
+}
+
+/// A needle that jumps, and the loft for scrap.
+pub fn needle() -> Vec3 {
+    scrap::needle()
+}
+/// See [`needle`].
+pub fn loft() -> Vec3 {
+    scrap::loft()
+}
+
+/// What happens to a block with a fault, and when: pitches that the belt has moved.
+#[derive(Clone, Copy, Debug)]
+pub struct Fault {
+    /// The number of the block.
+    pub block: i64,
+    /// When a needle feels it.
+    pub felt: f64,
+    /// When the block that failed before it begins to be lifted, and when the spare is in its place.
+    pub lifted: [f64; 2],
+}
+
+impl Fault {
+    /// On the next block that gets to the needles when the belt has moved so many pitches.
+    pub fn next(pitches: f64) -> Self {
+        let (block, felt) = scrap::reading(pitches);
+        let lifted = scrap::lifting(scrap::before(block));
+        let ways = f64::from((scrap::LOWERED - scrap::LIFTED) / PITCH);
+        Self { block, felt, lifted: [lifted, lifted + ways] }
     }
 }
 

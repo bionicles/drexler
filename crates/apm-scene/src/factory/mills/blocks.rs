@@ -14,7 +14,7 @@ pub(super) const HALF: Vec2 = Vec2::new(0.5 * TILES as f32 * PITCH, 0.5 * ROWS a
 /// `grain.wgsl`).
 const BARE: f32 = 0.044;
 /// Tiles along a block. The place of one more is the gap behind it.
-const TILES: usize = TIPS_PER_BLOCK - 1;
+pub(super) const TILES: usize = TIPS_PER_BLOCK - 1;
 /// From so many pixels a nanometre on, one can see the atoms of a layer that is not finished.
 const TILES_FROM: f32 = 5.0;
 
@@ -24,8 +24,10 @@ const PLATE: Vec3 = Vec3::new(1.85, 0.25, 1.6);
 const PLATES_FROM: f32 = 3.2;
 /// How far behind the blocks the belt runs back.
 const BACK: f32 = 11.0;
-/// Behind the last drum, blocks come down to the table while their middles go from here to here.
-const LEVEL: [f32; 2] = [LAST + HALF.x + 2.0, END - HALF.x - 2.0];
+/// Behind the last drum, blocks come down to one level while their middles go from here to here. It is a little lower than
+/// the table as long as they are below the loft, and rises again between the other two.
+const LEVEL: [f32; 2] = [LAST + HALF.x + 2.0, scrap::LIFTED - 26.0];
+const RISING: [f32; 2] = [scrap::LOWERED + 12.0, END - HALF.x - 2.0];
 /// Between two sections, the belt sinks from here to here, measured from the first drum of the later one.
 const SINKING: [f32; 2] = [GAP - STATION, -GAP];
 
@@ -34,11 +36,13 @@ pub(in super::super) struct OnBelt {
     /// Where its middle is, along the belt.
     pub(super) x: f32,
     pub(super) paint: Paint,
-    number: u32,
+    pub(super) number: u32,
+    /// Whether something went wrong on it.
+    is_faulty: bool,
     /// How far each of its tiles has come, from the rear to the front, and the place in front of it.
     tiles: [Progress; TILES + 1],
     /// Where the middle of its bottom is on the belt, and how it lies there.
-    pose: Affine3A,
+    pub(super) pose: Affine3A,
 }
 
 /// How far a tile has come: sections that it has passed, and steps in the next.
@@ -85,10 +89,12 @@ impl Progress {
 }
 
 /// Height of the belt at `x`, and its slope there, if blocks are to have so many layers.
-fn belt(wanted: usize, x: f32) -> (f32, f32) {
+pub(super) fn level(wanted: usize, x: f32) -> (f32, f32) {
     let height = |x: f32| {
         // From the height where the last section leaves it down to the table.
-        let spare = (LAYERS as f32 - wanted as f32) * LAYER * (1.0 - smoother(linstep(LEVEL[0], LEVEL[1], x)));
+        let down = smoother(linstep(LEVEL[0], LEVEL[1], x));
+        let dip = scrap::DIP * (down - smoother(linstep(RISING[0], RISING[1], x)));
+        let spare = (LAYERS as f32 - wanted as f32) * LAYER * (1.0 - down) - dip;
         // It does not sink where hydrogen is given: no layer has been added there.
         let behind = ((FIRST + SINKING[1] - x) / SECTION - (CROWN - 1) as f32).max(0.0);
         let into = behind.fract() * SECTION / (SINKING[1] - SINKING[0]);
@@ -107,7 +113,7 @@ pub(super) fn kind(tile: usize) -> Tile {
 }
 
 /// Where a tile of a block begins, from the middle of the block.
-fn corner(tile: usize) -> f32 {
+pub(super) fn corner(tile: usize) -> f32 {
     tile as f32 * PITCH - HALF.x
 }
 
@@ -130,10 +136,16 @@ impl<'w> Painter<'w> {
             }
             let Work::Cube { half, paint, .. } = work(block) else { continue };
             let tiles = std::array::from_fn(|tile| Progress::new(layer, mill.layers, x + corner(tile)));
-            let (height, slope) = belt(mill.layers, x);
+            let (height, slope) = level(mill.layers, x);
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0));
             let number = 100 + 4 * block.rem_euclid(1024) as u32;
-            let on_belt = OnBelt { x, paint, number, tiles, pose };
+            let is_faulty = self.is_faulty(mill, block);
+            let on_belt = OnBelt { x, paint, number, is_faulty, tiles, pose };
+            if is_faulty && (scrap::LIFTED..scrap::LOWERED).contains(&x) {
+                // It is in the loft, and so is the one that takes its place.
+                self.on_belt.push(on_belt);
+                continue;
+            }
             let missing = LAYERS - mill.layers.min(LAYERS);
             for (tiles, layers, is_bare) in on_belt.stretches(mill.layers) {
                 // On its way to the table, a block gets exactly the size of its place: the rest of a layer more or less.
@@ -234,7 +246,7 @@ impl<'w> Painter<'w> {
                 continue;
             }
             for (lane, z) in [0.0, -BACK].into_iter().enumerate() {
-                let (height, slope) = belt(mill.layers, 0.5 * (from + to));
+                let (height, slope) = level(mill.layers, 0.5 * (from + to));
                 let half = 0.5 * (to - from);
                 let rail = span(Vec3::new(-half, -1.15, z - 0.9), Vec3::new(half, -0.6, z + 0.9));
                 let pose = turned(slope.atan(), Vec3::new(0.5 * (from + to), height, 0.0)) * rail;
@@ -270,7 +282,7 @@ impl<'w> Painter<'w> {
                 } else {
                     (begin + 2.0 * straight + bend - along, -2.0 * radius, PI)
                 };
-                let (height, slope) = belt(mill.layers, x as f32);
+                let (height, slope) = level(mill.layers, x as f32);
                 let pose = Affine3A::from_rotation_translation(
                     Quat::from_rotation_z(slope.atan()) * Quat::from_rotation_y(turn),
                     Vec3::new(x as f32, height - PLATE.y - 0.02, z as f32),
@@ -296,6 +308,16 @@ impl OnBelt {
             }
         }
         found
+    }
+
+    /// Where a pair stands upright on it, if one does.
+    pub(super) fn fault(&self) -> Option<f32> {
+        self.is_faulty.then(|| scrap::fault_at(self.x))
+    }
+
+    /// How high its uppermost carbon atoms are above the belt, once it has so many layers.
+    pub(super) fn top(&self, layers: usize) -> f32 {
+        layers as f32 * LAYER + RIM - SUNK
     }
 
     /// Whether a place on the belt is on this block, and `margin` away from its ends.
@@ -325,7 +347,7 @@ mod tests {
             let x = FIRST - SECTION * section as f32;
             for x in [x, x + 0.5 * SECTION, x + LAST - FIRST] {
                 for wanted in [LAYERS, LAYERS - 17].into_iter().filter(|wanted| missing(section) <= *wanted) {
-                    let top = belt(wanted, x).0 + (wanted - missing(section)) as f32 * LAYER;
+                    let top = level(wanted, x).0 + (wanted - missing(section)) as f32 * LAYER;
                     assert!((top - WORK).abs() < 2e-3, "section {section} of {wanted}: {top}");
                 }
             }

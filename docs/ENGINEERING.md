@@ -25,7 +25,7 @@ Each line shows the odds with all changes down to that line.
 | --- | --- | --- | --- |
 | | The factory as drawn | | 1 in 80 million |
 | 1 | **Take five minutes, not thirty seconds**. The mills make one car a day, so a car in thirty seconds helps nobody. At a tenth of the speed, small arms need a fortieth of the force, and friction, steering and motors have ten times as much time. | None. | 1 in 2 million |
-| 2 | **Make the first blocks 27 times smaller**. Every block is checked, and a flawed one is thrown away. A smaller block has fewer chances for a flaw, so each step may go wrong 27 times as often. And each pair may take thirty steps instead of ten. | One more stage of presses, and three times as many drums. | 1 in 80,000 |
+| 2 | **Make the first blocks 27 times smaller**. Every block is checked, and a flawed one is thrown away. A smaller block has fewer chances for a flaw, so each step may go wrong 27 times as often. And each pair may take thirty steps instead of ten. | One more stage of presses, and three times as many drums. | 1 in 90,000 |
 | 3 | **Latch the blocks with bolts**. Bolts ten nanometres long reach into the next block, on rails that a key pushes aside. In our simulation, tearing them takes half as much energy again as a hard stop needs. Faces touch only on raised pads, so most dust falls between them. | A tenth of each face, and moving parts in every block. | 1 in 5,000 |
 | 4 | **Give each tool a queue**. Tools ride on a belt of their own, as in the community's drawing of Drexler's arm: they are filled, checked and calmed far from the diamond, a thousand times longer than on a drum. Empty ones go round again. | A thousand times as many tools. They weigh little. | 1 in 3,000 |
 | 5 | **Stand the tools on a wide base**. By our quantum chemistry, the last atoms of a tool give way by 13 N/m at worst, whether they are held by one germanium atom or two. All the rest should be so stiff that it does not add to that. | None. | 1 in 1,000 |
@@ -67,7 +67,7 @@ diamond lets go of a chosen hydrogen, and how exactly a tool has to be aimed. No
 | How much energy does it take to steer one arm through one movement? | at most 4.6 × 10⁻¹³ J | at most 4.6 × 10⁻⁹ J | 21 % | 97 % |
 | How often does one of the smallest chambers break? | at most 0.38 per year | at most 1.6 per year | 79 % | 92 % |
 | How many flaws does radiation leave in a block? | at most 0.26 per 100 eV | at most 1.3 per 100 eV | 68 % | 90 % |
-| How well does heat cross a stack of small parts? | at least 7.5 × 10⁻⁴ W/(m·K) | at least 7.5 × 10⁻⁴ W/(m·K) | over 99 % | over 99 % |
+| How well does heat cross a stack of small parts? | at least 0.013 W/(m·K) | at least 0.013 W/(m·K) | 97 % | 97 % |
 
 ### How cold should the mills be?
 

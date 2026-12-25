@@ -142,7 +142,7 @@ impl Painter<'_> {
     /// The end of the duct, and what is left of its floor.
     pub(super) fn closed(&mut self, mill: &Mill) {
         let last = self.kits.layer.steps(mill.section).map(|(index, _)| drum(index)).last().unwrap_or(LAST);
-        let end = if mill.section == 0 { END } else { last + CLOSED };
+        let end = last + CLOSED;
         self.floor(mill, last + 0.5 * GAP, end, 9998);
         let lid = [Vec3::new(end - 0.8, DUCT[0], -DEEP), Vec3::new(end, TALL, DEEP)];
         self.wall(mill, 9999, Paint::Ivory, lid);

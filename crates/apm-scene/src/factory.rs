@@ -15,11 +15,11 @@ use apm_core::{
 };
 use apm_geom::{
     Paint,
-    machines::{self, DEPTH, END_WALL, FLAT, HEIGHT, PORT, PORT_AT, PUSHER, STAND, TABLE},
+    machines::{self, ASIDE, DEPTH, END_WALL, FLAT, HEIGHT, PLATFORM, PORT, PORT_AT, PUSHER, STAND, TABLE},
     mill::TIPS_PER_BLOCK,
     recipe::cell_paint,
 };
-use glam::{Affine3A, Mat3A, Vec2, Vec3};
+use glam::{Affine3A, Mat3A, Quat, Vec2, Vec3};
 
 use crate::{
     arm::{ARMS, Carry, Load, Mount},
@@ -36,6 +36,20 @@ pub const RATIO: usize = 3;
 pub const LIMIT: Vec3 = Vec3::new(-1.0, 0.0, 0.5 * DEPTH);
 /// The hatch on the way to [`LIMIT`].
 pub const HERO: usize = 5;
+
+/// How far a finished product is on its way out, 0–1: where it is, seen from its place on the dock; how far the platform that
+/// it stands on has moved; and how much of it has faded. First the platform moves it to the back. Then it drives off, and the
+/// platform comes back.
+fn way_out(away: f32) -> (Vec3, f32, f32) {
+    /// When it stands beside the machines, when it has gone, and how far it drives in view.
+    const BESIDE: f32 = 0.42;
+    const GONE: f32 = 0.82;
+    const DRIVES: f32 = 1.45;
+    let drives = linstep(BESIDE + 0.03, GONE, away);
+    let back = ramp(GONE, 1.0, away);
+    let aside = -ASIDE * ramp(0.0, BESIDE, away);
+    (Vec3::new(DRIVES * drives * drives, 0.0, aside), aside * (1.0 - back), linstep(0.8, 1.0, drives))
+}
 
 /// How far a finished product slides: from its stand to just outside the exit, chamber units.
 const SLIDE: f32 = 0.825 - STAND;
@@ -116,8 +130,8 @@ const HOOPS: usize = 7;
 /// How long the sleeve is when it is folded up, and when it is not.
 const FOLDED: f32 = 0.10;
 const UNFOLDED: f32 = 0.655;
-/// When the product before the last leaves the dock, in periods.
-const AWAY: [f32; 2] = [0.55, 0.67];
+/// When a product leaves the dock, in periods.
+const AWAY: [f32; 2] = [0.30, 0.68];
 /// When the sleeve unfolds before a product leaves, and folds up after it has left; the same for shutting and opening
 /// its lid; and for opening and shutting the door. The product slides out during [`EXIT`].
 const SLEEVE: [[f32; 2]; 2] = [[0.69, 0.80], [0.105, 0.19]];
@@ -131,6 +145,7 @@ mod gate {
     use super::HOOPS;
     pub const WALL: u32 = 0;
     pub const DOCK: u32 = 1;
+    pub const PLATFORM: u32 = 60;
     /// Two halves.
     pub const DOOR: u32 = 2;
     pub const LID: u32 = 4;
@@ -1808,14 +1823,17 @@ impl<'w> Painter<'w> {
         if self.factory.method == Method::Line {
             return self.leaving(place, cycles, work);
         }
-        // The last product rests on the dock until the next one needs the space. Then it leaves.
-        let away = ramp(AWAY[0], AWAY[1], phase);
-        if left && cycle > moment.collected && away < 1.0 {
-            let x = slide(0) + (line::GONE[1] - DOCKED) * away;
-            let fade = ramp(line::GONE[0], line::GONE[1], STAND + x);
+        // Once the sleeve is out of the way, the last product leaves, unless nobody has come for it.
+        let away = if left && cycle > moment.collected { linstep(AWAY[0], AWAY[1], phase) } else { 0.0 };
+        let (car, platform, fade) = way_out(away);
+        let deck = Vec3::new(DOCKED, TABLE, platform);
+        let slab = Affine3A::from_scale_rotation_translation(2.0 * PLATFORM, Quat::IDENTITY, deck);
+        self.out.draw(self.kits.mill.slab, outside.instance(gate::PLATFORM, slab).paint(Paint::Slate));
+        if left && cycle > moment.collected && fade < 1.0 {
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], false) else { continue };
-                let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::X * x) * part.home;
+                let at = ProductKit::STAND + Vec3::X * slide(0) + car;
+                let pose = Affine3A::from_translation(at) * part.home;
                 part.draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0).fade(fade));
             }
         }
@@ -2106,6 +2124,24 @@ mod tests {
             let waits = (task.pick - schedule.presented(task)) * RATIO as f32;
             assert!(waits < MOVES_UP[0], "the block for cell {} waits for {waits}", task.cell);
         }
+    }
+
+    /// A car that leaves touches neither the factory nor the recycler, which stands on the other side of the dock.
+    #[test]
+    fn a_new_car_gets_past_the_recycler() {
+        let half = Vec3::new(0.5 * PRODUCT_FILL as f32, 0.0, PORT[1]);
+        let walls = [END_WALL[2], 2.0 * DOCKED - END_WALL[2]];
+        for step in 0..=200 {
+            let (car, platform, fade) = way_out(step as f32 / 200.0);
+            let [rear, front] = [DOCKED + car.x - half.x, DOCKED + car.x + half.x];
+            let is_between = rear > walls[0] + 0.02 && front < walls[1] - 0.02;
+            let is_behind = -car.z - half.z > 0.5 * DEPTH + 0.01;
+            assert!(is_between || is_behind || fade == 1.0, "{car} at step {step}");
+            // It is on the platform until that stands still.
+            assert!(car.x == 0.0 && car.z == platform || platform == -ASIDE || fade == 1.0);
+        }
+        let (car, platform, fade) = way_out(1.0);
+        assert!(car.x > 0.5 && platform.abs() < 1e-6 && fade == 1.0, "{car}, {platform}");
     }
 
     /// The room outside must never meet the inside of the chamber: the door is only open while the sleeve is sealed, and

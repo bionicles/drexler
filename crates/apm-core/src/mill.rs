@@ -25,6 +25,8 @@ pub const LAYERS: f64 = 88.0;
 pub const TOOLS_AROUND: f64 = 7.0;
 /// Pairs of carbon atoms in a block as it leaves a mill: 30.0 by 13.6 by 11.1 nm of diamond.
 pub const BLOCK_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * LAYERS;
+/// How far the belt of a mill runs, m. A test in `apm-scene` compares it with the one that is drawn.
+pub const BELT: f64 = 70e-6;
 /// How much of the back wall belongs to one mill, m².
 const MILL_FRONT: f64 = 24.78e-9 * 30.2e-9;
 /// Hamaker constant of diamond across vacuum, J (typical literature value ≈ 3 × 10⁻¹⁹).
@@ -225,6 +227,15 @@ mod tests {
         let stiffness = stiffness_for(error, 0.77e-10);
         assert!((20.0..60.0).contains(&stiffness), "{stiffness}");
         assert!((misplacement_probability(stiffness, 0.77e-10, T_ROOM) / error - 1.0).abs() < 1e-6);
+    }
+
+    /// What the list of gaps says about scrap. For each good block, so many are made in all.
+    #[test]
+    fn few_mistakes_make_a_lot_of_scrap() {
+        let made = |error: f64| yield_after(BLOCK_PAIRS, error).recip();
+        assert!((made(1.0 / 575e3) - 2.0).abs() < 0.01, "half of them bad: everything costs twice as much");
+        assert!(made(1.0 / 100e3) > 50.0, "one mistake in 100,000 pairs, and hardly any is good");
+        assert!((made(1.0 / 40e6) - 1.01).abs() < 0.001, "one in 40 million, and one block in a hundred is bad");
     }
 
     #[test]

@@ -13,7 +13,7 @@
       { "id": "arrive", "text": "Here they come. Four arms lift the parts from the wall, and snap them together. No welds, no screws, no glue.", "pause": 0.8 },
       { "id": "inside", "text": "Look at the cut faces as they go in. Yellow is battery, red is motor, grey is frame. The green is only the skin.", "pause": 0.8 },
       { "id": "thirty", "text": "Each arm places a part every few seconds. Thirty seconds, and there it is: one car.", "pause": 1.1 },
-      { "id": "exit", "text": "The way out is a gate no bigger than the car, and behind it waits a sealed sleeve. Only when the gate has shut again does the sleeve open, and fold away. So no dust gets in.", "pause": 1.4 }
+      { "id": "exit", "text": "The way out is a gate no bigger than the car, and behind it waits a sealed sleeve. Only when the gate has shut again does the sleeve open, and fold away. So no dust gets in. Then a platform moves the car aside, and off it goes.", "pause": 1.4 }
     ] },
     { "id": "dive", "title": "Smaller is faster", "lines": [
       { "id": "follow", "text": "Where did those parts come from? Let's follow them back.", "pause": 0.8 },
@@ -42,8 +42,9 @@
       { "id": "drums", "text": "Before them, the last layer is laid. It opens up: first there are gaps, and then only rows of atoms. Thirty-six drums share the work. Each does one thing, in one place on every tile of the block.", "pause": 1.4 },
       { "id": "bare", "text": "At the first of them, the layer has not begun. Here the block is bare: ridges of carbon, and an open bond on every atom.", "pause": 1.4 },
       { "id": "place", "text": "Every tool brings two carbon atoms, loosely held by two atoms of germanium. The diamond holds them more firmly. So when the tool goes up again, they stay.", "pause": 1.6 },
-      { "id": "order", "text": "We simulated the whole layer, pair by pair, and it ends in perfect diamond. But can a tool do it? In our first trials with quantum mechanics, beside a finished row, only one pair in four lay down in its groove. Most of the others leaned on their only neighbour, and got stuck. So now, every second pair goes first, and the rest follow, into the gaps. Tried that way, all eight lay down where they belong. That is still only a handful, and only on a computer.", "pause": 1.0 },
-      { "id": "sides", "text": "And the edges? In every second layer, the last row is only half there. An ordinary pair would have nothing to lie on. So other tools lean over the block, and bring whole acetylene. It keeps its hydrogens, and they close the side. When the tool leaned just right, that worked four times out of four.", "pause": 1.0 },
+      { "id": "order", "text": "We simulated this layer on one tile, pair by pair, and it ends in perfect diamond. But can a tool do it? In our first trials with quantum mechanics, beside a finished row, only one pair in four lay down in its groove. Most of the others leaned on their only neighbour, and got stuck. So now, every second pair goes first, and the rest follow, into the gaps. Tried that way, all eight lay down where they belong. But a block takes four hundred thousand pairs. How often it goes wrong is the first thing to find out.", "pause": 1.0 },
+      { "id": "sides", "text": "And the edges? In every second layer, the last row is only half there. An ordinary pair would have nothing to lie on. So other tools lean over the block, and bring whole acetylene. It keeps its hydrogens, and they close the side. That worked four times out of four. But in the next layer, right on top of it, three pairs out of three went wrong. So the edges are still an open problem.", "pause": 1.0 },
+      { "id": "flaw", "text": "And when something goes wrong? Right behind every layer, a row of needles feels its way over the new atoms. Here, a pair stands upright. Its needle jumps, and a flag goes up beside the block. At the end of the belt, clamps lift every flagged block into a loft, and a spare comes down into its place. The scrap leaves in blocks of its own, for the same oven as worn-out ones. How much of it there would be, nobody knows yet.", "pause": 1.0 },
       { "id": "rate", "text": "Drexler reckons that one tool could do this ten million times a second. Nobody has come close. But there are so many here that for one car a day, two hundred times would be plenty.", "pause": 0.7 },
       { "id": "alone", "text": "Even at full speed, one tool alone would need trillions of years to build a car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.0 }
     ] },
@@ -60,21 +61,21 @@
       { "id": "once", "text": "Hardly any energy goes into moving blocks. And the bonds are inside them, so when you take the car apart, you keep what you paid for.", "pause": 3.2 }
     ] },
     { "id": "recycle", "title": "Run it backwards", "lines": [
-      { "id": "reverse", "text": "When you're done with the car, run the factory backwards. A shuttle pulls it in, the arms take it apart, and smaller chambers do the same with the pieces, all the way down to microblocks.", "pause": 0.8 },
+      { "id": "reverse", "text": "When you're done with the car, bring it back to the same dock. On the other side of it stands the same factory, as in a mirror, and it runs backwards. A shuttle pulls the car in, the arms take it apart, and smaller chambers do the same with the pieces, all the way down to microblocks.", "pause": 0.8 },
       { "id": "joints", "text": "Here, the latches open again. The key pushes all the bolts back over their wide holes, and the block comes off. Nobody has built such a latch, and we have not worked out how to make one. But in our simulation, the bolts hold until the diamond itself breaks.", "pause": 0.8 },
       { "id": "check", "text": "Every block that comes back is checked. It passes through a gate lined with needles, each as fine as an atom. They run over every face, like the needle of a record player. One atom out of place, and the needle jumps.", "pause": 0.8 },
       { "id": "shelf", "text": "Good blocks go back on the shelf. When it is full, this machine can run forwards again, and build the next car from them.", "pause": 0.8 },
       { "id": "worn", "text": "Perhaps two in a hundred fail. Radiation has knocked atoms out of place, or something has stuck to them. Nobody can mend a block that small. But its atoms are as good as new. So it is pushed aside, and goes on to the far end.", "pause": 0.8 }
     ] },
     { "id": "materials", "title": "Back to molecules", "lines": [
-      { "id": "oven", "text": "There, it goes through a wall a millimetre thick. To these machines, that's a mountain. Behind it is an oven, full of hydrogen as hot as an electric arc.", "pause": 0.8 },
-      { "id": "apart", "text": "First the block falls into the pieces that it was pressed together from. Then each piece wears away, from its corners inwards.", "pause": 0.8 },
-      { "id": "etch", "text": "At the very end, only a crumb is left, a few atoms wide. It boils away into molecules of a few atoms each. In our simulation, nearly half the carbon turns into acetylene.", "pause": 0.8 },
+      { "id": "oven", "text": "There, it goes through a wall five centimetres thick. To these machines, that's a range of mountains. Behind it is an oven full of hydrogen, which glows, and breaks up into single atoms.", "pause": 0.8 },
+      { "id": "apart", "text": "These atoms pick the block apart, one carbon at a time. Corners and edges go first. And once a row has a gap, it unzips from there to its end.", "pause": 0.8 },
+      { "id": "etch", "text": "Every carbon that leaves takes four hydrogens along. That is methane, and in the hottest part of the gas, it turns into acetylene. The block stays a block. It just gets smaller, by some ten nanometres in an hour, until nothing is left.", "pause": 0.8 },
       { "id": "pure", "text": "Cool the gas, and send it through the same kind of wheels. Out comes acetylene, pure enough to build with. The rest goes round again. The next car can be made from this one.", "pause": 0.8 }
     ] },
     { "id": "real", "title": "What's real?", "lines": [
       { "id": "honest", "text": "Nobody has built this. The scaling laws are solid. One laboratory has placed carbon on silicon, a few atoms at a time, near absolute zero. On diamond, as far as we know, nobody has. The rest is still to be invented, and we've marked exactly where.", "pause": 0.8 },
-      { "id": "next", "text": "So what would it take to find out? Here are twenty-two experiments, ranked by how much they tell for each dollar.", "pause": 0.9 },
+      { "id": "next", "text": "So what would it take to find out? Here are twenty-three experiments, ranked by how much they tell for each dollar.", "pause": 0.9 },
       { "id": "cheap", "text": "The first three are sums for a computer. Together, they should cost less than a new car.", "pause": 0.7 },
       { "id": "total", "text": "All of them together would cost between six and twenty million dollars, and take about five years. Then we'd know whether to go on.", "pause": 1.6 },
       { "id": "yours", "text": "Now it's your turn. Pick something else to build.", "pause": 1.5 }
