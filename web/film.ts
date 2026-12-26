@@ -205,14 +205,16 @@ for (const name of args.get("copies")?.split(",") ?? []) {
   const copy = out.replace(/\.mp4$/, `-${name}.mp4`);
   const voices = silent ? 0 : 96;
   const lines = Math.min(high, height);
-  // In two passes, so that still moments leave room for busy ones. They do not hit the size exactly.
-  for (let share = 0.985; share > 0.9; share -= 0.02) {
+  // In two passes, so that still moments leave room for busy ones. They do not hit the size exactly, so aim again by as much
+  // as they missed it.
+  for (let share = 0.985; share > 0.8; ) {
     const rate = Math.floor((fits * share * 8000) / (to - from) - voices);
     const small = ["-i", out, "-vf", `scale=-2:${lines}:flags=lanczos`, "-c:v", ...codec, "-b:v", `${rate}k`, "-g", "300"];
     const both = ["-v", "error", "-y", ...small, "-pix_fmt", "yuv420p", "-passlogfile", `${copy}.log`, ...hd];
     await $`nice -n 19 ${ffmpeg} ${both} -pass 1 -an -f null /dev/null`;
     await $`nice -n 19 ${ffmpeg} ${both} -pass 2 -c:a aac -b:a ${voices || 96}k -movflags +faststart ${copy}`;
     if (megabytes(copy) <= fits) break;
+    share *= (0.99 * fits) / megabytes(copy);
   }
   await $`rm -f ${copy}.log-0.log ${copy}.log-0.log.mbtree`;
   console.log(`wrote ${copy}, ${megabytes(copy).toFixed(1)} MB`);
