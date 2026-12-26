@@ -31,7 +31,7 @@ Each line shows the odds with all changes down to that line.
 | 5 | **Stand the tools on a wide base**. By our quantum chemistry, the last atoms of a tool give way by 13 N/m at worst, whether they are held by one germanium atom or two. All the rest should be so stiff that it does not add to that. | None. | 1 in 1,000 |
 | 6 | **Cool the mills**. Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys. | Electricity for cooling, see the table. | 1 in 400 |
 | 7 | **Pull parts into place with tapered keys**. Cones that slide into cones, as in ordinary machines. They only have to catch. | None. | 1 in 200 |
-| 8 | **Roll, and repair every week**. Rollers slide a hundred times less far than sliders. And the factory makes its own spare parts. | More parts, and a small arm for repairs. | 1 in 50 |
+| 8 | **Roll, and repair every week**. Rollers slide a hundred times less far than sliders. And the factory makes its own spare parts. | More parts, and a small arm for repairs. | 1 in 60 |
 | 9 | **Try silicon beside diamond**. Tools have taken single hydrogens off silicon and put carbon on it. If diamond refuses, silicon parts are weaker and heavier, but they would show whether the rest works. | A second line of experiments, until the gate where one of them goes. | 1 in 20 |
 
 These odds multiply 24 separate guesses of ours as if they had nothing to do with each other. Read them as a compass
@@ -56,7 +56,7 @@ diamond lets go of a chosen hydrogen, and how exactly a tool has to be aimed. No
 | How often does a pocket come round empty? | at most 0.012 per turn | at most 0.36 per turn | 79 % | over 99 % |
 | How often does a stray molecule reach an open tool? | at most 1.7 × 10⁻⁶ per step | at most 4.6 × 10⁻⁵ per step | 70 % | 86 % |
 | How much heat does bonding give off? | at most 96 MJ/kg | at most 190 MJ/kg | 73 % | 98 % |
-| How much energy does it take to tear a joint with latches? | at least 4.3 J/m² | at least 4.3 J/m² | 42 % | 61 % |
+| How much energy does it take to tear a joint with latches? | at least 4.3 J/m² | at least 4.3 J/m² | 42 % | 58 % |
 | How strongly do two clean, flat diamond faces hold each other? | at least 0.027 J/m² | at least 2.7 × 10⁻⁴ J/m² | 79 % | over 99 % |
 | How many particles land on a square metre of joint? | at most 1 per m² | at most 1,000 per m² | 9 % | 87 % |
 | How exactly does a part of a millimetre fall into place? | at most 2 × 10⁻⁷ m | at most 2 × 10⁻⁶ m | 42 % | 95 % |
@@ -76,7 +76,7 @@ wanted step may have no higher barrier than this if it is to happen in a microse
 
 | Mills at | Odds of the whole design | Barrier of a wanted step, at most | Electricity for cooling, for each car |
 | --- | --- | --- | --- |
-| 300 K | 1 in 60 | 0.35 eV | $0 |
+| 300 K | 1 in 70 | 0.35 eV | $0 |
 | 250 K | 1 in 40 | 0.29 eV | $590 |
 | **200 K** | 1 in 20 | 0.23 eV | $1,500 |
 | 150 K | 1 in 20 | 0.17 eV | $2,900 |
