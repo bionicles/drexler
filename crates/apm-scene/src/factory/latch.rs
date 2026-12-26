@@ -9,8 +9,11 @@ use apm_geom::{
 };
 use glam::{Affine3A, Quat, Vec3};
 
-use super::{Painter, Part, Place, split};
-use crate::{ease::ramp, frame::MeshId};
+use super::{Factory, Painter, Part, Place, split};
+use crate::{
+    ease::ramp,
+    frame::{Instance, MeshId},
+};
 
 /// Smallest distance between two rails at which they are drawn, pixels.
 const VISIBLE: f32 = 2.0;
@@ -19,6 +22,8 @@ const SLIDES: [f32; 2] = [0.0002, 0.0020];
 const COMES: [f32; 2] = [0.0024, 0.0060];
 /// From how far away it comes, nm.
 const AWAY: f32 = 16.0;
+/// It hangs from the hand, and leaves with it. So far away, in chamber lengths, it fades.
+const LEAVES: [f32; 2] = [0.25, 0.35];
 /// How high above the joint the key's fingers end, nm, and the bar that joins them.
 pub const KEY: [f32; 2] = [15.0, 21.0];
 /// Length of the outermost chamber, nm.
@@ -90,9 +95,11 @@ impl Painter<'_> {
                 self.cover(&face, guides, 0.0, 0);
                 self.cover(&face, rails, -TRAVEL * pushed, 1);
                 self.rims(&face, [0.0, DEEP]);
-                let away = ramp(COMES[0], COMES[1], placed);
-                if away < 1.0 {
-                    self.key(&face, key, AWAY * away - TRAVEL * pushed, tall);
+                let gone = self.factory.withdrawn(cell, part, COMES[0], placed);
+                let left = ramp(LEAVES[0], LEAVES[1], gone.length());
+                if left < 1.0 {
+                    let forth = Vec3::Z * (AWAY * ramp(COMES[0], COMES[1], placed) - TRAVEL * pushed);
+                    self.key(&face, key, gone / nm + forth, (tall, left));
                 }
             }
         }
@@ -132,24 +139,39 @@ impl Painter<'_> {
         }
     }
 
-    /// The key in front of a block that is `tall` nanometres high, `z` in front of where it touches the rails.
-    fn key(&mut self, face: &Face, mesh: MeshId, z: f32, tall: f32) {
+    /// The key in front of a block that is `tall` nanometres high, so far from where it touches the rails, nm. `left` of it
+    /// has faded.
+    fn key(&mut self, face: &Face, mesh: MeshId, from: Vec3, (tall, left): (f32, f32)) {
         let (count, start) = face.tiles();
         for i in 0..count[0] as u32 {
-            let at = Vec3::new(start + i as f32 * size()[0], 0.0, z);
+            let at = from + Vec3::X * (start + i as f32 * size()[0]);
             let pose = face.axes * Affine3A::from_translation(at);
-            self.out.draw(mesh, face.place.instance(500 + i, pose).haze(face.haze));
+            self.out.draw(mesh, face.place.instance(500 + i, pose).haze(face.haze).fade(left));
         }
         // The plate that it hangs on, up to the hand.
-        let [near, far] = [z + TRAVEL + 0.5, z + TRAVEL + 4.0];
+        let [near, far] = [TRAVEL + 0.5, TRAVEL + 4.0];
         let plate = [Vec3::new(start, KEY[1], near), Vec3::new(face.size[0] - start, tall, far)];
-        self.bar(face, 10, plate, Paint::Slate);
+        let plate = self.beam(face, 10, plate.map(|corner| from + corner), Paint::Slate);
+        self.out.draw(self.kits.mill.slab, plate.fade(left));
     }
 
-    fn bar(&mut self, face: &Face, number: u32, [low, high]: [Vec3; 2], paint: Paint) {
+    fn bar(&mut self, face: &Face, number: u32, corners: [Vec3; 2], paint: Paint) {
+        self.out.draw(self.kits.mill.slab, self.beam(face, number, corners, paint));
+    }
+
+    fn beam(&self, face: &Face, number: u32, [low, high]: [Vec3; 2], paint: Paint) -> Instance {
         let pose = Affine3A::from_scale_rotation_translation(high - low, Quat::IDENTITY, 0.5 * (low + high));
-        let bar = face.place.instance(400 + number, face.axes * pose).paint(paint).haze(face.haze);
-        self.out.draw(self.kits.mill.slab, bar);
+        face.place.instance(400 + number, face.axes * pose).paint(paint).haze(face.haze)
+    }
+}
+
+impl Factory {
+    /// How far the hand that has put down this part has moved from when it was there for `since` cycles until `placed`, in
+    /// lengths of the chamber.
+    fn withdrawn(&self, cell: usize, part: &Part, since: f32, placed: f32) -> Vec3 {
+        let task = self.schedule.tasks.iter().find(|task| task.cell == cell).expect("every cell is filled");
+        let hand = |placed: f32| self.work(task, Some(part), task.place + placed).wrist;
+        if placed > since { hand(placed) - hand(since) } else { Vec3::ZERO }
     }
 }
 
@@ -158,5 +180,31 @@ impl Face {
     fn tiles(&self) -> ([f32; 2], f32) {
         let count = [0, 1].map(|axis| (self.size[axis] / size()[axis]).floor());
         (count, 0.5 * (self.size[0] - count[0] * size()[0]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{factory::Work, library::Cubes};
+
+    /// The key moves on without a jump, and not back into the blocks. By the time that the hand has something else to do, it is
+    /// not to be seen any more.
+    #[test]
+    fn the_key_leaves_with_the_hand() {
+        let factory = Factory::default();
+        let work = Work::Cube {
+            half: Vec3::new(0.10, 0.05, 0.045),
+            paint: Paint::Skin,
+            parts: crate::factory::Parts::Alike,
+        };
+        let cell = (0..27).find(|cell| side(*cell) == Some(Side::Above)).unwrap();
+        let part = work.part(cell, Cubes::NONE, false).unwrap();
+        let gone = |placed: f32| factory.withdrawn(cell, &part, COMES[0], placed);
+        assert_eq!(gone(COMES[0]), Vec3::ZERO);
+        let steps: Vec<Vec3> = (0..=2000).map(|n| gone(COMES[0] + n as f32 * 5e-5)).collect();
+        assert!(steps.windows(2).all(|pair| pair[0].distance(pair[1]) < 0.01));
+        assert!(steps.iter().all(|gone| gone.z >= 0.0), "it stays in front of the blocks");
+        assert!(steps.last().unwrap().length() > LEAVES[1], "{:?}", steps.last());
     }
 }

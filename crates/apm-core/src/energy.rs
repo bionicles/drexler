@@ -31,14 +31,15 @@ pub fn least_bonding() -> f64 {
     (ACETYLENE - 2.0 * DIAMOND) / (2.0 * 12.011e-3)
 }
 
-/// What published reaction steps give off if none of the mechanical work is recovered, J/kg. For each pair of carbon
-/// atoms, one tool sets it down and three are made ready again, and each of these four ends with a bond to germanium
-/// that is pulled apart. Then two hydrogens have to leave, and acetylene itself brings some energy in.
-pub fn published_steps() -> f64 {
+/// What published reaction steps give off, J/kg, if the machine gets back this share of the work of pulling bonds apart, as a
+/// spring would. For each pair of carbon atoms, one tool sets it down and three are made ready again, and each of these four
+/// ends with a bond to germanium that is pulled apart. Then two hydrogens have to leave, and acetylene itself brings some
+/// energy in.
+pub fn published_steps(recovered: f64) -> f64 {
     const PULLED_APART: f64 = 4.8 * EV;
     const HYDROGEN_FREED: f64 = 2.5 * EV;
     const FROM_FEEDSTOCK: f64 = 2.3 * EV;
-    (4.0 * PULLED_APART + HYDROGEN_FREED + FROM_FEEDSTOCK) * N_A / (2.0 * 12.011e-3)
+    (4.0 * PULLED_APART * (1.0 - recovered) + HYDROGEN_FREED + FROM_FEEDSTOCK) * N_A / (2.0 * 12.011e-3)
 }
 
 /// Energy per kilogram of product, by where it is spent. All J/kg.
@@ -108,8 +109,17 @@ mod tests {
     #[test]
     fn c44_the_books_figure_lies_between_chemistry_and_published_steps() {
         assert!((least_bonding() / 9.3e6 - 1.0).abs() < 0.01, "{}", least_bonding());
-        assert!((published_steps() / 96e6 - 1.0).abs() < 0.01, "{}", published_steps());
-        assert!((3.0..3.5).contains(&(published_steps() / BONDING_PER_KG)));
+        let none = published_steps(0.0);
+        assert!((none / 96e6 - 1.0).abs() < 0.01, "{none}");
+        assert!((3.0..3.5).contains(&(none / BONDING_PER_KG)));
+    }
+
+    /// What the list of gaps says about getting work back.
+    #[test]
+    fn a_machine_that_recovers_work_needs_a_third() {
+        let [none, most, all] = [0.0, 0.8, 1.0].map(published_steps);
+        assert!(((none - all) / 77e6 - 1.0).abs() < 0.01, "{}", none - all);
+        assert!((most / 35e6 - 1.0).abs() < 0.02, "{most}");
     }
 
     /// What the list of gaps says about the price of the car.

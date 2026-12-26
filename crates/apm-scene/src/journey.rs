@@ -171,6 +171,23 @@ impl Look {
         }
     }
 
+    /// Part `t` of the way from here to `other`, which may be a hundred thousand pictures away. If it is far, the camera gets
+    /// faster and faster at first, and then slower and slower, each time by the same factor in the same time. So one sees
+    /// things pass, before they blur. At any steady pace, they would all be gone within a single frame.
+    fn run(&self, other: &Self, t: f64) -> Self {
+        /// How many pictures away is far.
+        const FAR: f64 = 100.0;
+        let straight = self.travel(other, t);
+        let way = other.center - self.center;
+        let pictures = way.length() / (self.half.x + other.half.x);
+        if pictures < FAR {
+            return straight;
+        }
+        let bend = 0.5 * pictures.ln();
+        let done = 0.5 * (1.0 + (bend * (2.0 * t - 1.0)).tanh() / bend.tanh());
+        Self { center: self.center + way * done, ..straight }
+    }
+
     /// The same as a shot in lengths of a chamber at stage [`Self::zoom`], which is how [`Moment`] wants it.
     pub fn shot(&self, stages: i32) -> Shot {
         let limit = LIMIT.as_dvec3();
@@ -241,7 +258,7 @@ pub fn window() -> f64 {
 enum Way {
     /// Straight if it is close by, or else in an arc: [`Look::onwards`].
     Shortest,
-    /// Without stepping back, however far it is: [`Look::travel`].
+    /// Without stepping back, however far it is: [`Look::run`].
     Alongside,
 }
 
@@ -272,7 +289,7 @@ impl Journey {
         match (next.checked_sub(1).map(|n| &self.0[n]), self.0.get(next)) {
             (Some((from, a, _)), Some((to, b, way))) => {
                 let gone = f64::from(glide(linstep(*from, *to, t)));
-                if *way == Way::Shortest { a.onwards(b, gone) } else { a.travel(b, gone) }
+                if *way == Way::Shortest { a.onwards(b, gone) } else { a.run(b, gone) }
             }
             (Some((_, look, _)), None) | (None, Some((_, look, _))) => *look,
             (None, None) => unreachable!("a journey has at least one look"),
@@ -337,6 +354,24 @@ mod tests {
             let look = far.travel(&near, f64::from(step) / 100.0);
             let off = ((goal - look.center) / look.half.x).length();
             assert!(off <= start + 1e-6, "{off} at step {step}");
+        }
+    }
+
+    /// Past forty thousand blocks: at sixty pictures a second, those near both ends are seen to pass.
+    #[test]
+    fn a_long_run_gets_faster_step_by_step() {
+        let from = Look::in_works(&SHOT, STAGES);
+        let to = Look { center: from.center - DVec3::X * 38_000.0, ..from };
+        let gone = |frame: u32| from.center.distance(from.run(&to, f64::from(glide(frame as f32 / 258.0))).center);
+        assert!(gone(0) < 1e-6 && (gone(258) - 38_000.0).abs() < 1e-6);
+        let seen = (0..258).filter(|frame| (0.1..5.0).contains(&gone(*frame))).count();
+        assert!(seen > 12, "only {seen} pictures show the beginning");
+        for frame in 0..258 {
+            let steps = [gone(frame + 1) - gone(frame), gone(258 - frame) - gone(257 - frame)];
+            assert!(
+                steps[0] >= 0.0 && (steps[0] - steps[1]).abs() < 1e-3 * steps[0].max(1.0),
+                "{steps:?} at {frame}"
+            );
         }
     }
 

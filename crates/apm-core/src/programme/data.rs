@@ -669,7 +669,7 @@ mod tests {
         // Water comes in at 25 °C and must not boil.
         let per_megajoule = Slab::default().rise(power_density()).total() / 30.0;
         agrees("heat-per-kilogram", 75.0 / per_megajoule);
-        assert!((published_steps() / 1e6 / limit("heat-per-kilogram") - 1.0).abs() < 0.05);
+        assert!((published_steps(0.0) / 1e6 / limit("heat-per-kilogram") - 1.0).abs() < 0.05);
         // Loads on joints of frame blocks: a crash with a flaw of 1 mm, and every day with one of 0.1 mm.
         let frame = DIAMOND_MODULUS * 0.05 / 9.0;
         let holds = |energy: f64, flaw: f64| Faces { energy, strength: f64::MAX }.strength_with_flaw(flaw, frame);
