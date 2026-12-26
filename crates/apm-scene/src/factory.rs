@@ -59,6 +59,9 @@ const SLIDE: f32 = 0.825 - STAND;
 pub const DOCKED: f32 = 0.865;
 /// In chambers wider than this many pixels, one would miss the shadows of single things.
 const CASTS: f32 = 400.0;
+/// Chambers wider than this many pixels keep the light off others, even when they are out of the picture themselves. If they
+/// only did so once they came into it, the light would jump.
+const SHADES: f32 = 60.0;
 /// The feeders of a chamber that stands behind another can only be seen through two hatches in a row. They count as so
 /// much narrower than they are.
 const SECLUDED: f32 = 0.1;
@@ -166,9 +169,26 @@ const AWAY: [f32; 2] = [0.30, 0.68];
 const SLEEVE: [[f32; 2]; 2] = [[0.69, 0.80], [0.105, 0.19]];
 const LID: [[f32; 2]; 2] = [[0.68, 0.69], [0.06, 0.10]];
 const DOOR: [[f32; 2]; 2] = [[0.82, 0.875], [0.02, 0.055]];
-/// A recycler takes products from the same dock, as soon as the sleeve that they came through is out of the way of its own.
-/// It is a factory that runs backwards, and then the cycles of both always add up to a whole number and this.
-pub const HANDED_OVER: f32 = 2.0 * SLEEVE[1][1];
+/// A machine builds a product, and once that has driven off, it runs backwards: an old one backs in, and is taken apart. Then
+/// its shelves are as full as in the beginning, and in the same order. This is what its clock shows at both ends, in cycles:
+/// before the first small chamber begins, and when the dock is free again.
+const SWING: [f64; 2] = [-0.52, 1.70];
+
+/// What the clock of such a machine shows after so many `turns`. After an even number, all of its blocks are on the shelves.
+pub fn swinging(turns: f64) -> f64 {
+    let built = 1.0 - (turns.rem_euclid(2.0) - 1.0).abs();
+    SWING[0] + built * (SWING[1] - SWING[0])
+}
+
+/// After how many turns it shows so many `cycles` while something is taken apart.
+pub fn taking_apart(cycles: f64) -> f64 {
+    1.0 + turns(SWING[1] - cycles)
+}
+
+/// How many turns it makes in so many cycles.
+pub fn turns(cycles: f64) -> f64 {
+    cycles / (SWING[1] - SWING[0])
+}
 /// How long the shuttle takes to rise from the table, or to sink into it, in periods.
 const LIFT: f32 = 0.02;
 
@@ -827,8 +847,10 @@ pub struct Moment {
     pub orders: i64,
     /// Finished products before this one have been taken away from the dock.
     pub collected: i64,
-    /// When in its cycle the chamber next door takes the last product, if there is one that does. If not, products drive off.
-    pub taken: Option<f32>,
+    /// Whether the platform on the dock serves this machine, and not the one next door.
+    pub has_platform: bool,
+    /// Like `cycles`, but for what never runs backwards.
+    pub time: f64,
     /// Number of arm-built stages. Behind the last one is the stockpile of microblocks.
     pub stages: i32,
     /// Magnification, in stages: 2.0 means the view is scaled to the second stage in.
@@ -1060,6 +1082,9 @@ impl Factory {
         if top == 0 {
             painter.exit(&place, moment.cycles, &outermost);
             if !moment.site.mirrored {
+                painter.dock(&place);
+            }
+            if moment.has_platform {
                 painter.delivery(&place, moment, &outermost);
             }
         }
@@ -1360,7 +1385,11 @@ impl<'w> Painter<'w> {
             // However flat it is, what is behind it goes on to the same wall.
             let far_end = 0.5 - (0.5 - self.far_end(stage + 1)) / feeder.stretch;
             let (center, half) = feeder.bounds(far_end);
-            if self.eye.sees_long_box(center, half) {
+            let casts = || {
+                let (center, half) = feeder.bounds(-0.5);
+                feeders > SHADES && self.eye.sees_shade_of_box(center, half)
+            };
+            if self.eye.sees_long_box(center, half) || casts() {
                 let inner = factory.feeder(hatch, cycles);
                 self.chamber(stage + 1, feeder, haze, inner, &|cycle| {
                     factory.feeder_work(hatch, work, cycle, place.mirrored)
@@ -1873,7 +1902,7 @@ impl<'w> Painter<'w> {
         let outside = Place { number: place.number.wrapping_add(EXIT_NUMBER), ..*place };
         let [all, fan] = self.kits.fixtures.outside;
         self.out.draw(all, outside.instance(gate::OUTSIDE, Affine3A::IDENTITY).fade(fade));
-        let seconds = moment.cycles * apm_core::Factory::demo().stage(0).period;
+        let seconds = moment.time * apm_core::Factory::demo().stage(0).period;
         let turned = std::f64::consts::TAU * (seconds * TURNS).rem_euclid(1.0);
         for (n, at) in (1..).zip(FANS) {
             // Neighbours turn opposite ways.
@@ -1883,28 +1912,34 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// The receiving area: the dock, and the product on it.
+    /// The receiving area, between two machines or in front of one.
+    fn dock(&mut self, place: &Place) {
+        let at = Affine3A::from_translation(Vec3::X * 0.515);
+        let outside = Place { number: place.number.wrapping_add(EXIT_NUMBER), ..*place };
+        self.out.draw(self.kits.fixtures.dock, outside.instance(gate::DOCK, at));
+    }
+
+    /// The platform on the dock, and the product on it.
     fn delivery(&mut self, place: &Place, moment: &Moment, work: &dyn Fn(i64) -> Work<'w>) {
         let cycles = moment.cycles;
         let (cycle, phase) = split_cycles(cycles);
         let left = is_real(work(cycle - 1));
-        let dock = Affine3A::from_translation(Vec3::X * 0.515);
         let outside = Place { number: place.number.wrapping_add(EXIT_NUMBER), ..*place };
-        self.out.draw(self.kits.fixtures.dock, outside.instance(gate::DOCK, dock));
-
         if self.factory.method == Method::Line {
             return self.leaving(place, cycles, work);
         }
         // Once the sleeve is out of the way, the last product leaves, unless nobody has come for it.
-        let stands = left && cycle > moment.collected && moment.taken.is_none_or(|taken| phase < taken);
-        let away = if stands && moment.taken.is_none() { linstep(AWAY[0], AWAY[1], phase) } else { 0.0 };
+        let stands = left && cycle > moment.collected;
+        let away = if stands { linstep(AWAY[0], AWAY[1], phase) } else { 0.0 };
         let (car, platform, fade) = way_out(away);
+        // Whichever machine built it, it drives off the same way: forwards.
+        let car = if place.mirrored { car * MIRROR } else { car };
         let deck = Vec3::new(DOCKED, TABLE, platform);
         let slab = Affine3A::from_scale_rotation_translation(2.0 * PLATFORM, Quat::IDENTITY, deck);
         self.out.draw(self.kits.mill.slab, outside.instance(gate::PLATFORM, slab).paint(Paint::Slate));
         if stands && fade < 1.0 {
             for cell in 0..RATIO.pow(3) {
-                let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], false) else { continue };
+                let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], place.mirrored) else { continue };
                 let at = ProductKit::STAND + Vec3::X * slide(0) + car;
                 let pose = Affine3A::from_translation(at) * part.home;
                 part.draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0).fade(fade));
@@ -2216,21 +2251,30 @@ mod tests {
         }
     }
 
-    /// Factory and recycler share the dock without getting into each other's way, over and over again.
+    /// Two machines that take turns share the dock without getting into each other's way, over and over again.
     #[test]
-    fn a_recycler_takes_one_product_after_the_other() {
-        // How far a sleeve is out, at this phase of its own machine.
-        let sleeve =
-            |phase: f32| ramp(SLEEVE[0][0], SLEEVE[0][1], phase) + 1.0 - ramp(SLEEVE[1][0], SLEEVE[1][1], phase);
-        for step in 0..1000 {
-            let phase = step as f32 / 1000.0;
-            let recycler = (HANDED_OVER - phase).rem_euclid(1.0);
-            assert!(sleeve(phase) < 1e-3 || sleeve(recycler) < 1e-3, "both sleeves are out at {phase}");
-            // While the recycler pulls a product in, its door is open, and the factory's is shut.
-            if recycler > EXIT[0] {
-                assert!(recycler >= DOOR[0][1] && phase > DOOR[1][1] && phase < DOOR[0][0], "at {phase}");
-            }
+    fn two_machines_take_turns_at_the_dock() {
+        // From where the sleeve begins to unfold until the dock is free again.
+        let needs_dock = |cycles: f64| cycles > f64::from(SLEEVE[0][0]);
+        let has_product_outside = |cycles: f64| cycles > f64::from(EXIT[0]);
+        for turn in (0..4000).map(|step| f64::from(step) * 1e-3) {
+            let [one, other] = [swinging(turn), swinging(turn + 1.0)];
+            assert!(!(needs_dock(one) && has_product_outside(other)), "{one} and {other}");
+            assert!(!(needs_dock(one) && needs_dock(other)), "{one} and {other}");
         }
+    }
+
+    /// Where a machine turns around, nothing is under way: neither in its smallest chambers, nor on the dock.
+    #[test]
+    fn machines_turn_around_while_nothing_moves() {
+        let model = apm_core::Factory::demo();
+        assert!(SWING[0] < -model.fill_time() / model.stage(0).period, "blocks are on their way");
+        assert!(SWING[1] > 1.0 + f64::from(AWAY[1]), "a product is on its way");
+        for (turn, end) in [(0.0, SWING[0]), (1.0, SWING[1]), (2.0, SWING[0])] {
+            assert!((swinging(turn) - end).abs() < 1e-9, "{turn}");
+        }
+        assert!((swinging(0.3 + turns(0.1)) - swinging(0.3) - 0.1).abs() < 1e-9, "forwards, as fast as its clock");
+        assert!((swinging(taking_apart(0.4)) - 0.4).abs() < 1e-9 && taking_apart(0.4) > 1.0, "and backwards");
     }
 
     /// A car that leaves touches neither the factory nor the recycler, which stands on the other side of the dock.

@@ -14,9 +14,10 @@ use super::{
 use crate::{
     ease::{linstep, ramp},
     factory::{
-        DOCKED, Factory, HANDED_OVER, HERO, Moment, RATIO, STOCK_BAYS, Site, check, feeder_center,
+        self, DOCKED, Factory, HERO, Moment, RATIO, STOCK_BAYS, Site, check, feeder_center,
         joint::Seam,
         oven::{self, Batch},
+        swinging,
     },
     journey::{Journey, Look},
     library::ProductKit,
@@ -30,9 +31,7 @@ pub const SITE: Site = Site { origin: Vec3::new(2.0 * DOCKED, 0.0, 0.0), mirrore
 /// How much faster than real time the car is taken apart.
 pub const SPEED: f64 = 1.5;
 /// The same in the end, when we see car after car.
-const LAST_SPEED: f64 = 4.0;
-/// So many cars there are for it to take apart in the end: more than we shall see.
-const MANY: f64 = 100.0;
+const LAST_SPEED: f64 = 5.0;
 /// Cycle count at which its sleeve is still folded up, and how long it takes to unfold it over the car, seal it and open
 /// the door, s.
 const DOOR_SHUT: f64 = 1.19;
@@ -83,6 +82,8 @@ pub struct Recycler {
     undone: Clock,
     /// The block that fails the check before our eyes.
     worn: i64,
+    /// What its clock shows while we fly out again.
+    nearly_done: f64,
 }
 
 impl Recycler {
@@ -111,6 +112,10 @@ impl Recycler {
             wheels: [cues.start("pure") + 2.5, cues.end("pure") + 0.5],
             undone: Clock::default(),
             worn: 0,
+            // By then, the shelves are almost full, but all chambers on our way still have something to do.
+            nearly_done: factory
+                .next_busy(car, car_only, 0.1, 3..=last, SPELL, None)
+                .expect("every car has a computer"),
         };
 
         // The part above the seam comes off while the narrator speaks of it. Then blocks pass the gate one by one, and the
@@ -197,10 +202,11 @@ impl Recycler {
         self.undone.at(t)
     }
 
-    /// In the end, it takes one car after the other: how much of a cycle the factory is further than when the recycler began
-    /// with the first of them. Until then, it only has the one that we have followed. We are deep inside when that changes.
-    pub fn all(&self, t: f32) -> Option<f64> {
-        (t > self.wheels[0] + 1.0).then(|| self.undone(t) + f64::from(HANDED_OVER))
+    /// In the end, it also builds, and the factory also takes cars apart: how many turns the factory has made. The recycler is
+    /// always one ahead. Until then, it only has the car that we have followed. We are deep inside when that changes.
+    pub fn turns(&self, t: f32) -> Option<f64> {
+        let since = self.undone(t) - self.undone(self.wheels[1]);
+        (t > self.wheels[0] + 1.0).then(|| factory::taking_apart(self.nearly_done - since) - 1.0)
     }
 
     /// What is in the oven at `t`.
@@ -261,10 +267,20 @@ impl Recycler {
         } else {
             DOOR_SHUT + (1.0 - DOOR_SHUT) * opened
         };
-        let (cycles, orders) = if self.all(t).is_some() { (MANY - self.undone(t), i64::MAX) } else { (cycles, 1) };
+        let both = self.turns(t).map(|turns| swinging(turns + 1.0));
         // Until the car is in, it is the factory's.
-        let taken = Some(0.0);
-        Moment { cycles, orders, taken, site: SITE, about: None, heat: 0.0, worn: Some(self.worn), ..moment }
+        let has_platform = both.is_some() && !moment.has_platform;
+        let cycles = both.unwrap_or(cycles);
+        Moment {
+            cycles,
+            orders: 1,
+            has_platform,
+            site: SITE,
+            about: None,
+            heat: 0.0,
+            worn: Some(self.worn),
+            ..moment
+        }
     }
 }
 

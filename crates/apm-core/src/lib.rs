@@ -18,6 +18,7 @@ pub mod line;
 pub mod material;
 pub mod mill;
 pub mod plan;
+pub mod power;
 pub mod programme;
 pub mod recycle;
 pub mod schedule;
