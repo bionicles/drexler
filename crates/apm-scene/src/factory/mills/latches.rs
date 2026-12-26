@@ -430,7 +430,7 @@ mod tests {
             let next = lowered(x + APART).0 - down;
             assert!(next >= 0.0 && APART > 2.0 * HALF.x);
         }
-        assert!(LEAVES - HALF.x > BELT_ENDS, "the belt ends below them");
+        const { assert!(LEAVES - HALF.x > BELT_ENDS, "the belt ends below them") };
     }
 
     /// The carriers come back between the block and the wall behind.

@@ -15,8 +15,10 @@ use crate::{
     frame::{Instance, MeshId},
 };
 
-/// Smallest distance between two rails at which they are drawn, pixels.
-const VISIBLE: f32 = 2.0;
+/// Smallest distance between two rails at which latches are drawn, pixels.
+const DRAWN: f32 = 0.25;
+/// Between these distances, they come out of the haze, pixels. In between, they would only flicker.
+const CLEAR: [f32; 2] = [1.5, 4.0];
 /// When the rails slide, in cycles since the part was put down, and when the key is on its way.
 const SLIDES: [f32; 2] = [0.0002, 0.0020];
 const COMES: [f32; 2] = [0.0024, 0.0060];
@@ -55,6 +57,8 @@ struct Face {
     /// Length and width, nm.
     size: [f32; 2],
     haze: f32,
+    /// The same for what is in the slots.
+    veil: f32,
 }
 
 impl Painter<'_> {
@@ -76,14 +80,16 @@ impl Painter<'_> {
         let up = if side == Side::Below { 1.0 } else { -1.0 };
         let corner = part.center + part.half * Vec3::new(-1.0, up, 1.0);
         let near = place.point(carried.transform_point3(corner));
-        if self.eye.pixels(near, PITCH[0] * nm * place.scale) < VISIBLE {
+        let apart = self.eye.pixels(near, PITCH[0] * nm * place.scale);
+        if apart < DRAWN {
             return Affine3A::IDENTITY;
         }
+        let veil = 1.0 - ramp(CLEAR[0], CLEAR[1], apart);
 
         let axes = carried * Affine3A::from_scale_rotation_translation(Vec3::splat(nm), Quat::IDENTITY, corner);
         let [long, tall, wide] = (2.0 * part.half / nm).to_array();
         let number = place.number.wrapping_add(10 * (60 + cell as u32));
-        let face = Face { place: Place { number, ..*place }, axes, size: [long, wide], haze };
+        let face = Face { place: Place { number, ..*place }, axes, size: [long, wide], haze, veil };
         let [slots, guides, rails, key] = self.kits.fixtures.latch;
         match side {
             Side::Below => {
@@ -96,7 +102,7 @@ impl Painter<'_> {
                 self.cover(&face, rails, -TRAVEL * pushed, 1);
                 self.rims(&face, [0.0, DEEP]);
                 let gone = self.factory.withdrawn(cell, part, COMES[0], placed);
-                let left = ramp(LEAVES[0], LEAVES[1], gone.length());
+                let left = ramp(LEAVES[0], LEAVES[1], gone.length()).max(veil);
                 if left < 1.0 {
                     let forth = Vec3::Z * (AWAY * ramp(COMES[0], COMES[1], placed) - TRAVEL * pushed);
                     self.key(&face, key, gone / nm + forth, (tall, left));
@@ -118,7 +124,10 @@ impl Painter<'_> {
             let radius = 0.6 * size()[0] * face.axes.matrix3.x_axis.length() * face.place.scale;
             if self.eye.sees(face.place.point(face.axes.transform_point3(middle)), radius) {
                 let pose = face.axes * Affine3A::from_translation(at);
-                self.out.draw(mesh, face.place.instance(1000 * (1 + layer) + 40 * i + k, pose).haze(face.haze));
+                self.out.draw(
+                    mesh,
+                    face.place.instance(1000 * (1 + layer) + 40 * i + k, pose).haze(face.haze.max(face.veil)),
+                );
             }
         }
     }

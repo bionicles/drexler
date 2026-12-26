@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn everything_grows_on_something() {
         // In every other layer, rows are in the middle between those of the one below.
-        let row = |n: i32, layer: usize| n as f32 + if layer % 2 == 0 { 0.5 } else { 0.0 };
+        let row = |n: i32, layer: usize| n as f32 + if layer.is_multiple_of(2) { 0.5 } else { 0.0 };
         for cut in Cut::ALL {
             let mut laid = 0;
             for (layer, pair) in (1..LAYERS).flat_map(|layer| (0..WIDE).map(move |pair| (layer, pair))) {

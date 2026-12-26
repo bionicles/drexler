@@ -30,6 +30,7 @@ pub fn names(library: &Library) -> Vec<String> {
         (f.bare, "bare chamber"),
         (f.sleeve[0], "hoop"),
         (f.sleeve[1], "cloth"),
+        (f.sleeve[2], "lid of the sleeve"),
         (sticks[0], "stick"),
         (sticks[1], "stick"),
         (mill.bulkhead, "bulkhead"),

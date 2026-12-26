@@ -1,10 +1,10 @@
 //! Plays the tour and looks for things that grow or shrink, which no real thing does:
-//! `rigid [size=1280x720] [from=0] [to=…] [step=0.05] [least=100]`. Needs no graphics.
+//! `rigid [size=1280x720] [from=0] [to=…] [step=0.05] [least=300]`. Needs no graphics.
 //!
 //! The camera magnifies, so sizes only count relative to most other things in the picture. Whatever is less than
 //! `least` pixels across, out of view or lost in haze is left out: chambers unfold from a flat relief while they are
-//! smaller than that. Boxes that are cut to fit the picture are left out too, such as walls and floors that go on far
-//! beyond it. Lists whatever else changes by more than 2 %. The cloth of the sleeve is meant to: it unfolds.
+//! smaller than that. Those that stand behind others do so last, but nobody can see them. Boxes that are cut to fit the picture are left out too, such as walls and floors that go on far
+//! beyond it. Lists whatever else changes by more than 2 %. The cloth of the sleeve and its lid are meant to: they unfold.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -60,7 +60,7 @@ fn main() {
     let view = Viewport::new(size, 1.0, [0.0, 0.0], 1.0);
     let (from, step) = (args.number("from", 0.0), args.number("step", 0.05));
     let to = args.number("to", director.timeline().duration);
-    let least = args.number("least", 100.0);
+    let least = args.number("least", 300.0);
 
     let mut frame = Frame::default();
     let mut before = HashMap::new();
@@ -70,10 +70,11 @@ fn main() {
     for t in (0..=steps).map(|n| from + n as f32 * step) {
         director.compose(t, &view, &Orbit::default(), &mut frame);
         let now = things(&frame, &radii, size, least);
-        // Things keep their size, so what more sizes do than anything else is what the camera does.
+        // Things keep their size, so what more sizes do than anything else is what the camera does. Not along x: that way,
+        // small chambers unfold, and there are many of them.
         let mut ratios: Vec<f32> = now
             .iter()
-            .filter_map(|(name, b)| Some(b.size.x / before.get(name).map(|a: &Thing| a.size.x)?))
+            .filter_map(|(name, b)| Some(b.size.y / before.get(name).map(|a: &Thing| a.size.y)?))
             .collect();
         if !ratios.is_empty() && frame.veil < 0.5 {
             let zoom = most_common(&mut ratios);
@@ -132,15 +133,22 @@ fn most_common(ratios: &mut [f32]) -> f32 {
     ratios[first + group(first) / 2]
 }
 
-/// Everything worth a look, unless two things share a name.
+/// Everything worth a look, unless two things share a name. Where two that only share a tag are in the same place, one takes
+/// over from the other, and grows inside it until it is all around it. That is left out, too: nothing seems to grow.
 fn things(frame: &Frame, radii: &[f32], size: (u32, u32), least: f32) -> HashMap<Name, Thing> {
     let tan = (0.5 * frame.camera.fov_y).tan();
     let aspect = size.0 as f32 / size.1 as f32;
     let mut things = HashMap::new();
     let mut twice = Vec::new();
+    // The only mesh with each tag, if there is only one.
+    let mut alone: HashMap<u32, Option<usize>> = HashMap::new();
     for (mesh, instances) in frame.meshes.iter().enumerate() {
         for thing in instances {
             let Instance { rows, paint, .. } = thing;
+            alone
+                .entry(paint >> 8)
+                .and_modify(|only| *only = only.filter(|only| *only == mesh))
+                .or_insert(Some(mesh));
             let column = |i: usize| Vec3::new(rows[0][i], rows[1][i], rows[2][i]);
             let measures = Vec3::new(column(0).length(), column(1).length(), column(2).length());
             let seen = frame.camera.rotation * column(3);
@@ -166,5 +174,6 @@ fn things(frame: &Frame, radii: &[f32], size: (u32, u32), least: f32) -> HashMap
     for name in &twice {
         things.remove(name);
     }
+    things.retain(|(mesh, tag), _| alone.get(tag) == Some(&Some(*mesh)));
     things
 }
