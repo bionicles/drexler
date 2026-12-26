@@ -15,6 +15,7 @@ use apm_core::{
 };
 use apm_geom::{
     Paint,
+    latch::Cut,
     machines::{self, ASIDE, DEPTH, END_WALL, FLAT, HEIGHT, PLATFORM, PORT, PORT_AT, PUSHER, STAND, TABLE},
     mill::TIPS_PER_BLOCK,
     recipe::cell_paint,
@@ -60,7 +61,7 @@ pub const DOCKED: f32 = 0.865;
 const CASTS: f32 = 400.0;
 /// The feeders of a chamber that stands behind another can only be seen through two hatches in a row. They count as so
 /// much narrower than they are.
-const SECLUDED: f32 = 0.3;
+const SECLUDED: f32 = 0.1;
 /// How long the light of new bonds lasts, in periods.
 const GLOW: f32 = 0.016;
 
@@ -1021,6 +1022,8 @@ struct Painter<'a> {
     worn: Option<i64>,
     /// The chamber of the last stage with arms that we look into.
     followed: u32,
+    /// The mills that make latches, by the number of their first bay, and what each of them makes.
+    latches: [(u32, Cut); 3],
     /// How far to the right the wall is that everything ends at, seen from the eye, and the first drums of the mills. There
     /// is one behind the works.
     wall: Option<[f32; 2]>,
@@ -1258,6 +1261,7 @@ impl<'w> Painter<'w> {
             blur: moment.blur,
             worn: moment.worn,
             followed: moment.place(moment.stages - 1).number,
+            latches: mills::latches([1, 2].map(|stage| moment.place(moment.stages + stage).number)),
             wall: ends.map(|ends| ends.map(|x| works.point(Vec3::X * x).x)),
             on_belt: vec![],
             recorded: vec![],

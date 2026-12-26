@@ -16,6 +16,7 @@ use std::f32::consts::{PI, TAU};
 use apm_core::{line, schedule::EXIT_AT};
 use apm_geom::{
     Paint,
+    latch::Cut,
     machines::{DEPTH, HEIGHT, TABLE},
     mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, SIDES, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
 };
@@ -25,11 +26,14 @@ mod afar;
 mod blocks;
 mod drums;
 mod gas;
+mod latches;
 mod scrap;
 pub mod sights;
 
 use afar::{MIST, Make};
 pub(super) use blocks::OnBelt;
+use blocks::Progress;
+pub(super) use latches::latches;
 
 use super::{Painter, Place, Row, Work, slot};
 use crate::{
@@ -151,6 +155,8 @@ struct Mill<'a> {
     is_front: bool,
     /// How many layers its blocks get.
     layers: usize,
+    /// What it makes for latches, if anything.
+    cut: Option<Cut>,
     /// Its number, counted from the hatch, and how far it is from the last one.
     section: usize,
     origin: f32,
@@ -165,6 +171,10 @@ impl Mill<'_> {
     fn section(&self, section: usize) -> Self {
         let number = self.number.wrapping_add(613 * section as u32);
         Self { section, origin: -SECTION * section as f32, number, ..*self }
+    }
+    /// Whether the tool with that number has something to do in this row of tiles.
+    fn has_work(&self, step: &Step, tool: i64, row: usize) -> bool {
+        has_work(step, tool) && self.wants(step, tile(tool), row)
     }
     /// A pose in nanometres, seen from the eye.
     fn put(&self, local: Affine3A) -> Affine3A {
@@ -312,7 +322,10 @@ impl<'w> Painter<'w> {
             let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders, mist: MIST };
             let made = factory.feeder(hatch, cycles);
             let work = |block| factory.feeder_work(hatch, work, block, place.mirrored);
-            let make = Make::of(&work(made.floor() as i64));
+            let cut = self.cut(&bay);
+            // Those that work together keep in step.
+            let made = if cut.is_some() { factory.feeder(super::HERO, cycles) } else { made };
+            let make = cut.map_or_else(|| Make::of(&work(made.floor() as i64)), Make::for_latches);
             self.halls(&row, Some(make));
             if row.near >= 1.0 || !self.sees_mill(&row) {
                 continue;
@@ -320,11 +333,21 @@ impl<'w> Painter<'w> {
             let is_front = !bay.is_behind;
             let beats = made * TIPS_PER_BLOCK as f64;
             let (number, layers, section, origin) = (bay.number, make.layers, 0, 0.0);
-            let mill = Mill { row: &row, beats, number, is_front, layers, section, origin };
-            self.finished(&mill, made, &work);
+            let mill = Mill { row: &row, beats, number, is_front, layers, cut, section, origin };
+            match cut {
+                Some(cut) => self.cut_blocks(&mill, cut, made),
+                None => self.finished(&mill, made, &work),
+            }
             self.belt(&mill);
             self.sections(&mill);
-            self.ends(&mill);
+            if cut != Some(Cut::Rails) {
+                self.ends(&mill);
+            }
+            if let Some(cut) = cut {
+                self.cut_tiles(&mill, cut);
+                self.chain(&mill, cut, made);
+                continue;
+            }
             self.tiles(&mill);
             self.faults(&mill);
             self.loft(&mill, made, &work);
@@ -363,7 +386,7 @@ impl<'w> Painter<'w> {
     pub(super) fn sort(&mut self, row: &Row, beats: f64) {
         self.halls(row, None);
         let (number, is_front, layers, section, origin) = (row.bay.number, true, LAYERS, 0, 0.0);
-        let mill = Mill { row, beats, number, is_front, layers, section, origin };
+        let mill = Mill { row, beats, number, is_front, layers, cut: None, section, origin };
         // Those that [`sights::rotors`] looks at.
         self.sorting(&mill.section(sights::LAYING));
     }
@@ -452,6 +475,10 @@ impl<'w> Painter<'w> {
                 None => return true,
             };
             let bay = Place { number: row.bay.number.wrapping_add(977 * depth as u32), ..row.bay(depth as f32) };
+            if let Some(cut) = make.and_then(|make| make.cut).filter(|cut| latches::is_shaft(*cut, depth)) {
+                self.shaft(&bay, cut, depth, haze, warmth);
+                return false;
+            }
             self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }).heat(warmth));
             self.out.draw(fixtures.room, bay.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze).heat(warmth));
             false

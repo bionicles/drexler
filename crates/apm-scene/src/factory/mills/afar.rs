@@ -18,6 +18,7 @@ pub(super) fn is_gone(bays: f32) -> bool {
 pub(super) struct Make {
     pub paint: Paint,
     pub layers: usize,
+    pub cut: Option<Cut>,
 }
 
 impl Make {
@@ -26,10 +27,15 @@ impl Make {
         match work {
             // Blocks are as thick as the places in the product that they are for. All in sight are for the same.
             Work::Cube { half, paint, .. } => {
-                Self { paint: *paint, layers: (tall(*half) / LAYER).round() as usize }
+                Self { paint: *paint, layers: (tall(*half) / LAYER).round() as usize, cut: None }
             }
-            _ => Self { paint: Paint::Ivory, layers: LAYERS },
+            _ => Self { paint: Paint::Ivory, layers: LAYERS, cut: None },
         }
+    }
+
+    /// What one makes that works for latches.
+    pub(super) fn for_latches(cut: Cut) -> Self {
+        Self { paint: latches::paint(cut), layers: LAYERS, cut: Some(cut) }
     }
 }
 

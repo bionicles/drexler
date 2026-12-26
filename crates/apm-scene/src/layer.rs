@@ -105,6 +105,34 @@ impl Pass {
     }
 }
 
+/// Which pairs of a tile there are, if a mill leaves some out: bits 0–5 say which of the six rows there are among the first
+/// pairs, and bits 6–11 among those from another number on, which is in bits 12–14. Bit 15 is set if the rows are half a row
+/// further on, and bit 16 always. For a whole tile, all bits are 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mask(pub u32);
+
+impl Mask {
+    /// Nothing is left out.
+    pub const WHOLE: Self = Self(0);
+
+    /// Those for which `is_there`, by row and pair on the tile. `hand` is that of the layer.
+    pub fn of(hand: Hand, is_there: impl Fn(usize, usize) -> bool) -> Self {
+        let rows = |pair: usize| (0..ROWS).filter(|row| is_there(*row, pair)).fold(0, |bits, row| bits | 1 << row);
+        let first: u32 = rows(0);
+        let split = (1..PAIRS).find(|pair| rows(*pair) != first).unwrap_or(PAIRS);
+        let then = if split < PAIRS { rows(split) } else { first };
+        if [first, then] == [(1 << ROWS) - 1; 2] {
+            return Self::WHOLE;
+        }
+        Self(first | then << 6 | (split as u32) << 12 | (hand as u32) << 15 | 1 << 16)
+    }
+
+    /// Whether nothing is left.
+    pub fn is_empty(self) -> bool {
+        self != Self::WHOLE && self.0 & 0xfff == 0
+    }
+}
+
 /// How often the finished top is gone over with hydrogen.
 pub const CROWN: usize = 2;
 
@@ -145,6 +173,16 @@ impl Hand {
             Self::AsFilmed => at,
             Self::Mirrored => Vec3::new(PITCH - 0.5 * DIAMOND - at.x, at.y, at.z),
         }
+    }
+
+    /// Which row and which pair of a tile is at this place.
+    pub fn row_and_pair(self, at: Vec3) -> [i32; 2] {
+        [(at.x / DIAMOND - self.shift()).round() as i32, (at.z / (2.0 * LAYER)).floor() as i32]
+    }
+
+    /// Where the middle of the first row is, in rows.
+    pub fn shift(self) -> f32 {
+        if self == Self::Mirrored { 0.5 } else { 0.0 }
     }
 
     /// The same for something seen from the middle of a pair.

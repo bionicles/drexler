@@ -12,11 +12,11 @@ use crate::ease::{linstep, smoother};
 pub(super) const HALF: Vec2 = Vec2::new(0.5 * TILES as f32 * PITCH, 0.5 * ROWS as f32 * ROW);
 /// A block that has no hydrogen on top is drawn lower by so much, so that its carbon atoms touch the outside (`LOWER` in
 /// `grain.wgsl`).
-const BARE: f32 = 0.044;
+pub(super) const BARE: f32 = 0.044;
 /// Tiles along a block. The place of one more is the gap behind it.
 pub(super) const TILES: usize = TIPS_PER_BLOCK - 1;
 /// From so many pixels a nanometre on, one can see the atoms of a layer that is not finished.
-const TILES_FROM: f32 = 5.0;
+pub(super) const TILES_FROM: f32 = 5.0;
 
 /// A plate of the belt: half its size. They are about twice the pitch apart.
 const PLATE: Vec3 = Vec3::new(1.85, 0.25, 1.6);
@@ -38,23 +38,23 @@ pub(in super::super) struct OnBelt {
     pub(super) paint: Paint,
     pub(super) number: u32,
     /// Whether something went wrong on it.
-    is_faulty: bool,
+    pub(super) is_faulty: bool,
     /// How far each of its tiles has come, from the rear to the front, and the place in front of it.
-    tiles: [Progress; TILES + 1],
+    pub(super) tiles: [Progress; TILES + 1],
     /// Where the middle of its bottom is on the belt, and how it lies there.
     pub(super) pose: Affine3A,
 }
 
 /// How far a tile has come: sections that it has passed, and steps in the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Progress {
-    sections: usize,
-    steps: usize,
+pub(super) struct Progress {
+    pub(super) sections: usize,
+    pub(super) steps: usize,
 }
 
 impl Progress {
     /// That of a tile whose corner is at `x`, on its way to so many layers.
-    fn new(layer: &Layer, wanted: usize, x: f32) -> Self {
+    pub(super) fn new(layer: &Layer, wanted: usize, x: f32) -> Self {
         let section = ((FIRST - PITCH - x) / SECTION).ceil().max(0.0) as usize;
         let Some(sections) = (wanted + CROWN).checked_sub(1 + section) else { return Self::default() };
         let x = x + SECTION * section as f32;
@@ -71,7 +71,7 @@ impl Progress {
     }
     /// What has been done at the end of a block, whose corner is at `x`, for the layer that comes next. It stays until that is
     /// finished, and part of the block.
-    fn closed(self, layer: &Layer, wanted: usize, x: f32, end: Tile) -> Option<AtomsId> {
+    pub(super) fn closed(self, layer: &Layer, wanted: usize, x: f32, end: Tile) -> Option<AtomsId> {
         if self == Self::default() {
             return None;
         }
@@ -234,14 +234,15 @@ impl<'w> Painter<'w> {
     /// The belt that carries them: plates on a rail, which go round behind the blocks and back to the beginning.
     pub(super) fn belt(&mut self, mill: &Mill) {
         let [low, high] = self.in_sight(mill.row);
-        let (low, high) = (low.max(mill.hidden()), high.min(END));
+        let end = latches::belt_ends(mill.cut).unwrap_or(END);
+        let (low, high) = (low.max(mill.hidden()), high.min(end));
         if low >= high {
             return;
         }
         let slab = self.kits.mill.slab;
         // Rails, in lengths of one bay so that they fade one by one.
         for part in (low / BAY).floor() as i32..=(high / BAY).ceil() as i32 {
-            let (from, to) = ((part as f32 * BAY).max(mill.hidden()), ((part + 1) as f32 * BAY).min(END));
+            let (from, to) = ((part as f32 * BAY).max(mill.hidden()), ((part + 1) as f32 * BAY).min(end));
             if from >= to {
                 continue;
             }
@@ -260,7 +261,7 @@ impl<'w> Painter<'w> {
         let radius = 0.5 * f64::from(BACK);
         let bend = std::f64::consts::PI * radius;
         let begin = f64::from(BEGINNING) + radius;
-        let straight = f64::from(END - PLATE.x) - radius - begin;
+        let straight = f64::from(end - PLATE.x) - radius - begin;
         let lap = 2.0 * (straight + bend);
         let count = (lap / (2.0 * f64::from(PITCH))).round();
         let gap = lap / count;
@@ -298,7 +299,7 @@ impl<'w> Painter<'w> {
 impl OnBelt {
     /// Stretches of tiles that look the same but for the layer that is not finished: which tiles, how many layers, and whether
     /// they are bare.
-    fn stretches(&self, wanted: usize) -> Vec<(std::ops::Range<usize>, usize, bool)> {
+    pub(super) fn stretches(&self, wanted: usize) -> Vec<(std::ops::Range<usize>, usize, bool)> {
         let mut found: Vec<(std::ops::Range<usize>, usize, bool)> = vec![];
         for (tile, progress) in self.tiles.iter().enumerate().take(TILES) {
             let look = (progress.layers(wanted), progress.is_bare(wanted));

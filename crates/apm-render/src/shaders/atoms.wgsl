@@ -41,6 +41,17 @@ fn outward_of(i: Instance, facing: u32) -> vec3f {
   return normalize((G.view_from_world * vec4f(turn(i, n), 0.0)).xyz);
 }
 
+// Whether an atom at `p` on a tile of a block is not to be drawn (`Mask` in `layer.rs`): which rows there are, first where
+// pairs have a lower number than another, and then from there on.
+fn is_left_out(mask: u32, p: vec3f) -> bool {
+  if (mask == 0u) { return false; }
+  let half_a_row = 0.5 * f32((mask >> 15u) & 1u);
+  let row = u32(clamp(round(p.x / 0.3567 - half_a_row), 0.0, 5.0));
+  let pair = u32(clamp(floor(p.z / 0.2522250), 0.0, 5.0));
+  let rows = select(mask, mask >> 6u, pair >= ((mask >> 12u) & 7u));
+  return ((rows >> row) & 1u) == 0u;
+}
+
 fn sphere(vertex_index: u32, index: u32) -> Varying {
   let local = index - B.instance_base;
   let a = atoms[B.atom_base + local % B.atom_count];
@@ -53,7 +64,7 @@ fn sphere(vertex_index: u32, index: u32) -> Varying {
   let outward = outward_of(i, (a.look >> 16u) & 0xffu);
   // Not if it sits on the far side of its part. The margin allows for atoms near edges, which can be seen from a little way
   // round.
-  if (dot(outward, rest / max(length(rest), 1e-6)) > 0.45) {
+  if (dot(outward, rest / max(length(rest), 1e-6)) > 0.45 || is_left_out(i.extent, a.position)) {
     v.clip = vec4f(0.0, 0.0, -1.0, 1.0);
     return v;
   }

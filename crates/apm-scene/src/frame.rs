@@ -91,7 +91,7 @@ pub struct Instance {
     /// heat. Both in [`SHARES`].
     light: [i16; 2],
     /// For meshes of [`Structure::Cut`]: from where to where the layer to draw reaches. For blocks from a mill: see
-    /// [`Instance::surface`].
+    /// [`Instance::surface`]. For atoms: see [`Instance::only`].
     pub extent: [u16; 2],
     /// Bits 0–26: which of 3×3×3 sub-cells to draw (bit `i + 3j + 9k`), or for [`Structure::Cut`] the direction
     /// across the layers; bits 27–31: how visible the seams between blocks are, in 31sts of [`Instance::BOLD`].
@@ -152,6 +152,12 @@ impl Instance {
         self.light[1] = share(glow);
         self
     }
+    /// Of the atoms on a tile of a block from a mill, only those of some pairs: see [`Mask`](crate::layer::Mask).
+    pub fn only(mut self, mask: u32) -> Self {
+        self.extent = [mask as u16, (mask >> 16) as u16];
+        self
+    }
+
     /// Red with `heat`, from 0 to 1.
     pub fn heat(self, heat: f32) -> Self {
         self.glow(-heat)
