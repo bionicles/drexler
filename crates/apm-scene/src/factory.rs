@@ -16,7 +16,7 @@ use apm_core::{
 use apm_geom::{
     Paint,
     latch::Cut,
-    machines::{self, ASIDE, DEPTH, END_WALL, FLAT, HEIGHT, PLATFORM, PORT, PORT_AT, PUSHER, STAND, TABLE},
+    machines::{self, ASIDE, DEPTH, END_WALL, FANS, FLAT, HEIGHT, PLATFORM, PORT, PORT_AT, PUSHER, STAND, TABLE},
     mill::TIPS_PER_BLOCK,
     recipe::cell_paint,
 };
@@ -175,6 +175,8 @@ mod gate {
     pub const WALL: u32 = 0;
     pub const DOCK: u32 = 1;
     pub const PLATFORM: u32 = 60;
+    /// What stands behind the factory, and then its fans.
+    pub const OUTSIDE: u32 = 61;
     /// Two halves.
     pub const DOOR: u32 = 2;
     pub const LID: u32 = 4;
@@ -1049,6 +1051,9 @@ impl Factory {
             painter.jacket(&moment.place(moment.stages), moment.cycles);
         }
         painter.finish();
+        if !moment.site.mirrored {
+            painter.outside(&moment.place(0), moment);
+        }
         if top == 0 {
             painter.exit(&place, moment.cycles, &outermost);
             if !moment.site.mirrored {
@@ -1261,7 +1266,7 @@ impl<'w> Painter<'w> {
             blur: moment.blur,
             worn: moment.worn,
             followed: moment.place(moment.stages - 1).number,
-            latches: mills::latches([1, 2].map(|stage| moment.place(moment.stages + stage).number)),
+            latches: mills::makers([1, 2].map(|stage| moment.place(moment.stages + stage).number)),
             wall: ends.map(|ends| ends.map(|x| works.point(Vec3::X * x).x)),
             on_belt: vec![],
             recorded: vec![],
@@ -1848,6 +1853,29 @@ impl<'w> Painter<'w> {
             let rolled = Vec3::new(hoop(HOOPS - 1), PORT_AT + PORT[0] * (1.0 - shut), 0.0);
             let pose = Affine3A::from_translation(rolled) * Affine3A::from_scale(Vec3::new(1.0, shut, 1.0));
             self.out.draw(lid, place.instance(gate::LID, pose));
+        }
+    }
+
+    /// What stands behind the factory: a cooler, and filters that catch carbon from the air.
+    fn outside(&mut self, place: &Place, moment: &Moment) {
+        /// It is behind the wall that we fly into. At this magnification, it is out of the picture, but for the plate.
+        const GONE: [f64; 2] = [3.6, 4.6];
+        /// Turns a second, in real time.
+        const TURNS: f64 = 1.5;
+        let fade = ramp(GONE[0] as f32, GONE[1] as f32, moment.zoom as f32);
+        if fade >= 1.0 {
+            return;
+        }
+        let outside = Place { number: place.number.wrapping_add(EXIT_NUMBER), ..*place };
+        let [all, fan] = self.kits.fixtures.outside;
+        self.out.draw(all, outside.instance(gate::OUTSIDE, Affine3A::IDENTITY).fade(fade));
+        let seconds = moment.cycles * apm_core::Factory::demo().stage(0).period;
+        let turned = std::f64::consts::TAU * (seconds * TURNS).rem_euclid(1.0);
+        for (n, at) in (1..).zip(FANS) {
+            // Neighbours turn opposite ways.
+            let way = if n % 2 == 1 { 1.0 } else { -1.0 };
+            let pose = Affine3A::from_rotation_translation(Quat::from_rotation_z(way * turned as f32), at);
+            self.out.draw(fan, outside.instance(gate::OUTSIDE + n, pose).fade(fade));
         }
     }
 

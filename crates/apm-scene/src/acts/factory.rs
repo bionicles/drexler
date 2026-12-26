@@ -117,7 +117,7 @@ impl FactoryTour {
         let model = Model::demo();
         let deepest = f64::from(model.stages - 1);
         let stages = model.stages as i32;
-        let deep = [cues.start("kinds") - 0.5, cues.end("rise") + 3.0];
+        let deep = [cues.start("kinds") - 0.5, outside(cues)];
         let factory = Factory::default().with_works(model.stages);
         let recycler = Recycler::new(cues, duration, &model, &factory, car);
         let mut tour = Self {
@@ -265,6 +265,19 @@ impl FactoryTour {
                 (cues.end("flaw") + 0.8, lifted[1] + 9.0),
             ],
         });
+        // Rails go down at a pace that one can follow.
+        let clock = self.run(press, duration, told(&keyed, |pitches| factory.belt_inverse(pitches)));
+        let (start, end) = (cues.start("fitted") + 1.0, cues.end("fitted") + 1.0);
+        let begin = factory.belt(clock.at(start));
+        let steady = 5.0 * f64::from(end - start - 3.0);
+        keyed.push(Beats {
+            keys: vec![
+                (start, begin),
+                (start + 1.5, begin + 3.5),
+                (end - 1.5, begin + 3.5 + steady),
+                (end, begin + 7.0 + steady),
+            ],
+        });
         let told = told(&keyed, |pitches| factory.belt_inverse(pitches));
         // Back at the car, the one that is on the bench is the last. It is finished in good time.
         self.last = table.at(cues.start("rise")).floor() as i64 + 1;
@@ -366,7 +379,10 @@ fn reel(cues: &Cues) -> Reel {
         .at(cues.start("follow") + 2.5, NESTED)
         .at(cues.start("smallest"), NESTED)
         .at(cues.start("electron") + 1.0, GRIP)
-        .at(cues.end("rise") + 3.0, NESTED)
+        .at(outside(cues), COOLED)
+        .at(outside(cues) + 1.5, COOLED)
+        .at(outside(cues) + 5.0, FILTERS)
+        .at(cues.end("rise") + 0.5, FILTERS)
         // The last car is finished, and rolls out.
         .at(cues.start("once") + 2.5, bench)
         .at(cues.start("once") + 4.0, bench)
@@ -381,6 +397,17 @@ fn reel(cues: &Cues) -> Reel {
 /// Keeps the limit point in view: the zoom converges on it.
 const NESTED: Shot =
     Shot::new(Vec3::new(-0.38, 0.0, 0.12), Vec3::new(0.52, 0.26, 0.24), [26.0, 48.0], [9.0, 11.0]);
+/// When the camera is back from the mills.
+fn outside(cues: &Cues) -> f32 {
+    cues.start("rise") + 6.0
+}
+
+/// The whole length of the factory, with the cooler behind it.
+const COOLED: Shot =
+    Shot::new(Vec3::new(-0.88, -0.02, 0.0), Vec3::new(0.86, 0.27, 0.26), [20.0, 36.0], [9.0, 12.0]);
+/// What stands behind it: a cooler, filters for the air, and tanks.
+const FILTERS: Shot =
+    Shot::new(Vec3::new(-2.05, 0.18, 0.0), Vec3::new(1.32, 0.50, 0.30), [22.0, 34.0], [8.0, 11.0]);
 const GRIP: Shot = Shot::new(Vec3::new(-0.22, 0.0, 0.05), Vec3::new(0.26, 0.17, 0.20), [38.0, 52.0], [12.0, 14.0]);
 const PARKED: Shot =
     Shot::new(Vec3::new(0.86, -0.10, 0.0), Vec3::new(0.38, 0.16, 0.22), [28.0, 34.0], [13.0, 16.0]);
@@ -470,6 +497,28 @@ fn journey(
         .at(within("flaw", 0.56), line(CLOSING.section, CLOSING.step, 20.0))
         .along(within("flaw", 0.67), mill(sights::loft(), v(66.0, 17.0, 12.0), [16.0, 24.0], [6.0, 8.0]))
         .at(cues.end("flaw") + 0.6, mill(sights::loft(), v(60.0, 16.0, 12.0), [20.0, 28.0], [7.0, 9.0]))
+        // Down floor by floor: a mill for slots, one for rails, and where both come together.
+        .along(
+            cues.start("slots") + 3.4,
+            mill(sights::latch_mill(1), v(27.0, 11.5, 7.0), [22.0, 26.0], [10.0, 12.0]),
+        )
+        .at(
+            cues.end("slots") - 0.4,
+            mill(sights::latch_mill(1) + v(5.0, 1.0, 0.0), v(15.0, 8.0, 5.0), [26.0, 32.0], [14.0, 16.0]),
+        )
+        .at(
+            cues.start("bolts") + 2.0,
+            mill(sights::latch_mill(2) + v(5.0, 0.0, 0.0), v(18.0, 9.0, 5.0), [22.0, 28.0], [10.0, 12.0]),
+        )
+        .at(
+            cues.end("bolts") - 0.4,
+            mill(sights::latch_mill(2) + v(8.0, 0.0, 0.0), v(16.0, 8.0, 5.0), [30.0, 36.0], [12.0, 14.0]),
+        )
+        .along(cues.start("fitted") + 2.6, mill(sights::shaft(), v(56.0, 28.0, 12.0), [20.0, 26.0], [6.0, 8.0]))
+        .at(
+            cues.end("fitted") + 0.6,
+            mill(sights::shaft() + v(12.0, -8.0, 4.0), v(38.0, 20.0, 10.0), [26.0, 32.0], [9.0, 11.0]),
+        )
         .along(cues.start("rate") + 3.0, line(0, STEPS - 2, 30.0))
         .at(cues.start("alone"), line(0, STEPS - 2, 32.0))
         .at(cues.end("alone") - 1.0, line(0, STEPS - 2, 100.0))
@@ -505,7 +554,7 @@ fn journey(
                 stages,
             ),
         )
-        .at(cues.end("rise") + 3.0, Look::at_stage(0.0, &NESTED, stages))
+        .at(outside(cues), Look::at_stage(0.0, &COOLED, stages))
 }
 
 impl Act for FactoryTour {

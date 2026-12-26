@@ -77,6 +77,8 @@ pub struct Fixtures {
     pub door: MeshId,
     /// Receiving area.
     pub dock: MeshId,
+    /// What stands behind the factory, without its fans, and one of these.
+    pub outside: [MeshId; 2],
     /// Clean-room sleeve: a hoop, the cloth up to the next, and the lid.
     pub sleeve: [MeshId; 3],
     /// What moves finished products out of a chamber.
@@ -521,6 +523,7 @@ impl Fixtures {
             end_wall: plain(machines::end_wall(), 0.004),
             door: plain(machines::door(), 0.004),
             dock: plain(machines::dock(), 0.006),
+            outside: [plain(machines::outside(), 0.004), plain(machines::fan(), 0.003)],
             sleeve: machines::sleeve().map(|solids| plain(solids, 0.003)),
             pusher: plain(machines::pusher(), 0.006),
             latch,
@@ -841,6 +844,7 @@ pub(crate) mod tests {
                 end_wall: id,
                 door: id,
                 dock: id,
+                outside: [id; 2],
                 sleeve: [id; 3],
                 pusher: id,
                 latch: [id; 4],

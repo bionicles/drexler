@@ -2,7 +2,7 @@
 //!
 //! Axes: x is the flow direction (feeder wall at −½, exit at +½), y is up, z points to the window.
 
-use glam::Vec3;
+use glam::{Mat3, Vec3};
 
 use crate::{
     mesh::{Mesh, Vertex},
@@ -428,6 +428,124 @@ pub fn dock() -> Vec<Solid> {
     let below = Shape::span(v(DOCK, -HALF.y, back - 0.04), v(ROAD, -HALF.y + WALL, 0.20 - ASIDE), 0.004);
     let apron = Shape::union([apron, below]);
     layered(vec![apron.painted(Paint::Floor), legs.painted(Paint::Slate), deck.painted(Paint::Ivory)])
+}
+
+/// Where the plate begins that brings water to the back of the factory, and how thick it is: three centimetres of channels
+/// between two walls.
+pub const BACKPLATE: [f32; 2] = [-1.004, 0.008];
+/// Where fans turn outside, and their radius: two that cool the factory, and twenty that draw air through filters.
+pub const FANS: [Vec3; 22] = {
+    let mut fans = [v(-1.605, -0.082, 0.150); 22];
+    fans[1].x = -1.395;
+    let mut n = 0;
+    while n < 20 {
+        fans[2 + n] = v(-1.95 - 0.21 * (n / 4) as f32, -0.100 + 0.212 * (n % 4) as f32, 0.150);
+        n += 1;
+    }
+    fans
+};
+/// See [`FANS`].
+pub const FAN: f32 = 0.097;
+
+/// A box on legs from `low` to `high`, with fans in its front, and rows of finned pipes or filters behind them.
+fn blower([low, high]: [Vec3; 2], fans: &[Vec3], inside: Paint) -> Vec<Solid> {
+    const THICK: f32 = 0.008;
+    let floor = -HALF.y;
+    let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.002);
+    let hole = |fan: &Vec3| Shape::rod(Vec3::Z, FAN + 0.003, 0.1, 0.0).at(*fan);
+    let ring = |fan: &Vec3| Shape::rod(Vec3::Z, FAN + 0.009, 0.014, 0.003).at(*fan + Vec3::Z * 0.008);
+    let front = Shape::union([slab(low.with_z(high.z - THICK), high)].into_iter().chain(fans.iter().map(ring)));
+    let front = front.minus(Shape::union(fans.iter().map(hole)));
+    let back = high.z - THICK;
+    let case = [
+        slab(low.with_y(high.y - THICK), high.with_z(back)),
+        slab(low, v(high.x, low.y + THICK, back)),
+        slab(low, v(low.x + THICK, high.y, back)),
+        slab(low.with_x(high.x - THICK), high.with_z(back)),
+    ];
+    let bounds = Aabb { min: low + THICK, max: v(high.x - THICK, high.y - THICK, low.z + 0.05) };
+    let fins = Shape::new(bounds, move |p| {
+        let depth = (p.z - low.z - 0.030).abs() - 0.016 - 0.003 * (p.x * 520.0).sin();
+        let off = (p - bounds.center()).abs() - bounds.size() * 0.5;
+        depth.max(off.x).max(off.y)
+    });
+    let corners = [low.x + 0.02, high.x - 0.02];
+    let corners = corners.into_iter().flat_map(|x| [low.z + 0.02, high.z - 0.02].map(|z| v(x, 0.0, z)));
+    let legs = corners.map(|at| slab(at + v(-0.012, floor, -0.012), at + v(0.012, low.y + 0.002, 0.012)));
+    let base = slab(v(low.x - 0.03, floor, low.z - 0.03), v(high.x + 0.03, floor + 0.008, high.z + 0.05));
+    vec![
+        base.painted(Paint::Floor),
+        Shape::union(legs).painted(Paint::Slate),
+        Shape::union(case).painted(Paint::Slate),
+        fins.painted(inside),
+        front.painted(Paint::Ivory),
+    ]
+}
+
+/// What stands behind the factory. Hot water comes from the plate at its back, and goes first to filters, which catch carbon
+/// dioxide from the air, and let go of it when they are warm. Then it goes to a cooler, and back to the plate. In two tanks, the
+/// carbon dioxide turns into acetylene, which goes back to the factory along the floor.
+pub fn outside() -> Vec<Solid> {
+    let floor = -HALF.y + 0.030;
+    let [near, thick] = BACKPLATE;
+    let plate = Shape::span(v(near - thick, -HALF.y, -HALF.z), v(near, HALF.y, HALF.z), 0.001);
+    let cooler = [v(-1.715, -0.198, -0.10), v(-1.285, 0.034, 0.16)];
+    let filters = [v(-2.900, -0.216, -0.44), v(-1.835, 0.652, 0.16)];
+    let pipe = |corners: &[Vec3], paint: Paint| {
+        let pieces = corners.windows(2).map(|ends| Shape::limb(ends[0], ends[1], 0.0105, 0.0105));
+        Shape::union(pieces).painted(paint)
+    };
+    // So far from the side of a box, pipes go up and down.
+    const BESIDE: f32 = 0.045;
+    let behind = near - thick;
+    let (right, left, inlet) = (cooler[1].x, cooler[0].x, filters[1].x);
+    let hot = [
+        v(behind, floor, 0.235),
+        v(inlet + BESIDE, floor, 0.235),
+        v(inlet + BESIDE, 0.10, 0.235),
+        v(inlet + BESIDE, 0.10, 0.08),
+        v(inlet, 0.10, 0.08),
+    ];
+    let warm = [v(inlet, -0.02, 0.03), v(left, -0.02, 0.03)];
+    let cold = [
+        v(right, -0.15, 0.03),
+        v(right + BESIDE, -0.15, 0.03),
+        v(right + BESIDE, floor, 0.03),
+        v(behind, floor, 0.03),
+    ];
+    let tanks = [-3.05, -3.23].map(|x| v(x, 0.0, 0.03));
+    let tank = |at: Vec3| {
+        let body = Shape::limb(at + Vec3::Y * -0.13, at + Vec3::Y * 0.16, 0.066, 0.066);
+        let foot = Shape::rod(Vec3::Y, 0.048, 0.04, 0.002).at(at - Vec3::Y * 0.21);
+        Shape::union([body, foot])
+    };
+    let caught = [v(filters[0].x, 0.12, 0.03), tanks[0].with_y(0.12)];
+    let between = [tanks[0].with_y(-0.08), tanks[1].with_y(-0.08)];
+    let acetylene =
+        [tanks[1].with_y(0.05), v(tanks[1].x, 0.05, 0.275), v(tanks[1].x, floor, 0.275), v(behind, floor, 0.275)];
+    let pad = Shape::span(v(-3.33, -HALF.y, -0.10), v(-2.96, -HALF.y + 0.008, 0.16), 0.002);
+    let mut solids = blower(cooler, &FANS[..2], Paint::Wall);
+    solids.extend(blower(filters, &FANS[2..], Paint::Skin));
+    solids.extend([
+        plate.painted(Paint::Slate),
+        pad.painted(Paint::Floor),
+        Shape::union(tanks.map(tank)).painted(Paint::Ivory),
+        pipe(&hot, Paint::Coral),
+        pipe(&warm, Paint::Mustard),
+        pipe(&cold, Paint::Nitrogen),
+        pipe(&caught, Paint::Slate),
+        pipe(&between, Paint::Slate),
+        pipe(&acetylene, Paint::Slate),
+    ]);
+    solids
+}
+
+/// One of its fans, which faces the viewer.
+pub fn fan() -> Vec<Solid> {
+    let hub = Shape::rod(Vec3::Z, 0.024, 0.011, 0.004);
+    let blade =
+        Shape::block(v(0.036, 0.019, 0.0018), 0.001).turned(Mat3::from_rotation_x(0.45)).at(Vec3::X * 0.057);
+    vec![blade.around(Vec3::Z, 5).painted(Paint::Slate), hub.painted(Paint::Mustard)]
 }
 
 /// One hoop of the clean-room sleeve that surrounds the product on its way out, the cloth from one hoop to the next, a

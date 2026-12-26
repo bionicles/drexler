@@ -25,6 +25,11 @@ pub(super) const STOREY: f32 = HEIGHT * BAY;
 /// From one block to the next along the belt.
 const APART: f32 = TIPS_PER_BLOCK as f32 * PITCH;
 
+/// How far from the middle of the first bay of the mill that we follow the shaft is, and how many floors below.
+pub(super) fn shaft() -> Vec3 {
+    Vec3::new(LEAVES + 0.5 * DROPS, -2.5 * STOREY, 0.0)
+}
+
 /// Where the belt with the rails ends.
 const BELT_ENDS: f32 = -168.0;
 /// Where the middle of a set of rails is when it goes down, and on how long a way.
@@ -47,7 +52,7 @@ const HIGH: f32 = 3.2;
 
 /// What the mills around the one that we follow make for latches: the number of each one's first bay. `chambers` are the
 /// numbers of the last two chambers on our way.
-pub(in super::super) fn latches([outer, inner]: [u32; 2]) -> [(u32, Cut); 3] {
+pub(in super::super) fn makers([outer, inner]: [u32; 2]) -> [(u32, Cut); 3] {
     // The chamber below the last one, seen from the one before.
     let below = feeder_number(outer, HERO - RATIO);
     [

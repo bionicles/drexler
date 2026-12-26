@@ -4,9 +4,9 @@ use apm_geom::mill::{AXES, ROTORS, ROW, ROWS};
 use glam::Vec3;
 
 use super::{
-    BAY, CROWN, DRUMS, FIRST, HELD, PITCH, ROLLERS, SECTION, SURFACE,
+    BAY, CROWN, DRUMS, FIRST, FLOOR, HELD, LAYER, LAYERS, PITCH, ROLLERS, SECTION, SURFACE,
     gas::{self, Roller, SETTLING, bound},
-    has_work, loaded_by, met, scrap,
+    has_work, latches, loaded_by, met, scrap,
 };
 use crate::layer::{Layer, Step};
 
@@ -58,6 +58,16 @@ pub fn needle() -> Vec3 {
 /// See [`needle`].
 pub fn loft() -> Vec3 {
     scrap::loft()
+}
+
+/// Where the last layer is laid on what a mill makes for latches, so many floors below: slots on the first, and rails on the
+/// second.
+pub fn latch_mill(floor: usize) -> Vec3 {
+    Vec3::new(drum(LAYING, 2), 0.35 * LAYERS as f32 * LAYER + FLOOR - floor as f32 * latches::STOREY, FRONT)
+}
+/// Where rails are taken from one mill down to the next.
+pub fn shaft() -> Vec3 {
+    latches::shaft()
 }
 
 /// What happens to a block with a fault, and when: pitches that the belt has moved.

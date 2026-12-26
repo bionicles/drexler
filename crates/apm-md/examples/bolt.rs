@@ -1,8 +1,8 @@
 //! How much does the smallest bolt hold, and does it slide out when it should?
 //!
-//!     cargo run --release -p apm-md --example bolt -- pull|slide LIP TALL SEED [NAME.xyz]
+//!     cargo run --release -p apm-md --example bolt -- pull|slide LIP TALL SEED SPEED [NAME.xyz]
 //!
-//! `LIP` is how thick the lips are, and `TALL` how long the neck is, in layers of atoms.
+//! `LIP` is how thick the lips are, and `TALL` how long the neck is, in layers of atoms. `SPEED` is in metres a second.
 //!
 //! A T-shaped bolt of diamond, with hydrogen on every surface, hangs behind two lips, as in a latch between two blocks.
 //! `pull` lifts it until something breaks. `slide` pulls it out along its slot, which is how the latch opens. Prints the force
@@ -151,13 +151,14 @@ fn latch(lip: i32, tall: i32) -> Structure {
 fn main() {
     let mut args = std::env::args().skip(1);
     let way = args.next().unwrap_or_else(|| "pull".into());
-    let (direction, speed, travel) = match way.as_str() {
-        "pull" => (DVec3::Z, 50.0, 18.0),
-        "slide" => (DVec3::Y, 50.0, 8.0),
+    let (direction, travel) = match way.as_str() {
+        "pull" => (DVec3::Z, 18.0),
+        "slide" => (DVec3::Y, 8.0),
         _ => panic!("pull or slide"),
     };
     let mut number = |usual: f64| args.next().map_or(usual, |word| word.parse().expect("a number"));
     let (lip, tall, seed) = (number(32.0) as i32, number(72.0) as i32, number(1.0) as u64);
+    let speed = number(50.0);
     let mut file = args.next().map(|name| std::fs::File::create(name).expect("a file to write to"));
 
     let mut latch = latch(lip, tall);

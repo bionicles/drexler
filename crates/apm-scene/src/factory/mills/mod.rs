@@ -33,7 +33,7 @@ pub mod sights;
 use afar::{MIST, Make};
 pub(super) use blocks::OnBelt;
 use blocks::Progress;
-pub(super) use latches::latches;
+pub(super) use latches::makers;
 
 use super::{Painter, Place, Row, Work, slot};
 use crate::{

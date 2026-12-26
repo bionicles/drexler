@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::{energy::BONDING_PER_KG, mill};
+use crate::{carbon::DIOXIDE, energy::BONDING_PER_KG, mill};
 
 /// Share of a mill's volume that is solid; the rest is room to move.
 const FILL: f64 = 0.3;
@@ -37,6 +37,63 @@ pub fn power_density() -> f64 {
 /// Average heat load of making `mass` kilograms of blocks in `seconds`, W.
 pub fn load(mass: f64, seconds: f64) -> f64 {
     BONDING_PER_KG * mass / seconds
+}
+
+/// Water that takes up so many watts and gets `warmer` by so many kelvin, m³/s.
+pub fn stream(watts: f64, warmer: f64) -> f64 {
+    watts / (WATER_HEAT * warmer)
+}
+
+/// How many times as many mills as in a factory that makes one car a day would make one every `seconds`, each with a wall and
+/// a film of water of its own.
+pub fn walls_for(seconds: f64) -> f64 {
+    DAY / seconds
+}
+
+/// How often a car can be built out of used blocks, if this share of them has to be replaced and the mills make a car's worth
+/// of blocks in a day, s.
+pub fn pace_with_used(replaced: f64) -> f64 {
+    DAY * replaced
+}
+
+const DAY: f64 = 86_400.0;
+
+/// What the heat of a factory could do instead of warming the air.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Uses {
+    /// Homes that it keeps warm, over the year.
+    pub homes: f64,
+    /// Fresh water from the sea, m³ a day.
+    pub water: f64,
+    /// Heat for each kilogram of carbon dioxide that holds the carbon of what was built, J.
+    pub for_carbon: f64,
+    /// Electricity that an engine would make of it, W.
+    pub electricity: f64,
+}
+
+impl Uses {
+    /// Heat that filters need to let go of a kilogram of carbon dioxide from the air, at about 100 °C, J: from the best of
+    /// those that a review lists (Prats-Salvado and others, 2024) to one that was measured (Oak Ridge, 2023).
+    pub const CAPTURE: [f64; 2] = [2.9e6, 7.0e6];
+
+    /// Of making `mass` kilograms of blocks, all of it carbon, in `seconds`, with water that leaves at `hot` °C.
+    pub fn of(mass: f64, seconds: f64, hot: f64) -> Self {
+        /// Heat that 6,900 Danish homes get in a year from a data centre in Odense, shared among them, J.
+        const HOME: f64 = 100e6 * 3.6e6 / 6_900.0;
+        const YEAR: f64 = 365.25 * DAY;
+        /// Distilling sea water several times over with the same heat takes 30 to 60 kWh for each cubic metre.
+        const DISTILLED: f64 = 45.0 * 3.6e6;
+        /// Small engines for lukewarm heat get about half of what is possible.
+        const OF_CARNOT: f64 = 0.5;
+        const OUTSIDE: f64 = 293.0;
+        let watts = load(mass, seconds);
+        Self {
+            homes: watts * YEAR / HOME,
+            water: watts * DAY / DISTILLED,
+            for_carbon: BONDING_PER_KG / DIOXIDE,
+            electricity: watts * OF_CARNOT * (1.0 - OUTSIDE / (hot + 273.0)),
+        }
+    }
 }
 
 /// Water that a cooling tower has to evaporate for each kilogram of blocks, kg.
@@ -91,6 +148,85 @@ impl Jacket {
     pub fn warmth(across: f64) -> f64 {
         let x = across;
         (0.5 - x + x.powi(3) - 0.5 * x.powi(4)) / 0.5
+    }
+}
+
+/// What brings water to a [`Jacket`] and takes it away: channels behind it, side by side, every other one for cold water. Each
+/// feeds the film above it and the film below. Lengths in metres.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Manifold {
+    /// The film that they feed.
+    pub jacket: Jacket,
+    /// How long a channel is, fed from one end.
+    pub long: f64,
+    /// How high and how deep it is.
+    pub across: [f64; 2],
+}
+
+impl Manifold {
+    /// Channels as long as the wall is wide. A plate three centimetres thick has room for them.
+    pub fn behind(jacket: Jacket, wide: f64) -> Self {
+        Self { jacket, long: wide, across: [0.007, 0.025] }
+    }
+
+    /// Pressure that drives the water through a film, Pa.
+    pub fn through_film(&self) -> f64 {
+        12.0 * WATER_VISCOSITY * self.jacket.speed * self.jacket.length / self.jacket.gap.powi(2)
+    }
+
+    /// Water that enters a channel, m³/s.
+    fn enters(&self) -> f64 {
+        2.0 * self.jacket.speed * self.jacket.gap * self.long
+    }
+
+    /// Pressure lost along a channel, Pa. Less and less water flows in it, which leaves a third of the usual loss. Friction is
+    /// that of turbulent flow between smooth walls (Blasius).
+    pub fn along(&self) -> f64 {
+        const DENSITY: f64 = 997.0;
+        let [high, deep] = self.across;
+        let speed = self.enters() / (high * deep);
+        let hydraulic = 2.0 * high * deep / (high + deep);
+        let reynolds = DENSITY * speed * hydraulic / WATER_VISCOSITY;
+        let friction = 0.316 / reynolds.powf(0.25);
+        (friction * self.long / hydraulic / 3.0 + 1.0) * 0.5 * DENSITY * speed * speed
+    }
+
+    /// How much less water the films at the far end get, as a share.
+    pub fn uneven(&self) -> f64 {
+        self.along() / self.through_film()
+    }
+
+    /// Power of the pump for a wall so high, W.
+    pub fn pumping(&self, high: f64) -> f64 {
+        let films = high / self.jacket.length;
+        self.through_film() * self.jacket.speed * self.jacket.gap * self.long * films
+    }
+}
+
+/// What gives the heat to the air outside: fans that draw air through pipes with fins, in which the water flows.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Cooler {
+    /// How warm the air is, that comes and that goes, °C.
+    pub air: [f64; 2],
+    /// Fans, and how wide each of them is, m.
+    pub fans: (u32, f64),
+}
+
+impl Default for Cooler {
+    /// Outside the factory, on a hot day.
+    fn default() -> Self {
+        Self { air: [30.0, 45.0], fans: (2, 1.24) }
+    }
+}
+
+impl Cooler {
+    /// How fast the air has to flow through the fans to take away so many watts, m/s.
+    pub fn draught(&self, watts: f64) -> f64 {
+        /// Heat capacity of air by volume, J/(m³·K).
+        const AIR: f64 = 1.15e3;
+        let (count, wide) = self.fans;
+        let area = f64::from(count) * std::f64::consts::PI * 0.25 * wide * wide;
+        watts / (AIR * (self.air[1] - self.air[0])) / area
     }
 }
 
@@ -306,6 +442,54 @@ mod tests {
         assert!((4e5..5e5).contains(&load(CAR, 86_400.0)));
         assert!(load(CAR, 30.0) > 1e9, "the narrator says more than a gigawatt");
         assert!((10.0..15.0).contains(&water_evaporated()));
+    }
+
+    /// What the narrator says about a car every half minute, and about used blocks.
+    #[test]
+    fn speed_comes_from_stock_and_from_used_blocks() {
+        assert!((2800.0..3000.0).contains(&walls_for(30.0)), "almost three thousand walls");
+        // Each is a sheet as thick as the mills, the film, and about as much again for what holds them.
+        let sheets = walls_for(30.0) * 3.2 * 3.9 * 2.0 * (mill::BELT + 20e-6);
+        assert!((5.0..8.0).contains(&sheets), "{sheets} m³ of mills");
+        let river = stream(load(CAR, 30.0), 50.0);
+        assert!((6.0..6.5).contains(&river), "a small river: {river} m³/s");
+        // With as many bad blocks as in the film, a car every twenty minutes, and every half minute if one in 2,900 is bad.
+        assert!((19.0..20.0).contains(&(pace_with_used(1.0 / 74.0) / 60.0)));
+        assert!((pace_with_used(1.0 / 2880.0) - 30.0).abs() < 1e-9);
+    }
+
+    /// The narrator says that the heat could warm more than two hundred homes, or catch the carbon for the next car.
+    #[test]
+    fn the_heat_is_worth_something() {
+        let uses = Uses::of(CAR, DAY, 95.0);
+        assert!((260.0..280.0).contains(&uses.homes), "{} homes", uses.homes);
+        assert!((200.0..300.0).contains(&uses.water), "{} m³", uses.water);
+        assert!((8.0e6..8.4e6).contains(&uses.for_carbon) && uses.for_carbon > Uses::CAPTURE[1]);
+        assert!((25e3..50e3).contains(&uses.electricity), "{} W", uses.electricity);
+        // The slower the water flows, the warmer it leaves: here, at more than 95 °C if it comes at 25.
+        let slow = Jacket { speed: 0.06, ..Jacket::behind([3.2, 3.9], CAR, DAY) };
+        assert!((70.0..75.0).contains(&slow.warming()), "{} K", slow.warming());
+    }
+
+    /// A square metre of a cooker's plate gives off about 70 kilowatts.
+    #[test]
+    fn the_wall_is_half_as_hot_as_a_cooker() {
+        let jacket = Jacket::behind([3.2, 3.9], CAR, 86_400.0);
+        let plate = 1800.0 / (std::f64::consts::PI * 0.09 * 0.09);
+        assert!((0.45..0.55).contains(&(jacket.flux / plate)), "{}", jacket.flux / plate);
+    }
+
+    #[test]
+    fn water_gets_to_every_film_and_heat_into_the_air() {
+        let jacket = Jacket::behind([3.2, 3.9], CAR, 86_400.0);
+        let manifold = Manifold::behind(jacket, 3.9);
+        assert!((1.2e5..1.4e5).contains(&manifold.through_film()), "{} Pa", manifold.through_film());
+        assert!(manifold.uneven() < 0.02, "{} of it is lost on the way", manifold.uneven());
+        let pump = manifold.pumping(3.2);
+        assert!((1500.0..1800.0).contains(&pump), "{pump} W");
+        // Fans blow at up to ten metres a second. If bonding gives off three times as much, it takes three such coolers.
+        let draught = Cooler::default().draught(load(CAR, 86_400.0));
+        assert!((8.0..12.0).contains(&draught), "{draught} m/s");
     }
 
     #[test]
