@@ -11,7 +11,7 @@ use apm_core::line;
 use apm_geom::machines::{DEPTH, HEIGHT, PAD, RISE, STAND, TABLE};
 use glam::{Affine3A, Vec2, Vec3};
 
-use super::{Handling, Painter, Place, RATIO, Work, feeder_center, home, is_real, slot, split, waiting};
+use super::{Handling, Painter, Place, RATIO, Work, feeder_center, home, is_real, maker, slot, split, waiting};
 use crate::{
     ease::{linstep, ramp, window},
     frame::Instance,
@@ -199,6 +199,10 @@ impl Painter<'_> {
             let [i, j, k] = split(cell);
             let waited = waited(i, phase);
             if waited < 0.0 {
+                continue;
+            }
+            // The mill behind this hatch may work for the next one.
+            if self.is_works && self.latches.lends(maker(place, cell)) {
                 continue;
             }
             let Some(kit) = work.part(cell, cubes, place.mirrored) else { continue };

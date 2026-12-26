@@ -5,14 +5,14 @@
 use std::ops::Range;
 
 use apm_geom::{
-    latch::{ACROSS, ALONG, BAR, FORWARD, LONG},
+    latch::{ACROSS, ALONG, BAR, DEEP, FITTED, FORWARD, LONG, PITCH as PITCHES},
     machines::{BEAM, WALL},
     mill::{ROW, ROWS},
 };
 
 use super::{
-    super::{HERO, RATIO, feeder_number},
-    blocks::{BARE, HALF, OnBelt, TILES, TILES_FROM, corner, kind, level},
+    super::{HERO, RATIO, Work, feeder_number, fitted::OUT},
+    blocks::{BARE, HALF, OnBelt, TILES, TILES_FROM, corner, fitting, kind, level},
     *,
 };
 use crate::{
@@ -29,6 +29,11 @@ const APART: f32 = TIPS_PER_BLOCK as f32 * PITCH;
 pub(super) fn shaft() -> Vec3 {
     Vec3::new(LEAVES + 0.5 * DROPS, -2.5 * STOREY, 0.0)
 }
+
+/// From one slot to the next, nm.
+const PITCH_OF_SLOTS: f32 = PITCHES[0];
+/// How much smaller what fills them is than the block, nm.
+const INSET: f32 = 0.02;
 
 /// Where the belt with the rails ends.
 const BELT_ENDS: f32 = -168.0;
@@ -50,22 +55,45 @@ const TAKES: f32 = 5.0;
 const GRIP: Vec3 = Vec3::new(13.9, 0.6, 0.9);
 const HIGH: f32 = 3.2;
 
-/// What the mills around the one that we follow make for latches: the number of each one's first bay. `chambers` are the
-/// numbers of the last two chambers on our way.
-pub(in super::super) fn makers([outer, inner]: [u32; 2]) -> [(u32, Cut); 3] {
-    // The chamber below the last one, seen from the one before.
-    let below = feeder_number(outer, HERO - RATIO);
-    [
-        (feeder_number(inner, HERO - RATIO), Cut::Slots),
-        (feeder_number(below, HERO + RATIO), Cut::Rails),
-        (feeder_number(below, HERO), Cut::Guides),
-    ]
+/// Who has to do with latches, by their numbers. That of a mill is the one of its first bay.
+pub(in super::super) struct Makers {
+    /// Mills around the one that we follow, and what each makes.
+    mills: [(u32, Cut); 3],
+    /// Mills and chambers whose blocks have halves of latches in their front, and which of [`FITTED`] these are.
+    fitted: [(u32, usize); FITTED.len()],
+    /// The mill whose blocks go to the lane in front of it, next to the hatch: see [`Painter::lent`].
+    lender: u32,
 }
 
-/// The colour of what a mill makes for latches, as in the joints.
-pub(super) fn paint(cut: Cut) -> Paint {
+impl Makers {
+    /// Those on our way through the works: their first chamber, and the ones that we go to from there.
+    pub(in super::super) fn around([first, outer, inner]: [u32; 3]) -> Self {
+        // The chamber below the last one, seen from the one before.
+        let below = feeder_number(outer, HERO - RATIO);
+        let [slots, guides] = [feeder_number(inner, HERO - RATIO), feeder_number(below, HERO)];
+        let rails = feeder_number(below, HERO + RATIO);
+        Self {
+            mills: [(slots, Cut::Slots), (rails, Cut::Rails), (guides, Cut::Guides)],
+            fitted: [(slots, 0), (guides, 1), (inner, 2), (below, 3), (outer, 4), (first, 5)],
+            lender: feeder_number(below, HERO + RATIO - 1),
+        }
+    }
+
+    /// Which of [`FITTED`] comes from the mill or chamber with that number, if one does.
+    pub(in super::super) fn fitted(&self, number: u32) -> Option<usize> {
+        self.fitted.iter().find(|(maker, _)| *maker == number).map(|(_, kind)| *kind)
+    }
+
+    /// Whether nothing comes through the hatch in front of that mill: its blocks go to the next lane.
+    pub(in super::super) fn lends(&self, number: u32) -> bool {
+        number == self.lender
+    }
+}
+
+/// The colour of what a mill makes for latches, in blocks of a certain colour.
+pub(super) fn paint(cut: Cut, block: Paint) -> Paint {
     match cut {
-        Cut::Slots | Cut::Guides => Paint::Frame,
+        Cut::Slots | Cut::Guides => block,
         Cut::Rails => Paint::Mustard,
     }
 }
@@ -80,16 +108,21 @@ pub(super) fn is_shaft(cut: Cut, depth: i32) -> bool {
     cut != Cut::Slots && SHAFT.contains(&depth)
 }
 
-/// Whether a block gets a pair at this place of a tile, in the layer on top of so many. The tile is one of so many along the
-/// block, and in one of the rows across it.
-fn is_laid(cut: Cut, below: usize, [tile, across]: [usize; 2], [row, pair]: [i32; 2]) -> bool {
-    let row = (6 * tile as i32 + row) as f32 + Hand::on(below).shift();
-    cut.keeps(row, 6 * across as i32 + pair, below)
+/// Which way round the layer is that comes on top of so many, in a block that gets `tall` layers. They are counted from the top.
+fn hand(tall: usize, below: usize) -> Hand {
+    Hand::on(below + LAYERS - tall)
+}
+
+/// Whether a block with `tall` layers gets a pair at this place of a tile, in the layer on top of so many. The tile is one of so
+/// many along the block, and in one of the rows across it.
+fn is_laid(cut: Cut, [tall, below]: [usize; 2], [tile, across]: [usize; 2], [row, pair]: [i32; 2]) -> bool {
+    let row = (6 * tile as i32 + row) as f32 + hand(tall, below).shift();
+    cut.keeps(tall, row, 6 * across as i32 + pair, below)
 }
 
 /// Which pairs of a tile are laid.
-fn mask(cut: Cut, below: usize, at: [usize; 2]) -> Mask {
-    Mask::of(Hand::on(below), |row, pair| is_laid(cut, below, at, [row as i32, pair as i32]))
+fn mask(cut: Cut, [tall, below]: [usize; 2], at: [usize; 2]) -> Mask {
+    Mask::of(hand(tall, below), |row, pair| is_laid(cut, [tall, below], at, [row as i32, pair as i32]))
 }
 
 /// How far a set of rails has come down when it is at `x`, and how far to the front.
@@ -118,8 +151,9 @@ fn bends() -> ([f32; 2], f32) {
     (radii, 0.5 * (CARRIERS as f32 * APART - PI * (radii[0] + radii[1])))
 }
 
-/// Where the lower end of a carrier is that has gone so far since it came to the front. Heights are as in the mill below.
-fn link(gone: f32) -> Link {
+/// Where the lower end of a carrier is that has gone so far since it came to the front, if rails are `tall` layers long. Heights
+/// are as in the mill below.
+fn link(tall: usize, gone: f32) -> Link {
     let (radii, straight) = bends();
     let ends = JOINS + straight;
     let [upper, lower] = lanes();
@@ -143,7 +177,7 @@ fn link(gone: f32) -> Link {
     let done = LEAVES + DROPS;
     let free = FREE * (1.0 - ramp(JOINS, JOINS + TAKES, x) * (1.0 - ramp(done, done + TAKES, x)));
     let free = if is_front { free } else { FREE };
-    let top = level(LAYERS, x).0 + STOREY - lowered(x).0 + LAYERS as f32 * LAYER + RIM;
+    let top = level(tall, x).0 + STOREY - lowered(x).0 + tall as f32 * LAYER + RIM;
     Link { at: place.with_y(top + free), is_front }
 }
 
@@ -151,12 +185,13 @@ impl Mill<'_> {
     /// Whether there is anything to do for a tool on this tile, in this row of tiles across the belt.
     pub(super) fn wants(&self, step: &Step, tile: usize, across: usize) -> bool {
         let Some(cut) = self.cut else { return true };
-        let below = layers_below(self.section).min(LAYERS - 1);
+        let counted = layers_below(self.section).min(LAYERS - 1);
+        let below = [self.layers, counted.saturating_sub(LAYERS - self.layers)];
         match step.deed {
             // At the ends of a block. For the walls of slots and rails, there would have to be more drums.
             Deed::Close => cut != Cut::Rails,
             Deed::Lay | Deed::Give => {
-                tile < TILES && is_laid(cut, below, [tile, across], Hand::on(below).row_and_pair(step.at))
+                tile < TILES && is_laid(cut, below, [tile, across], Hand::on(counted).row_and_pair(step.at))
             }
         }
     }
@@ -165,11 +200,11 @@ impl Mill<'_> {
 impl<'w> Painter<'w> {
     /// What a mill makes for latches, if it does.
     pub(super) fn cut(&self, bay: &Place) -> Option<Cut> {
-        self.latches.iter().find(|(number, _)| *number == bay.number).map(|(_, cut)| *cut)
+        self.latches.mills.iter().find(|(number, _)| *number == bay.number).map(|(_, cut)| *cut)
     }
 
     /// The same as [`Self::finished`] for blocks with slots, and rails.
-    pub(super) fn cut_blocks(&mut self, mill: &Mill, cut: Cut, made: f64) {
+    pub(super) fn cut_blocks(&mut self, mill: &Mill, cut: Cut, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let [low, high] = self.in_sight(mill.row);
         self.on_belt.clear();
         self.recorded.clear();
@@ -182,18 +217,37 @@ impl<'w> Painter<'w> {
             if x - HALF.x > high || (made - block as f64) > 1.0 || has_left {
                 continue;
             }
+            let Work::Cube { half, paint: colour, .. } = work(block) else { continue };
+            let paint = paint(cut, colour);
             let layer = &self.kits.layer;
             let tiles = std::array::from_fn(|tile| Progress::new(layer, mill.layers, x + corner(tile)));
             let (height, slope) = level(mill.layers, x);
-            let pose = turned(slope.atan(), Vec3::new(x, height, 0.0));
+            let grown = Affine3A::from_scale(Vec3::new(1.0, 1.0 + fitting(mill.layers, half, x), 1.0));
+            let pose = turned(slope.atan(), Vec3::new(x, height, 0.0)) * grown;
             let number = numbered(block);
-            let on_belt = OnBelt { x, paint: paint(cut), number, is_faulty: false, tiles, pose };
+            let on_belt = OnBelt { x, paint, number, is_faulty: false, tiles, pose };
+            // From afar, slots are too fine to be seen, or lost in haze: then something fills them.
+            let slotted = self.slotted(mill.point(Vec3::new(x, SURFACE, HALF.y)), PITCH_OF_SLOTS * mill.scale())
+                * (1.0 - faded(mill.row, x));
+            let full = if cut == Cut::Rails { 1.0 } else { slotted };
             for (tiles, layers, is_bare) in on_belt.stretches(mill.layers) {
                 let rows = 6 * tiles.start as i32..6 * tiles.end as i32;
-                self.diamond(mill, cut, (number, pose), rows, (layers, is_bare));
+                if full < 1.0 && layers > 0 {
+                    let [from, to] = [tiles.start, tiles.end].map(|tile| corner(tile) + INSET);
+                    let front = HALF.y - DEEP * full - INSET;
+                    let top = layers as f32 * LAYER + RIM - INSET;
+                    let filling =
+                        span(Vec3::new(from, INSET, INSET - HALF.y), Vec3::new(to - 2.0 * INSET, top, front));
+                    let look =
+                        |solid: Instance| solid.paint(paint).surface(layers + LAYERS - mill.layers, is_bare);
+                    self.solid_like(mill, self.kits.mill.slab, number, pose * filling, look);
+                }
+                self.diamond(mill, cut, (number, paint, pose), rows, (layers, is_bare));
             }
             if cut == Cut::Guides && x >= LEAVES + DROPS {
-                self.rails(mill, block, pose * Affine3A::from_translation(Vec3::Z * FORWARD));
+                // From afar, they are hidden with their slots.
+                let hidden = 2.0 * HALF.y * OUT * (1.0 - slotted) * ramp(0.0, 20.0, x - LEAVES - DROPS);
+                self.rails(mill, block, pose * Affine3A::from_translation(Vec3::Z * (FORWARD - hidden)));
             }
             self.on_belt.push(on_belt);
         }
@@ -201,7 +255,8 @@ impl<'w> Painter<'w> {
 
     /// A whole set of rails.
     fn rails(&mut self, mill: &Mill, block: i64, pose: Affine3A) {
-        self.diamond(mill, Cut::Rails, (numbered(block) + 2, pose), 0..LONG, (LAYERS, false));
+        let solid = (numbered(block) + 2, paint(Cut::Rails, Paint::Block), pose);
+        self.diamond(mill, Cut::Rails, solid, 0..LONG, (mill.layers, false));
     }
 
     /// Some rows of a block, with so many layers. `pose` is that of the middle of its bottom.
@@ -209,17 +264,17 @@ impl<'w> Painter<'w> {
         &mut self,
         mill: &Mill,
         cut: Cut,
-        (number, pose): (u32, Affine3A),
+        (number, paint, pose): (u32, Paint, Affine3A),
         rows: Range<i32>,
         (layers, is_bare): (usize, bool),
     ) {
         let place = |at: Vec3| at * Vec3::new(ACROSS, LAYER, ALONG) - Vec3::new(HALF.x, 0.0, HALF.y);
-        for [low, high] in cut.boxes(rows, 0..layers) {
+        for [low, high] in cut.boxes(mill.layers, rows, 0..layers) {
             let top = high.y as usize;
             let is_bare = is_bare && top == layers;
             let rim = if is_bare { RIM - BARE } else { RIM };
             let solid = span(place(low), place(high) + Vec3::Y * rim);
-            let look = |solid: Instance| solid.paint(paint(cut)).surface(top, is_bare);
+            let look = |solid: Instance| solid.paint(paint).surface(top + LAYERS - mill.layers, is_bare);
             self.solid_like(mill, self.kits.mill.slab, number, pose * solid, look);
         }
     }
@@ -235,7 +290,7 @@ impl<'w> Painter<'w> {
                     continue;
                 }
                 let Some(section) = (mill.layers + CROWN).checked_sub(1 + progress.sections) else { continue };
-                let below = progress.sections.min(LAYERS - 1);
+                let below = [mill.layers, progress.sections.min(mill.layers - 1)];
                 let new = layer.pass(section).after(progress.steps, kind(tile));
                 let ends = [Tile::Rear, Tile::Front].map(|end| progress.closed(layer, mill.layers, at, end));
                 for across in 0..ROWS {
@@ -255,7 +310,7 @@ impl<'w> Painter<'w> {
                         for (atoms, outwards) in ends.into_iter().zip([1, -1]) {
                             let is_wall = |pair: usize| {
                                 let (row, pair) = (6 * tile as i32 + row, 6 * across as i32 + pair as i32);
-                                cut.closes(row, pair, below) == Some(outwards)
+                                cut.closes(below[0], row, pair, below[1]) == Some(outwards)
                             };
                             let mask = Mask::of(Hand::AsFilmed, |first, pair| first == 0 && is_wall(pair));
                             put(atoms, mask, row as f32 * ACROSS);
@@ -291,7 +346,7 @@ impl<'w> Painter<'w> {
         let lap = CARRIERS as f32 * APART;
         let ahead = mill.along(first) - JOINS;
         for carrier in 1..=CARRIERS {
-            let Link { at, .. } = link(ahead + carrier as f32 * APART);
+            let Link { at, .. } = link(mill.layers, ahead + carrier as f32 * APART);
             // Whatever number it had a lap ago, it has again.
             let number = 97_000 + 4 * (first - i64::from(carrier)).rem_euclid(i64::from(CARRIERS)) as u32;
             let grip = at + Vec3::Y * GRIP.y;
@@ -301,7 +356,7 @@ impl<'w> Painter<'w> {
         }
         // What it runs on, in pieces, and what that hangs on: arms that reach over it from the back wall.
         const PIECES: usize = 48;
-        let at = |piece: usize| link(lap * (piece % PIECES) as f32 / PIECES as f32 + 1e-3);
+        let at = |piece: usize| link(mill.layers, lap * (piece % PIECES) as f32 / PIECES as f32 + 1e-3);
         for piece in 0..PIECES {
             let [from, to] = [at(piece).at, at(piece + 1).at].map(|at| at + Vec3::Y * HIGH);
             let along = Quat::from_rotation_arc(Vec3::X, (to - from).normalize());
@@ -350,7 +405,7 @@ impl<'w> Painter<'w> {
 }
 
 /// The number of a block that is not the same as that of any other in view.
-fn numbered(block: i64) -> u32 {
+pub(super) fn numbered(block: i64) -> u32 {
     100 + 4 * block.rem_euclid(1024) as u32
 }
 
@@ -358,21 +413,61 @@ fn numbered(block: i64) -> u32 {
 mod tests {
     use super::*;
 
+    /// Layers in the blocks that we see being made, and in the tallest.
+    const TALLS: [usize; 2] = [60, LAYERS];
+
     /// Masks can only tell two kinds of pairs apart on a tile.
     #[test]
     fn masks_say_what_is_laid() {
-        for cut in Cut::ALL {
-            for below in [0, 1, 40, 41, 86, 87] {
+        for (tall, cut) in TALLS.into_iter().flat_map(|tall| Cut::ALL.map(|cut| (tall, cut))) {
+            for below in [0, 1, 26, 27, 40, 41, tall - 2, tall - 1].map(|below| [tall, below]) {
                 for (tile, across) in (0..TILES).flat_map(|tile| (0..ROWS).map(move |across| (tile, across))) {
                     let Mask(bits) = mask(cut, below, [tile, across]);
                     for (row, pair) in (0..6).flat_map(|row| (0..6).map(move |pair| (row, pair))) {
                         let rows = if pair >= ((bits >> 12) & 7) as i32 { bits >> 6 } else { bits };
                         let is_there = bits == 0 || (rows >> row) & 1 == 1;
-                        assert_eq!(is_there, is_laid(cut, below, [tile, across], [row, pair]), "{cut:?} {below}");
+                        assert_eq!(
+                            is_there,
+                            is_laid(cut, below, [tile, across], [row, pair]),
+                            "{cut:?} {below:?}"
+                        );
                     }
                 }
             }
         }
+    }
+
+    /// Whatever a press gets from its mills is in the block that it makes, and in the larger ones made from that.
+    #[test]
+    fn blocks_have_what_the_mills_on_the_way_there_make() {
+        let row = |hatch: usize| hatch / RATIO;
+        let first = 7;
+        let outer = feeder_number(first, HERO);
+        let inner = feeder_number(outer, HERO);
+        let makers = Makers::around([first, outer, inner]);
+        // Follows each mill outwards: which row its blocks are in, counted in blocks from mills, and what is in them there.
+        let cut = |maker: u32| makers.mills.iter().find(|(mill, _)| *mill == maker).map(|(_, cut)| *cut);
+        let within = |chamber: u32| -> Vec<(usize, Cut)> {
+            let hatches = (0..RATIO).map(|row| RATIO * row + RATIO - 1);
+            hatches.filter_map(|hatch| cut(feeder_number(chamber, hatch)).map(|cut| (row(hatch), cut))).collect()
+        };
+        let below = feeder_number(outer, HERO - RATIO);
+        let kind = |number: u32| FITTED[makers.fitted(number).expect("it has to do with latches")];
+        let blocks = |rows: Vec<(usize, Cut)>| -> Vec<_> {
+            rows.into_iter().filter(|(_, cut)| *cut != Cut::Rails).collect()
+        };
+        assert_eq!(kind(inner).rows, blocks(within(inner)));
+        assert_eq!(kind(below).rows, blocks(within(below)));
+        // One mill has only rails, and one works for its hatch. What that would have made is missing.
+        assert!(within(below).contains(&(row(HERO + RATIO), Cut::Rails)));
+        assert!(makers.lends(feeder_number(below, HERO + RATIO - 1)) && kind(below).is_hollow);
+        let further = |rows: &[(usize, Cut)], hatch: usize, edge: usize| -> Vec<_> {
+            rows.iter().map(|(at, cut)| (at + edge * row(hatch), *cut)).collect()
+        };
+        let mut both = further(kind(below).rows, HERO - RATIO, 3);
+        both.extend(further(kind(inner).rows, HERO, 3));
+        assert_eq!(kind(outer).rows, both);
+        assert_eq!(kind(first).rows, further(&both, HERO, 9));
     }
 
     /// Tools come empty where there is to be a slot, and only there.
@@ -397,7 +492,7 @@ mod tests {
         assert!(JOINS + straight > LEAVES + DROPS + TAKES, "the chain is too short: {straight}");
         for step in 0..=1000 {
             let x = JOINS + straight * step as f32 / 1000.0;
-            let Link { at, is_front } = link(x - JOINS);
+            let Link { at, is_front } = link(LAYERS, x - JOINS);
             assert!(is_front && (at.x - x).abs() < 1e-3);
             let (down, forward) = lowered(x);
             let top = level(LAYERS, x).0 + STOREY - down + LAYERS as f32 * LAYER + RIM;
@@ -407,7 +502,7 @@ mod tests {
         }
         let lap = CARRIERS as f32 * APART;
         for step in 0..2000 {
-            let [a, b] = [step, step + 1].map(|step| link(lap * step as f32 / 2000.0 % lap).at);
+            let [a, b] = [step, step + 1].map(|step| link(LAYERS, lap * step as f32 / 2000.0 % lap).at);
             assert!(a.distance(b) < 0.35, "a jump from {a} to {b}");
         }
     }

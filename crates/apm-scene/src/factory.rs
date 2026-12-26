@@ -15,7 +15,6 @@ use apm_core::{
 };
 use apm_geom::{
     Paint,
-    latch::Cut,
     machines::{self, ASIDE, DEPTH, END_WALL, FANS, FLAT, HEIGHT, PLATFORM, PORT, PORT_AT, PUSHER, STAND, TABLE},
     mill::TIPS_PER_BLOCK,
     recipe::cell_paint,
@@ -499,6 +498,12 @@ fn feeder_number(number: u32, hatch: usize) -> u32 {
     number.wrapping_mul((RATIO * RATIO) as u32).wrapping_add(hatch as u32 + 1)
 }
 
+/// The number of the chamber or mill that makes the part for a cell, if parts come straight from their hatches.
+fn maker(place: &Place, cell: usize) -> u32 {
+    let [_, row, column] = split(cell);
+    feeder_number(place.number, column + RATIO * row)
+}
+
 /// Centre of the feeder chamber behind `hatch`, in units of the chamber it feeds.
 pub(crate) fn feeder_center(hatch: usize) -> Vec3 {
     let (row, column) = ((hatch / RATIO) as f32 - 1.0, (hatch % RATIO) as f32 - 1.0);
@@ -874,7 +879,11 @@ impl Moment {
     /// Where the stage-`stage` chamber on the way to [`LIMIT`] is, or would be if the factory went on outwards. Behind
     /// the last stage with arms comes the stockroom, and then the works.
     fn place(&self, stage: i32) -> Place {
-        let number = (0..stage).fold(0, |number, _| feeder_number(number, HERO));
+        let number = (1..=stage).fold(0, |number, inner| {
+            let number = feeder_number(number, HERO);
+            // Between the works and the hatch in front of them, there is a row of bays with numbers of their own.
+            if inner == self.stages { number.wrapping_add(WORKS_NUMBER) } else { number }
+        });
         // Magnifying about the limit point keeps every stage's view alike: that is the whole zoom.
         let limit = self.site.limit();
         let nested = |stage: i32, zoom: f64| {
@@ -1049,8 +1058,8 @@ struct Painter<'a> {
     worn: Option<i64>,
     /// The chamber of the last stage with arms that we look into.
     followed: u32,
-    /// The mills that make latches, by the number of their first bay, and what each of them makes.
-    latches: [(u32, Cut); 3],
+    /// The mills that make latches, and where those go.
+    latches: mills::Makers,
     /// How far to the right the wall is that everything ends at, seen from the eye, and the first drums of the mills. There
     /// is one behind the works.
     wall: Option<[f32; 2]>,
@@ -1294,7 +1303,7 @@ impl<'w> Painter<'w> {
             blur: moment.blur,
             worn: moment.worn,
             followed: moment.place(moment.stages - 1).number,
-            latches: mills::makers([1, 2].map(|stage| moment.place(moment.stages + stage).number)),
+            latches: mills::Makers::around([0, 1, 2].map(|stage| moment.place(moment.stages + stage).number)),
             wall: ends.map(|ends| ends.map(|x| works.point(Vec3::X * x).x)),
             on_belt: vec![],
             recorded: vec![],
@@ -1762,6 +1771,7 @@ impl<'w> Painter<'w> {
         let seen = self.stretch_in_view(row);
         let first = ((seen[0] - 1.0) / QUEUE).max(0.0) as i64;
         let long = long(self.blur);
+        let kind = self.latches.fitted(bay.number.wrapping_add(WORKS_NUMBER)).filter(|_| !bay.mirrored);
         for turn in first.. {
             let x = if bay.mirrored {
                 Some(in_row(turn as f32, phase)).filter(|x| *x >= -WORKS_AT - 0.5)
@@ -1796,7 +1806,8 @@ impl<'w> Painter<'w> {
                     * Affine3A::from_scale(Vec3::new(long, 1.0, 1.0))
                     * whole.home;
                 let seams = (1.0 + (Instance::BOLD - 1.0) * fresh) * (1.0 - painter.blur);
-                whole.draw(painter.out, row.bay.instance(slot, pose).seams(seams).haze(haze));
+                painter
+                    .fitted(kind, &whole, |change| row.bay.instance(slot, pose * change).seams(seams).haze(haze));
             };
             put(self, slot::PARTS + count, lane);
             // Behind each goes a pusher. When its block is as good as handed on, it lets go, and is above the table still.
@@ -2016,16 +2027,19 @@ impl<'w> Painter<'w> {
             * Affine3A::from_scale(Vec3::splat(size.max(1e-3)))
             * Affine3A::from_translation(-hold);
         let trimmed = self.latch(stage, place, (cell, &part), carried, placed, haze);
+        let haze = haze.max(fresh * self.eye.least.dissolution(feeders));
+        let kind = self.latches.fitted(maker(place, cell)).filter(|_| self.is_works);
         let mut show = |part: &Part, share: f32| {
             let within = Affine3A::from_translation(hold)
                 * Affine3A::from_scale(Vec3::splat(share))
                 * Affine3A::from_translation(-hold);
-            let look = place
-                .instance(slot::PARTS + cell as u32, carried * trimmed * within * part.home)
-                .haze(haze.max(fresh * self.eye.least.dissolution(feeders)))
-                .glow(0.55 * glow * glow)
-                .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh));
-            part.draw(self.out, look);
+            self.fitted(kind, part, |change| {
+                place
+                    .instance(slot::PARTS + cell as u32, carried * trimmed * within * part.home * change)
+                    .haze(haze)
+                    .glow(0.55 * glow * glow)
+                    .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh))
+            });
         };
         // First the smooth surface grows inside the blocks, until it is all around them, and then they shrink.
         let smooth = work.settled(cell, place.mirrored).filter(|_| placed > 0.0);
@@ -2099,6 +2113,7 @@ fn waiting(hatch: usize, part: &Part) -> Vec3 {
 pub mod check;
 #[cfg(test)]
 mod clearance;
+mod fitted;
 pub(crate) mod jacket;
 pub mod joint;
 pub mod latch;

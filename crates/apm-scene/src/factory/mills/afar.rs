@@ -33,9 +33,9 @@ impl Make {
         }
     }
 
-    /// What one makes that works for latches.
-    pub(super) fn for_latches(cut: Cut) -> Self {
-        Self { paint: latches::paint(cut), layers: LAYERS, cut: Some(cut) }
+    /// The same with slots, or rails for that.
+    pub(super) fn for_latches(self, cut: Cut) -> Self {
+        Self { paint: latches::paint(cut, self.paint), cut: Some(cut), ..self }
     }
 }
 
@@ -49,7 +49,8 @@ impl Painter<'_> {
         let gone = ramp(DISSOLVED[0], DISSOLVED[1], size);
         self.rest(&row.bay, 0.5 - BEGINNING / BAY);
         let [low, high] = self.in_view(row);
-        let (low, high) = (low.max(BEGINNING), high.min((0.5 - depth) * BAY));
+        let (low, seen) = (low.max(BEGINNING), high);
+        let high = seen.min((0.5 - depth) * BAY);
         if low >= high {
             return;
         }
@@ -60,8 +61,10 @@ impl Painter<'_> {
             [0, 1].map(|n| now[n] + (then[n] - now[n]) * gone)
         };
         let mesh = self.kits.mill.slab;
+        // Blocks are gone when their middles are, so here they begin where the last of them ends.
+        let ahead = (high + blocks::HALF.x).min(seen);
         let mut long = |[from, to]: [f32; 2], [bottom, top]: [f32; 2], [back, front]: [f32; 2], paint| {
-            let (from, to) = (from.max(low), to.min(high));
+            let (from, to) = (from.max(low), to.min(ahead));
             if from < to && bottom < top {
                 let size = BAY.recip();
                 let shape = span(Vec3::new(from, bottom, back) * size, Vec3::new(to, top, front) * size);
@@ -78,8 +81,9 @@ impl Painter<'_> {
         long(all, [ROLLERS - 0.6, ROLLERS + 0.2], [-deep, deep - 1.0], Paint::Ivory);
         // The blocks: a layer thinner in every section. Several share a shape while that is less than a pixel.
         let several = (BAY / (LAYER * size)).ceil() as usize;
-        let end = |section: usize| if section == 0 { high } else { LAST - SECTION * section as f32 };
-        let across = 0.5 * apm_geom::mill::ROWS as f32 * apm_geom::mill::ROW;
+        let end = |section: usize| if section == 0 { ahead } else { LAST - SECTION * section as f32 };
+        // A hair larger than each of them, so that no two faces are in the same place.
+        let across = blocks::HALF.y + 0.05;
         // The same ones share it wherever the picture ends.
         let nearest = ((LAST - high) / SECTION).max(0.0) as usize / several * several;
         let sections = make.layers + CROWN;
@@ -88,7 +92,7 @@ impl Painter<'_> {
             // Nothing is added where hydrogen is given.
             let layers = (sections - (section + next).div_ceil(2)).min(make.layers);
             let ends = [LAST - SECTION * next as f32, end(section)];
-            long(ends, [WORK - layers as f32 * LAYER, WORK], [-across, across], make.paint);
+            long(ends, [WORK - layers as f32 * LAYER, WORK + RIM + 0.05], [-across, across], make.paint);
         }
     }
 }

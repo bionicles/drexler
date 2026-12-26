@@ -26,6 +26,7 @@ mod afar;
 mod blocks;
 mod drums;
 mod gas;
+mod lane;
 mod latches;
 mod scrap;
 pub mod sights;
@@ -33,7 +34,7 @@ pub mod sights;
 use afar::{MIST, Make};
 pub(super) use blocks::OnBelt;
 use blocks::Progress;
-pub(super) use latches::makers;
+pub(super) use latches::Makers;
 
 use super::{Painter, Place, Row, Work, slot};
 use crate::{
@@ -113,6 +114,15 @@ const MOLECULES_FROM: [f32; 2] = [4.0, 7.0];
 /// How many bays to the left of the eye a mill begins to fade into haze, and how many away it is lost.
 const FADE: [f32; 2] = [4.0, 6.5];
 
+/// How many bays to the left of the eye the hatch of a mill is.
+fn away(row: &Row) -> f32 {
+    -row.bay.at.x / row.bay.axes().x
+}
+/// How far things at `x` in it are lost in haze because of that.
+fn faded(row: &Row, x: f32) -> f32 {
+    ramp(FADE[0], FADE[1], away(row) - x / BAY)
+}
+
 /// Where the mills begin, in lengths of the first chamber of the works from its middle.
 pub(super) fn start_in_works() -> f32 {
     (0..super::WORKS_STAGES).map(|stage| super::feeder_center(super::HERO).x / 3f32.powi(stage)).sum()
@@ -175,6 +185,10 @@ impl Mill<'_> {
     /// Whether the tool with that number has something to do in this row of tiles.
     fn has_work(&self, step: &Step, tool: i64, row: usize) -> bool {
         has_work(step, tool) && self.wants(step, tile(tool), row)
+    }
+    /// How long a nanometre is, seen from the eye.
+    fn scale(&self) -> f32 {
+        self.row.bay.scale / BAY
     }
     /// A pose in nanometres, seen from the eye.
     fn put(&self, local: Affine3A) -> Affine3A {
@@ -321,11 +335,14 @@ impl<'w> Painter<'w> {
             let bay = place.feeder(hatch).flattened(stretch);
             let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders, mist: MIST };
             let made = factory.feeder(hatch, cycles);
-            let work = |block| factory.feeder_work(hatch, work, block, place.mirrored);
+            // One works for the next lane.
+            let wanted = hatch + usize::from(self.latches.lends(bay.number));
+            let work = |block| factory.feeder_work(wanted, work, block, place.mirrored);
             let cut = self.cut(&bay);
             // Those that work together keep in step.
             let made = if cut.is_some() { factory.feeder(super::HERO, cycles) } else { made };
-            let make = cut.map_or_else(|| Make::of(&work(made.floor() as i64)), Make::for_latches);
+            let make = Make::of(&work(made.floor() as i64));
+            let make = cut.map_or(make, |cut| make.for_latches(cut));
             self.halls(&row, Some(make));
             if row.near >= 1.0 || !self.sees_mill(&row) {
                 continue;
@@ -335,12 +352,14 @@ impl<'w> Painter<'w> {
             let (number, layers, section, origin) = (bay.number, make.layers, 0, 0.0);
             let mill = Mill { row: &row, beats, number, is_front, layers, cut, section, origin };
             match cut {
-                Some(cut) => self.cut_blocks(&mill, cut, made),
+                Some(cut) => self.cut_blocks(&mill, cut, made, &work),
                 None => self.finished(&mill, made, &work),
             }
             self.belt(&mill);
             self.sections(&mill);
-            if cut != Some(Cut::Rails) {
+            if cut == Some(Cut::Rails) {
+                self.lent(&mill, made, &work);
+            } else {
                 self.ends(&mill);
             }
             if let Some(cut) = cut {
@@ -419,9 +438,8 @@ impl<'w> Painter<'w> {
     /// How far things at `x` in a mill have dissolved into haze, if there is anything left of them.
     fn misty(&self, row: &Row, x: f32) -> Option<f32> {
         let bay = row.bay(-x / BAY);
-        let away = -bay.at.x / bay.axes().x;
         let small = self.eye.least.dissolution(self.eye.pixels(bay.at, bay.scale));
-        let (far, inside) = (small.max(ramp(FADE[0], FADE[1], away)), ramp(0.0, 1.0, -x / BAY));
+        let (far, inside) = (small.max(faded(row, x)), ramp(0.0, 1.0, -x / BAY));
         let haze = row.near + (row.mist * far - row.near) * inside;
         (haze < 1.0 && far * inside < 1.0).then_some(haze)
     }
@@ -439,7 +457,7 @@ impl<'w> Painter<'w> {
     /// The same without what is lost in haze further on: the stretch in which there are things to draw one by one. The
     /// first bay never is: the chamber in front takes its blocks from there. See [`Self::misty`].
     fn in_sight(&self, row: &Row) -> [f32; 2] {
-        let lost = -BAY * (FADE[1] + row.bay.at.x / row.bay.axes().x);
+        let lost = -BAY * (FADE[1] - away(row));
         let [low, high] = self.in_view(row);
         [low.max(lost.min(-BAY)), high]
     }
@@ -480,14 +498,19 @@ impl<'w> Painter<'w> {
                 return false;
             }
             self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }).heat(warmth));
+            if depth == 0 && make.is_some_and(|make| make.cut == Some(Cut::Rails)) {
+                self.passage(&bay, haze, warmth);
+                return false;
+            }
             self.out.draw(fixtures.room, bay.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze).heat(warmth));
             false
         });
-        // What comes next: rooms that are lost in haze, or what is behind the inlet for the gas.
-        if let Some(depth) = lost.or((!row.bay.mirrored).then_some(last + 1)) {
+        // What comes next: rooms that are lost in haze, or what is behind the inlet for the gas. The haze does not go from room
+        // to room, but moves with the eye.
+        if let Some(depth) = lost.or((!row.bay.mirrored).then_some(last + 1)).map(|depth| depth as f32) {
             match make {
-                Some(make) => self.afar(row, depth as f32, make),
-                None => self.rest(&row.bay, depth as f32),
+                Some(make) => self.afar(row, (FADE[1] - away(row)).clamp((depth - 1.0).max(0.0), depth), make),
+                None => self.rest(&row.bay, depth),
             }
         }
         if row.near < 1.0 {

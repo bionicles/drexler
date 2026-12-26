@@ -83,6 +83,8 @@ pub struct Fixtures {
     pub sleeve: [MeshId; 3],
     /// What moves finished products out of a chamber.
     pub pusher: MeshId,
+    /// Blocks with slots in their front, and their rails, in cubes of size 1: see [`latch::FITTED`].
+    pub fitted: [(MeshId, Option<MeshId>); 6],
     /// The latch between two blocks, in nanometres: see [`apm_geom::latch::parts`].
     pub latch: [MeshId; 4],
 }
@@ -508,6 +510,13 @@ impl ArmKit {
 impl Fixtures {
     fn build(assets: &mut Assets) -> Self {
         let latch = latch::parts(KEY[0]).map(|mesh| assets.plain(mesh));
+        // They show the blocks that they are made of, like all others.
+        let structure = Structure::Blocks { bevelled: false };
+        let fitted = latch::FITTED.map(|kind| {
+            let (block, rails) = kind.meshes();
+            let block = MeshAsset { mesh: block, half: Vec3::splat(0.5), structure };
+            (assets.mesh(block), rails.map(|rails| assets.plain(rails)))
+        });
         let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
         Self {
             shell: [false, true].map(|rails| plain(machines::shell(rails), 0.006)),
@@ -526,6 +535,7 @@ impl Fixtures {
             outside: [plain(machines::outside(), 0.004), plain(machines::fan(), 0.003)],
             sleeve: machines::sleeve().map(|solids| plain(solids, 0.003)),
             pusher: plain(machines::pusher(), 0.006),
+            fitted,
             latch,
         }
     }
@@ -847,6 +857,7 @@ pub(crate) mod tests {
                 outside: [id; 2],
                 sleeve: [id; 3],
                 pusher: id,
+                fitted: [(id, None); 6],
                 latch: [id; 4],
             },
             sticks: [id; 2],

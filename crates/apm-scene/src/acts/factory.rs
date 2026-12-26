@@ -685,12 +685,6 @@ mod tests {
     use crate::{library::tests::outline_of_car, timeline::Timeline};
 
     /// Nothing in particular.
-    fn still() -> Moment {
-        let eye = Vec3::ZERO;
-        let look = Look::at_stage(0.0, &NESTED, 14);
-        look.moment(0.0, 1, 14, eye)
-    }
-
     fn tour() -> (FactoryTour, Cues, f32) {
         let timeline = Timeline::load();
         let cues = timeline.cues();

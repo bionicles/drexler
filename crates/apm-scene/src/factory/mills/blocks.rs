@@ -103,6 +103,12 @@ pub(super) fn level(wanted: usize, x: f32) -> (f32, f32) {
     (height(x), height(x + 0.5) - height(x - 0.5))
 }
 
+/// By how much a block that is finished has grown when it is at `x`. On its way to the table, it gets exactly the size of its place,
+/// whose parts are twice `half` as large: the rest of a layer more or less.
+pub(super) fn fitting(layers: usize, half: Vec3, x: f32) -> f32 {
+    ramp(LEVEL[0], LEVEL[1], x) * (tall(half) / (layers as f32 * LAYER + RIM) - 1.0)
+}
+
 /// What kind of tile this is, counted from the rear of a block.
 pub(super) fn kind(tile: usize) -> Tile {
     match tile {
@@ -121,7 +127,6 @@ impl<'w> Painter<'w> {
     /// The blocks on the belt, with all layers that are finished, and on the table.
     pub(super) fn finished(&mut self, mill: &Mill, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let [low, high] = self.in_sight(mill.row);
-        let width = self.eye.pixels(mill.row.bay.at, mill.row.bay.scale);
         let (slab, layer) = (self.kits.mill.slab, &self.kits.layer);
         let latest = made.floor() as i64;
         self.on_belt.clear();
@@ -131,14 +136,16 @@ impl<'w> Painter<'w> {
             if x < low.max(mill.hidden()) - HALF.x {
                 break;
             }
-            if x - HALF.x > high || (made - block as f64) > 1.0 {
+            // Those for the next lane are drawn with the rest of that.
+            let has_left = self.latches.lends(mill.row.bay.number) && x >= lane::CROSSES[0];
+            if x - HALF.x > high || (made - block as f64) > 1.0 || has_left {
                 continue;
             }
             let Work::Cube { half, paint, .. } = work(block) else { continue };
             let tiles = std::array::from_fn(|tile| Progress::new(layer, mill.layers, x + corner(tile)));
             let (height, slope) = level(mill.layers, x);
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0));
-            let number = 100 + 4 * block.rem_euclid(1024) as u32;
+            let number = latches::numbered(block);
             let is_faulty = self.is_faulty(mill, block);
             let on_belt = OnBelt { x, paint, number, is_faulty, tiles, pose };
             if is_faulty && (scrap::LIFTED..scrap::LOWERED).contains(&x) {
@@ -148,9 +155,8 @@ impl<'w> Painter<'w> {
             }
             let missing = LAYERS - mill.layers.min(LAYERS);
             for (tiles, layers, is_bare) in on_belt.stretches(mill.layers) {
-                // On its way to the table, a block gets exactly the size of its place: the rest of a layer more or less.
-                let done = if layers == mill.layers { ramp(LEVEL[0], LEVEL[1], x) } else { 0.0 };
-                let thick = (layers as f32 * LAYER + RIM) * (1.0 - done) + tall(half) * done;
+                let grown = if layers == mill.layers { fitting(layers, half, x) } else { 0.0 };
+                let thick = (layers as f32 * LAYER + RIM) * (1.0 + grown);
                 if layers == 0 {
                     continue;
                 }
@@ -161,15 +167,28 @@ impl<'w> Painter<'w> {
                 self.solid_like(mill, slab, number, pose * solid, look);
             }
             self.on_belt.push(on_belt);
-            // On the table, a pusher takes over from the belt. It lets go before it gets to the ledge.
-            let rear = x - HALF.x;
-            let up = ramp(END, END + 1.2, rear) * (1.0 - ramp(0.78, 0.86, (made - block as f64) as f32));
-            let near = mill.row.near;
-            let bay = Place { number: mill.row.bay.number.wrapping_add(31), ..mill.row.bay };
-            self.pusher(&bay, block.rem_euclid(4) as u32, Vec2::X * (rear / BAY), up, width, |part| {
-                part.haze(near)
-            });
+            self.pushes(mill, block, made, 1.0);
         }
+    }
+
+    /// What pushes a block along the table: there it takes over from the belt. It lets go before it gets to the ledge. `up` says
+    /// how far it is up otherwise.
+    pub(super) fn pushes(&mut self, mill: &Mill, block: i64, made: f64, up: f32) {
+        let Place { at, scale, .. } = mill.row.bay;
+        let rear = mill.along(block) - HALF.x;
+        let up = up * ramp(END, END + 1.2, rear) * (1.0 - ramp(0.78, 0.86, (made - block as f64) as f32));
+        let bay = Place { number: mill.row.bay.number.wrapping_add(31), ..mill.row.bay };
+        let (width, near) = (self.eye.pixels(at, scale), mill.row.near);
+        self.pusher(&bay, block.rem_euclid(4) as u32, Vec2::X * (rear / BAY), up, width, |part| part.haze(near));
+    }
+
+    /// A block that is finished, in the size of its place. The middle of its bottom is `at`.
+    pub(super) fn finished_block(&mut self, mill: &Mill, block: i64, (paint, half): (Paint, Vec3), at: Vec3) {
+        let solid = span(Vec3::new(-HALF.x, 0.0, -HALF.y), Vec3::new(HALF.x, tall(half), HALF.y));
+        let pose = Affine3A::from_translation(at) * solid;
+        self.solid_like(mill, self.kits.mill.slab, latches::numbered(block), pose, |solid| {
+            solid.paint(paint).surface(LAYERS, false)
+        });
     }
 
     /// What closes the ends of the blocks for a layer that is still to come, or is not finished.
