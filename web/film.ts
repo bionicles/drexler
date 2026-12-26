@@ -196,25 +196,29 @@ const COPIES: Record<string, Copy> = {
   // Signal takes 100 MB. H.264 plays on every device. At this size, fewer lines look better than more: 720 score 68 of 100
   // (VMAF) in the oven, and 1080 score 56.
   signal: { fits: 99.99, codec: ["libx264", "-preset", "veryslow", "-tune", "animation"], high: 720 },
-  // AV1 needs about half as many bits for the same picture. It is still too little for the gas in the oven, at any size.
-  chat: { fits: 31, codec: ["libsvtav1", "-preset", "6"], high: 900 },
+  // AV1 needs about half as many bits for the same picture. It is still too little for the gas in the oven, at any size. Above
+  // 720 lines, a film of twelve minutes does not fit.
+  chat: { fits: 31, codec: ["libsvtav1", "-preset", "6"], high: 720 },
 };
 
 for (const name of args.get("copies")?.split(",") ?? []) {
   const { fits, codec, high } = COPIES[name]!;
   const copy = out.replace(/\.mp4$/, `-${name}.mp4`);
   const voices = silent ? 0 : 96;
-  const lines = Math.min(high, height);
+  let lines = Math.min(high, height);
+  let before = Infinity;
   // In two passes, so that still moments leave room for busy ones. They do not hit the size exactly, so aim again by as much
-  // as they missed it.
-  for (let share = 0.985; share > 0.8; ) {
+  // as they missed it. If that hardly helps, the picture is as coarse as it can get, and needs fewer lines.
+  for (let share = 0.985; share > 0.5; ) {
     const rate = Math.floor((fits * share * 8000) / (to - from) - voices);
     const small = ["-i", out, "-vf", `scale=-2:${lines}:flags=lanczos`, "-c:v", ...codec, "-b:v", `${rate}k`, "-g", "300"];
     const both = ["-v", "error", "-y", ...small, "-pix_fmt", "yuv420p", "-passlogfile", `${copy}.log`, ...hd];
     await $`nice -n 19 ${ffmpeg} ${both} -pass 1 -an -f null /dev/null`;
     await $`nice -n 19 ${ffmpeg} ${both} -pass 2 -c:a aac -b:a ${voices || 96}k -movflags +faststart ${copy}`;
     if (megabytes(copy) <= fits) break;
-    share *= (0.99 * fits) / megabytes(copy);
+    if (megabytes(copy) > 0.97 * before) lines = 2 * Math.round(0.4 * lines);
+    else share *= (0.99 * fits) / megabytes(copy);
+    before = megabytes(copy);
   }
   await $`rm -f ${copy}.log-0.log ${copy}.log-0.log.mbtree`;
   console.log(`wrote ${copy}, ${megabytes(copy).toFixed(1)} MB`);
