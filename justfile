@@ -77,6 +77,10 @@ rigid *args:
 bare *args:
     cargo run -q --release -p apm-tools --bin bare -- {{args}}
 
+# Play the tour and look for things that turn into others where one machine hands them on to the next. Takes a minute.
+swaps *args:
+    cargo run -q --release -p apm-tools --bin swaps -- {{args}}
+
 # Play the tour and look for things that run into each other. Takes minutes, e.g. `just clash from=440 to=460`.
 clash *args:
     cargo run -q --release -p apm-tools --bin clash -- {{args}}

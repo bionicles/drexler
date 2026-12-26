@@ -84,7 +84,7 @@ just serve    # http://localhost:8080
 looks for sudden jumps in the picture. It takes hours; `just defects from=95 to=97` searches two seconds, and
 `share=0.1` leaves most of the graphics card to others. `just rigid` takes seconds, and looks for things that grow or
 shrink, which no real thing does. `just clash` takes minutes, and looks for things that run into each other.
-`just bare` looks for moments with nothing to see.
+`just swaps` looks for things that turn into others where one machine hands them on to the next, and `just bare` for moments with nothing to see.
 
 `just film` films the tour, with voice and captions, into `out/tour.mp4`; `copies=signal` adds one below
 100 MB, and `workshop=2` films the two factories side by side. It needs `ffmpeg`.

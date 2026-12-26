@@ -102,15 +102,17 @@ impl<'w> Painter<'w> {
             [Vec3::new(cut.x, low.y, low.z), Vec3::new(corner.x, cut.y, corner.z)],
             [Vec3::new(cut.x, cut.y, low.z), Vec3::new(corner.x, corner.y, cut.z)],
         ];
-        for (n, [low, high]) in rest.into_iter().enumerate() {
-            self.slab(place, low, high, 70 + n as u32, |slab| look(slab.paint(paint)));
+        // All of it is one thing, with the atoms: only where some are missing is there an edge.
+        const LAST: u32 = 70;
+        for [low, high] in rest {
+            self.slab(place, low, high, LAST, |slab| look(slab.paint(paint)));
         }
         let near = Place { at: place.point(corner), scale: nanometre * place.scale, ..*place };
         let atoms = self.kits.corner.wearing.atoms(over, paint);
         self.out.atom_updates.push((self.kits.corner.atoms, atoms));
         // Hydrogen on the faces is what ends where solids do.
         let inside = Affine3A::from_translation(Vec3::splat(-OUTSIDE));
-        self.gather(self.kits.corner.atoms, [Instance::of_atoms(near.put(inside), 0.0, NUMBERS + 51)]);
+        self.gather(self.kits.corner.atoms, [Instance::of_atoms(near.put(inside), 0.0, NUMBERS + LAST)]);
         self.fly_off(&near, &self.kits.corner.wearing, over);
     }
 
