@@ -132,6 +132,19 @@ mod tests {
         assert!(!clash(&slots(), &guides(), Vec3::ZERO));
     }
 
+    /// This is how a block could get its rails: they are made as bars of their own, and slid in from the front. That even
+    /// works when the block already lies on the next one, because heads run freely below the lips.
+    #[test]
+    fn rails_can_be_slid_in_from_the_front() {
+        let (steps, long) = (200, size()[1]);
+        let out = |step: i32| Vec3::Z * long * step as f32 / steps as f32;
+        for block in [guides(), slots()] {
+            assert!((0..=steps).all(|step| !clash(&block, &bolted_rails(), out(step))));
+        }
+        let gone = bolted_rails().iter().all(|bar| bar[0].z + out(steps).z >= 0.0);
+        assert!(gone, "that far out, nothing of them is left in the block");
+    }
+
     #[test]
     fn it_only_opens_once_the_rails_are_pushed() {
         let lifted = |pushed: f32| {
