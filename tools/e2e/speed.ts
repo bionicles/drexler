@@ -11,7 +11,7 @@ const SIZES: Record<string, Screen> = {
   "desktop 1920×1080 @2": { width: 1920, height: 1080, density: 2, touch: false },
 };
 /** Where to start measuring, s: one moment for each kind of scene. Must be multiples of five. */
-const MOMENTS = [10, 45, 90, 130, 150, 185, 190, 215, 240, 245, 255, 270, 290, 305, 320, 335, 375, 420];
+const MOMENTS = [10, 45, 90, 100, 150, 185, 200, 240, 285, 320, 345, 375, 400, 425, 465, 530, 560, 600, 610, 640, 670, 690, 740];
 
 /** Keeps the graphics device within reach, and notes how long each frame keeps the processor busy, and the card. */
 const WATCH = `

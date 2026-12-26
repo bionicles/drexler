@@ -51,18 +51,19 @@ book's claims by number: C1 to C46 in [our paraphrase of the chapter](docs/sourc
 
 ## How fast it is
 
-Measured in Chrome 159 on Windows, at eighteen moments of the tour that cover every kind of scene, while other programs
-were running:
+Measured in Chrome 159 on Windows, at 23 moments of the tour that cover every kind of scene, while other programs kept both
+the processor and the graphics card busy:
 
 | | Slowest scene | Fastest scene |
 |---|---|---|
-| RTX 4090, 3840 × 2160, uncapped | 226 frames a second | 1,060 |
-| RTX 4090, 2560 × 1440, uncapped | 219 | 1,119 |
-| Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz | 33 | 57 |
+| RTX 4090, 3840 × 2160, uncapped | 172 frames a second | 952 |
+| RTX 4090, 2560 × 1440, uncapped | 184 | 1,009 |
+| Intel UHD 770 (built into the processor), phone screen of 1170 × 2532, at 60 Hz | 45 | 57 |
 
-The slowest are the flights along the belt of a mill, with thousands of drums in view. On the built-in graphics, 9 of
-the 18 moments ran below 50 frames a second, one of them only until the page had adapted: it draws less finely on slow
-devices, and leaves out the smallest things. It has not been measured on a real phone, or in Safari or Firefox, yet. In Firefox 162 and WebKit 27.2 on Linux, neither of which
+At 3840 × 2160, the page drew at 85 % of the full resolution and scaled the picture up; at 2560 × 1440, it drew at 125 % and
+scaled it down, for smoother edges. The slowest scenes are those that look into many small chambers at once. On the built-in
+graphics, 3 of the 23 moments ran below 50 frames a second. There, the page draws at half to 85 % of the resolution, and
+leaves out the smallest things. It has not been measured on a real phone, or in Safari or Firefox, yet. In Firefox 162 and WebKit 27.2 on Linux, neither of which
 gave us WebGPU, only the page without the moving picture is tested: its layout, the captions, the controls and the list of gaps.
 
 Repeat the measurement with
