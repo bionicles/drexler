@@ -14,7 +14,7 @@ use super::{
 use crate::{
     ease::{linstep, ramp},
     factory::{
-        DOCKED, Factory, HERO, Moment, RATIO, STOCK_BAYS, Site, check, feeder_center,
+        DOCKED, Factory, HANDED_OVER, HERO, Moment, RATIO, STOCK_BAYS, Site, check, feeder_center,
         joint::Seam,
         oven::{self, Batch},
     },
@@ -29,6 +29,10 @@ use crate::{
 pub const SITE: Site = Site { origin: Vec3::new(2.0 * DOCKED, 0.0, 0.0), mirrored: true };
 /// How much faster than real time the car is taken apart.
 pub const SPEED: f64 = 1.5;
+/// The same in the end, when we see car after car.
+const LAST_SPEED: f64 = 4.0;
+/// So many cars there are for it to take apart in the end: more than we shall see.
+const MANY: f64 = 100.0;
 /// Cycle count at which its sleeve is still folded up, and how long it takes to unfold it over the car, seal it and open
 /// the door, s.
 const DOOR_SHUT: f64 = 1.19;
@@ -174,17 +178,13 @@ impl Recycler {
 
     /// Real seconds that pass for each second of watching.
     pub fn slowdown(&self, t: f32) -> f64 {
-        SPEED * (RATIO as f64).powf(-self.look(t).map_or(0.0, |look| look.zoom))
+        let speed = SPEED + (LAST_SPEED - SPEED) * f64::from(ramp(self.inside[1] - 2.0, self.inside[1] + 1.0, t));
+        speed * (RATIO as f64).powf(-self.look(t).map_or(0.0, |look| look.zoom))
     }
 
     /// Where the camera is while it is inside, as if the recycler were not mirrored.
     pub fn look(&self, t: f32) -> Option<Look> {
         (self.inside[0]..self.inside[1]).contains(&t).then(|| self.journey.view(t))
-    }
-
-    /// When the camera goes in, and when it is out again.
-    pub fn inside(&self) -> [f32; 2] {
-        self.inside
     }
 
     /// The shot at that moment.
@@ -195,6 +195,12 @@ impl Recycler {
     /// How many cycles have been undone.
     pub fn undone(&self, t: f32) -> f64 {
         self.undone.at(t)
+    }
+
+    /// In the end, it takes one car after the other: how much of a cycle the factory is further than when the recycler began
+    /// with the first of them. Until then, it only has the one that we have followed. We are deep inside when that changes.
+    pub fn all(&self, t: f32) -> Option<f64> {
+        (t > self.wheels[0] + 1.0).then(|| self.undone(t) + f64::from(HANDED_OVER))
     }
 
     /// What is in the oven at `t`.
@@ -212,12 +218,11 @@ impl Recycler {
     pub fn whereabouts(&self, t: f32, stages: u32) -> (String, f64) {
         let clock = self.undone.rate(t) * self.period;
         let within = |[from, to]: [f32; 2]| (from..to).contains(&t);
-        // In the end, the factory next to it builds another car, in real time.
         let Some(look) = self.look(t) else {
             return if t < self.inside[0] {
                 ("Recycler".into(), SPEED)
             } else {
-                ("Factory and recycler".into(), 1.0)
+                ("Factory and recycler".into(), clock)
             };
         };
         // What we see of the corner takes minutes, and all of the block hours.
@@ -256,7 +261,10 @@ impl Recycler {
         } else {
             DOOR_SHUT + (1.0 - DOOR_SHUT) * opened
         };
-        Moment { cycles, orders: 1, site: SITE, about: None, heat: 0.0, worn: Some(self.worn), ..moment }
+        let (cycles, orders) = if self.all(t).is_some() { (MANY - self.undone(t), i64::MAX) } else { (cycles, 1) };
+        // Until the car is in, it is the factory's.
+        let taken = Some(0.0);
+        Moment { cycles, orders, taken, site: SITE, about: None, heat: 0.0, worn: Some(self.worn), ..moment }
     }
 }
 

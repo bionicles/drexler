@@ -56,19 +56,11 @@ const SLIDE: f32 = 0.825 - STAND;
 /// Where a product of the outermost chamber comes to rest on the dock: a little further out, for there is a gate between
 /// the two.
 pub const DOCKED: f32 = 0.865;
-/// Chambers narrower than this many pixels are left out; the wall's relief stands in for them.
-const SMALLEST: f32 = 32.0;
 /// In chambers wider than this many pixels, one would miss the shadows of single things.
 const CASTS: f32 = 400.0;
 /// The feeders of a chamber that stands behind another can only be seen through two hatches in a row. They count as so
 /// much narrower than they are.
 const SECLUDED: f32 = 0.3;
-/// Width at which a chamber's contents have fully emerged from the haze.
-const CLEAR: f32 = 90.0;
-
-/// Chambers narrower than this show only the long links of their arms, and no waiting parts.
-const LINKS_ONLY: f32 = 72.0;
-
 /// How long the light of new bonds lasts, in periods.
 const GLOW: f32 = 0.016;
 
@@ -77,14 +69,47 @@ const fn slide(stage: i32) -> f32 {
     if stage == 0 { DOCKED - STAND } else { SLIDE }
 }
 
-/// How far a chamber `width` pixels wide has dissolved into haze.
-fn dissolution(width: f32) -> f32 {
-    1.0 - ramp(SMALLEST, CLEAR, width)
+/// How wide a chamber has to be for us to see it, pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Least {
+    /// Narrower ones are left out; the wall's relief stands in for them.
+    pub hull: f32,
+    /// At this width, a chamber's contents have fully emerged from the haze.
+    pub clear: f32,
+    /// Narrower ones show only the long links of their arms, and no waiting parts.
+    pub joints: f32,
 }
 
-/// How far the small things that appear beyond [`LINKS_ONLY`] have grown to their full size.
-fn emergence(width: f32) -> f32 {
-    ramp(LINKS_ONLY, 1.3 * LINKS_ONLY, width)
+impl Least {
+    const COARSE: Self = Self { hull: 32.0, clear: 90.0, joints: 72.0 };
+    const FINE: Self = Self { hull: 11.0, clear: 30.0, joints: 40.0 };
+
+    /// From as few chambers as a slow machine can draw, at 0, to one more stage of them, at 1. There are nine times as many
+    /// with every stage.
+    pub fn new(fineness: f32) -> Self {
+        let mix = |coarse: f32, fine: f32| coarse * (fine / coarse).powf(fineness.clamp(0.0, 1.0));
+        let (coarse, fine) = (Self::COARSE, Self::FINE);
+        Self {
+            hull: mix(coarse.hull, fine.hull),
+            clear: mix(coarse.clear, fine.clear),
+            joints: mix(coarse.joints, fine.joints),
+        }
+    }
+
+    /// How far a chamber `width` pixels wide has dissolved into haze.
+    fn dissolution(&self, width: f32) -> f32 {
+        1.0 - ramp(self.hull, self.clear, width)
+    }
+
+    /// How far the small things that appear beyond [`Self::joints`] have grown to their full size.
+    fn emergence(&self, width: f32) -> f32 {
+        ramp(self.joints, 1.3 * self.joints, width)
+    }
+
+    /// How far a chamber this wide has grown out of the wall, once it is not left out any more.
+    fn depth(&self, width: f32) -> f32 {
+        ramp(self.hull, 1.6 * self.hull, width)
+    }
 }
 
 /// How many bays deep the rows of ready-made microblocks are drawn. In truth they are hundreds of thousands of bays deep,
@@ -137,6 +162,9 @@ const AWAY: [f32; 2] = [0.30, 0.68];
 const SLEEVE: [[f32; 2]; 2] = [[0.69, 0.80], [0.105, 0.19]];
 const LID: [[f32; 2]; 2] = [[0.68, 0.69], [0.06, 0.10]];
 const DOOR: [[f32; 2]; 2] = [[0.82, 0.875], [0.02, 0.055]];
+/// A recycler takes products from the same dock, as soon as the sleeve that they came through is out of the way of its own.
+/// It is a factory that runs backwards, and then the cycles of both always add up to a whole number and this.
+pub const HANDED_OVER: f32 = 2.0 * SLEEVE[1][1];
 /// How long the shuttle takes to rise from the table, or to sink into it, in periods.
 const LIFT: f32 = 0.02;
 
@@ -254,11 +282,13 @@ pub struct Eye {
     pub height: f32,
     /// From a thing to the far end of its shadow.
     pub shade: Vec3,
+    /// How wide a chamber has to be to be seen.
+    pub least: Least,
 }
 
 impl Eye {
-    /// What `camera` sees in a picture `height` pixels high.
-    pub fn new(camera: &Camera, aspect: f32, height: f32) -> Self {
+    /// What `camera` sees in a picture `height` pixels high, if chambers are drawn with this [fineness](Least::new).
+    pub fn new(camera: &Camera, aspect: f32, height: f32, fineness: f32) -> Self {
         let world_from_view = camera.rotation.inverse();
         let [right, up, forward] = [Vec3::X, Vec3::Y, Vec3::NEG_Z].map(|axis| (world_from_view * axis).into());
         let tan = (0.5 * camera.fov_y).tan();
@@ -267,6 +297,7 @@ impl Eye {
             tan_half: Vec2::new(tan * aspect, tan),
             height,
             shade: camera.shade(),
+            least: Least::new(fineness),
         }
     }
     /// Width in pixels of something `size` wide at `at` (relative to the eye).
@@ -790,6 +821,8 @@ pub struct Moment {
     pub orders: i64,
     /// Finished products before this one have been taken away from the dock.
     pub collected: i64,
+    /// When in its cycle the chamber next door takes the last product, if there is one that does. If not, products drive off.
+    pub taken: Option<f32>,
     /// Number of arm-built stages. Behind the last one is the stockpile of microblocks.
     pub stages: i32,
     /// Magnification, in stages: 2.0 means the view is scaled to the second stage in.
@@ -1291,7 +1324,7 @@ impl<'w> Painter<'w> {
         }
         // How wide its feeders are, more or less. All nine appear together: later, if there is little to see of them.
         let feeders = width / RATIO as f32 * if place.is_behind { SECLUDED } else { 1.0 };
-        if feeders < SMALLEST {
+        if feeders < self.eye.least.hull {
             let [frames, dark] = self.kits.fixtures.mosaic;
             self.out.draw(frames, place.instance(slot::FEEDERS, Affine3A::IDENTITY));
             self.out.draw(dark, place.instance(slot::FEEDERS + 1, Affine3A::IDENTITY).haze(1.0));
@@ -1301,8 +1334,8 @@ impl<'w> Painter<'w> {
             }
             return self.rest(&place, 1.0);
         }
-        let haze = dissolution(feeders);
-        let stretch = FLAT + (1.0 - FLAT) * ramp(SMALLEST, 1.6 * SMALLEST, feeders);
+        let haze = self.eye.least.dissolution(feeders);
+        let stretch = FLAT + (1.0 - FLAT) * self.eye.least.depth(feeders);
         if last && self.is_works {
             return self.mills(place, stretch, feeders, cycles, work);
         }
@@ -1503,7 +1536,7 @@ impl<'w> Painter<'w> {
         let now = work(cycle);
         self.parts(stage, &place, now, phase, width, haze);
         // Parts for the next product can already be waiting at the hatches.
-        if width > LINKS_ONLY {
+        if width > self.eye.least.joints {
             self.parts(stage, &place, work(cycle + 1), phase - 1.0, width, haze);
             let last = work(cycle - 1);
             if let Some((gone, up)) = shuttle(is_real(now), is_real(last), phase) {
@@ -1540,7 +1573,7 @@ impl<'w> Painter<'w> {
         const DEEP: f32 = 0.03;
         let sunk = Vec3::NEG_Y * (PUSHER.y + DEEP) * (1.0 - up);
         let pose = Affine3A::from_scale_rotation_translation(
-            Vec3::splat(emergence(width).max(1e-3)),
+            Vec3::splat(self.eye.least.emergence(width).max(1e-3)),
             glam::Quat::IDENTITY,
             Vec3::new(rear.x, TABLE, rear.y) + sunk,
         );
@@ -1553,7 +1586,7 @@ impl<'w> Painter<'w> {
         let factory = self.factory;
         for hatch in 0..RATIO * RATIO {
             let bay = place.feeder(hatch).flattened(stretch);
-            let row = Row { hatch, bay, near: dissolution(feeders), feeders, mist: 1.0 };
+            let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders, mist: 1.0 };
             self.shutter(&row);
             self.bays(&row);
             let made = factory.feeder(hatch, cycles);
@@ -1583,14 +1616,17 @@ impl<'w> Painter<'w> {
         }
         let bay = row.bay(depth);
         let away = -bay.at.x / bay.axes().x;
-        let small = dissolution(self.eye.pixels(bay.at, bay.scale) / (1.0 + 0.25 * depth.min(away.max(0.0))));
+        let small = self
+            .eye
+            .least
+            .dissolution(self.eye.pixels(bay.at, bay.scale) / (1.0 + 0.25 * depth.min(away.max(0.0))));
         row.near.max(small.max(ramp(STOCK_FADE[0], STOCK_FADE[1], away)) * ramp(0.0, 1.0, depth))
     }
 
     /// What closes off the space behind the hatches while they are too small for anyone to see behind them. It rolls up
     /// as they come nearer.
     fn shutter(&mut self, row: &Row) {
-        let shut = 1.0 - ramp(SMALLEST, 1.6 * SMALLEST, row.feeders);
+        let shut = 1.0 - self.eye.least.depth(row.feeders);
         if shut > 0.0 {
             let rolled = Affine3A::from_scale_rotation_translation(
                 Vec3::new(1.0, shut, 1.0),
@@ -1824,12 +1860,13 @@ impl<'w> Painter<'w> {
             return self.leaving(place, cycles, work);
         }
         // Once the sleeve is out of the way, the last product leaves, unless nobody has come for it.
-        let away = if left && cycle > moment.collected { linstep(AWAY[0], AWAY[1], phase) } else { 0.0 };
+        let stands = left && cycle > moment.collected && moment.taken.is_none_or(|taken| phase < taken);
+        let away = if stands && moment.taken.is_none() { linstep(AWAY[0], AWAY[1], phase) } else { 0.0 };
         let (car, platform, fade) = way_out(away);
         let deck = Vec3::new(DOCKED, TABLE, platform);
         let slab = Affine3A::from_scale_rotation_translation(2.0 * PLATFORM, Quat::IDENTITY, deck);
         self.out.draw(self.kits.mill.slab, outside.instance(gate::PLATFORM, slab).paint(Paint::Slate));
-        if left && cycle > moment.collected && fade < 1.0 {
+        if stands && fade < 1.0 {
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], false) else { continue };
                 let at = ProductKit::STAND + Vec3::X * slide(0) + car;
@@ -1861,10 +1898,14 @@ impl<'w> Painter<'w> {
                 (
                     carried,
                     joint::tipped(carried, part.half.x),
-                    emergence(width).max(ramp(task.pick, 0.7 * task.pick + 0.3 * task.place, phase)),
+                    self.eye.least.emergence(width).max(ramp(
+                        task.pick,
+                        0.7 * task.pick + 0.3 * task.place,
+                        phase,
+                    )),
                 )
-            } else if width > LINKS_ONLY {
-                (waiting(task.hatch, &part) - home(&part), 0.0, emergence(width))
+            } else if width > self.eye.least.joints {
+                (waiting(task.hatch, &part) - home(&part), 0.0, self.eye.least.emergence(width))
             } else {
                 continue;
             };
@@ -1893,7 +1934,7 @@ impl<'w> Painter<'w> {
         let fresh = 1.0 - ramp(0.0, 0.03, waited);
         let feeders = width / RATIO as f32;
         let joints = if stage + 1 == self.stages { 1.0 } else { Instance::BOLD };
-        let size = if feeders < SMALLEST { size * (1.0 - fresh) } else { size };
+        let size = if feeders < self.eye.least.hull { size * (1.0 - fresh) } else { size };
         // In chambers too small for that to be seen, things grow and shrink where they are held.
         let hold = part.center + part.grip;
         let foot = Affine3A::from_translation(part.center.with_y(part.center.y - part.half.y));
@@ -1908,7 +1949,7 @@ impl<'w> Painter<'w> {
         let pose = carried * trimmed * part.home;
         let look = place
             .instance(slot::PARTS + cell as u32, pose)
-            .haze(haze.max(fresh * dissolution(feeders)))
+            .haze(haze.max(fresh * self.eye.least.dissolution(feeders)))
             .glow(0.55 * glow * glow)
             .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh));
         part.draw(self.out, look);
@@ -1917,10 +1958,10 @@ impl<'w> Painter<'w> {
     fn arms(&mut self, place: &Place, work: Work<'_>, phase: f32, width: f32, haze: f32) {
         let (factory, cubes) = (self.factory, self.kits.cubes(width));
         // In the tiniest chambers only the long links are visible at all.
-        let tiny = width < LINKS_ONLY;
+        let tiny = width < self.eye.least.joints;
         let kit = self.kits.arm(width);
         let [upper, fore] = if tiny { self.kits.sticks } else { [kit.upper, kit.fore] };
-        let small = Affine3A::from_scale(Vec3::splat(emergence(width).max(1e-3)));
+        let small = Affine3A::from_scale(Vec3::splat(self.eye.least.emergence(width).max(1e-3)));
         // Between products, arms wait where the next one will need them.
         let phase = if is_real(work) { phase } else { 0.0 };
         for (arm, mount) in factory.mounts.iter().enumerate() {
@@ -2030,6 +2071,7 @@ mod tests {
             tan_half: Vec2::new(1.0, 0.5),
             height: 100.0,
             shade: Vec3::NEG_Y,
+            least: Least::new(1.0),
         };
         let half = Vec3::splat(0.5);
         assert!(eye.sees_box(Vec3::new(0.0, 0.0, -5.0), half));
@@ -2123,6 +2165,23 @@ mod tests {
         for task in &schedule.tasks {
             let waits = (task.pick - schedule.presented(task)) * RATIO as f32;
             assert!(waits < MOVES_UP[0], "the block for cell {} waits for {waits}", task.cell);
+        }
+    }
+
+    /// Factory and recycler share the dock without getting into each other's way, over and over again.
+    #[test]
+    fn a_recycler_takes_one_product_after_the_other() {
+        // How far a sleeve is out, at this phase of its own machine.
+        let sleeve =
+            |phase: f32| ramp(SLEEVE[0][0], SLEEVE[0][1], phase) + 1.0 - ramp(SLEEVE[1][0], SLEEVE[1][1], phase);
+        for step in 0..1000 {
+            let phase = step as f32 / 1000.0;
+            let recycler = (HANDED_OVER - phase).rem_euclid(1.0);
+            assert!(sleeve(phase) < 1e-3 || sleeve(recycler) < 1e-3, "both sleeves are out at {phase}");
+            // While the recycler pulls a product in, its door is open, and the factory's is shut.
+            if recycler > EXIT[0] {
+                assert!(recycler >= DOOR[0][1] && phase > DOOR[1][1] && phase < DOOR[0][0], "at {phase}");
+            }
         }
     }
 

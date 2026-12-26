@@ -13,6 +13,8 @@ pub struct Viewport {
     pub height: f32,
     /// Fractions of the height covered by labels above and by controls below.
     pub covered: [f32; 2],
+    /// How finely to draw chambers in chambers, 0–1: see [`Least`](crate::factory::Least::new).
+    pub fineness: f32,
 }
 
 impl Viewport {
@@ -26,7 +28,12 @@ impl Viewport {
         const DENSEST: f32 = 1.25;
         let (width, height) = (size.0 as f32 / density, size.1 as f32 / density);
         let detail = density.clamp(1.0, DENSEST).min(BUDGET / (width * height).sqrt());
-        Self { aspect: width / height, height: height * detail * effort.min(1.0), covered }
+        Self { aspect: width / height, height: height * detail * effort.min(1.0), covered, fineness: 1.0 }
+    }
+
+    /// The same with other chambers in it.
+    pub fn with_fineness(self, fineness: f32) -> Self {
+        Self { fineness, ..self }
     }
 }
 
@@ -103,7 +110,7 @@ impl Shot {
         let look = self.center - up * ((below - above) * tan.y * distance);
         let eye = look + back * distance;
         let camera = Camera::looking(-back, fov, distance);
-        (eye, camera, Eye::new(&camera, view.aspect, view.height))
+        (eye, camera, Eye::new(&camera, view.aspect, view.height, view.fineness))
     }
 }
 
@@ -138,7 +145,7 @@ mod tests {
     fn the_box_always_fits_the_free_part_of_the_screen() {
         let shot = Shot::new(Vec3::new(0.2, 0.1, 0.0), Vec3::new(0.9, 0.3, 0.3), [25.0, 60.0], [12.0, 18.0]);
         for aspect in [0.46, 0.75, 1.0, 1.78, 2.4] {
-            let view = Viewport { aspect, height: 1000.0, covered: [0.1, 0.2] };
+            let view = Viewport { aspect, height: 1000.0, covered: [0.1, 0.2], fineness: 1.0 };
             let (eye, camera, seen) = shot.frame(&view, &Orbit::default());
             for corner in apm_geom::Aabb::centered(shot.center, shot.half).corners() {
                 let p = camera.rotation * (corner - eye);

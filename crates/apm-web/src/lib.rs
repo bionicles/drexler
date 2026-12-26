@@ -33,6 +33,7 @@ pub struct App {
     orbit: Orbit,
     covered: [f32; 2],
     effort: f32,
+    fineness: f32,
     lost: Arc<AtomicBool>,
 }
 
@@ -86,6 +87,7 @@ impl App {
             orbit: Orbit::default(),
             covered: [0.0; 2],
             effort: 1.0,
+            fineness: 1.0,
             lost,
         })
     }
@@ -104,6 +106,11 @@ impl App {
         self.covered = [above, below];
         self.effort = scale;
         self.renderer.resize(size, scale);
+    }
+
+    /// How finely to draw chambers in chambers, from 0 for slow machines to 1.
+    pub fn set_fineness(&mut self, fineness: f32) {
+        self.fineness = fineness;
     }
 
     /// 0 for light surroundings, 1 for dark; in between while the system setting changes.
@@ -225,7 +232,7 @@ impl App {
 impl App {
     fn view(&self) -> Viewport {
         let size = (self.config.width, self.config.height);
-        Viewport::new(size, self.renderer.density, self.covered, self.effort)
+        Viewport::new(size, self.renderer.density, self.covered, self.effort).with_fineness(self.fineness)
     }
 
     /// Shows the composed frame and hands its read-outs to the page.

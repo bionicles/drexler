@@ -11,10 +11,7 @@ use apm_core::line;
 use apm_geom::machines::{DEPTH, HEIGHT, PAD, RISE, STAND, TABLE};
 use glam::{Affine3A, Vec2, Vec3};
 
-use super::{
-    Handling, LINKS_ONLY, Painter, Place, RATIO, Work, emergence, feeder_center, home, is_real, slot, split,
-    waiting,
-};
+use super::{Handling, Painter, Place, RATIO, Work, feeder_center, home, is_real, slot, split, waiting};
 use crate::{
     ease::{linstep, ramp, window},
     frame::Instance,
@@ -174,7 +171,7 @@ impl Painter<'_> {
             let phase = (cycles - product as f64) as f32;
             self.flowing(stage, place, (work(product), pusher_number(product)), phase, width, haze);
         }
-        if width > LINKS_ONLY {
+        if width > self.eye.least.joints {
             let product = (cycles - grasp()).floor();
             self.presses(place, work(product as i64), (cycles - product) as f32, width, haze);
             self.tongues(place, cycles, width, haze);
@@ -193,7 +190,7 @@ impl Painter<'_> {
     ) {
         let cubes = self.cubes(stage, width, place.mirrored);
         let x = center(phase);
-        if width > LINKS_ONLY && is_real(work) {
+        if width > self.eye.least.joints && is_real(work) {
             let up = if stage == 0 { ramp(PUSHED[0][0], PUSHED[0][1], x) } else { pushed(x) };
             let rear = self.rear(work, place, width) + x - STAND;
             self.pusher(place, number, Vec2::X * rear, up, width, |part| part.haze(haze));
@@ -224,7 +221,7 @@ impl Painter<'_> {
         let shrink = 1.0 / RATIO as f32;
         for hatch in RATIO..RATIO * RATIO {
             // A little narrower than the ledge, and a hair lower.
-            let size = Vec3::new(1.0, THICK, 0.8) * shrink * emergence(width).max(1e-3);
+            let size = Vec3::new(1.0, THICK, 0.8) * shrink * self.eye.least.emergence(width).max(1e-3);
             let at =
                 feeder_center(hatch) + Vec3::new(0.5, TABLE, 0.0) * shrink + Vec3::new(out - 0.002, -4e-4, 0.0);
             let pose = Affine3A::from_scale_rotation_translation(size, glam::Quat::IDENTITY, at);
@@ -236,7 +233,7 @@ impl Painter<'_> {
     /// Three rods with three pads each, and the carriages that move them along the back wall.
     fn presses(&mut self, place: &Place, work: Work<'_>, phase: f32, width: f32, haze: f32) {
         let [rod, pad] = self.kits.fixtures.press;
-        let small = Vec3::splat(emergence(width).max(1e-3));
+        let small = Vec3::splat(self.eye.least.emergence(width).max(1e-3));
         for row in 0..RATIO {
             // Any part in the row shows where its bars are. Without one there is nothing to press: wait.
             let bars = |k: usize| {

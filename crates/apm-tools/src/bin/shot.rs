@@ -55,12 +55,13 @@ fn main() {
             let camera = Camera::looking(forward, (fov as f32).to_radians(), (look - eye).length());
             let nanometres = (Model::demo().chamber[0] * 1e9 * 3f64.powf(-zoom)) as f32;
             let mut frame = Frame { camera, nanometres, ..Default::default() };
-            let view = Eye::new(&camera, size.0 as f32 / size.1 as f32, size.1 as f32);
+            let view = Eye::new(&camera, size.0 as f32 / size.1 as f32, size.1 as f32, 1.0);
             let clock = Instant::now();
             let moment = Moment {
                 cycles,
                 orders: i64::MAX,
                 collected: i64::MIN,
+                taken: None,
                 stages: 14,
                 zoom,
                 site: Site::default(),

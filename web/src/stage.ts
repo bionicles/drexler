@@ -66,5 +66,6 @@ export class Stage {
     if (this.canvas.width !== width) this.canvas.width = width!;
     if (this.canvas.height !== height) this.canvas.height = height!;
     engine.app.resize(width!, height!, this.density, ...this.covered, this.quality.scale);
+    engine.app.set_fineness(this.quality.fineness);
   }
 }

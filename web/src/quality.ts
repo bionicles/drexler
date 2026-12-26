@@ -12,11 +12,15 @@ const WINDOW = 1200;
 const SLOW = 21;
 /** What we aim for when it is, ms. */
 const SMOOTH = 1000 / 60;
+/** How finely to draw chambers in chambers: as we begin, and after each step down. */
+const CHAMBERS = [1, 0.5, 0];
 /** Good measurements needed in a row before we dare to draw more finely again. */
 const CONFIDENT = 8;
 
 export class Quality {
   private step = 0;
+  /** Where we began. */
+  private first = 0;
   /** Highest step not yet shown to be too much. */
   private ceiling = 0;
   private frames = 0;
@@ -29,7 +33,13 @@ export class Quality {
   /** Chooses where to begin for a canvas of `width` × `height` pixels. */
   begin(width: number, height: number, density: number): void {
     this.ceiling = this.stepBelow(Math.min(FINE / density, Math.sqrt(BUDGET / (width * height))));
+    this.first = this.ceiling;
     this.move(this.ceiling);
+  }
+
+  /** Small chambers are the first to go, for there are thousands. */
+  get fineness(): number {
+    return CHAMBERS[this.first - this.step] ?? 0;
   }
 
   get scale(): number {

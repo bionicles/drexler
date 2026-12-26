@@ -31,7 +31,7 @@ pub mod sights;
 use afar::{MIST, Make};
 pub(super) use blocks::OnBelt;
 
-use super::{Painter, Place, Row, Work, dissolution, slot};
+use super::{Painter, Place, Row, Work, slot};
 use crate::{
     ease::ramp,
     frame::{AtomsId, Instance, MeshId},
@@ -309,7 +309,7 @@ impl<'w> Painter<'w> {
         let factory = self.factory;
         for hatch in 0..super::RATIO * super::RATIO {
             let bay = place.feeder(hatch).flattened(stretch);
-            let row = Row { hatch, bay, near: dissolution(feeders), feeders, mist: MIST };
+            let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders, mist: MIST };
             let made = factory.feeder(hatch, cycles);
             let work = |block| factory.feeder_work(hatch, work, block, place.mirrored);
             let make = Make::of(&work(made.floor() as i64));
@@ -397,7 +397,7 @@ impl<'w> Painter<'w> {
     fn misty(&self, row: &Row, x: f32) -> Option<f32> {
         let bay = row.bay(-x / BAY);
         let away = -bay.at.x / bay.axes().x;
-        let small = dissolution(self.eye.pixels(bay.at, bay.scale));
+        let small = self.eye.least.dissolution(self.eye.pixels(bay.at, bay.scale));
         let (far, inside) = (small.max(ramp(FADE[0], FADE[1], away)), ramp(0.0, 1.0, -x / BAY));
         let haze = row.near + (row.mist * far - row.near) * inside;
         (haze < 1.0 && far * inside < 1.0).then_some(haze)

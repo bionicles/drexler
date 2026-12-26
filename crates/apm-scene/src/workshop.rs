@@ -183,6 +183,7 @@ impl Workshop {
                 cycles: bench.cycles,
                 orders: bench.orders(backwards),
                 collected: i64::MIN,
+                taken: None,
                 stages: model.stages as i32,
                 zoom,
                 site: Site { origin: Vec3::NEG_Y * BELOW * place as f32, ..Site::default() },

@@ -48,3 +48,10 @@ test("a battery saver's 30 frames a second is not mistaken for a slow device", (
   play(quality, 30, () => 1000 / 30);
   expect(quality.scale).toBe(0.85);
 });
+
+test("the small chambers are the first to go on a slow device", () => {
+  const quality = phone();
+  expect(quality.fineness).toBe(1);
+  play(quality, 5, (scale) => 26 * scale * scale + 6);
+  expect(quality.fineness).toBeLessThan(1);
+});

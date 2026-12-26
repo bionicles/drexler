@@ -216,6 +216,7 @@ impl Look {
             cycles,
             orders,
             collected,
+            taken: None,
             stages,
             zoom: self.zoom,
             site,

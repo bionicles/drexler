@@ -18,7 +18,7 @@ use super::{
 use crate::{
     ease::{linstep, ramp},
     factory::{
-        Factory, LIMIT, Moment, RATIO, STOCK_BAYS, Site, WORKS_STAGES, jacket,
+        Factory, HANDED_OVER, LIMIT, Moment, RATIO, STOCK_BAYS, Site, WORKS_STAGES, jacket,
         joint::Seam,
         mills::sights::{self, Spot},
     },
@@ -51,9 +51,6 @@ const CLOSE: f32 = 1.8;
 const ARRIVED: f32 = 7.0;
 /// The deepest chamber, and the mill behind it.
 const DEEPEST: u32 = 16;
-
-/// How much of the next car is done when the camera is back from the recycler, in cycles.
-const NEXT_CAR: f64 = 0.72;
 
 /// The factory next door is out of the picture when the recycler is magnified more than this.
 const NEARBY: f64 = 2.0;
@@ -326,12 +323,11 @@ impl FactoryTour {
         self.clock.at(t)
     }
 
-    /// What the outermost chamber's clock shows while it builds the next car, in real time. That begins while the camera is
-    /// deep in the recycler, where nobody can see the factory.
-    fn next_car(&self, t: f32) -> Option<f64> {
-        let [enters, leaves] = self.recycler.inside();
-        let done = NEXT_CAR + f64::from(t - leaves) / self.model.stage(0).period;
-        (t > 0.5 * (enters + leaves)).then(|| self.last as f64 + done.min(AT_REST))
+    /// What the outermost chamber's clock shows in the end, when the factory builds one car after the other, and the recycler
+    /// takes them apart again.
+    fn next_cars(&self, t: f32) -> Option<f64> {
+        // Nobody can have come for the cars that the factory made while we were inside, so it begins with new ones.
+        self.recycler.all(t).map(|undone| (self.last + 2) as f64 + undone)
     }
 
     /// Where the camera is while it is behind the last chamber with arms.
@@ -533,10 +529,10 @@ impl Act for FactoryTour {
         out.nanometres = (self.model.chamber[0] * 1e9 * (RATIO as f64).powf(-zoom)) as f32;
 
         let heat = ramp(self.heat[0], self.heat[0] + 1.5, t) * (1.0 - ramp(self.heat[1] - 1.0, self.heat[1], t));
-        // One car for the finale; a steady stream of them during the dive. And in the end, another one.
-        let next = self.next_car(t);
+        // One car for the finale; a steady stream of them during the dive, and again in the end.
+        let next = self.next_cars(t);
         let orders = if next.is_some() {
-            self.last + 1
+            i64::MAX
         } else if recycling {
             0
         } else if t >= self.deep[1] - 4.0 {
@@ -549,7 +545,7 @@ impl Act for FactoryTour {
         let site = Site::default();
         // Whoever ordered the one before the last has come for it while we were inside.
         let collected = match next {
-            Some(_) => self.last,
+            Some(_) => i64::MIN,
             None if t >= self.deep[1] - 4.0 => self.last - 1,
             None => i64::MIN,
         };
@@ -560,6 +556,7 @@ impl Act for FactoryTour {
             cycles,
             orders,
             collected,
+            taken: next.map(|_| HANDED_OVER),
             stages,
             zoom,
             site,
@@ -636,6 +633,13 @@ mod tests {
     use super::{super::clock::TICK, *};
     use crate::{library::tests::outline_of_car, timeline::Timeline};
 
+    /// Nothing in particular.
+    fn still() -> Moment {
+        let eye = Vec3::ZERO;
+        let look = Look::at_stage(0.0, &NESTED, 14);
+        look.moment(0.0, 1, 14, eye)
+    }
+
     fn tour() -> (FactoryTour, Cues, f32) {
         let timeline = Timeline::load();
         let cues = timeline.cues();
@@ -672,17 +676,19 @@ mod tests {
     }
 
     #[test]
-    fn another_car_is_built_once_the_camera_is_back() {
+    fn in_the_end_cars_come_and_go() {
         let (tour, cues, duration) = tour();
-        let last = tour.last as f64;
-        // It takes over from the last one where the factory is out of sight.
-        let begins =
-            (0..).map(|tick| tick as f32 * TICK).find(|t| tour.next_car(*t).is_some()).expect("there is one");
+        // That begins where the factory is out of sight.
+        let begins = (0..).map(|tick| tick as f32 * TICK).find(|t| tour.next_cars(*t).is_some()).expect("it does");
         assert!(tour.recycler.look(begins).expect("the camera is inside").zoom > NEARBY + 1.0);
-        // It is on the dock before the list of experiments covers it.
-        let at = |t: f32| tour.next_car(t).expect("it is being built") - last;
-        assert!(at(cues.start("honest") + 5.0) < 0.9 && at(cues.end("next")) > 1.2);
-        assert!((at(duration) - AT_REST).abs() < 1e-9);
+        let at = |t: f32| tour.next_cars(t).expect("it is running");
+        let back = cues.start("honest") + 5.0;
+        assert!(at(duration) - at(back) > 3.0, "{} cars", at(duration) - at(back));
+        for t in (0..100).map(|n| back + (duration - back) * n as f32 / 100.0) {
+            let [factory, recycler] = [at(t), tour.recycler.moment(t, still()).cycles];
+            let sum = (factory + recycler - f64::from(HANDED_OVER)).rem_euclid(1.0);
+            assert!(sum.min(1.0 - sum) < 1e-4, "{factory} and {recycler} at {t}");
+        }
     }
 
     /// What a chamber makes depends on when we get there. Where the car is hollow, it has nothing to do, and nor has
@@ -708,6 +714,7 @@ mod tests {
                     cycles: 0.0,
                     orders: 1,
                     collected: i64::MIN,
+                    taken: None,
                     stages: 14,
                     zoom: tour.zoom(t),
                     site: Site::default(),

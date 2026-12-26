@@ -231,7 +231,7 @@ impl<'w> Painter<'w> {
             self.slab(&row, floor, Vec3::new(bays[1], TABLE, LANE + 0.12), 5, |slab| slab.paint(Paint::Slate));
         }
         // The corridor from the last of the shared rooms to the wall.
-        let haze = super::dissolution(pixels);
+        let haze = self.eye.least.dissolution(pixels);
         let bays = if haze < 1.0 { GAP as usize } else { 0 };
         for depth in (1..=bays).map(|bay| super::STOCK_BAYS + bay) {
             let room = Place { number: NUMBERS + depth as u32, ..row }.beyond(depth as f32);
