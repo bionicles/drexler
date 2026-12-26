@@ -64,6 +64,9 @@ const CASTS: f32 = 400.0;
 const SECLUDED: f32 = 0.1;
 /// How long the light of new bonds lasts, in periods.
 const GLOW: f32 = 0.016;
+/// How long the smooth surface of a product takes to come out of flat blocks once they are in place, and they to go, in
+/// periods. All at once, it would show.
+const SMOOTHING: f32 = 0.02;
 
 /// How far a product slides out of a chamber at `stage`.
 const fn slide(stage: i32) -> f32 {
@@ -1549,7 +1552,8 @@ impl<'w> Painter<'w> {
             self.parts(stage, &place, work(cycle + 1), phase - 1.0, width, haze);
             let last = work(cycle - 1);
             if let Some((gone, up)) = shuttle(is_real(now), is_real(last), phase) {
-                let rear = self.rear(if gone < 1.0 { now } else { last }, &place, width);
+                // Until the next cycle begins, it is behind the product that it has taken out.
+                let rear = self.rear(if phase > 0.5 { now } else { last }, &place, width);
                 let at = Vec2::X * (rear + slide(stage) * gone);
                 self.pusher(&place, 0, at, up, width, |part| part.haze(haze));
             }
@@ -1961,7 +1965,6 @@ impl<'w> Painter<'w> {
         width: f32,
         haze: f32,
     ) {
-        let part = work.settled(cell, place.mirrored).filter(|_| placed >= 0.0).unwrap_or(part);
         // A part fresh from its feeder still looks the way it did there.
         let fresh = 1.0 - ramp(0.0, 0.03, waited);
         let feeders = width / RATIO as f32;
@@ -1978,13 +1981,26 @@ impl<'w> Painter<'w> {
             * Affine3A::from_scale(Vec3::splat(size.max(1e-3)))
             * Affine3A::from_translation(-hold);
         let trimmed = self.latch(stage, place, (cell, &part), carried, placed, haze);
-        let pose = carried * trimmed * part.home;
-        let look = place
-            .instance(slot::PARTS + cell as u32, pose)
-            .haze(haze.max(fresh * self.eye.least.dissolution(feeders)))
-            .glow(0.55 * glow * glow)
-            .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh));
-        part.draw(self.out, look);
+        let mut show = |part: &Part, share: f32| {
+            let within = Affine3A::from_translation(hold)
+                * Affine3A::from_scale(Vec3::splat(share))
+                * Affine3A::from_translation(-hold);
+            let look = place
+                .instance(slot::PARTS + cell as u32, carried * trimmed * within * part.home)
+                .haze(haze.max(fresh * self.eye.least.dissolution(feeders)))
+                .glow(0.55 * glow * glow)
+                .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh));
+            part.draw(self.out, look);
+        };
+        // First the smooth surface grows inside the blocks, until it is all around them, and then they shrink.
+        let smooth = work.settled(cell, place.mirrored).filter(|_| placed > 0.0);
+        let flat = if smooth.is_some() { 1.0 - ramp(SMOOTHING, 2.0 * SMOOTHING, placed) } else { 1.0 };
+        if let Some(smooth) = smooth {
+            show(&smooth, ramp(0.0, SMOOTHING, placed).max(1e-3));
+        }
+        if flat > 0.0 {
+            show(&part, flat.max(1e-3));
+        }
     }
 
     fn arms(&mut self, place: &Place, work: Work<'_>, phase: f32, width: f32, haze: f32) {

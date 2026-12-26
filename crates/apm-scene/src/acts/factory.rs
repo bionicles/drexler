@@ -228,7 +228,7 @@ impl FactoryTour {
         let table = self.clock.clone();
         for (chase, (line, start, down)) in [
             ("place", self.chases[0].0[0] - 1.0, [0.45, 0.60]),
-            ("sides", cues.start("sides") + 1.0, [0.49, 0.57]),
+            ("sides", cues.start("sides") + 1.0, [0.36, 0.43]),
         ]
         .into_iter()
         .enumerate()
@@ -356,7 +356,7 @@ impl FactoryTour {
 /// Every camera position but those of the journey, in units of the magnified chamber.
 fn reel(cues: &Cues) -> Reel {
     let v = Vec3::new;
-    let whole = Shot::new(v(0.02, -0.01, 0.0), v(0.62, 0.27, 0.32), [24.0, 52.0], [11.0, 15.0]);
+    let whole = Shot::new(v(0.09, -0.01, 0.0), v(0.60, 0.27, 0.32), [24.0, 52.0], [11.0, 15.0]);
     let wall = Shot::new(v(-0.42, 0.0, 0.05), v(0.30, 0.22, 0.26), [40.0, 58.0], [7.0, 9.0]);
     let bench = Shot::new(v(0.02, -0.04, 0.0), v(0.44, 0.20, 0.26), [28.0, 50.0], [13.0, 17.0]);
     let close = Shot::new(v(0.10, -0.09, 0.0), v(0.33, 0.14, 0.18), [34.0, 46.0], [20.0, 24.0]);

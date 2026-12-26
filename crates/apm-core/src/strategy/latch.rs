@@ -178,13 +178,40 @@ pub struct Bolt {
     pub force: f64,
     /// Work to break it, J.
     pub work: f64,
-    /// Mean force to slide it out of its slot, N, and how far it has to go, m.
-    pub slides: [f64; 2],
+    /// Force to slide it along its slot for every metre a second, N·s/m. It goes with the speed: see [`BOLT`].
+    pub drag: f64,
+    /// From one bolt to the next along a rail, m. It has to go half as far to let go.
+    pub pitch: f64,
 }
 
-/// From molecular dynamics at 300 K, pulled at 50 m/s (`bolt` in `apm-md`, with lips of 14 Å and a neck of 82 Å): the weaker
-/// of two. What broke was the neck. With a neck of 32 Å, it took 3.4 to 4.0 J/m², which is too little.
-pub const BOLT: Bolt = Bolt { area: 17.8e-18, force: 137e-9, work: 11.4e-17, slides: [3.2e-9, 1.85e-9] };
+/// From molecular dynamics at 300 K, pulled at 50 m/s (`bolt` in `apm-md`, with lips of 32 layers and a neck of 72): the
+/// weaker of two. What broke was the neck. A slice of 12 layers was simulated, and a mill makes bolts of 41, so everything is
+/// that much larger here.
+///
+/// The slice slid with 3.8, 2.0 and 0.9 nN at 50, 25 and 12.5 m/s. So a slow one meets almost no force, as far as we can see:
+/// anything below about 1 nN is lost in the noise.
+pub const BOLT: Bolt = {
+    const SLICES: f64 = 41.0 / 12.0;
+    Bolt {
+        area: 55.4e-18,
+        force: SLICES * 138e-9,
+        work: SLICES * 609.0 * EV,
+        drag: SLICES * 0.076e-9,
+        pitch: 11.1e-9,
+    }
+};
+
+impl Bolt {
+    /// How many of them a key can push on one rail at this `speed` (m/s) before the rail bends, if nothing else holds it straight.
+    pub fn pushed(&self, speed: f64) -> f64 {
+        // Of a rail between two bolts, m.
+        const WIDE: f64 = 2.85e-9;
+        const THIN: f64 = 1.01e-9;
+        let bends = DIAMOND_MODULUS * WIDE * THIN * THIN * THIN / 12.0;
+        // A column with hinges at both ends that is loaded all along gives way at 18.6 times this, over its length squared.
+        (18.6 * bends * self.pitch / (self.drag * speed)).cbrt() / self.pitch
+    }
+}
 
 impl Bolts {
     /// Share of the face that touches once it is open.
@@ -196,7 +223,7 @@ impl Latch for Bolts {
         "Bolts on sliding rails"
     }
     fn how(&self) -> &'static str {
-        "Bolts with a head reach through slots into the next block. They hang on rails. When a key pushes the rails by two nanometres, every head stands under a wide hole, and all let go at once."
+        "Bolts with a head reach through slots into the next block. They hang on rails. When a key pushes the rails by five and a half nanometres, every head stands under a wide hole, and all let go at once."
     }
     fn shut(&self, _: f64) -> Faces {
         let pads = touching(Self::PADS);
@@ -206,10 +233,10 @@ impl Latch for Bolts {
         Some(touching(Self::PADS))
     }
     fn depth(&self) -> f64 {
-        5.38e-9
+        6.05e-9
     }
     fn doubt(&self) -> &'static str {
-        "They reach 5 nanometres deep into each block, too deep for the smallest ones. Every face needs millions of them, all without a flaw. The rails have to move after years at rest. And a crack may run through the hollow block beside the joint."
+        "They reach 6 nanometres deep into each block, too deep for the smallest ones. Every face needs millions of them, all without a flaw. The rails have to move after years at rest. And a crack may run through the hollow block beside the joint."
     }
 }
 
@@ -375,6 +402,16 @@ mod tests {
         // The share of bare dots.
         let share = needed / Weld.shut(1.0).energy;
         assert!((0.55..0.68).contains(&share), "{share}");
+    }
+
+    /// What the list of gaps says.
+    #[test]
+    fn a_slow_key_pushes_a_long_row_of_bolts() {
+        // Time to open a joint: a tenth of a cycle of the smallest chambers with latches, about 2 ms at a car a day.
+        let slow = BOLT.pushed(0.5 * BOLT.pitch / 2e-3);
+        assert!((300.0..450.0).contains(&slow), "{slow}");
+        let fast = BOLT.pushed(1.0);
+        assert!((4.0..7.0).contains(&fast), "{fast}");
     }
 
     /// What the list of gaps says.

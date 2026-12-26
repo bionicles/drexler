@@ -168,14 +168,31 @@ pub fn drum() -> Vec<(Shape, Paint)> {
     vec![(body.minus(room), Paint::Coral), (discs, Paint::Mustard)]
 }
 
-/// The tools in one row of a drum, `z` from its middle, as simple spikes with so many sides, for when nobody can see their
-/// atoms.
+/// The outline of a tool, for when nobody can see its atoms: how far from its end it is how thick, from its root to its end.
+/// Behind its last stretch, it is germanium.
+const FINE_TOOL: [[f32; 2]; 5] = [[1.06, 0.30], [0.92, 0.48], [0.34, 0.50], [0.20, 0.34], [0.0, 0.16]];
+/// The same for when it is even smaller.
+const ROUGH_TOOL: [[f32; 2]; 3] = [[TOOL - 0.12, 0.46], [0.24, 0.50], [0.0, 0.18]];
+
+/// A tool with its end at `end`, which points `out`, with so many sides and this `outline`.
+fn plain_tool(end: Vec3, out: Vec3, sides: u32, outline: &[[f32; 2]]) -> Mesh {
+    let (body, point) = (&outline[..outline.len() - 1], &outline[outline.len() - 2..]);
+    let mut tool = Mesh::turned([end, out], body, sides, Paint::Tool);
+    tool.append(&Mesh::turned([end, out], point, sides, Paint::Germanium));
+    tool
+}
+
+/// A tool as it hangs over a block, with its end at the origin.
+pub fn tool() -> Mesh {
+    plain_tool(Vec3::ZERO, Vec3::NEG_Y, 8, &FINE_TOOL)
+}
+
+/// The tools in one row of a drum, `z` from its middle, with so many sides.
 pub fn tools(z: f32, sides: u32) -> Mesh {
     let mut row = Mesh::default();
     for tip in 0..TIPS {
         let out = Vec2::from_angle(TAU * tip as f32 / TIPS as f32).extend(0.0);
-        let ends = [DRUM - TOOL + 0.12, DRUM].map(|reach| out * reach + Vec3::Z * z);
-        row.append(&Mesh::spike(ends, [0.50, 0.10], sides, Paint::Tool));
+        row.append(&plain_tool(out * DRUM + Vec3::Z * z, out, sides, &ROUGH_TOOL));
     }
     row
 }
@@ -372,7 +389,7 @@ mod tests {
 
     #[test]
     fn what_is_left_of_parts_from_afar_is_as_large_as_they_are() {
-        for (afar, radius, most) in [(drum_afar(), DRUM, 160), (roller_afar(), DRUM - 0.02, 60)] {
+        for (afar, radius, most) in [(drum_afar(), DRUM, 180), (roller_afar(), DRUM - 0.02, 60)] {
             let reach = |pick: fn(Vec3) -> f32| {
                 afar.vertices.iter().map(|vertex| pick(Vec3::from(vertex.position))).fold(0.0, f32::max)
             };

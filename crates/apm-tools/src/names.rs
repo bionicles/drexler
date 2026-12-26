@@ -34,7 +34,7 @@ pub fn names(library: &Library) -> Vec<String> {
         (sticks[1], "stick"),
         (mill.bulkhead, "bulkhead"),
         (mill.slab, "slab"),
-        (mill.spikes, "spikes"),
+        (mill.tool, "tool"),
     ];
     single.into_iter().for_each(|(mesh, what)| name(mesh, what));
     for (part, what) in

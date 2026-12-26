@@ -115,22 +115,38 @@ impl Mesh {
     /// A round spike that sticks out of something, in `3 × sides − 2` triangles: from `foot`, which is left open, to
     /// `tip`, with a radius for each.
     pub fn spike([foot, tip]: [Vec3; 2], radii: [f32; 2], sides: u32, paint: Paint) -> Self {
-        let out = (tip - foot).normalize();
+        let long = foot.distance(tip);
+        Self::turned([tip, (tip - foot) / long], &[[long, radii[0]], [0.0, radii[1]]], sides, paint)
+    }
+
+    /// Something round that sticks out as far as `tip`, in the direction `out`. Its `outline` says how far from the tip it has
+    /// which radius, from its root on, which is left open.
+    pub fn turned([tip, out]: [Vec3; 2], outline: &[[f32; 2]], sides: u32, paint: Paint) -> Self {
         let (u, v) = out.any_orthonormal_pair();
-        let slope = (radii[0] - radii[1]) / foot.distance(tip);
-        let around = (0..sides).map(|side| Vec2::from_angle(TAU * side as f32 / sides as f32));
+        let slopes: Vec<f32> =
+            outline.windows(2).map(|ends| (ends[0][1] - ends[1][1]) / (ends[0][0] - ends[1][0])).collect();
+        let rings = outline.len() as u32;
         let mut mesh = Self::default();
-        for way in around.map(|way| u * way.x + v * way.y) {
-            let normal = (way + out * slope).normalize();
-            mesh.push(Vertex::new(foot + way * radii[0], normal, paint));
-            mesh.push(Vertex::new(tip + way * radii[1], normal, paint));
+        for side in 0..sides {
+            let way = Vec2::from_angle(TAU * side as f32 / sides as f32);
+            let way = u * way.x + v * way.y;
+            for (ring, [back, radius]) in outline.iter().enumerate() {
+                // Between two stretches, it faces halfway.
+                let faces = |stretch: usize| (way + out * slopes[stretch]).normalize();
+                let normal = faces(ring.saturating_sub(1)) + faces(ring.min(slopes.len() - 1));
+                mesh.push(Vertex::new(tip - out * *back + way * *radius, normal.normalize(), paint));
+            }
         }
         for side in 0..sides {
-            let [a, b] = [2 * side, 2 * ((side + 1) % sides)];
-            mesh.indices.extend([a, b, b + 1, a, b + 1, a + 1]);
+            let [a, b] = [side, (side + 1) % sides].map(|side| rings * side);
+            for ring in 0..rings - 1 {
+                let [a, b] = [a + ring, b + ring];
+                mesh.indices.extend([a, b, b + 1, a, b + 1, a + 1]);
+            }
         }
+        let last = |side: u32| rings * side + rings - 1;
         for side in 2..sides {
-            mesh.indices.extend([1, 2 * side - 1, 2 * side + 1]);
+            mesh.indices.extend([last(0), last(side - 1), last(side)]);
         }
         mesh
     }

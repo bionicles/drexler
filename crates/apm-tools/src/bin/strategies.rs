@@ -88,8 +88,9 @@ block in the factory, from more than a metre down to 30 nanometres.
 | Idea | Stops the crack with, at worst | Opens with, at worst | Sizes passed | Doubt |
 | --- | --- | --- | --- | --- |
 {latches}
-The bolts were simulated atom by atom (`cargo run --release -p apm-md --example bolt`). One bolt bore {force:.0}
-nanonewtons before its neck broke, and took {slides:.0} to slide out. Each takes up {area:.0} square nanometres of the joint.
+The bolts were simulated atom by atom (`cargo run --release -p apm-md --example bolt`), as slices of 12 layers. A whole bolt of
+41 layers would bear {force:.0} nanonewtons before its neck breaks. To slide, it takes {drag:.2} nanonewtons for every metre a
+second, so a slow one meets next to nothing. Each takes up {area:.0} square nanometres of the joint.
 
 **Perhaps the best answer is a mix.** Nobody ever takes the smallest blocks apart: a damaged one goes to the oven as a whole.
 So the pieces inside them could grow together for good, where they are pressed, and only blocks that arms handle would need
@@ -157,7 +158,7 @@ through this test. It would be the obvious next one.
 ",
         needed = NEEDED / 1e6,
         force = BOLT.force * 1e9,
-        slides = BOLT.slides[0] * 1e9,
+        drag = BOLT.drag * 1e9,
         area = BOLT.area * 1e18,
         next = between_drums(&factory) * 1e3,
     )

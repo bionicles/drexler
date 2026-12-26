@@ -202,17 +202,10 @@ impl Painter<'_> {
         }
         // Row by row, solids turn into atoms, and then the drum itself: all at once, it would show.
         let as_atoms = |part: usize| sharp >= ATOMS_FROM * (1.0 + 0.04 * part as f32);
-        for (row, z) in rows().enumerate().filter(|(row, _)| !as_atoms(*row)) {
-            let pose = turned(turn, axis + Vec3::Z * z);
-            self.solid(mill, kit.spikes, None, number + 1 + 1000 * (1 + row as u32), pose);
-        }
         if as_atoms(ROWS) {
             self.group(mill, kit.drum.atoms, [(number, turned(turn, axis))], SOLID);
         } else {
             self.solid(mill, kit.drum.meshes[0], None, number, turned(turn, axis));
-        }
-        if !as_atoms(0) {
-            return;
         }
         let front = ROWS - 1;
         let nearest = axis + Vec3::Z * front as f32 * 0.5 * ROW;
@@ -229,8 +222,13 @@ impl Painter<'_> {
                 if ago < CARRIED { (ago, met - tool) } else { (ago - TIPS as f32, met - tool + TIPS as i64) };
             let tag = number + 97 * count.rem_euclid(TIPS as i64) as u32;
             let pose = leaning(age * STEP, drum.lean());
-            for (row, z) in rows().enumerate().filter(|(row, _)| as_atoms(*row)) {
+            for (row, z) in rows().enumerate() {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
+                self.stem(mill, age * STEP, shift, pose, 40_000 + tag + 11 * row as u32);
+                if !as_atoms(row) {
+                    self.solid(mill, kit.tool, None, tag + 11 * row as u32, shift * pose);
+                    continue;
+                }
                 let has_work = mill.has_work(drum.step, count, row);
                 let is_recorded = recorded > 0.0 && row == front && mill.cut.is_none() && has_work;
                 if !(is_recorded && self.at_work(mill, drum, shift, (age, count), pose, recorded)) {
@@ -241,7 +239,6 @@ impl Painter<'_> {
                     let molecule = drum.handing_over(age, pose, shift);
                     self.group(mill, kit.tools.handed, [(50_000 + tag + 11 * row as u32, molecule)], SOLID);
                 }
-                self.stem(mill, age * STEP, shift, pose, 40_000 + tag + 11 * row as u32);
             }
         }
     }

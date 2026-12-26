@@ -173,8 +173,8 @@ pub struct MillKit {
     pub axle: Part,
     /// Without its tools, except for the rougher solids.
     pub drum: Part,
-    /// One row of its tools, as a solid.
-    pub spikes: MeshId,
+    /// One of its tools, as a solid.
+    pub tool: MeshId,
     pub roller: Part,
     pub tools: Tools,
     pub bulkhead: MeshId,
@@ -217,7 +217,7 @@ impl MillKit {
         // From afar, the sockets are hidden under the tools.
         meshes[DRUM][1] = mesh_of(mill::drum()[..1].to_vec(), levels[1]);
         mill::rows().for_each(|z| meshes[DRUM][1].append(&mill::tools(z, 4)));
-        let spikes = assets.plain(mill::tools(0.0, 7));
+        let tool = assets.plain(mill::tool());
         let meshes = meshes.map(|levels| levels.map(|mesh| assets.plain(mesh)));
         let bulkhead = assets.plain(mesh_of(mill::bulkhead(), Detail { cell: 0.4, tolerance: 0.14 }));
         let half = Vec3::splat(0.5);
@@ -253,7 +253,7 @@ impl MillKit {
             rotor,
             axle,
             drum,
-            spikes,
+            tool,
             roller,
             tools,
             bulkhead,
