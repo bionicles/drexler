@@ -1,6 +1,8 @@
 //! Mills that are too small or too far away for their parts to be told apart: one long shape for each thing that runs
 //! through all of a mill, in its place and its colour.
 
+use apm_geom::machines::WALL;
+
 use super::*;
 
 /// How far things dissolve into haze before these shapes take over from them, and how far the shapes do themselves.
@@ -73,15 +75,20 @@ impl Painter<'_> {
             }
         };
         let all = [BEGINNING, high];
+        // There are no drums where blocks come down to the table.
+        let drums = [BEGINNING, high.min(LAST + 0.5 * GAP)];
         let (tall, deep) = (0.5 * HEIGHT * BAY, 0.5 * DEPTH * BAY);
-        // The wall behind, the floor, the belt's rail, the drums, and the duct above them.
-        long(all, [-tall, tall], [-deep, 0.6 - deep], Paint::Ivory);
+        // The wall behind, the ceiling, the floor, the drums, and the duct above them. They are a hair thicker than those of the
+        // rooms, which would show through.
+        let wall = WALL * BAY + 0.05;
+        long(all, [-tall, tall], [-deep, wall - deep], Paint::Wall);
+        long(all, [tall - wall, tall], [-deep, deep], Paint::Slate);
         long(all, [-tall, FLOOR - 1.4], [-deep, deep], Paint::Ivory);
-        long(all, [DRUMS - 0.6 * DRUM, DRUMS + 0.6 * DRUM], [-6.0, 6.0], Paint::Mustard);
-        long(all, [ROLLERS - 0.6, ROLLERS + 0.2], [-deep, deep - 1.0], Paint::Ivory);
+        long(drums, [DRUMS - 0.6 * DRUM, DRUMS + 0.6 * DRUM], [-6.0, 6.0], Paint::Mustard);
+        long(drums, [ROLLERS - 0.6, ROLLERS + 0.2], [-deep, deep - 1.0], Paint::Ivory);
         // The blocks: a layer thinner in every section. Several share a shape while that is less than a pixel.
         let several = (BAY / (LAYER * size)).ceil() as usize;
-        let end = |section: usize| if section == 0 { ahead } else { LAST - SECTION * section as f32 };
+        let end = |section: usize| LAST - SECTION * section as f32;
         // A hair larger than each of them, so that no two faces are in the same place.
         let across = blocks::HALF.y + 0.05;
         // The same ones share it wherever the picture ends.
@@ -94,5 +101,18 @@ impl Painter<'_> {
             let ends = [LAST - SECTION * next as f32, end(section)];
             long(ends, [WORK - layers as f32 * LAYER, WORK + RIM + 0.05], [-across, across], make.paint);
         }
+        // From the last drum on, they come down, and go on along the table. Rails do not get that far.
+        const PIECES: usize = 6;
+        let [from, to] = blocks::LEVEL;
+        let last = latches::belt_ends(make.cut).map_or(ahead, |end| end.min(ahead));
+        let step = |piece: usize| from + (to - from) * piece as f32 / PIECES as f32;
+        let tall = make.layers as f32 * LAYER + RIM + 0.05;
+        let mut lie = |from: f32, to: f32| {
+            let bottom = blocks::level(make.layers, 0.5 * (from + to)).0;
+            long([from, to.min(last)], [bottom, bottom + tall], [-across, across], make.paint);
+        };
+        lie(LAST, from);
+        (0..PIECES).for_each(|piece| lie(step(piece), step(piece + 1)));
+        lie(to, last.max(to));
     }
 }
