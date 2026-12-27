@@ -1,6 +1,6 @@
 // The simulation, with its JSON answers given types. Everything drawn or calculated happens there.
 
-import init, { App, facts as factsJson, programme as programmeJson } from "../pkg/apm_web.js";
+import init, { App, facts as factsJson, programme as programmeJson, shaken as shakenInEngine } from "../pkg/apm_web.js";
 
 /** Written into the script by build.ts. */
 declare const ASSETS: Record<"wasm" | "library" | "narration" | "joints", { url: string; size: number }>;
@@ -114,6 +114,19 @@ export interface Facts {
   /** How much warmer the cooling water gets at a car a day, K: by the book's estimate, and by ours. */
   warming: [book: number, ours: number];
   samples: Samples;
+  aim: Aim;
+}
+
+/** What it takes to put a tool in the right place. */
+export interface Aim {
+  /** With their stiffness along the softest and the stiffest direction, N/m. */
+  tools: { name: string; basis: string; axes: [soft: number, stiff: number] }[];
+  /** How far a tool may be off as we draw it, m, and how often it may be off by more. */
+  reach: number;
+  allowed: number;
+  /** Pairs of carbon in a block, and reactions for each. */
+  pairs: number;
+  steps: number;
 }
 
 /** Joints to tear (`strategy::latch::Samples`). */
@@ -186,6 +199,13 @@ const SHADOWS = 2048;
 let library = "gpu" in navigator ? fetched(ASSETS.library.url) : undefined;
 // Whoever needs it will hear about a failure; until then it is not an accident.
 library?.catch(() => undefined);
+
+/** How heat shakes a tool: how far along its softest and its stiffest direction (m), the angle from a row of atoms to the
+ *  stiffest one, and the chance that it is off by more than `reach` metres. */
+export function shaken(tool: number, reach: number, kelvin: number): { trembles: [soft: number, stiff: number]; turn: number; miss: number } {
+  const [soft, stiff, turn, miss] = shakenInEngine(tool, reach, kelvin) as unknown as [number, number, number, number];
+  return { trembles: [soft, stiff], turn, miss };
+}
 
 /** Fetches what a test bench shows. */
 export async function load<T>(name: "joints"): Promise<T> {

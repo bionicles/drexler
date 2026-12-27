@@ -8,7 +8,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIALS, programme};
+use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIALS, mill, programme};
 use apm_render::{Quality, Renderer, STYLES, theme, wgpu};
 use apm_scene::{
     Frame, Library,
@@ -281,6 +281,15 @@ pub fn programme(budget: f64, news: &str) -> Result<String, JsError> {
     Ok(serde_json::to_string(&programme.plan(budget))?)
 }
 
+/// How heat at `t` kelvin shakes one of the tools: how far along its softest and its stiffest direction (m), the angle from a
+/// row of atoms to the stiffest one, and the chance that it is off by more than `reach` metres.
+#[wasm_bindgen]
+pub fn shaken(tool: usize, reach: f64, t: f64) -> Vec<f64> {
+    let tool = &mill::TOOLS[tool.min(mill::TOOLS.len() - 1)];
+    let [soft, stiff] = tool.trembles(t);
+    vec![soft, stiff, tool.axes().1, tool.misses(reach, t)]
+}
+
 /// Things the page shows that never change: styles, products, materials, what is open, the timeline.
 #[wasm_bindgen]
 pub fn facts() -> Result<String, JsError> {
@@ -296,6 +305,22 @@ pub fn facts() -> Result<String, JsError> {
         light: String,
         dark: String,
     }
+    /// A tool, and its stiffness along the softest and the stiffest direction, N/m.
+    #[derive(Serialize)]
+    struct Handle {
+        #[serde(flatten)]
+        tool: &'static mill::Tool,
+        axes: [f64; 2],
+    }
+    /// What it takes to put a tool in the right place: how far it may be off (m), and how often it may be off by more.
+    #[derive(Serialize)]
+    struct Aim {
+        tools: Vec<Handle>,
+        reach: f64,
+        allowed: f64,
+        pairs: f64,
+        steps: f64,
+    }
     #[derive(Serialize)]
     struct Facts {
         paints: Vec<Swatch>,
@@ -308,6 +333,7 @@ pub fn facts() -> Result<String, JsError> {
         keys: Vec<Key>,
         warming: [f64; 2],
         samples: apm_core::strategy::latch::Samples,
+        aim: Aim,
     }
     let swatch = |(paint, light, dark)| Swatch {
         name: format!("{paint:?}"),
@@ -325,6 +351,13 @@ pub fn facts() -> Result<String, JsError> {
         keys: key::keys(&timeline.cues()),
         warming: apm_core::heat::warming_a_day(),
         samples: apm_core::strategy::latch::samples(),
+        aim: Aim {
+            tools: mill::TOOLS.iter().map(|tool| Handle { tool, axes: tool.axes().0 }).collect(),
+            reach: mill::HALFWAY,
+            allowed: mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR,
+            pairs: mill::BLOCK_PAIRS,
+            steps: mill::STEPS_PER_PAIR,
+        },
         timeline,
     })?)
 }

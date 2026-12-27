@@ -629,7 +629,7 @@ mod tests {
         energy::published_steps,
         heat::{Slab, load, power_density},
         joint::{DIAMOND_MODULUS, Faces},
-        mill::{BELT, BLOCK_PAIRS, HALFWAY, mistakes_allowed, stiffness_for},
+        mill::{BELT, BLOCK_PAIRS, HALFWAY, STEPS_PER_PAIR, mistakes_allowed, stiffness_for},
         units::{EV, T_ROOM, thermal_energy},
     };
 
@@ -659,7 +659,7 @@ mod tests {
         let agrees = |id: &str, ours: f64| assert!((ours / limit(id) - 1.0).abs() < 0.05, "{id}: {ours}");
         // Half of the blocks from the mill have to be good, whatever goes wrong with the others.
         let per_pair = mistakes_allowed(BLOCK_PAIRS);
-        let per_step = per_pair / 10.0;
+        let per_step = per_pair / STEPS_PER_PAIR;
         agrees("idle-tools", per_step);
         agrees("stray-gas", per_pair);
         agrees("empty-pockets", per_pair.cbrt());

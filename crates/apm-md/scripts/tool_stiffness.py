@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """How stiff a tool is sideways, in quantum chemistry (GFN2-xTB).
 
-    uv run --python 3.11 --with tblite --with "numpy<2.3" tool_stiffness.py ridge_tip.txt
+    uv run --python 3.11 --with tblite --with "numpy<2.3" tool_stiffness.py ridge_tip.txt ["sizes" or names]
 
 Each tool is held where it would go on, and what it carries is pushed aside by up to 0.15 Å while everything else
 settles. The energy grows with the square of the distance; the stiffness is what that says, in N/m, along the softest
 and the stiffest direction. Real tools are longer, and bend a little more.
 
     post    one carbon with two hydrogens on one germanium atom, (CH3)3Ge-CH2
-    ridge   two carbons between two germanium atoms in a ridge of diamond
+    ridge   two carbons between two germanium atoms in a ridge of diamond, cut so many shells of atoms behind them.
+            From four shells on, a larger piece gives the same
 """
 
 import sys
@@ -39,8 +40,8 @@ def post():
     return symbols, np.array(x), np.array(held), [1]
 
 
-def ridge(file):
-    """The tip that lay_pair.py uses, cut two shells behind the germanium atoms."""
+def ridge(file, shells):
+    """The tip that lay_pair.py uses, cut so many shells of atoms behind the germanium atoms."""
     rows = [r.split() for r in open(file).read().split("FRAME")[1].splitlines()[1:]]
     rows = [r for r in rows if r[1] in ("G", "T")]
     tip, kind = np.array([[float(v) for v in r[2:5]] for r in rows]), [r[0] for r in rows]
@@ -48,7 +49,7 @@ def ridge(file):
     reach = lambda i, k: 1.3 if "H" in (kind[i], kind[k]) else 1.85
     bonded = lambda i: [k for k in range(len(rows)) if k != i and np.linalg.norm(tip[k] - tip[i]) < reach(i, k)]
     chosen = set(hold)
-    for _ in range(3):
+    for _ in range(shells):
         chosen |= {k for i in chosen for k in bonded(i) if kind[k] == "C"}
     order = sorted(chosen)
     middle, top = tip[hold].mean(axis=0), max(tip[i][2] for i in chosen)
@@ -110,6 +111,22 @@ def stiffness(symbols, x, held, load):
     return results, worst
 
 
-for name, tool in (("post", post()), ("ridge", ridge(sys.argv[1]))):
-    results, worst = stiffness(*tool)
-    print(f"{name}: {len(tool[0])} atoms, N/m at 0, 45, 90, 135 degrees:", [round(float(r), 1) for r in results], f"(largest force left {worst:.3f} eV/Å)", flush=True)
+def tools(file):
+    yield "post", post()
+    size = 0
+    for shells in range(3, 9):
+        tool = ridge(file, shells)
+        if len(tool[0]) == size:
+            break
+        size = len(tool[0])
+        yield f"ridge {shells}", tool
+
+
+only = sys.argv[2:]
+for name, tool in tools(sys.argv[1]):
+    if only and only != ["sizes"] and name not in only:
+        continue
+    print(f"{name}: {len(tool[0])} atoms, {sum(tool[2])} held", flush=True)
+    if only != ["sizes"]:
+        results, worst = stiffness(*tool)
+        print(f"{name}: N/m at 0, 45, 90, 135 degrees:", [round(float(r), 1) for r in results], f"(largest force left {worst:.3f} eV/Å)", flush=True)

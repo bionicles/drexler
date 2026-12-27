@@ -266,6 +266,20 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(await visit.tab.run<boolean>(drawn), "nothing is drawn");
   });
 
+  await check("a colder tool misses less on its test bench", { screen: SCREENS.phone }, async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.click("#truth [data-roadmap]");
+    const experiment = `document.querySelector('#roadmap [data-experiment="stiffness-computed"]')`;
+    await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
+    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
+    const said = () => visit.tab.run<string>(`${experiment}.querySelectorAll(".trial dd")[1].textContent`);
+    const warm = await said();
+    expect(warm.startsWith("once in"), `at room temperature it misses ${warm}`);
+    await visit.tab.run(`{ const it = ${experiment}.querySelector(".trial .named input"); it.value = 77; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
+    expect((await said()) === "practically never", `at 77 K it misses ${await said()}`);
+  });
+
   await check("the roadmap answers to money and to results", { screen: SCREENS.phone }, async (visit) => {
     await visit.goTo(0);
     await visit.click("#open-truth");

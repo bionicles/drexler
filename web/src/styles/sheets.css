@@ -104,6 +104,9 @@ i.motion { background: var(--teal); }
 .trial { margin: 4px 0 14px; }
 .trial canvas { display: block; width: 100%; margin-top: 10px; }
 .trial fieldset { margin-top: 8px; }
+/* Sliders with their names above them. */
+.named label { margin-top: 6px; }
+.named label > span { grid-column: 1 / -1; margin-bottom: -14px; font-size: 13px; color: var(--quiet); }
 .trial .figures dd { font-size: 17px; }
 
 @media (min-aspect-ratio: 1/1) {

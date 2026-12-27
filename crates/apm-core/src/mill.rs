@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 
 use serde::Serialize;
 
-use crate::units::{T_ROOM, thermal_energy, thermal_rms};
+use crate::units::{DALTON, T_ROOM, rms, thermal_energy, thermal_rms};
 
 /// Molecular encounters per second that one mechanism can guide (C35).
 pub const ENCOUNTERS_PER_SECOND: f64 = 1e7;
@@ -136,6 +136,58 @@ pub const TIP_STIFFNESS: [f64; 2] = [7.3, 5.9];
 /// Halfway from one place for a carbon atom to the next on the face where diamond grows, m.
 pub const HALFWAY: f64 = 1.26e-10;
 
+/// A tool that lays carbon, as heat shakes it sideways.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Tool {
+    /// What it is called.
+    pub name: &'static str,
+    /// Where its stiffness comes from.
+    pub basis: &'static str,
+    /// Stiffness at the tip, N/m: along a row of atoms, across it, and what couples the two.
+    pub stiffness: [f64; 3],
+}
+
+/// Tools whose stiffness we have worked out. For the second, see `tool_stiffness.py` in `apm-md`.
+pub const TOOLS: [Tool; 2] = [
+    Tool {
+        name: "Thin tip",
+        basis: "from how it trembles in our molecular dynamics",
+        stiffness: [TIP_STIFFNESS[1], TIP_STIFFNESS[1], 0.0],
+    },
+    Tool { name: "Ridge", basis: "from bending a piece of 111 atoms in quantum chemistry", stiffness: [20.6, 15.9, 6.45] },
+];
+
+impl Tool {
+    /// Two atoms of germanium and the pair that they hold, kg.
+    pub const MASS: f64 = (2.0 * 72.63 + 2.0 * 12.011) * DALTON;
+
+    /// Stiffness along the softest and the stiffest direction, N/m, and the angle from a row to the stiffest one.
+    pub fn axes(&self) -> ([f64; 2], f64) {
+        let [along, across, both] = self.stiffness;
+        let (middle, half) = (0.5 * (along + across), 0.5 * (along - across));
+        let spread = half.hypot(both);
+        ([middle - spread, middle + spread], 0.5 * both.atan2(half))
+    }
+
+    /// How far it trembles along these directions at `t` kelvin, m.
+    pub fn trembles(&self, t: f64) -> [f64; 2] {
+        self.axes().0.map(|stiffness| rms(stiffness, Self::MASS, t))
+    }
+
+    /// Chance that it is off by more than `reach` metres.
+    pub fn misses(&self, reach: f64, t: f64) -> f64 {
+        const TURNS: u32 = 360;
+        let [x, y] = self.trembles(t);
+        // What lies beyond a circle under a bell that is wider one way than the other, slice by slice.
+        let slice = |turn: u32| {
+            let (sin, cos) = (f64::from(turn) * 2.0 * PI / f64::from(TURNS)).sin_cos();
+            let narrow = (cos / x).powi(2) + (sin / y).powi(2);
+            (-0.5 * reach * reach * narrow).exp() / (narrow * x * y)
+        };
+        (0..TURNS).map(slice).sum::<f64>() / f64::from(TURNS)
+    }
+}
+
 /// Chance that `steps` consecutive steps all succeed (C32).
 pub fn yield_after(steps: f64, error: f64) -> f64 {
     (steps * (-error).ln_1p()).exp()
@@ -155,6 +207,9 @@ pub fn stiffness_for(error: f64, reach: f64) -> f64 {
 /// Kinds of mistakes that have to share what is allowed: unwanted reactions, tools that heat shakes on to the wrong atom,
 /// tools that do not react, empty pockets, and stray molecules.
 pub const KINDS_OF_MISTAKES: f64 = 5.0;
+
+/// Reactions that it takes to lay a pair, with those that get the tool ready again. As many as the design allows for.
+pub const STEPS_PER_PAIR: f64 = 10.0;
 
 /// How often each kind of mistake may happen for every pair of carbon atoms, so that half of the blocks with so many `pairs`
 /// are good.
@@ -266,6 +321,21 @@ mod tests {
         assert!((70e3..100e3).contains(&placing.recip()), "one in {}", placing.recip());
         assert!((50.0..100.0).contains(&(placing / (allowed / 10.0))), "{}", placing / (allowed / 10.0));
         assert!((2.0..10.0).contains(&(abstracting / (allowed / 10.0))), "{}", abstracting / (allowed / 10.0));
+    }
+
+    #[test]
+    fn round_tools_miss_as_the_simple_law_says_and_others_by_their_softest_side() {
+        let round = Tool { stiffness: [9.0, 9.0, 0.0], ..TOOLS[0] };
+        let simple = misplacement_probability(9.0, HALFWAY, T_ROOM);
+        // The simple law knows nothing of quantum mechanics, which makes it tremble a little more.
+        assert!((1.0..1.2).contains(&(round.misses(HALFWAY, T_ROOM) / simple)));
+        for tool in TOOLS {
+            let ([soft, stiff], _) = tool.axes();
+            let miss = tool.misses(HALFWAY, T_ROOM);
+            assert!(miss < 1.2 * misplacement_probability(soft, HALFWAY, T_ROOM), "{}", tool.name);
+            assert!(miss > misplacement_probability(stiff, HALFWAY, T_ROOM), "{}", tool.name);
+            assert!((tool.misses(0.0, T_ROOM) - 1.0).abs() < 1e-9);
+        }
     }
 
     #[test]
