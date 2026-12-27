@@ -50,6 +50,14 @@ pub fn walls_for(seconds: f64) -> f64 {
     DAY / seconds
 }
 
+/// How much warmer the water gets behind the mills that make a car's blocks in a day, K: if bonding gives off as much as the
+/// book reckons, and if it is as much as our sum of published reactions.
+pub fn warming_a_day() -> [f64; 2] {
+    let [_, height, width] = crate::Factory::demo().chamber;
+    let warming = Jacket::behind([height, width], crate::plan::CAR, DAY).warming();
+    [1.0, crate::energy::published_steps(0.0) / BONDING_PER_KG].map(|times| times * warming)
+}
+
 /// How often a car can be built out of used blocks, if this share of them has to be replaced and the mills make a car's worth
 /// of blocks in a day, s.
 pub fn pace_with_used(replaced: f64) -> f64 {
@@ -457,6 +465,12 @@ mod tests {
         // every 140 seconds from each machine, in real time.
         assert!((28.0..30.0).contains(&(pace_with_used(0.02) / 60.0)));
         assert!((137.0..147.0).contains(&pace_with_used(1.0 / 610.0)));
+    }
+
+    /// What the narrator says.
+    #[test]
+    fn the_water_gets_nine_or_twenty_eight_degrees_warmer() {
+        assert_eq!(warming_a_day().map(|kelvin| kelvin.round()), [9.0, 28.0]);
     }
 
     /// The narrator says that the heat could warm more than two hundred homes, or catch the carbon for the next car.

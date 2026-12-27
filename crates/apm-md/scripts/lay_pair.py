@@ -58,7 +58,7 @@ tip_file, out = sys.argv[1:3]
 key = dict(a.split("=") for a in sys.argv[3:])
 num = lambda k, d: float(key.get(k, d))
 # Heavy hydrogens allow a longer step and leave what is favoured unchanged, but they are slower to change places.
-MASS = {"H": 1.008 if "light" in key else 4.0, "C": 12.011, "Ge": 72.63}
+MASS = {"H": 1.008 if num("light", 0) else 4.0, "C": 12.011, "Ge": 72.63}
 
 
 def lattice(reach):
@@ -407,12 +407,20 @@ if "from" in key:
 if "load" in key:
     stages = [("later", num("later", 5.0), [0, 0, 0])]
 _, slope = energy(x)
-near = np.linalg.norm(x[:, None] - x[pair], axis=2).min(axis=1) < num("calm", -1)
-rub = np.where(near, 0.0, num("rub", 2.0))[:, None]
-keep, noise = np.exp(-rub * dt), np.sqrt(1 - np.exp(-2 * rub * dt))
+
+
+def friction():
+    """What each atom keeps of its speed in a step, and how hard it is jostled: not at all while it is close to the pair."""
+    near = np.linalg.norm(x[:, None] - x[pair], axis=2).min(axis=1) < num("calm", -1)
+    rub = np.where(near, 0.0, num("rub", 2.0))[:, None]
+    return np.exp(-rub * dt), np.sqrt(1 - np.exp(-2 * rub * dt))
+
+
 clock = 0
 for tag, length, way in stages:
     for k in range(int(round(length / dt))):
+        if clock % int(num("every", 50)) == 0:
+            keep, noise = friction()
         v += np.where(free, -0.5 * dt * ACCEL * slope / mass, 0.0)
         x = x + 0.5 * dt * v
         v = np.where(free, keep * v + noise * rng.normal(size=x.shape) * np.sqrt(kt * ACCEL / mass), 0.0)

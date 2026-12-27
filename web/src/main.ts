@@ -11,6 +11,7 @@ import { Gestures } from "./gestures";
 import { notify } from "./notice";
 import { Picture } from "./picture";
 import { PriceList } from "./pricelist";
+import { warmingCard } from "./warming";
 import { Readouts } from "./readouts";
 import { Scrubber } from "./scrubber";
 import { RoadmapSheet } from "./sheets/roadmap";
@@ -50,6 +51,7 @@ class Page {
   private readonly scrubber: Scrubber;
   private readonly captions: Captions;
   private readonly prices: PriceList;
+  private readonly warming: (t: number, touring: boolean) => void;
   private readonly readouts: Readouts;
   private readonly stage: Stage;
   private readonly picture: Picture;
@@ -73,6 +75,7 @@ class Page {
       chapters.flatMap((chapter) => chapter.lines),
     );
     this.prices = new PriceList(facts);
+    this.warming = warmingCard(find("#warming"), facts);
     this.readouts = new Readouts(facts.paints);
     this.stage = new Stage(canvas, find("#label"), [...document.querySelectorAll<HTMLElement>(".foot, .sheet")], () => {
       this.scrubber.refresh();
@@ -213,6 +216,7 @@ class Page {
     else this.stage.quality.rest();
     this.captions.update(t);
     this.prices.update(t, this.mode === "tour");
+    this.warming(t, this.mode === "tour");
     if (this.mode === "tour" || this.mode === "ending") this.scrubber.update(t);
     const chapter = this.scrubber.chapterAt(t);
     if (chapter !== this.chapter) this.stage.quality.cut();

@@ -72,13 +72,13 @@ fn page() -> String {
     let placements: String = ranked().into_iter().map(placement).collect();
     format!(
         "\
-# Two inventions that are missing
+# Two of the missing inventions
 
 <!-- Generated from crates/apm-core/src/strategy by `just strategies`. Edit those files, not this one. -->
 
-This factory needs two things that nobody has: a latch that holds blocks together and lets go when it is told to, and a way
-to lay carbon next to carbon that is already there. For each, this page lists rival ideas and puts all of them through the
-same test. In the code, each idea is a few lines behind a trait. If you have a better one, add it, and the test will say how
+This factory needs many things that nobody has. Two of them decide whether it can work at all: a latch that holds blocks
+together and lets go when it is told to, and a way to lay carbon next to carbon that is already there. For each, this page
+lists rival ideas and puts all of them through the same test. In the code, each idea is a few lines behind a trait. If you have a better one, add it, and the test will say how
 it compares.
 
 ## 1. A latch
@@ -93,6 +93,10 @@ block in the factory, from more than a metre down to 30 nanometres.
 The bolts were simulated atom by atom (`cargo run --release -p apm-md --example bolt`), as slices of 12 layers. A whole bolt of
 41 layers would bear {force:.0} nanonewtons before its neck breaks. To slide, it takes {drag:.2} nanonewtons for every metre a
 second, so a slow one meets next to nothing. Each takes up {area:.0} square nanometres of the joint.
+
+**The table is about joints that are full of bolts.** As the factory is drawn, only one mill in 27 makes slots, so bolts hold a
+ninth of a joint at most, and it would bear two fifths of the load. For the strength above, all mills along a face have to
+make them. And one bolt that breaks does not show how a crack runs along a whole row.
 
 **Perhaps the best answer is a mix.** Nobody ever takes the smallest blocks apart: a damaged one goes to the oven as a whole.
 So the pieces inside them could grow together for good, where they are pressed, and only blocks that arms handle would need

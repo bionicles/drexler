@@ -76,6 +76,15 @@
   #label { order: -2; }
 }
 
+/* The two estimates of heat, where the picture has room for them: below the labels. */
+#warming { align-self: flex-end; width: fit-content; margin: 12px var(--right) 0 var(--left); padding: 10px 8px 8px; font-size: 16px; animation: turn 0.4s ease-out; }
+#warming[hidden] { display: none; }
+#warming h2 { padding-inline: 8px; font-size: 17px; margin-bottom: 4px; }
+#warming ul { list-style: none; }
+#warming li { display: flex; justify-content: space-between; align-items: baseline; gap: 28px; padding: 4px 8px; transition: background-color var(--change); }
+#warming b { font: 500 24px/1.2 var(--serif); font-variant-numeric: tabular-nums; }
+#warming .told { background: color-mix(in srgb, var(--mustard) 34%, transparent); }
+
 /* The price list lies over the picture while it is talked about, between the labels and the captions. */
 #prices { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 12px var(--right) var(--veil) var(--left); padding: 12px 14px 10px; font-size: 13px; line-height: 1.35; pointer-events: auto; animation: turn 0.4s ease-out; }
 #prices[hidden] { display: none; }

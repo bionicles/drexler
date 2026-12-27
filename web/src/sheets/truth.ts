@@ -51,7 +51,7 @@ export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
       ...(
         [
           ["/blob/main/docs/ENGINEERING.md", "Can it be made? Margins, parts, the way up, and prices"],
-          ["/blob/main/docs/STRATEGIES.md", "Two inventions that are missing, and rival ideas for them"],
+          ["/blob/main/docs/STRATEGIES.md", "Two of the missing inventions, and rival ideas for them"],
           ["", "Source code and calculations"],
         ] as const
       ).map(([path, title]) => make("p", {}, make("a", { href: REPOSITORY + path }, title))),

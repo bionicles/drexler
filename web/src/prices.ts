@@ -59,8 +59,9 @@ export function mentioned(timeline: Pick<Timeline, "chapters">): [from: number, 
   return [line(timeline, FIRST).start, line(timeline, AFTER).start - 0.3];
 }
 
-function line({ chapters }: Pick<Timeline, "chapters">, wanted: string): Line {
+/** A line of the narration, by its name. */
+export function line({ chapters }: Pick<Timeline, "chapters">, wanted: string): Line {
   const found = chapters.flatMap((chapter) => chapter.lines).find(({ id }) => id === wanted);
-  if (!found) throw new Error(`the narration has no line called "${wanted}", which the price list goes by`);
+  if (!found) throw new Error(`the narration has no line called "${wanted}", which something on the picture goes by`);
   return found;
 }

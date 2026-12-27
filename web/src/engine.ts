@@ -111,6 +111,8 @@ export interface Facts {
   paints: { name: string; light: string; dark: string }[];
   /** Which of them a film explains, and when. */
   keys: { span: [number, number]; meanings: [string, string][] }[];
+  /** How much warmer the cooling water gets at a car a day, K: by the book's estimate, and by ours. */
+  warming: [book: number, ours: number];
 }
 
 export interface Product {

@@ -95,6 +95,11 @@ impl Look {
         self.center.x > STOCK_BAYS as f64 + 0.5
     }
 
+    /// Whether the middle of it is further back than `far`, in lengths of the works' first chamber.
+    pub fn is_behind(&self, far: f32) -> bool {
+        self.center.x < f64::from(far)
+    }
+
     /// The same with `center` in the middle, in lengths of the works' first chamber.
     pub fn centered(self, center: DVec3) -> Self {
         Self { center, ..self }

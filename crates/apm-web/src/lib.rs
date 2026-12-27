@@ -306,6 +306,7 @@ pub fn facts() -> Result<String, JsError> {
         experiments: &'static [programme::Experiment],
         timeline: apm_scene::timeline::Timeline,
         keys: Vec<Key>,
+        warming: [f64; 2],
     }
     let swatch = |(paint, light, dark)| Swatch {
         name: format!("{paint:?}"),
@@ -321,6 +322,7 @@ pub fn facts() -> Result<String, JsError> {
         questions: programme::QUESTIONS,
         experiments: programme::EXPERIMENTS,
         keys: key::keys(&timeline.cues()),
+        warming: apm_core::heat::warming_a_day(),
         timeline,
     })?)
 }

@@ -4,8 +4,8 @@ An interactive, narrated simulation of the factory in chapter 10 of K. Eric Drex
 (2013): a machine the size of a one-car garage that builds a car from blocks, made of blocks, made of blocks,
 all the way down to single atoms. It runs in a browser, on a phone, with WebGPU.
 
-Thirty seconds is how long it takes to put blocks together that were made before. The mills that make them can only
-be cooled at the pace of about a car a day.
+Thirty seconds is how long it takes to put blocks together that were made before. The mills behind them take a day for the
+blocks of a car, and one film of water is enough to cool them.
 
 ![Six moments of the tour: arms putting the car together, smaller chambers feeding larger ones, blocks in stock, a tool pulling a hydrogen atom off diamond, water carrying heat away, and a damaged block turning into gas](docs/images/tour.webp)
 
@@ -13,12 +13,14 @@ Nobody has built this factory. Every part of the simulation says how sure we are
 [What's real?](docs/GAPS.md), which the app shows too. It is a model on paper, not a digital twin: there is no machine
 yet that it could be the twin of. What to measure first, what that costs and when to stop is in
 [What would it take?](docs/ROADMAP.md) How the design has to change to have margins, who could build which part today, and
-what a car would cost is in [Can it be made?](docs/ENGINEERING.md) Two inventions are missing, a latch and a way to lay
-carbon. Rival ideas for both go through the same tests in [Two inventions that are missing](docs/STRATEGIES.md).
+what a car would cost is in [Can it be made?](docs/ENGINEERING.md) Many inventions are still
+missing. For two of them, a latch and a way to lay carbon, rival ideas go through the same tests in
+[Two of the missing inventions](docs/STRATEGIES.md). The largest gaps today: only one in five pairs of carbon lands where it
+should between two others, and nobody has a recipe for anything but solid diamond, such as motors, batteries or tyres.
 
 ## What you can do
 
-- **Take the tour.** Twelve and a half minutes and not a single cut: from the garage along a shelf of blocks down to one acetylene
+- **Take the tour.** Thirteen minutes and not a single cut: from the garage along a shelf of blocks down to one acetylene
   molecule and back, and then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
   word, and a timeline you can drag.
 - **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
@@ -37,15 +39,15 @@ carbon. Rival ideas for both go through the same tests in [Two inventions that a
 | Scale | What happens | Where it comes from |
 |---|---|---|
 | 6 m to 3 µm | 14 nested stages of chambers, each a third the size of the one before | One schedule for 27 parts and four arms, solved once and used at every scale (`apm-core`) |
-| 6 m | In the end, two machines take turns at one dock. Each builds a car, then takes an old one apart, and builds the next from the same shelf. So nobody has to carry blocks back | Our design. Tests check that the two are never in each other's way, and that nothing is under way where a machine turns around. For another product, blocks would have to be sorted first |
+| 6 m | In the end, two machines take turns at one dock. Each builds a car, then takes an old one apart, and builds the next from the same shelf. So nobody has to carry blocks back | Our design. Tests check that the two are never in each other's way, and that even the smallest rooms are at rest when a machine turns around. For another product, blocks would have to be sorted first |
 | 1.3 µm to 150 nm | Three stages without arms make the microblocks: tongues, presses, pushers | Our design. Tests check that nothing collides, and that rods, tongues and walls are stiff enough by calculation |
-| 50 nm | Blocks grow on a belt 0.07 mm long. Every drum of tools does one thing in one place of each tile: it lays two carbons, or closes the finished top with a hydrogen. 36 drums make a layer, 6 more close its sides, and 88 layers make a block. Behind each layer, needles feel for mistakes, and at the end, blocks that have one are taken out; wheels sort the molecules | Drawn to scale, atom by atom, on a real diamond lattice. Every flat surface shows the atoms it would have |
+| 50 nm | Blocks grow on a belt 0.07 mm long. Every drum of tools does one thing in one place of each tile: it lays two carbons, or closes the finished top with a hydrogen. 36 drums make a layer, 6 more close its sides, and 88 layers make a block. Behind each layer, needles feel for mistakes, and at the end, blocks that have one are taken out; wheels sort the molecules | Drawn to scale on the lattice of diamond. Wheels, drums and rollers are cut from one crystal each, and relaxed in the force field of our simulations (`apm-md`), so that every atom has its bonds and its room. Flat walls show the pattern of an ideal crystal |
 | 2 nm | A tool with two germanium atoms lays a pair of carbon atoms into the gap between two others | Fast, approximate quantum mechanics (GFN2-xTB) at 300 K, `crates/apm-md/scripts/lay_pair.py`. Beside a finished row, 5 of 5 pairs that are laid first end in their places, but only 1 of 5 in the gaps between them. That is the next problem to solve. Other places have only been tried with shortcuts, such as heavy hydrogen and fast tools. With these, the gaps work, and so do most places at the ends of rows and at the sides, but one place right beside a side fails in 3 of 3: see [What's real?](docs/GAPS.md) The film shows one that went well, on a drum that does this job. The last frame stays for a moment, until the pair counts as part of the block |
-| 2 nm | A whole layer of diamond on one tile: 36 pairs of carbon atoms on bare ridges | Reactive molecular dynamics in this repository (`apm-md`), checked against LAMMPS and published tables. Each pair is put in its place and left to settle at 300 K. No bond is ever missing, and it ends in diamond. It does not show that tools can do it |
+| 2 nm | A whole layer of diamond on one tile: 36 pairs of carbon atoms on bare ridges | Reactive molecular dynamics in this repository (`apm-md`), checked against LAMMPS and published tables. Each pair is put in its place and left to settle at 300 K. In 13 of the 36 states in between, some atoms at the open end of a row have a wrong bond, and it ends in diamond. It does not show that tools can do it |
 | 20 µm to 20 m | Heat leaves with a film of water behind the mills. Outside, it helps filters to give up the carbon dioxide that they have caught from the air, and two fans blow the rest away | Conduction and flow, in closed form and simulated, and sums for the fans, the filters and the electricity (`apm-core`). What turns the carbon dioxide into acetylene is not designed |
 | 10 nm | Bolts on rails latch blocks of 0.3 µm or more together, in the factory. Mills make them: slots where tools come empty, and rails that a chain slides into the blocks. In the recycler, a key pushes the rails aside, and the block comes off | Our design. One bolt was pulled until it broke, and slid out of its slot, in molecular dynamics (`cargo run --release -p apm-md --example bolt`) |
 | 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. Larger joints open as cracks (`apm-core`): most arms are strong enough for that, but without latches such joints are too weak for a car |
-| 800 nm to 1 nm | Damaged blocks wear away in glowing hydrogen, from their corners and edges, atom by atom | Kinetic Monte Carlo on the lattice for one corner: the fewer neighbours hold an atom, the sooner it leaves. The pace is that of experiments, 3 to 100 nm an hour |
+| 800 nm to 1 nm | Damaged blocks wear away in glowing hydrogen, from their corners and edges, atom by atom | Kinetic Monte Carlo on the lattice for one corner: the fewer neighbours hold an atom, the sooner it leaves. The order in which atoms leave comes from that rule. The pace is a choice within what experiments show, 3 to 100 nm an hour |
 
 The numbers in the app (times, rates, energy, atoms, error limits) come from `apm-core`, whose tests refer to the
 book's claims by number: C1 to C46 in [our paraphrase of the chapter](docs/source/radical-abundance-ch10-paraphrase.md).

@@ -231,8 +231,8 @@ impl FactoryTour {
         // Tools meet the block when the narrator says so.
         let table = self.clock.clone();
         for (chase, (line, start, down)) in [
-            ("place", self.chases[0].0[0] - 1.0, [0.45, 0.60]),
-            ("sides", cues.start("sides") + 1.0, [0.34, 0.41]),
+            ("place", self.chases[0].0[0] - 1.0, [0.36, 0.52]),
+            ("sides", cues.start("sides") + 1.0, [0.46, 0.55]),
         ]
         .into_iter()
         .enumerate()
@@ -247,7 +247,7 @@ impl FactoryTour {
                 // The tool rests on the block while the pair lies down, and then goes up.
                 (within(line, down[0]), meet - 0.05),
                 (within(line, down[1]), meet + 0.05),
-                (within(line, 0.97), meet + 0.70),
+                (within(line, 0.85), meet + 0.70),
                 (cues.end(line) + 2.0, meet + 1.8),
             ];
             keyed.push(Beats { keys });
@@ -661,9 +661,11 @@ impl FactoryTour {
         let stage = self.model.stage(depth.min(DEEPEST));
         let bays = is_deep.then(|| self.look(t).bays_deep()).flatten();
         let stock = bays.map(|bays| store::whereabouts(bays, self.model.stage(arms).chamber[0]));
-        let in_mill = !recycling && !among_arms && zoom > f64::from(DEEPEST) + 0.6;
+        let at_water = !recycling && is_deep && self.look(t).is_behind(jacket::WALL[0] + 1.5);
+        let in_mill = !recycling && !among_arms && !at_water && zoom > f64::from(DEEPEST) + 0.6;
         let (place, clock) = match depth {
             _ if recycling => self.recycler.whereabouts(t, arms),
+            _ if at_water => ("Cooling water".into(), self.clock.rate(t) * self.model.stage(0).period),
             _ if in_mill => ("Molecular mill".into(), self.slowdown_of_mills(t)),
             _ if stock.is_some() => (stock.unwrap_or_default(), self.slowdown(t)),
             depth if depth < arms => (format!("Stage {} of {arms}", depth + 1), self.slowdown(t)),
@@ -680,7 +682,7 @@ impl FactoryTour {
             None if self.recycler.shows_atoms(t) => key::ATOMS,
             None => &[],
         };
-        let has_arms = !in_mill && depth < arms && bays.is_none();
+        let has_arms = !in_mill && !at_water && depth < arms && bays.is_none();
         Status {
             view_width: width,
             place,

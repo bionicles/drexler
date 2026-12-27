@@ -1,6 +1,7 @@
 """Structures in fast quantum mechanics (GFN2-xTB with tblite): energies, and relaxing them. For the other scripts."""
 
 import json
+import sys
 
 import numpy as np
 from tblite.interface import Calculator
@@ -53,6 +54,10 @@ class Atoms:
             v = v + dt * f
             move = dt * v
             self.x = self.x + move * min(1.0, 0.12 / max(np.linalg.norm(move, axis=1).max(), 1e-9))
+        else:
+            # Atoms have moved since the last look.
+            e, _ = self.energy()
+            print(f"not at rest after {steps} steps: up to {worst:.2f} eV/\u00c5", file=sys.stderr)
         return e
 
     def write(self, path, tag):

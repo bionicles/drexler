@@ -12,6 +12,7 @@ import init, { facts, programme } from "./pkg/apm_web.js";
 import { type Page, pages } from "./src/captions";
 import type { Facts, Line } from "./src/engine";
 import { EVERYTHING, mentioned, parts, prices } from "./src/prices";
+import { warming } from "./src/warming";
 
 const root = `${import.meta.dir}/..`;
 const args = new Map(process.argv.slice(2).map((arg) => arg.split("=", 2) as [string, string]));
@@ -60,6 +61,36 @@ async function priceList(time: (t: number) => string): Promise<string[]> {
   const heading = say("Head", 2, at(left + step * 0.6, top + step, 4) + title);
   const sum = say("Head", 2, at(right - step * 0.6, bottom - step * 0.8, 6) + total);
   return [say("Sheet", 0, sheet), ...marks, heading, ...lines, sum];
+}
+
+/** The two estimates of heat, while they are compared: a small card at the right. */
+async function warmingCard(time: (t: number) => string): Promise<string[]> {
+  await init({ module_or_path: Bun.file(`${import.meta.dir}/pkg/apm_web_bg.wasm`).arrayBuffer() });
+  const { title, estimates, shown } = warming(JSON.parse(facts()) as Facts);
+  const step = tall ? width * 0.07 : height * 0.075;
+  const wide = step * 7.2;
+  const [left, top] = [width * 0.97 - wide, height * 0.12];
+  const say = (style: string, layer: number, text: string, [from, to] = shown) =>
+    `Dialogue: ${layer},${time(from)},${time(to)},${style},,0,0,0,,{\\fad(300,300)}${text}`;
+  const box = (y: number, rows: number, inset = 0) => {
+    const [x0, y0, x1, y1] = [left + inset, y, left + wide - inset, y + rows * step].map(Math.round);
+    return `{\\pos(0,0)\\p1}m ${x0} ${y0} l ${x1} ${y0} ${x1} ${y1} ${x0} ${y1}`;
+  };
+  const at = (x: number, y: number, side: 4 | 6) => `{\\an${side}\\pos(${Math.round(x)},${Math.round(y)})}`;
+  const large = `{\\fs${Math.round(step * 0.62)}}`;
+  const rows = estimates.flatMap(({ name, warmer, told }, index) => {
+    const y = top + step * (index + 1);
+    return [
+      say("Mark", 1, box(y, 0.9, step * 0.15), told),
+      say("Item", 2, `${at(left + step * 0.4, y + step * 0.45, 4)}{\\fs${Math.round(step * 0.42)}}${name}`),
+      say("Head", 2, at(left + wide - step * 0.4, y + step * 0.45, 6) + large + warmer),
+    ];
+  });
+  return [
+    say("Sheet", 0, box(top, estimates.length + 1.1)),
+    say("Head", 2, `${at(left + step * 0.4, top + step * 0.52, 4)}{\\fs${Math.round(step * 0.42)}}${title}`),
+    ...rows,
+  ];
 }
 
 /** What the colours mean, in the corner below the clock, while there is something to explain. */
@@ -127,7 +158,7 @@ Style: Quiet,DejaVu Sans,${small},${colour(pale)},${colour(pale)},${colour(paper
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-${[...(await priceList(time)), ...(await colourKeys(time)), ...visible.map((page) => event(page, shown.indexOf(page)))].join("\n")}
+${[...(await priceList(time)), ...(await warmingCard(time)), ...(await colourKeys(time)), ...visible.map((page) => event(page, shown.indexOf(page)))].join("\n")}
 `;
 }
 
