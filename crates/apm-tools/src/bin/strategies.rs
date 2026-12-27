@@ -110,21 +110,22 @@ simulated it.
 ## 2. A way to lay carbon
 
 **The test.** Two carbon atoms have to end up next to two others that a tool has laid before, each bonded to its own place
-on the diamond, and the tool has to let go. First on open ground, and then beside a finished row, for most of a layer is
+on the diamond, and the tool has to let go. No bond of the diamond below may be lost. First on open ground, and then beside a finished row, for most of a layer is
 like that. The first pair of a row is easier or harder, so it is listed as well.
 
 | Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well, in the hardest of these places | The same without shortcuts | Doubt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 {placements}
-The chance is Laplace's rule: one more success than we saw, out of two more tries. So eight of eight count for 90 %, and not
-for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
+The chance is Laplace's rule: one more success than we saw, out of two more tries. So eight of eight would count for 90 %, and
+not for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
 month of work, and nothing more.
 
 **The table compares ideas, and flatters them all.** These trials take shortcuts: in the quantum ones, hydrogen is four times
 as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The leading idea has also been
-tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first end
-in their places, but only 1 of 5 in the gaps. Neither more time nor more pressure solves that, nor does a pull to the side.
-Aimed 0.03 nanometres to one side and turned by 10 degrees, the first trial in a gap has worked. That has to be repeated.
+tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first are
+right, but none of 5 in the gaps: they stand up, or bonds tear below them. Neither more time nor more pressure solves that, nor
+does a pull to the side. The tool holds the pair turned by some 30 degrees against its place in the crystal. Trials without that
+are running.
 
 **What is hard about it.** On bare ridges, the tool lets go whenever it goes straight up. But on its way, the pair stands up:
 its lower atom holds on to both places at once, and mostly it still does so when the tool is gone. Then nothing keeps it from

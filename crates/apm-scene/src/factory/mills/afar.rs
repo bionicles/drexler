@@ -7,8 +7,12 @@ use super::*;
 
 /// How far things dissolve into haze before these shapes take over from them, and how far the shapes do themselves.
 pub(super) const MIST: f32 = 0.4;
-/// How many pixels long a bay is where even these shapes begin to dissolve, and where nothing is left of them.
-const DISSOLVED: [f32; 2] = [18.0, 9.0];
+/// How many pixels long a bay is where even these shapes begin to dissolve, and where nothing is left of them. Closer lines
+/// would make patterns that are not there.
+const DISSOLVED: [f32; 2] = [20.0, 12.0];
+/// From there on, the colour of the blocks is left, so clearly at first, and nothing where a bay is so many pixels long.
+const TINT: f32 = 0.45;
+const COLOURLESS: f32 = 2.0;
 
 /// Whether these shapes stand for mills whose bays are so many pixels long: from where they begin to dissolve.
 pub(crate) fn takes_over(bays: f32) -> bool {
@@ -18,6 +22,11 @@ pub(crate) fn takes_over(bays: f32) -> bool {
 /// Whether nothing is left of mills whose bays are so many pixels long.
 pub(super) fn is_gone(bays: f32) -> bool {
     bays <= DISSOLVED[1]
+}
+
+/// How clearly the colour of the blocks shows in mills whose bays are so many pixels long.
+pub(super) fn tint(bays: f32) -> f32 {
+    TINT * ramp(COLOURLESS, DISSOLVED[1], bays)
 }
 
 /// What the blocks of a mill look like: their colour, and how many layers they get.
@@ -47,11 +56,17 @@ impl Make {
 }
 
 impl Painter<'_> {
+    /// How deep in haze, and how red, what is left of mills is whose bays are so many pixels long.
+    fn left_of(&self, bays: f32) -> [f32; 2] {
+        let [haze, warmth] = super::super::warm_haze(self.heat);
+        [haze.min(1.0 - tint(bays)), warmth]
+    }
+
     /// The mill in `row` from `depth` bays on, back to where it begins, and what is behind that.
     pub(super) fn afar(&mut self, row: &Row, depth: f32, make: Make) {
         let size = row.feeders;
         if is_gone(size) {
-            return self.rest(&row.bay, depth);
+            return self.rest_of(&row.bay, depth, Some((make.paint, tint(size))));
         }
         let gone = ramp(DISSOLVED[0], DISSOLVED[1], size);
         self.rest(&row.bay, 0.5 - BEGINNING / BAY);
@@ -64,7 +79,7 @@ impl Painter<'_> {
         // They turn into what is left of them, and the bars in front of that come out at the same pace.
         self.bars(&row.bay, depth, gone);
         let [haze, warmth] = {
-            let (now, then) = ([MIST, self.warmth()], super::super::warm_haze(self.heat));
+            let (now, then) = ([MIST, self.warmth()], self.left_of(size));
             [0, 1].map(|n| now[n] + (then[n] - now[n]) * gone)
         };
         let mesh = self.kits.mill.slab;
@@ -74,11 +89,12 @@ impl Painter<'_> {
         // At this size, outlines are all that is left to see, and haze alone does not hide them. So a cover that looks like what
         // takes their place comes down in front of them.
         if gone > 0.0 {
-            let [haze, warmth] = super::super::warm_haze(self.heat);
+            let [haze, warmth] = self.left_of(size);
             let front = deep + 0.25 * super::super::STANDS_OUT * BAY;
             let corners = [Vec3::new(low, tall - 2.0 * tall * gone, -deep), Vec3::new(ahead, tall, front)];
             let [from, to] = corners.map(|corner| corner / BAY);
-            self.out.draw(mesh, row.bay.instance(slot::AFAR, span(from, to)).haze(haze).heat(warmth));
+            let cover = row.bay.instance(slot::AFAR, span(from, to)).paint(make.paint);
+            self.out.draw(mesh, cover.haze(haze).heat(warmth));
         }
         let mut long = |[from, to]: [f32; 2], [bottom, top]: [f32; 2], [back, front]: [f32; 2], paint| {
             let (from, to) = (from.max(low), to.min(ahead));

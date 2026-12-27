@@ -23,6 +23,8 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     rim=1, rim=2        an ordinary pair near such a side: on top of its outermost atoms, or next to them in the same layer
     tilt                how far the tool leans over the block, degrees
     md=1                run it: down, rest, up. Without it, only relax the start
+    sink=step           instead: lower the tool by so many Å at a time without heat, and lift it again. Everything gives way
+                        but the tool. Much quicker, and shows where a pair would slide to by itself
     lowest, clear, up   heights, Å: of the pair above its place at the lowest, and the way down and up
     speed, dwell        of the tool, Å/ps and ps
     press               how much further the tool goes down after it has rested, Å
@@ -336,7 +338,7 @@ places = [int(b[0]) if len(b) else None for b in below]
 print("the pair belongs on", places, flush=True)
 begin = time.time()
 if "from" not in key:
-    x, e, worst, n = relax(x, role != "held", 250)
+    x, e, worst, n = relax(x, role == "free" if "sink" in key else role != "held", 250)
     note("relaxed", x, energy_ev=round(e, 3), worst=round(worst, 3), steps=n, seconds_per_step=round((time.time() - begin) / (n + 1), 3))
 if "time" in key:
     rng = np.random.default_rng(1)
@@ -386,6 +388,13 @@ if "scan" in key:  # the ways open to the loose end, and what each costs
             way.append((round(d, 2), round(e - zero, 2)))
         print(json.dumps({"way": name, "from": round(begin_at, 2), "steps": way, "barrier_ev": max(e for _, e in way), "gain_ev": way[-1][1]}), flush=True)
     sys.exit()
+if "sink" in key:
+    step = num("sink", 0.15)
+    for tag, way, length in (("down", -1, clear + num("press", 0.0)), ("up", 1, num("up", 3.5))):
+        for n in range(1, round(length / step) + 1):
+            x[role == "tool"] += [0, 0, way * step]
+            x, e, worst, _ = relax(x, role == "free", 60, small=0.12)
+            note(f"{tag} {n * step:.2f}", x, energy_ev=round(e, 2), worst=round(worst, 2))
 if "md" not in key:
     sys.exit()
 

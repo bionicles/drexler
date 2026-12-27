@@ -4,15 +4,15 @@
   "events": [
     {
       "name": "landed",
-      "frame": 74
+      "frame": 69
     },
     {
       "name": "released",
-      "frame": 153
+      "frame": 149
     },
     {
       "name": "bonded",
-      "frame": 102
+      "frame": 101
     }
   ]
 }

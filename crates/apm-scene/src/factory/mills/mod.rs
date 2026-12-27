@@ -380,7 +380,9 @@ impl<'w> Painter<'w> {
         // Mills are long. What counts is where they come nearest to the eye, as in [`Self::mills`].
         let bays = self.width(stage, &place) / (super::RATIO as f32).powi(self.stages - stage);
         if afar::is_gone(bays) {
-            return self.rest(&place, 1.0);
+            // All of them make blocks for the same chamber, and most of those are of one kind.
+            let make = Make::of(&work(cycles.floor() as i64));
+            return self.rest_of(&place, 1.0, Some((make.paint, afar::tint(bays))));
         }
         for hatch in (0..super::RATIO).map(|row| row * super::RATIO + super::RATIO - 1) {
             let feeder = place.feeder(hatch);

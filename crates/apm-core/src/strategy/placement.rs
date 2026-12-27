@@ -182,17 +182,17 @@ impl Placement for InTwoRounds {
         None
     }
     fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
-        // Two more went well between two finished rows, and two at the end of a row.
-        Some((tries(8, 8), Evidence::FastQuantum))
+        // Four laid first, and one of four in the gaps: below the others, bonds tear. Two more went well between two finished rows.
+        Some((tries(5, 8), Evidence::FastQuantum))
     }
     fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
         OnBareRidges.first_of_a_row()
     }
     fn without_shortcuts(&self) -> Option<[Tries; 2]> {
-        Some([tries(5, 5), tries(1, 5)])
+        Some([tries(5, 5), tries(0, 5)])
     }
     fn doubt(&self) -> &'static str {
-        "Without shortcuts, only 1 of 5 pairs in the gaps ends in its place if the tool aims straight. It needs the same good vacuum."
+        "In the gaps, pairs stand up, or bonds tear below them: none of 5 is right without shortcuts. The tool holds the pair at the wrong angle, and that can be changed. It needs the same good vacuum."
     }
 }
 

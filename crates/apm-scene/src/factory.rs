@@ -138,8 +138,9 @@ const QUEUED: f64 = 49.69;
 const MOVES_UP: [f32; 2] = [0.75, 1.0];
 /// Blocks in reserve next to a row. They leave room at the end where the works put new blocks down.
 const RESERVES: usize = 6;
-/// How many bays to the left of the eye the stockroom begins to fade into haze, and how many away it is lost.
-const STOCK_FADE: [f32; 2] = [6.0, 8.0];
+/// How many bays to the left of the eye the stockroom begins to fade into haze, and how many away it is lost, for its end is not
+/// where the picture shows it.
+const STOCK_FADE: [f32; 2] = [15.0, 21.0];
 /// Keeps the numbers of the works' chambers apart from those of the bays.
 const WORKS_NUMBER: u32 = 1 << 20;
 /// Keeps the numbers of what is at the exit apart from those of the chamber.
@@ -1475,6 +1476,11 @@ impl<'w> Painter<'w> {
     /// What is behind a chamber, from `depth` of its lengths onwards, but too small or too far away to be told apart:
     /// shade behind bars that go on to the wall that everything ends at. The mills there are warm.
     fn rest(&mut self, chamber: &Place, depth: f32) {
+        self.rest_of(chamber, depth, None);
+    }
+
+    /// The same where the mills still show in one colour, and how clearly, 0–1.
+    fn rest_of(&mut self, chamber: &Place, depth: f32, tint: Option<(Paint, f32)>) {
         let Some((size, center)) = self.behind(chamber, depth) else { return };
         let Some([_, mills]) = self.wall else { return };
         let slab = self.kits.mill.slab;
@@ -1485,10 +1491,18 @@ impl<'w> Painter<'w> {
         fill(slot::REST, size, center, [1.0, 0.0]);
         let [left, right] = [-0.5, 0.5].map(|side| center.x + side * size.x);
         let warm = if chamber.mirrored { 0.0 } else { mills.min(right) - left };
-        if self.heat > 0.0 && warm > 0.0 {
+        if (self.heat > 0.0 || tint.is_some()) && warm > 0.0 {
             // A little larger, so that no two faces are in the same place.
             let size = size.with_x(warm) + Vec3::new(0.5, 0.0, 1.0) * 0.5 * STANDS_OUT * chamber.scale;
-            fill(slot::WARM, size, center.with_x(left + 0.5 * size.x), warm_haze(self.heat));
+            let pose = Affine3A::from_scale_rotation_translation(
+                size,
+                glam::Quat::IDENTITY,
+                center.with_x(left + 0.5 * size.x),
+            );
+            let [haze, heat] = warm_haze(self.heat);
+            let look = Instance::new(pose).tag(chamber.tag(slot::WARM)).heat(heat);
+            let (paint, clear) = tint.unwrap_or((Paint::Slate, 0.0));
+            self.out.draw(slab, look.paint(paint).haze(haze.min(1.0 - clear)));
         }
         self.bars(chamber, depth, 1.0);
     }

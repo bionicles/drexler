@@ -43,27 +43,28 @@ simulated it.
 ## 2. A way to lay carbon
 
 **The test.** Two carbon atoms have to end up next to two others that a tool has laid before, each bonded to its own place
-on the diamond, and the tool has to let go. First on open ground, and then beside a finished row, for most of a layer is
+on the diamond, and the tool has to let go. No bond of the diamond below may be lost. First on open ground, and then beside a finished row, for most of a layer is
 like that. The first pair of a row is easier or harder, so it is listed as well.
 
 | Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well, in the hardest of these places | The same without shortcuts | Doubt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **The same, but every second pair first**. The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | not tried | 8 of 8, simulated, with fast, approximate quantum mechanics | 90 % | 5 of 5 laid first, 1 of 5 in the gaps | Without shortcuts, only 1 of 5 pairs in the gaps ends in its place if the tool aims straight. It needs the same good vacuum. |
+| **The same, but every second pair first**. The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | not tried | 5 of 8, simulated, with fast, approximate quantum mechanics | 60 % | 5 of 5 laid first, 0 of 5 in the gaps | In the gaps, pairs stand up, or bonds tear below them: none of 5 is right without shortcuts. The tool holds the pair at the wrong angle, and that can be changed. It needs the same good vacuum. |
 | **A tool that holds the pair flat**. Two bridges of carbon tie the two germanium atoms of the tool together, so that the pair is the third bridge, and lies in a cage. Pair after pair, on the same bare face. | 1 | not tried | not tried | 2 of 3, simulated, with fast, approximate quantum mechanics | 60 % | not tried | One pair stood up after all, and stayed on the tool. How to make such a tool, and how to load it again, is open. |
 | **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | 2 of 3, simulated, with fast, approximate quantum mechanics | 1 of 4, simulated, with fast, approximate quantum mechanics | 33 % | not tried | Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be five times better. |
 | **Pairs on the ridged face, covered**. The same face and the same tool, but hydrogen stays on the face, except in the two places where the pair goes. | 3 | 2 of 2, simulated, with fast, approximate quantum mechanics | 0 of 2, simulated, with fast, approximate quantum mechanics | not tried | 25 % | not tried | The second pair of a row bonded to the first one instead of the diamond. |
 | **One carbon at a time**. A tool sets down one carbon with two hydrogens. Another takes one of these off, and the next carbon goes there. | 6 | 5 of 5, simulated, with fast, approximate quantum mechanics | 0 of 5, simulated, with fast, approximate quantum mechanics | not tried | 14 % | not tried | The second carbon went to the wrong place every time. |
 | **Pairs on the flat face, covered**. Diamond's flat face (111) stays covered with hydrogen. One tool takes hydrogens off where they are in the way, the next lays a pair, and others put hydrogen back. | 5 | 24 of 24, simulated, with a force field | 0 of 41, simulated, with a force field | not tried | 2 % | not tried | Beside a finished row, there is no room for the tool. |
 
-The chance is Laplace's rule: one more success than we saw, out of two more tries. So eight of eight count for 90 %, and not
-for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
+The chance is Laplace's rule: one more success than we saw, out of two more tries. So eight of eight would count for 90 %, and
+not for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
 month of work, and nothing more.
 
 **The table compares ideas, and flatters them all.** These trials take shortcuts: in the quantum ones, hydrogen is four times
 as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The leading idea has also been
-tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first end
-in their places, but only 1 of 5 in the gaps. Neither more time nor more pressure solves that, nor does a pull to the side.
-Aimed 0.03 nanometres to one side and turned by 10 degrees, the first trial in a gap has worked. That has to be repeated.
+tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first are
+right, but none of 5 in the gaps: they stand up, or bonds tear below them. Neither more time nor more pressure solves that, nor
+does a pull to the side. The tool holds the pair turned by some 30 degrees against its place in the crystal. Trials without that
+are running.
 
 **What is hard about it.** On bare ridges, the tool lets go whenever it goes straight up. But on its way, the pair stands up:
 its lower atom holds on to both places at once, and mostly it still does so when the tool is gone. Then nothing keeps it from
