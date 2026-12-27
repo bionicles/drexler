@@ -61,7 +61,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: AtLeast(9.0),
         stake: Redesign,
         otherwise: "Heat shakes the tool on to the wrong atom too often, unless a step still goes well when it is off by more. Tools held by two bonds would be stiffer.",
-        basis: "7.3 and 5.9 in our own simulation, for the two tools. Quantum chemistry on a small piece of one gives 9.9 where our force field gives 11.3, so they really are that soft.",
+        basis: "The ridge that lays pairs in the film is stiff enough: 11 in its softest direction, in fast quantum chemistry, and a larger piece of it gives the same. The thin tools that take or give hydrogen are not: 7.3 in our molecular dynamics. The softest one counts.",
     },
     Question {
         id: "tolerance",
@@ -266,7 +266,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "stiffness-computed",
         name: "Compute how stiff the tool is",
-        how: "Bend the whole tool sideways with quantum chemistry, and then stiffer ones, held by two bonds or three. So far we have done it for a small piece of one.",
+        how: "Bend every tool sideways with quantum chemistry, with the drum that it hangs on, and then stiffer ones for hydrogen, held by two bonds or three. So far we have done it for the ridge that lays pairs, and that one is stiff enough.",
         kind: Computed,
         readings: &[reading("tool-stiffness", 0.10)],
         chance: 0.95,

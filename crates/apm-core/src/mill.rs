@@ -154,7 +154,11 @@ pub const TOOLS: [Tool; 2] = [
         basis: "from how it trembles in our molecular dynamics",
         stiffness: [TIP_STIFFNESS[1], TIP_STIFFNESS[1], 0.0],
     },
-    Tool { name: "Ridge", basis: "from bending a piece of 111 atoms in quantum chemistry", stiffness: [20.6, 15.9, 6.45] },
+    Tool {
+        name: "Ridge",
+        basis: "from bending a piece of 111 atoms in quantum chemistry",
+        stiffness: [20.6, 15.9, 6.45],
+    },
 ];
 
 impl Tool {
