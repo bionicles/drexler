@@ -18,7 +18,7 @@ carbon. Rival ideas for both go through the same tests in [Two inventions that a
 
 ## What you can do
 
-- **Take the tour.** Twelve and a half minutes and not a single cut: from the garage along a shelf of blocks down to one acetylene
+- **Take the tour.** Almost thirteen minutes and not a single cut: from the garage along a shelf of blocks down to one acetylene
   molecule and back, and then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
   word, and a timeline you can drag.
 - **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
