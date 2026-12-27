@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """How the tool that lays pairs gets its next one, in fast quantum mechanics (GFN2-xTB).
 
-    uv run --python 3.11 --with tblite --with "numpy<2.3" recharge.py ../data/ridge_tool.txt OUT.xyz
+    uv run --python 3.11 --with tblite --with "numpy<2.3" recharge.py ../data/ridge_tool.txt OUT.xyz [OUT.json]
 
 1. Acetylene comes down on the two germanium atoms of the empty tool, and bonds to both.
 2. Something that takes hydrogen, here an ethynyl radical HCC, takes one of its hydrogens, and then the other.
-What is left is the loaded tool. Prints the energy along each way, eV, and writes the relaxed structures.
+What is left is the loaded tool. Prints the energy along each way, eV, and writes the relaxed structures. The second file is
+for the page's test bench: all atoms along these ways, and the energy from where the empty tool and the molecules are apart.
 """
 
+import json
 import sys
 
 import numpy as np
@@ -68,6 +70,17 @@ say(
     second_hydrogen=round(loaded[0][0] + gas["HCCH"] - loaded[1][0] - gas["HCC"], 2),
 )
 
+film = []
+
+
+def record(name, way, steps, before):
+    """Keeps a way for the page: how far apart, how much energy, and where all atoms are, seen from the germanium."""
+    distances, energies = zip(*steps)
+    middle = [x[[0, 1]].mean(axis=0) for x in way.seen]
+    places = [np.round(x - m, 2).ravel().tolist() for x, m in zip(way.seen, middle)]
+    film.append({"name": name, "atoms": way.names, "apart": distances, "energy": [round(e + before, 2) for e in energies], "places": places})
+
+
 # How acetylene gets there: from far away to its place, with everything else free to give way.
 n = len(names) - 2
 centre = best.x[[0, 1]].mean(axis=0)
@@ -75,11 +88,14 @@ side = (best.x[1] - best.x[0]) / np.linalg.norm(best.x[1] - best.x[0])
 for unpaired in (0, 2):
     molecule = [centre + 4.2 * out - 0.6 * side, centre + 4.2 * out + 0.6 * side, centre + 4.2 * out - 1.67 * side, centre + 4.2 * out + 1.67 * side]
     way = start(names[2:] + ["C", "C", "H", "H"], np.concatenate([best.x, molecule]), unpaired)
-    profile = []
+    profile, way.seen = [], []
     for goal in np.arange(4.2, 1.55, -0.15):
         e = way.relax(spring=([n, n + 1], [0, 1], goal), steps=250, small=0.06)
         profile.append((round(float(np.linalg.norm(way.x[[n, n + 1]].mean(axis=0) - way.x[[0, 1]].mean(axis=0))), 2), round(e - nothing - gas["HCCH"], 2)))
+        way.seen.append(way.x.copy())
         way.write(OUT, f"acetylene at {goal:.2f}, {unpaired} unpaired")
+    if not unpaired:
+        record("Acetylene comes", way, profile, 0.0)
     say(way="acetylene comes", unpaired=unpaired, steps=profile, barrier=max(e for _, e in profile))
 
 # How a radical takes the first hydrogen: HCC comes straight on to it.
@@ -91,9 +107,14 @@ for hydrogens in (2, 1):
     radical = [tool.x[cap] + d * away for d in (2.6, 3.8, 4.87)]
     first = len(tool.names)
     way = start(tool.names + ["C", "C", "H"], np.concatenate([tool.x, radical]), 1 if hydrogens == 2 else 0)
-    profile = []
+    profile, way.seen = [], []
     for goal in np.arange(2.6, 1.0, -0.15):
         e = way.relax(spring=([first], [cap], goal), steps=200, small=0.06)
         profile.append((way.distance(first, cap), round(e - e0 - gas["HCC"], 2)))
+        way.seen.append(way.x.copy())
         way.write(OUT, f"hydrogen {3 - hydrogens} at {goal:.2f}")
+    # From the empty tool and all molecules apart.
+    record(f"Hydrogen {3 - hydrogens} goes", way, profile, e0 - nothing - gas["HCCH"] + (gas["HCCH"] - gas["HCC"]) * (2 - hydrogens))
     say(way=f"hydrogen {3 - hydrogens} goes", steps=profile, barrier=max(e for _, e in profile))
+if len(sys.argv) > 3:
+    json.dump(film, open(sys.argv[3], "w"), separators=(",", ":"))

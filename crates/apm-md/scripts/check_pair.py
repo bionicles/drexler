@@ -8,14 +8,20 @@ The files come from `lay_pair.py`; frame 0 is the start and -1 the end. Bare dia
 could pair up in many ways. They share the states in question, as if the electrons were at 1,600 K, which is what the
 faster method does too. Prints energies in eV, measured from the first structure. The atoms stay where the faster method
 has put them. With -v, prints every cycle.
+
+With --cpu, it leaves the graphics card alone, and only needs pyscf. That is for up to 80 atoms: it keeps large files on disk.
 """
 
 import json
 import sys
 import time
 
-from gpu4pyscf import dft
 from pyscf import gto
+
+if "--cpu" in sys.argv:
+    from pyscf import dft
+else:
+    from gpu4pyscf import dft
 
 HARTREE = 27.211386
 ELECTRONS = {"H": 1, "C": 6, "Ge": 32}
@@ -28,11 +34,23 @@ def frame(path, number):
     return [(s, tuple(map(float, xyz))) for s, *xyz in (line.split() for line in lines[start : start + atoms])]
 
 
+def pyscf_smearing(method):
+    from pyscf.scf.addons import smearing
+
+    return smearing(method, sigma=0.005, method="fermi")
+
+
 def energy(atoms):
     unpaired = sum(ELECTRONS[symbol] for symbol, _ in atoms) % 2
     molecule = gto.M(atom=atoms, basis="def2-svp", spin=unpaired, verbose=4 if "-v" in sys.argv else 0)
-    method = dft.UKS(molecule, xc="r2scan").smearing(sigma=0.005, method="fermi")
-    # With density fitting, its integrals would fill the main memory.
+    # With density fitting, its integrals would fill the main memory, unless there are few atoms.
+    if "--cpu" in sys.argv:
+        assert len(atoms) <= 80, "too many atoms for the processor"
+        molecule.max_memory = 3500
+        method = dft.UKS(molecule, xc="r2scan").density_fit()
+        method = pyscf_smearing(method)
+    else:
+        method = dft.UKS(molecule, xc="r2scan").smearing(sigma=0.005, method="fermi")
     method.grids.level = 2
     # A few hundredths of an electronvolt are good enough: what is compared differs by several.
     method.conv_tol, method.conv_tol_grad, method.max_cycle = 5e-4, 0.2, 80
@@ -48,5 +66,5 @@ for word in (word for word in sys.argv[1:] if "=" in word):
     begin = time.time()
     value, is_settled = energy(atoms)
     zero = value if zero is None else zero
-    result = {"name": name, "ev": round(value - zero, 2), "settled": is_settled, "seconds": round(time.time() - begin)}
+    result = {"name": name, "ev": round(value - zero, 2), "total": round(value, 3), "settled": is_settled, "seconds": round(time.time() - begin)}
     print(json.dumps(result), flush=True)
