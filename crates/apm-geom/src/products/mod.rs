@@ -15,6 +15,9 @@ use crate::{
     shape::{Aabb, Shape, Solid, layered},
 };
 
+/// Length, height and width of the space that a chamber has for its product, relative to the length of the chamber.
+pub const ENVELOPE: Vec3 = Vec3::new(3.9 / 6.4, 0.30, 0.34);
+
 /// A design the factory can make.
 #[derive(Clone)]
 pub struct Product {
@@ -47,6 +50,11 @@ impl Product {
     /// Longest side, m.
     pub fn length(&self) -> f32 {
         self.bounds.size().max_element()
+    }
+
+    /// How much it is shrunk to fit the chamber that makes it, in lengths of the chamber for each metre.
+    pub fn scale(&self) -> f32 {
+        (ENVELOPE / self.bounds.size()).min_element()
     }
 }
 
@@ -140,8 +148,6 @@ mod tests {
     use super::*;
     use crate::{Detail, blocks::volumes};
 
-    /// Length, height and width of the space a chamber has for its product, relative to the chamber.
-    const ENVELOPE: Vec3 = Vec3::new(0.609, 0.30, 0.34);
     /// A feeder chamber is a third as big, with a little room to spare.
     const FEEDER_ENVELOPE: f32 = 0.38;
 
@@ -156,7 +162,7 @@ mod tests {
             assert!(product.bounds.min.y.abs() < 1e-3 * size.x, "{id} floats: {:?}", product.bounds);
             assert_eq!(size.max_element(), size.x, "{id} is longest sideways: {size}");
             // Shrunk to fit, it still uses at least two thirds of the length there is.
-            let scale = (ENVELOPE / size).min_element();
+            let scale = product.scale();
             assert!(scale * size.x > 0.66 * ENVELOPE.x, "{id} is too short for its size: {size}");
         });
     }
@@ -165,7 +171,7 @@ mod tests {
     fn all_27_parts_fit_the_chambers_that_make_them() {
         each(|product| {
             assert_eq!(product.grid.counts(), UVec3::splat(3), "{}", product.id);
-            let scale = (ENVELOPE / product.bounds.size()).min_element();
+            let scale = product.scale();
             for at in product.grid.cells() {
                 let share = scale * product.grid.cell(at).size() / ENVELOPE;
                 assert!(share.max_element() < FEEDER_ENVELOPE, "{} part {at} takes {share}", product.id);

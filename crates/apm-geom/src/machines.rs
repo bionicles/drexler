@@ -7,6 +7,7 @@ use glam::{Mat3, Vec3};
 use crate::{
     mesh::{Mesh, Vertex},
     palette::Paint,
+    products::ENVELOPE,
     shape::{Aabb, Shape, Solid, layered},
 };
 
@@ -353,9 +354,11 @@ fn pin(radius: f32, half_width: f32) -> Shape {
     Shape::rod(Vec3::Z, radius, half_width, 0.002)
 }
 
-/// Half the height and half the width of the way out, and the radius of its upper corners. It stands on the table. The sleeve
-/// is just as wide, so that nothing but the sleeve can be seen through the open door.
-pub const PORT: [f32; 3] = [0.125, 0.165, 0.05];
+/// Room between the largest product there may be and the walls of the way out.
+const ROOM: f32 = 0.011;
+/// Half the height and half the width of the way out, and the radius of its upper corners. It stands on the table, and lets
+/// every product pass. The sleeve is just as wide, so that nothing but the sleeve can be seen through the open door.
+pub const PORT: [f32; 3] = [0.5 * (ENVELOPE.y + ROOM), 0.5 * ENVELOPE.z + ROOM, 0.05];
 /// Height of its middle.
 pub const PORT_AT: f32 = TABLE + PORT[0];
 /// How far the end wall reaches out of the chamber: a sheet on the inside, the gap that the door slides in, and the plate
@@ -593,7 +596,7 @@ pub fn block() -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Detail, Mesh};
+    use crate::{Detail, Mesh, Product};
 
     #[test]
     fn a_block_is_a_closed_unit_cube_with_flat_faces() {
@@ -609,6 +612,24 @@ mod tests {
         assert!(edges.iter().all(|&(a, b)| edges.contains(&(b, a))), "a hole, or a facet facing inwards");
         assert!((0.98..1.0).contains(&volume), "{volume}");
         assert_eq!(block.bounds().size(), Vec3::ONE);
+    }
+
+    #[test]
+    fn every_product_gets_through_the_way_out() {
+        let way_out = passage(0.0);
+        for product in Product::catalogue().into_iter().map(|make| make()) {
+            let scale = product.scale();
+            let foot = product.bounds.center().with_y(product.bounds.min.y);
+            let detail = Detail::light(product.length() / 100.0);
+            let points = Mesh::of(&product.solids, detail).vertices.into_iter().map(|v| Vec3::from(v.position));
+            let nearest = points
+                .map(|p| (p - foot) * scale - Vec3::Y * PORT[0])
+                // What stands on the table does touch the floor.
+                .filter(|p| p.y > 0.01 - PORT[0])
+                .map(|p| -way_out.distance(p.with_x(0.0)))
+                .fold(f32::INFINITY, f32::min);
+            assert!(nearest > 0.004, "{} comes within {nearest} of the wall", product.id);
+        }
     }
 
     #[test]

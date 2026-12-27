@@ -1,6 +1,11 @@
-# Publishes the site. Turn on Settings → Pages → Source: GitHub Actions first, then run this by hand.
+# Publishes the site after every push that may change it. Needs Settings → Pages → Source: GitHub Actions. If pushes come
+# quickly, only the last one is published.
 name: publish
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "proofs/**", "*.md"]
 
 permissions:
   contents: read

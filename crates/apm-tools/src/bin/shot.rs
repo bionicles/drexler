@@ -1,5 +1,5 @@
 //! Draws the factory from the test bench: `shot key=value…`. Lists make a contact sheet, e.g.
-//! `shot cycles=0.2,0.5,0.8 zoom=0,1 method=line dark=1 style=studio size=1280x720`.
+//! `shot cycles=0.2,0.5,0.8 zoom=0,1 product=3 method=line dark=1 style=studio size=1280x720`.
 
 use std::{path::Path, time::Instant};
 
@@ -33,11 +33,12 @@ fn main() {
     let vec = |v: &[f64]| Vec3::new(v[0] as f32, v[1] as f32, v[2] as f32);
     let (eye, look) = (vec(&eye), vec(&look));
 
+    let product = list("product", "0")[0] as usize;
     let mut pictures = Vec::new();
     for &zoom in &list("zoom", "0") {
         for &cycles in &list("cycles", "0.5") {
             // Parts of a product can be hollow, and what would make them is idle. Wait until that is over.
-            let car = &library.kits.products[0];
+            let car = &library.kits.products[product];
             let busy = {
                 let depth = (zoom as u32).min(16);
                 factory.next_busy(
@@ -72,7 +73,7 @@ fn main() {
                 blur: 0.0,
                 worn: None,
             };
-            factory.draw(&library.kits, 0, &moment, view, &mut frame);
+            factory.draw(&library.kits, product, &moment, view, &mut frame);
             let drawn: usize = frame
                 .meshes
                 .iter()

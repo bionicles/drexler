@@ -29,8 +29,6 @@ use crate::recording::{Footage, Recording};
 use crate::surface::relaxed;
 use crate::wearing::Wearing;
 
-/// Largest product footprint in chamber units.
-const FIT: Vec3 = Vec3::new(3.9 / 6.4, 0.30, 0.34);
 /// Grid spacing relative to product length, for whole blocks and for the blocks inside them.
 const BLOCK_DETAIL: f32 = 1.0 / 190.0;
 const SUB_DETAIL: f32 = 1.0 / 330.0;
@@ -605,7 +603,7 @@ impl ProductKit {
 
 /// A product's solids and cuts in chamber units, standing on the origin, and how much it was shrunk.
 fn fitted(product: &Product) -> (Vec<Solid>, BlockGrid, f32) {
-    let scale = (FIT / product.bounds.size()).min_element();
+    let scale = product.scale();
     let foot = product.bounds.center().with_y(product.bounds.min.y);
     let place = |shape: &Shape| shape.clone().at(-foot).scaled(scale);
     let solid = |solid: &Solid| Solid {
