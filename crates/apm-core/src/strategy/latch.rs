@@ -354,6 +354,52 @@ impl Latch for Charge {
     }
 }
 
+/// A joint that the page lets one tear.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Sample {
+    /// Where it has bolts.
+    pub name: &'static str,
+    /// How strongly it holds, if what holds it is spread evenly.
+    pub faces: Faces,
+}
+
+/// Joints to tear, and what they are for.
+#[derive(Clone, Debug, Serialize)]
+pub struct Samples {
+    /// The joints, weakest first.
+    pub joints: [Sample; 3],
+    /// Stiffness of the blocks, Pa.
+    pub modulus: f64,
+    /// What the blocks themselves bear before their struts give way, Pa.
+    pub block: f64,
+    /// What a joint has to bear, Pa.
+    pub needed: f64,
+}
+
+/// Clean faces, bolts as the factory is drawn, and bolts all over.
+pub fn samples() -> Samples {
+    let bolted = |share: f64| {
+        let (pads, bolts) = (touching(1.0 - share * (1.0 - Bolts::PADS)), Bolts.shut(1.0));
+        let bare = touching(Bolts::PADS);
+        Faces {
+            energy: pads.energy + share * (bolts.energy - bare.energy),
+            strength: pads.strength + share * (bolts.strength - bare.strength),
+        }
+    };
+    let frame = MaterialId::Frame.get();
+    let lattice = frame.lattice(frame.fill);
+    Samples {
+        joints: [
+            Sample { name: "No bolts", faces: bolted(0.0) },
+            Sample { name: "As drawn", faces: bolted(crate::programme::Design::drawn().bolted) },
+            Sample { name: "All over", faces: bolted(1.0) },
+        ],
+        modulus: lattice.modulus(),
+        block: lattice.strength(),
+        needed: NEEDED,
+    }
+}
+
 /// The widest flaw at which faces that hold with this `energy` (J/m²) still bear what they need to, m.
 pub fn widest_flaw(energy: f64, modulus: f64) -> f64 {
     2.0 * modulus * energy / (PI * NEEDED * NEEDED)
@@ -365,6 +411,35 @@ mod tests {
 
     fn passed(latch: &dyn Latch) -> Vec<bool> {
         trials(latch, &Factory::demo()).iter().map(Trial::is_passed).collect()
+    }
+
+    /// What the page's test bench shows (`scripts/tear_joints.py`) against theory, for joints of any size.
+    #[test]
+    fn joints_tear_as_theory_says() {
+        let data: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../web/assets/bench/joints.json")).unwrap();
+        let number = |value: &serde_json::Value| value.as_f64().unwrap();
+        let ratios: Vec<f64> = data["ratios"].as_array().unwrap().iter().map(number).collect();
+        let peaks = |load: &str| -> Vec<f64> {
+            data["loads"][load]["peaks"].as_array().unwrap().iter().map(number).collect()
+        };
+        // Lifted at one edge: the law that the factory's arms go by.
+        let unit = Faces { energy: 1.0, strength: 1.0 };
+        for (&ratio, share) in ratios.iter().zip(peaks("lift")) {
+            let law = unit.share_from_an_edge(ratio, 1.0);
+            assert!((0.7..1.2).contains(&(share / law)), "{share} against {law} at {ratio}");
+        }
+        // Pulled straight with a spot that has not bonded: all of the rest at once if it is small, and Griffith's law if not.
+        let pull = peaks("pull");
+        assert!((pull[0] / 0.9 - 1.0).abs() < 0.01, "{}", pull[0]);
+        let griffith = Faces { energy: 1.0, strength: f64::MAX }.strength_with_flaw(0.1, 1.0);
+        let long = number(&data["loads"]["pull"]["crack"]);
+        assert!((0.9..1.0).contains(&(long / griffith)), "{long} against {griffith}");
+        // Where the mesh ends and the theory of cracks takes over, they agree.
+        for load in ["lift", "pull"] {
+            let crack = number(&data["loads"][load]["crack"]) / ratios.last().unwrap().sqrt();
+            assert!((peaks(load).last().unwrap() / crack - 1.0).abs() < 0.03, "{load}");
+        }
     }
 
     #[test]

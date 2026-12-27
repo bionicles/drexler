@@ -23,6 +23,19 @@ const workshop =
     for (const step of steps) await visit.tab.run(step);
     await Bun.sleep(3500);
   };
+/** A test bench of the plan, after some of its choices. */
+const bench = (id: string, ...steps: string[]): Scene =>
+  async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.click("#truth [data-roadmap]");
+    const experiment = `document.querySelector('#roadmap [data-experiment="${id}"]')`;
+    await visit.tab.run(`{ const it = ${experiment}; it.open = true; (it.querySelector(".trial") ?? it.querySelector("button:only-child")).scrollIntoView(); it.querySelector("button:only-child")?.click(); }`);
+    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
+    for (const step of steps) await visit.tab.run(step);
+    await visit.tab.run(`${experiment}.querySelector(".trial").scrollIntoView()`);
+    await Bun.sleep(2500);
+  };
 const slide = (selector: string, value: number) =>
   `{ const slider = document.querySelector(${JSON.stringify(selector)}); slider.value = ${value}; slider.dispatchEvent(new Event("input", { bubbles: true })); }`;
 
@@ -102,6 +115,13 @@ export const SCENES: Record<string, Scene> = {
     );
     await visit.settle();
   },
+  joints: bench("joints-computed"),
+  latched: bench(
+    "joints-computed",
+    `document.querySelectorAll(".trial fieldset")[0].querySelectorAll("input")[2].click()`,
+    `document.querySelectorAll(".trial fieldset")[1].querySelectorAll("input")[1].click()`,
+    slide(".trial input[type=range]", -6),
+  ),
   supposed: async (visit) => {
     await visit.tab.run(`document.querySelector("#open-truth").click()`);
     await visit.click("#truth [data-roadmap]");

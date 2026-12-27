@@ -32,6 +32,8 @@ should between two others, and nobody has a recipe for anything but solid diamon
   strength, and the plan shows what that does to time, energy and raw material.
 - **Plan the research.** Set a budget, and see which experiments tell most for the money. Suppose that one brings good
   news or bad, and the plan changes.
+- **Try an experiment.** One of the 23 has a test bench on the page so far: tear a joint of any size, with bolts or without
+  (`crates/apm-core/scripts/tear_joints.py`, with finite elements).
 - **See it drawn differently.** Gouache, studio, electron microscope or blueprint. Light or dark follows your system.
 
 ## What is simulated, and how

@@ -3,7 +3,7 @@
 import init, { App, facts as factsJson, programme as programmeJson } from "../pkg/apm_web.js";
 
 /** Written into the script by build.ts. */
-declare const ASSETS: Record<"wasm" | "library" | "narration", { url: string; size: number }>;
+declare const ASSETS: Record<"wasm" | "library" | "narration" | "joints", { url: string; size: number }>;
 
 export const NARRATION = ASSETS.narration.url;
 
@@ -113,6 +113,18 @@ export interface Facts {
   keys: { span: [number, number]; meanings: [string, string][] }[];
   /** How much warmer the cooling water gets at a car a day, K: by the book's estimate, and by ours. */
   warming: [book: number, ours: number];
+  samples: Samples;
+}
+
+/** Joints to tear (`strategy::latch::Samples`). */
+export interface Samples {
+  joints: { name: string; faces: { energy: number; strength: number } }[];
+  /** Stiffness of the blocks, Pa. */
+  modulus: number;
+  /** What the blocks themselves bear, Pa. */
+  block: number;
+  /** What a joint has to bear, Pa. */
+  needed: number;
 }
 
 export interface Product {
@@ -174,6 +186,11 @@ const SHADOWS = 2048;
 let library = "gpu" in navigator ? fetched(ASSETS.library.url) : undefined;
 // Whoever needs it will hear about a failure; until then it is not an accident.
 library?.catch(() => undefined);
+
+/** Fetches what a test bench shows. */
+export async function load<T>(name: "joints"): Promise<T> {
+  return (await new Response(unpacked(await fetched(ASSETS[name].url))).json()) as T;
+}
 
 /** Starts the calculating half, which works in every browser. */
 export async function loadFacts(): Promise<Facts> {

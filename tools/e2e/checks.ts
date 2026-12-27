@@ -243,6 +243,29 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(left < 0.35 * turned, `the view did not come back: ${left} of ${turned}`);
   });
 
+  await check("a joint can be torn on its test bench", { screen: SCREENS.phone }, async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.click("#truth [data-roadmap]");
+    const experiment = `document.querySelector('#roadmap [data-experiment="joints-computed"]')`;
+    await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
+    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
+    const said = () => visit.tab.run<string[]>(`[...${experiment}.querySelectorAll(".trial dd")].map((it) => it.textContent)`);
+    const bare = await said();
+    expect(bare[1] === "Not enough", `a joint of a centimetre without bolts says: ${bare.join(", ")}`);
+    await visit.tab.run(`${experiment}.querySelectorAll(".trial fieldset")[0].querySelectorAll("input")[2].click()`);
+    const bolted = await said();
+    expect(bolted[1] === "Enough", `with bolts all over it says: ${bolted.join(", ")}`);
+    // It stays as it is when the plan changes around it.
+    await visit.tab.run(`document.querySelectorAll('#roadmap [data-experiment="stiffness-computed"] .what-if button')[0].click()`);
+    await visit.settle();
+    expect((await said()).join() === bolted.join(), "the bench is set up afresh when the plan changes");
+    await visit.tab.run(`${experiment}.querySelector(".trial").scrollIntoView()`);
+    await Bun.sleep(400);
+    const drawn = `(() => { const it = ${experiment}.querySelector("canvas"); return it.getContext("2d").getImageData(0, 0, it.width, it.height).data.some((value) => value > 0); })()`;
+    expect(await visit.tab.run<boolean>(drawn), "nothing is drawn");
+  });
+
   await check("the roadmap answers to money and to results", { screen: SCREENS.phone }, async (visit) => {
     await visit.goTo(0);
     await visit.click("#open-truth");

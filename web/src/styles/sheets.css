@@ -100,6 +100,12 @@ i.motion { background: var(--teal); }
 .what-if small { flex: 1 0 100%; }
 .supposed li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 0; border-top: 1px solid var(--line); }
 
+/* Test benches */
+.trial { margin: 4px 0 14px; }
+.trial canvas { display: block; width: 100%; margin-top: 10px; }
+.trial fieldset { margin-top: 8px; }
+.trial .figures dd { font-size: 17px; }
+
 @media (min-aspect-ratio: 1/1) {
   :root { --side: clamp(330px, 34vw, 430px); }
   .sheet { inset: 0 0 0 auto; width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }

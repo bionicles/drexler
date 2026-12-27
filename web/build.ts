@@ -48,6 +48,7 @@ const assets = {
   wasm: await packed("engine", "pkg/apm_web_bg.wasm"),
   library: await packed("library", "public/library.apm"),
   narration: await publish("narration.mp3", await read("public/narration.mp3")),
+  joints: await packed("joints", "assets/bench/joints.json"),
 };
 const posters = {
   light: await publish("poster-light.webp", await read("public/poster-light.webp")),

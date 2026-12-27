@@ -1,5 +1,6 @@
 // "What would it take?": what to find out first for a given sum, and what each result would change.
 
+import { BENCHES } from "../benches";
 import { make, write } from "../dom";
 import { programme, type Experiment, type Facts, type News, type Programme, type Question } from "../engine";
 import { dollars, percent, quantity, rounded } from "../format";
@@ -30,6 +31,8 @@ export class RoadmapSheet {
   private readonly supposed = make("section", {});
   private readonly steps = make("section", {});
   private readonly amount = make("output", {});
+  /** Test benches that have been set up. */
+  private readonly benches = new Map<string, HTMLElement>();
   private readonly input = this.slider();
 
   constructor(
@@ -155,7 +158,27 @@ export class RoadmapSheet {
       make("div.what-if", {}, make("small", {}, "What if it brought"), ...buttons),
     ) as HTMLDetailsElement;
     element.open = open;
+    if (experiment.id in BENCHES) element.append(this.bench(experiment.id));
     return element;
+  }
+
+  /** A button that sets up the test bench for an experiment, in its place. It stays there when the plan changes. */
+  private bench(id: string): HTMLElement {
+    const before = this.benches.get(id);
+    if (before) return before;
+    const button = make("button.plain", { type: "button" }, "Try it here") as HTMLButtonElement;
+    const box = make("div", {}, button);
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        button.replaceWith(await BENCHES[id]!(this.facts));
+      } catch {
+        write(button, "It did not arrive. Try again");
+        button.disabled = false;
+      }
+    });
+    this.benches.set(id, box);
+    return box;
   }
 
   private experiment(id: string): Experiment {
