@@ -184,7 +184,7 @@ impl Placement for InTwoRounds {
         OnBareRidges.first_of_a_row()
     }
     fn doubt(&self) -> &'static str {
-        "A few trials only, and at the edges of a block, only where rows end. It needs the same good vacuum."
+        "Without shortcuts, only 1 of 5 pairs in the gaps ends in its place. It needs the same good vacuum."
     }
 }
 

@@ -114,44 +114,43 @@ The chance is Laplace's rule: one more success than we saw, out of two more trie
 for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
 month of work, and nothing more.
 
-**What is hard about it.** We began with pair after pair on bare ridges. The tool let go in all eleven trials in which it went straight up. But on
-its way, the pair stands up: its lower atom holds on to both places at once, and mostly it still does so when the tool is
-gone. Then nothing keeps it from lying down, and it gains 3.3 electronvolts beside a finished row. Five of the ten
-that we finished did lie down in their places. For two of them, that was in the final settling without heat, and the one beside a finished row took
-half a trillionth of a second more than the trial had lasted, in both of two repeats. One was still upright at the end. Three
-leaned on the pair before them and got stuck there, and one bonded to places that belong to others. The eleventh,
-beside a finished row, we stopped when the tool was gone. Its pair stood half on a wrong place, so it would hardly have made
-the count better.
+**The table compares ideas, and flatters them all.** These trials take shortcuts: in the quantum ones, hydrogen is four times
+as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The leading idea has also been
+tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first end
+in their places, but only 1 of 5 in the gaps. Neither more time nor more pressure solves that. It is the next problem to
+work on.
 
-We also tried to lay the pair down by force. Pulled sideways, it held on to one place only, and in the one such trial that we
-finished, the tool did not let go of it. Pressed down harder, no pair lay down either. We stopped the other five pulls and all
-four of these before the tool was gone, so they are a hint and not a result.
+**What is hard about it.** On bare ridges, the tool lets go whenever it goes straight up. But on its way, the pair stands up:
+its lower atom holds on to both places at once, and mostly it still does so when the tool is gone. Then nothing keeps it from
+lying down, and it gains 3.3 electronvolts beside a finished row. But if it leans on a neighbour first, it is stuck. Of ten
+pairs that were laid next to the last one and followed to the end, five lie in their places. Three lean on the pair before
+them, one is bonded to places that belong to others, and one still stands upright.
+
+**Force does not help.** Pulled sideways, a pair holds on to one place only, and the tool does not let go of it. Pressed down
+harder, it does not lie down either. That is a hint and not a result: of six pulls and four presses, only one pull was
+followed to its end.
 
 **A warmer mill is not enough.** From where most of them lean, a pair gains 1.3 electronvolts by lying down in its place, but
-at least 1.15 are needed to get there. Our first look at that way went in steps so coarse that it missed the top and showed
-0.87. At room temperature, a pair would need weeks, and at 180 °C more than half a second, while the next drum comes after
-{next:.0} milliseconds. Only above about 260 °C would it be fast enough. We also tried three pairs at 180 °C, beside a finished
-row. Two leaned on their neighbour. The third still stood upright when the tool was gone, and lay down in its place within a
-fifth of a trillionth of a second. That is no better than at room temperature.
+at least 1.15 are needed to get there. At room temperature, a pair would need weeks, and at 180 °C more than half a second,
+while the next drum comes after {next:.0} milliseconds. Only above about 260 °C would it be fast enough. In trials at 180 °C,
+beside a finished row, one of three pairs lies down in its place, and two lean on their neighbour. That is no better than at
+room temperature.
 
-**Another order works better.** A pair can only lean on the pair before it. So we laid every second pair first, and then one
-into the gap between two others, all beside a finished row. In all four trials of each step, the pair ended up flat in its
-places, and the tool let go. The first ones still stood upright when it left, and lay down within a trillionth of a
-second. That makes eight of eight, where the first order got one of four. The last row of a tile goes into a trench between
-two finished ones. There, we tried one pair of each kind, and both lay down flat, too. Where the block ends, the last pair of
-a row still has a neighbour on one side only, but no open ridge on the other. Two of two ended in their places there, one of
-them only in the final settling without heat. It is still few, but the mill in the film now works like that. A tile had nine pairs in a row before, and an odd number always leaves one pair with a single
-neighbour. Now it has six, with nine tools side by side on a drum instead of six. The block is as wide as before, and a
-layer takes 36 drums, not 54.
+**Every second pair first.** A pair can only lean on a pair that is already there. So every second pair is laid first, and then
+one into each gap between two others. With shortcuts, that works in four of four trials of each step, beside a finished row.
+The last row of a tile goes into a trench between two finished ones, and there it works in one of one for each step. Where
+the block ends, the last pair of a row has a neighbour on one side only, but no open ridge on the other. There, it works in
+two of two. The mill in the film lays its pairs in this order. A tile has six pairs in a row, for an odd number would always
+leave one of them with a single neighbour. Nine tools sit side by side on a drum, and a layer takes 36 drums.
 
 **A tool that keeps the pair flat.** Two bridges of carbon can tie the two germanium atoms together, so that the pair is the
 third bridge and lies in a cage. By our sums, it would rather lie than stand on this tool, by 0.4 electronvolts, while on the
-present one it would rather stand, by 1.1. Beside a finished row, two of three pairs lay down in their places, and the tool
-let go. The third stood up after all, and stayed on the tool. How to make such a tool, and how to load it again, is open.
+present one it would rather stand, by 1.1. Beside a finished row, two of three pairs lie down in their places, and the tool
+lets go. The third stands up after all, and stays on the tool. How to make such a tool, and how to load it again, is open.
 
-**The trials on covered ridges are provisional.** They use a small piece of diamond, closed with hydrogen at its rim. In that
-first set, pairs of these hydrogens were squeezed into one place, some of them close to where the carbon lands. For bare
-ridges, all trials have been repeated without that mistake.
+**The trials on covered ridges are provisional.** They use a small piece of diamond, closed with hydrogen at its rim. Some of
+these hydrogens are squeezed together in pairs, close to where the carbon lands. The trials on bare ridges do not have this
+flaw.
 
 Freitas and Merkle published a whole set of tools in 2008, with 65 reactions calculated one by one. We have not put it
 through this test. It would be the obvious next one.
