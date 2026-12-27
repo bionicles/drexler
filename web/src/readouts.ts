@@ -19,15 +19,15 @@ export class Readouts {
 
   constructor(private readonly paints: Facts["paints"]) {}
 
-  /** `width` is the width of the picture, CSS px. */
-  update(status: Status, width: number): void {
+  /** `width` is the width of the picture, CSS px, and `speed` how many times faster than usual the viewer watches. */
+  update(status: Status, width: number, speed: number): void {
     const { pixels, label } = scaleBar(status.view_width / width, BAR);
     this.bar.style.width = `${pixels.toFixed(1)}px`;
     write(this.size, label);
     write(this.place, status.place);
     write(this.rate, status.hertz ? capital(rate(status.hertz)) : "");
     write(this.parallel, chambers(status.parallel));
-    write(this.pace, capital(pace(status.clock)));
+    write(this.pace, capital(pace(status.clock * speed)));
     this.explain(status.legend);
   }
 

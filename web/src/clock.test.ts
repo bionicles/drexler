@@ -12,6 +12,8 @@ class Voice extends EventTarget {
   ended = false;
   error: object | null = null;
   loads = 0;
+  playbackRate = 1;
+  defaultPlaybackRate = 1;
 
   async play(): Promise<void> {
     this.paused = false;
@@ -36,7 +38,7 @@ function story() {
   /** Plays on. The voice speaks whenever it can, as a browser's does. */
   const run = (seconds: number) => {
     for (let t = 0; t < seconds; t += FRAME) {
-      if (!voice.paused && voice.readyState >= 3) voice.currentTime += FRAME;
+      if (!voice.paused && voice.readyState >= 3) voice.currentTime += FRAME * voice.playbackRate;
       clock.tick(FRAME);
     }
   };
@@ -48,6 +50,20 @@ test("the story follows the voice", () => {
   voice.arrive();
   clock.play();
   run(5);
+  expect(Math.abs(clock.time - voice.currentTime)).toBeLessThan(0.05);
+});
+
+test("at three times the speed, the story still follows the voice, also when it changes on the way", () => {
+  const { voice, clock, run } = story();
+  voice.arrive();
+  clock.speed = 3;
+  clock.play();
+  run(5);
+  expect(clock.time).toBeCloseTo(15, 0);
+  expect(Math.abs(clock.time - voice.currentTime)).toBeLessThan(0.15);
+  clock.speed = 1;
+  run(5);
+  expect(clock.time).toBeCloseTo(20, 0);
   expect(Math.abs(clock.time - voice.currentTime)).toBeLessThan(0.05);
 });
 

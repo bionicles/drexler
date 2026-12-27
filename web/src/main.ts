@@ -19,6 +19,7 @@ import { Sheet } from "./sheets/sheet";
 import { fillTranscript } from "./sheets/transcript";
 import { fillTruth } from "./sheets/truth";
 import { Sound } from "./sound";
+import { speedMenu } from "./speed";
 import { Stage } from "./stage";
 import { Theme } from "./theme";
 import { Workshop } from "./workshop";
@@ -88,9 +89,15 @@ class Page {
     );
     this.listen();
     this.playingChanged();
+    const start = find<HTMLButtonElement>("#start");
+    const tell = () => write(this.ready, `${minutes(duration / this.clock.speed)}, with sound`);
+    speedMenu(find<HTMLSelectElement>("#speed"), (speed) => {
+      this.clock.speed = speed;
+      if (!start.disabled) tell();
+    });
     void this.picture.start().then(() => {
-      write(this.ready, `${minutes(duration)}, with sound`);
-      find<HTMLButtonElement>("#start").disabled = false;
+      tell();
+      start.disabled = false;
     });
   }
 
@@ -245,7 +252,7 @@ class Page {
     engine.app.set_orbit(yaw, pitch, distance);
     const status = workshop ? workshop.draw(engine, dt, this.watched) : engine.story(t, this.watched);
     if (engine.app.has_missed()) this.shown = "";
-    this.readouts.update(status, this.stage.width);
+    this.readouts.update(status, this.stage.width, workshop ? 1 : this.clock.speed);
     this.hertz = status.hertz;
     return true;
   }

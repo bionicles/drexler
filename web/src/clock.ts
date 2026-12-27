@@ -2,7 +2,7 @@
 
 import { clamp, settle } from "./ease";
 
-/** Further apart than this, we jump to the voice instead of drifting towards it, s. */
+/** Further apart than this, we jump to the voice instead of drifting towards it, s at normal speed. */
 const JUMP = 0.3;
 /** How quickly small differences are smoothed away, s. */
 const DRIFT = 0.5;
@@ -24,6 +24,7 @@ export class StoryClock {
   private held = false;
   private state: Voice = "leads";
   private waited = 0;
+  private rate = 1;
 
   constructor(
     private readonly voice: HTMLAudioElement,
@@ -35,6 +36,17 @@ export class StoryClock {
     voice.addEventListener("pause", () => {
       if (this.playing && this.state === "leads" && !this.held && !voice.ended) this.pause();
     });
+  }
+
+  /** How many times faster than it was recorded the story is told. The voice keeps its pitch. */
+  get speed(): number {
+    return this.rate;
+  }
+
+  set speed(speed: number) {
+    this.rate = speed;
+    // The second is what it goes back to when its file is loaded again.
+    this.voice.playbackRate = this.voice.defaultPlaybackRate = speed;
   }
 
   /** True when the story has been told. */
@@ -86,16 +98,17 @@ export class StoryClock {
   /** Moves on by a frame of `seconds` and returns the story time. */
   tick(seconds: number): number {
     if (!this.playing || this.held) return this.time;
-    const dt = clamp(seconds, 0, 0.25);
-    const { voice } = this;
+    const passed = clamp(seconds, 0, 0.25);
+    const { voice, rate } = this;
+    const dt = passed * rate;
     if (this.state !== "leads" || voice.ended) {
       this.time += dt;
       if (this.state === "late") this.meet();
     } else if (voice.readyState >= READY && !voice.paused) {
       const drift = voice.currentTime - (this.time + dt);
-      this.time += dt + (Math.abs(drift) > JUMP ? drift : drift * settle(dt, DRIFT));
+      this.time += dt + (Math.abs(drift) > JUMP * rate ? drift : drift * settle(passed, DRIFT));
       this.waited = 0;
-    } else if ((this.waited += dt) > PATIENCE) {
+    } else if ((this.waited += passed) > PATIENCE) {
       // From here on, only we may start it. Otherwise it would begin to speak whenever it arrives.
       this.state = "late";
       voice.pause();
@@ -109,14 +122,14 @@ export class StoryClock {
 
   /** Lets a late voice join in if it is ready when the story comes by. If not, sends it further ahead. */
   private meet(): void {
-    const { voice, time } = this;
+    const { voice, time, rate } = this;
     if (time < voice.currentTime) return;
-    if (voice.readyState >= READY && time - voice.currentTime < JUMP) {
+    if (voice.readyState >= READY && time - voice.currentTime < JUMP * rate) {
       this.state = "leads";
       this.waited = 0;
       this.speak();
-    } else if (!(time + AHEAD > voice.duration)) {
-      voice.currentTime = time + AHEAD;
+    } else if (!(time + AHEAD * rate > voice.duration)) {
+      voice.currentTime = time + AHEAD * rate;
     }
   }
 

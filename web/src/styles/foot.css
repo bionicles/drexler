@@ -57,6 +57,7 @@
 .track { grid-area: track; }
 .tools { grid-area: tools; display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 .tools .plain { margin-left: 10px; }
+#speed { height: 44px; padding: 0 4px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--paper); cursor: pointer; }
 
 /* After it */
 
@@ -70,6 +71,9 @@ body:not([data-picture="still"]) #to-transcript { display: none; }
 
 /* Small phones held upright. */
 @media (max-width: 360px) and (max-aspect-ratio: 1/1) {
+  .tools { gap: 2px; }
+  .tools .plain { width: 84px; margin-left: 4px; line-height: 1.15; white-space: normal; text-align: left; }
+  #speed { appearance: none; padding: 0 2px; }
   #intro h1 { font-size: 26px; margin-bottom: 8px; }
   #start { margin-top: 12px; }
   #intro .source { gap: 0; margin-top: 4px; }

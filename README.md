@@ -85,6 +85,9 @@ just build    # mesh and carve everything, compile to WebAssembly, bundle the pa
 just serve    # http://localhost:8080
 ```
 
+`just prove` checks the proofs in `proofs/Gaps.lean` with [Lean](https://lean-lang.org): in a row that is filled pair by pair, no
+order spares the tools from laying at least half of all pairs beside another.
+
 `just` lists the rest. `just check` runs every test and lint, and `just defects` plays the tour and
 looks for sudden jumps in the picture. It takes hours; `just defects from=95 to=97` searches two seconds, and
 `share=0.1` leaves most of the graphics card to others. `just rigid` takes seconds, and looks for things that grow or

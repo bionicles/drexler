@@ -92,3 +92,7 @@ film *args:
 # Pictures of the story at chosen times, e.g. `just story t=30,60 size=390x844`.
 story *args:
     cargo run -q --release -p apm-tools --bin story -- {{args}}
+
+# Check the proofs: that no order of laying pairs avoids their neighbours. Needs Lean 4.
+prove:
+    lean proofs/Gaps.lean

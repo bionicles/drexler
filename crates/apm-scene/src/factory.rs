@@ -358,22 +358,26 @@ impl Eye {
         let (from, to) = ((center.x - half.x).max(left), (center.x + half.x).min(right));
         from < to && self.sees_box(center.with_x(0.5 * (from + to)), half.with_x(0.5 * (to - from)))
     }
-    /// From where to where the picture reaches, from left to right, between two depths: infinitely far where a side of it
-    /// runs along with x.
+    /// From where to where the picture reaches, from left to right, between two depths, in whatever direction the eye looks:
+    /// infinitely far where a side of it runs along with x. The eye itself always counts.
     fn reach(&self, depths: [f32; 2]) -> [f32; 2] {
         self.reach_along(0, depths)
     }
     /// The same along another axis: from the bottom to the top for 1.
     fn reach_along(&self, axis: usize, depths: [f32; 2]) -> [f32; 2] {
-        let across = self.corners().map(|ray| {
-            depths.map(|z| match (z < 0.0, ray.z < -1e-3) {
-                (true, true) => ray[axis] * z / ray.z,
-                (true, false) => ray[axis].signum() * f32::INFINITY,
-                (false, _) => 0.0,
-            })
+        let corners = self.corners();
+        // Where the corners of the picture meet these depths, if they do so in front of the eye.
+        let met = corners.iter().flat_map(|ray| {
+            let ahead = depths.into_iter().map(|z| z / ray.z).filter(|t| t.is_finite() && *t > 0.0);
+            ahead.map(|t| ray[axis] * t)
         });
-        let furthest = |pick: fn(f32, f32) -> f32| across.iter().flatten().copied().fold(0.0, pick);
-        [furthest(f32::min), furthest(f32::max)]
+        // A side of the picture whose corners look to different sides runs along with these depths somewhere between them.
+        let sides = [[0, 1], [1, 3], [3, 2], [2, 0]].map(|ends| ends.map(|corner| corners[corner]));
+        let endless = sides.into_iter().filter(|[a, b]| (a.z < 0.0) != (b.z < 0.0)).map(|[a, b]| {
+            let level = a + (b - a) * (a.z / (a.z - b.z));
+            level[axis].signum() * f32::INFINITY
+        });
+        met.chain(endless).fold([0.0, 0.0], |[low, high], at: f32| [low.min(at), high.max(at)])
     }
     /// Directions towards the corners of the picture.
     fn corners(&self) -> [Vec3; 4] {
@@ -2126,10 +2130,42 @@ pub mod oven;
 
 #[cfg(test)]
 mod tests {
+    use std::f32::consts::TAU;
+
     use super::*;
 
     const OUTERMOST: Place =
         Place { at: Vec3::ZERO, scale: 1.0, mirrored: false, stretch: 1.0, number: 0, is_behind: false, floor: 0 };
+
+    /// One can walk around the factory, and nothing in view may be left out from any side.
+    #[test]
+    fn what_can_be_seen_is_not_left_out_wherever_one_stands() {
+        // Numbers that fill the space evenly, always the same.
+        let even = |n: usize, of: u32| (0.5 + n as f64 * f64::from(of).sqrt()).fract() as f32;
+        for n in 0..400 {
+            let (yaw, pitch) = (TAU * even(n, 2), 2.6 * even(n, 3) - 1.3);
+            let forward = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
+            let eye = Eye::new(&Camera::looking(forward, 0.7, 1.0), 1.6, 1080.0, 1.0);
+            let (center, half) =
+                (Vec3::new(even(n, 5), 0.0, 2.0 * even(n, 7)) * 6.0 - 3.0, Vec3::new(9.0, 0.6, 0.5));
+            let depths = [center.z + half.z, center.z - half.z];
+            let [left, right] = eye.reach(depths);
+            for k in 0..300 {
+                let share = Vec3::new(even(k, 11), even(k, 13), even(k, 17));
+                let point = center + half * (2.0 * share - 1.0);
+                let seen = Vec3::from(eye.axes.transpose() * glam::Vec3A::from(point));
+                let limits = eye.tan_half * seen.z;
+                if seen.z > 0.0 && seen.x.abs() < limits.x && seen.y.abs() < limits.y {
+                    let spare = 1e-3 * (1.0 + point.x.abs());
+                    assert!(
+                        (left - spare..=right + spare).contains(&point.x),
+                        "{point} from {forward}: {left} to {right}"
+                    );
+                    assert!(eye.sees_long_box(center, half), "the box around {point} from {forward}");
+                }
+            }
+        }
+    }
 
     /// Outlines are drawn between things whose tags differ by more than the picture's detail buffer rounds away.
     #[test]

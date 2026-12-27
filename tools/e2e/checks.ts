@@ -243,6 +243,25 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(left < 0.35 * turned, `the view did not come back: ${left} of ${turned}`);
   });
 
+  await check("the tour runs as fast as the viewer likes, and the page remembers", { screen: SCREENS.phone }, async (visit) => {
+    const set = (speed: number) =>
+      visit.tab.run(`{ const menu = document.querySelector("#speed"); menu.value = "${speed}"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`);
+    const rate = () => visit.tab.run<number>(`document.querySelector("#voice").playbackRate`);
+    expect((await rate()) === 1.25, `it begins at ${await rate()}`);
+    await set(3);
+    const said = await visit.tab.run<string>(`document.querySelector("#ready").textContent`);
+    expect(said === `${minutes(timeline.duration / 3)}, with sound`, `at three times the speed it says "${said}"`);
+    await visit.click("#start");
+    await visit.tab.until(`document.querySelector("#voice").currentTime > 1`);
+    const told = () => visit.tab.run<number>(`document.querySelector("#voice").currentTime`);
+    const [before, begun] = [await told(), performance.now()];
+    await Bun.sleep(3000);
+    const pace = ((await told()) - before) / ((performance.now() - begun) / 1000);
+    expect(pace > 2.4 && pace < 3.5, `the voice runs at ${pace.toFixed(2)}`);
+    expect((await visit.tab.run<string>(`localStorage.getItem("speed")`)) === "3", "the choice is forgotten");
+    await visit.tab.run(`localStorage.removeItem("speed")`);
+  });
+
   await check("a joint can be torn on its test bench", { screen: SCREENS.phone }, async (visit) => {
     await visit.goTo(290);
     await visit.click("#open-truth");
@@ -362,7 +381,7 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
 
   await check("the tour is as long as the start page says", { screen: SCREENS.phone }, async (visit) => {
     const said = await visit.tab.run<string>(`document.querySelector("#ready").textContent`);
-    expect(said === `${minutes(timeline.duration)}, with sound`, `it says "${said}"`);
+    expect(said === `${minutes(timeline.duration / 1.25)}, with sound`, `it says "${said}"`);
   });
 
   await check("nothing is drawn while nothing moves", { screen: SCREENS.phone, before: COUNT_PICTURES }, async (visit) => {

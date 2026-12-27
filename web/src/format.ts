@@ -50,7 +50,7 @@ export function pace(clock: number): string {
   const speed = Math.abs(clock);
   const words =
     speed > 1.05
-      ? `${rounded(speed)} times real time`
+      ? `${rounded(speed, 3)} times real time`
       : speed > 0.95
         ? "real time"
         : `slowed ${count(Number((1 / speed).toPrecision(2)))} times`;
