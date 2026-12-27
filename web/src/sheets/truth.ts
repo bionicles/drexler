@@ -21,9 +21,14 @@ export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
     make(
       "p.lead",
       {},
-      "Nobody has built this factory. The laws of motion and scaling behind it are solid. The chemistry has begun to work on silicon, not yet on diamond. Many steps are still open questions. Here is each one.",
+      "Nobody has built this factory. That small machines can run fast follows from simple mechanics. One laboratory has placed carbon on silicon with a tool. We know of nobody who has done it on diamond. Many steps are still open questions. Here is each one.",
     ),
-    make("p", {}, make("button.plain", { type: "button", "data-roadmap": "" }, "What would it take to find out?")),
+    make(
+      "p.links",
+      {},
+      make("button.plain", { type: "button", "data-roadmap": "" }, "What would it take to find out?"),
+      make("button.plain", { type: "button", "data-transcript": "" }, "Read the tour"),
+    ),
     make(
       "dl.levels",
       {},

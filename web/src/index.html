@@ -38,6 +38,7 @@
       <p id="pace"></p>
     </div>
     <button id="open-truth" class="tag" aria-haspopup="dialog">What’s real?</button>
+    <div id="notice" role="status"></div>
   </header>
 
   <section id="prices" class="tag" aria-label="What it would cost to find out" hidden></section>
@@ -45,12 +46,11 @@
   <section id="intro" class="foot" aria-labelledby="headline">
     <h1 id="headline">A factory that puts a car together in thirty seconds</h1>
     <p>Come and see how it works, from a room the size of a garage down to single atoms. Nobody has built it yet. We show what is known, and what is still missing.</p>
-    <p id="notice" hidden></p>
     <button id="start" disabled>
       <span class="push"><svg><use href="#i-play"/></svg></span>
       <span><strong>Start the tour</strong><small id="ready">Getting ready</small></span>
     </button>
-    <p class="source">After <em>Radical Abundance</em> by K. Eric Drexler</p>
+    <p class="source"><span>After <em>Radical Abundance</em> by K. Eric Drexler</span> <button class="plain" data-transcript>Read the tour</button></p>
   </section>
 
   <section id="tour" class="foot" aria-label="Guided tour">
@@ -72,6 +72,7 @@
         <button id="captions" class="icon" aria-label="Captions" aria-pressed="true"><svg><use href="#i-captions"/></svg></button>
         <button id="sound" class="icon" aria-label="Sound" aria-pressed="true"><svg><use href="#i-sound"/></svg></button>
         <button id="to-workshop" class="plain" data-go="workshop">Build something</button>
+        <button id="to-transcript" class="plain" data-transcript>Read the tour</button>
       </div>
     </div>
   </section>
@@ -116,9 +117,13 @@
   <header><h2 id="roadmap-title">What would it take?</h2><button class="icon close" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
   <div class="page"></div>
 </aside>
+<aside id="transcript" class="sheet" role="dialog" aria-labelledby="transcript-title" inert>
+  <header><h2 id="transcript-title">The tour to read</h2><button class="icon close" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
+  <div class="page"></div>
+</aside>
 
 <audio id="voice" preload="auto"></audio>
-<noscript>This page is a moving picture and needs JavaScript.</noscript>
+<noscript>This page is a moving picture and needs JavaScript. What is known and what is missing is also <a href="https://github.com/bionicles/drexler/blob/main/docs/GAPS.md">written down</a>.</noscript>
 <script type="module" src="page.js"></script>
 </body>
 </html>

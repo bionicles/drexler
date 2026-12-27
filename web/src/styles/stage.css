@@ -27,9 +27,12 @@
 
 #head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
+  /* Above the veil over the notes. */
+  z-index: 1;
   padding: max(14px, env(safe-area-inset-top)) var(--right) 0 var(--left);
 }
 
@@ -53,7 +56,7 @@
 
 /* On phones held upright, notes and picture share the height, so the label steps aside. */
 @media (max-aspect-ratio: 1/1) {
-  [data-sheet] #head { display: none; }
+  [data-sheet] :is(#label, #open-truth) { display: none; }
 }
 
 /* Phones on their side have little height, so the label spreads out. */
@@ -61,6 +64,16 @@
   #label { width: auto; max-width: 260px; padding: 7px 12px 8px; font-size: 12px; line-height: 1.4; }
   #place { font-size: 16px; }
   #scale { margin: 2px 0; }
+}
+
+/* What has gone wrong lies over the picture until it is put right: below the labels, or between them if there is room. */
+#notice { flex: 0 1 100%; }
+#notice:empty { display: none; }
+#notice .tag { width: fit-content; max-width: 62ch; padding: 9px 14px; border-left: 3px solid var(--mustard); font-size: 14px; pointer-events: auto; }
+@media (min-aspect-ratio: 1/1) {
+  #head { flex-wrap: nowrap; }
+  #notice { flex: 0 1 auto; order: -1; }
+  #label { order: -2; }
 }
 
 /* The price list lies over the picture while it is talked about, between the labels and the captions. */

@@ -454,9 +454,9 @@ mod tests {
         let river = stream(load(CAR, 30.0), 50.0);
         assert!((6.0..6.5).contains(&river), "a small river: {river} m³/s");
         // With as many bad blocks as the narrator says, two in a hundred, it is a car every half hour. The last scene shows one
-        // every 133 seconds from each machine, in real time.
+        // every 140 seconds from each machine, in real time.
         assert!((28.0..30.0).contains(&(pace_with_used(0.02) / 60.0)));
-        assert!((130.0..136.0).contains(&pace_with_used(1.0 / 650.0)));
+        assert!((137.0..147.0).contains(&pace_with_used(1.0 / 610.0)));
     }
 
     /// The narrator says that the heat could warm more than two hundred homes, or catch the carbon for the next car.

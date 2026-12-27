@@ -36,7 +36,13 @@
 .page details dt { font-size: 13px; color: var(--quiet); }
 .page details dd { margin-bottom: 10px; }
 
+/* The tour to read */
+.told header { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 0; touch-action: auto; }
+.told header::before { display: none; }
+.told p { margin-bottom: 10px; }
+
 /* What's real? */
+.links { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .levels { margin-top: 16px; font-size: 14px; }
 .levels div { display: grid; grid-template-columns: 118px 1fr; gap: 8px; padding: 3px 0; }
 .levels dd { color: var(--quiet); }

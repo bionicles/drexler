@@ -1,6 +1,6 @@
 // The plan: what one product takes in time, matter and energy, and sliders for what it is made of.
 
-import { make, write } from "../dom";
+import { make, renew, write } from "../dom";
 import { DESIGN, type Design, type Engine, type Energy, type Material, type Plan, type Product } from "../engine";
 import { capital, count, duration, length, mass, percent, rounded } from "../format";
 import type { Sheet } from "./sheet";
@@ -22,18 +22,23 @@ const USES: [key: keyof Energy, name: string][] = [
 ];
 
 export class PlanSheet {
+  /** What was worked out last, for the design chosen. */
+  plan: Plan | undefined;
+  private engine: Engine | undefined;
   /** How solid to make each material; NaN means the usual. */
   private readonly fills: Float64Array;
   private product = 0;
   private design: Design = DESIGN.arms;
+  /** The product that the sliders are for. */
+  private mixed: number | undefined;
   private readonly results = make("div", {});
   private readonly mixer = make("div.mixer", {});
   private readonly supplies = make("div", {});
 
   constructor(
     sheet: Sheet,
-    private readonly engine: () => Engine,
     private readonly materials: Material[],
+    private readonly products: Product[],
   ) {
     this.fills = new Float64Array(materials.length).fill(NaN);
     sheet.page.append(
@@ -53,38 +58,42 @@ export class PlanSheet {
     );
   }
 
+  /** Takes on the engine that does the sums, or does without for a while. */
+  use(engine: Engine | undefined): void {
+    this.engine = engine;
+    this.show();
+  }
+
   /** Shows the plan for a product, with every material as designed. */
-  choose(index: number): Plan {
+  choose(index: number): void {
     this.product = index;
+    this.mixed = undefined;
     this.fills.fill(NaN);
-    const plan = this.plan(this.design === DESIGN.line);
-    this.mixer.replaceChildren(...plan.materials.map((line) => this.slider(line.material)));
-    this.show(plan);
-    return plan;
+    this.show();
   }
 
   /** Shows the plan for another way of putting things together. */
   build(design: Design): void {
     this.design = design;
-    this.update();
+    this.show();
   }
 
-  private plan(line: boolean): Plan {
-    return this.engine().plan(this.product, this.fills, line);
-  }
-
-  private update(): void {
-    this.show(this.plan(this.design === DESIGN.line));
-  }
-
-  private show(plan: Plan): void {
-    const product = this.engine().products[this.product]!;
-    this.results.replaceChildren(...headlines(plan, product), comparison(product, this.plan(false), this.plan(true)));
-    this.supplies.replaceChildren(...energy(plan), ...feedstock(plan), ...recycling(plan));
+  private show(): void {
+    const { engine } = this;
+    if (!engine) return;
+    const product = this.products[this.product]!;
+    const [arms, line] = [false, true].map((line) => engine.plan(this.product, this.fills, line)) as [Plan, Plan];
+    const plan = (this.plan = this.design === DESIGN.line ? line : arms);
+    if (this.mixed !== this.product) this.mixer.replaceChildren(...plan.materials.map(({ material }) => this.slider(material)));
+    this.mixed = this.product;
+    renew(this.results, ...headlines(plan, product), comparison(product, arms, line));
+    renew(this.supplies, ...energy(plan), ...feedstock(plan), ...recycling(plan));
     for (const line of plan.materials) {
       const row = this.mixer.querySelector(`[data-material="${line.material}"]`)!;
+      const solid = `${percent(line.fill)} solid`;
       write(row.querySelector(".mass")!, mass(line.mass));
-      write(row.querySelector("output")!, `${percent(line.fill)} solid`);
+      write(row.querySelector("output")!, solid);
+      row.querySelector("input")!.setAttribute("aria-valuetext", solid);
       const properties = row.querySelectorAll(".value");
       write(properties[0]!, `${rounded(line.density)} kg/m³`);
       write(properties[1]!, `${rounded(line.modulus / 1e9)} GPa`);
@@ -105,7 +114,7 @@ export class PlanSheet {
     }) as HTMLInputElement;
     input.addEventListener("input", () => {
       this.fills[index] = input.valueAsNumber;
-      this.update();
+      this.show();
     });
     const property = (name: string, steel: string) =>
       make("div", {}, make("dt", {}, name), make("dd", {}, make("span.value", {}), make("small", {}, `steel ${steel}`)));
@@ -134,20 +143,20 @@ function headlines(plan: Plan, product: Product): HTMLElement[] {
     make(
       "dl.figures",
       {},
-      fact("Time", duration(plan.latency), "from button to finished"),
+      fact("Time", duration(plan.latency), "from button to finished, with all blocks in stock"),
       fact("Weight", mass(plan.mass), "all blocks together"),
       fact("Blocks", count(plan.blocks), "each about half a micron across"),
-      fact("Atoms", count(plan.atoms), "every one in its place"),
+      fact("Atoms", count(plan.atoms), "worked out from the weight"),
     ),
     make(
       "p.aside",
       {},
-      `One tool tip, placing ten million pieces a second on its own, would need ${count(plan.one_tip_years)} years. Working side by side is what makes it ${duration(plan.latency)}.`,
+      `The ${duration(plan.latency)} are for putting blocks together. Making the blocks takes far longer, and is done ahead of time. Even at the ten million steps a second that the book reckons with, one tool alone would take ${count(plan.one_tip_years)} years, so very many have to share the work.`,
     ),
   ];
 }
 
-/** The book's way of putting parts together next to ours. */
+/** Arms, as in the book, next to a line, which is our own idea. */
 function comparison(product: Product, arms: Plan, line: Plan): HTMLElement {
   const row = (name: string, value: (plan: Plan) => string) =>
     make("tr", {}, make("th", { scope: "row" }, name), make("td.amount", {}, value(arms)), make("td.amount", {}, value(line)));
@@ -159,7 +168,7 @@ function comparison(product: Product, arms: Plan, line: Plan): HTMLElement {
     make(
       "p",
       {},
-      `In the book, four arms place 27 parts one after another. On a line, our own design, nine hatches push parts out in rows, and presses close all of them up on the move. Parts travel just as fast, but none has to wait its turn, so a ${product.name.toLowerCase()} comes out ${rounded(takt(arms) / takt(line))} times as often.`,
+      `In the book, robotic arms put the parts together. That four of them place 27 parts, one after another, is our choice. On a line, our own idea, nine hatches push parts out in rows, and presses close all of them up on the move. If parts can travel just as fast, a ${product.name.toLowerCase()} then comes out ${rounded(takt(arms) / takt(line))} times as often.`,
     ),
     make(
       "table.versus",
@@ -172,7 +181,7 @@ function comparison(product: Product, arms: Plan, line: Plan): HTMLElement {
     make(
       "p.aside",
       {},
-      "The price: heat comes out that much faster too, one bad joint stops the whole line, and it can only make what closes up from the sides. Nobody has built either.",
+      "The price: heat comes out that much faster too, one bad joint stops the whole line, and it can only make what closes up from the sides. Whether joints and grips bear that pace is not worked out. Nobody has built either.",
     ),
   );
 }
@@ -203,7 +212,7 @@ function energy(plan: Plan): HTMLElement[] {
       ),
       bar,
       list,
-      make("p", {}, "Bonding is the book’s figure. The reactions published so far would take about three times as much."),
+      make("p", {}, "For bonding, this takes the book’s comparison with burning coal. Our own estimate for one way of making diamond is about three times as high. Nobody has measured the whole process."),
     ),
   ];
 }
@@ -240,7 +249,7 @@ function recycling({ recycling }: Plan): HTMLElement[] {
       make(
         "p",
         {},
-        `Run backwards, ${percent(recycling.blocks)} of the blocks go back on the shelf. The other ${percent(recycling.molecules)} are broken down into molecules and made again. The next one then costs ${percent(recycling.energy / recycling.virgin_energy)} of the energy. How many blocks can be reused is our assumption.`,
+        `Run backwards, ${percent(recycling.blocks)} of the blocks go back on the shelf. The other ${percent(1 - recycling.blocks)} are broken down into molecules and made again, and we reckon that a tenth of their carbon gets lost on the way. The next one then costs ${percent(recycling.energy / recycling.virgin_energy)} of the energy. How many blocks can be reused, and how much gets lost, are assumptions of ours.`,
       ),
     ),
   ];

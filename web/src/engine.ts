@@ -162,17 +162,20 @@ export interface Plan {
   recycling: { blocks: number; molecules: number; energy: number; virgin_energy: number };
 }
 
+/** A file on its way. */
+type Contents = ReadableStream<Uint8Array<ArrayBuffer>>;
+
 /** Shadow map side, texels. */
 const SHADOWS = 2048;
 
-/** The biggest file. Asked for at once, so that it arrives alongside everything else. */
-const library = "gpu" in navigator ? fetch(ASSETS.library.url) : undefined;
+/** The biggest file. Asked for at once, so that it arrives alongside everything else. Its contents can be read only once. */
+let library = "gpu" in navigator ? fetched(ASSETS.library.url) : undefined;
 // Whoever needs it will hear about a failure; until then it is not an accident.
 library?.catch(() => undefined);
 
 /** Starts the calculating half, which works in every browser. */
 export async function loadFacts(): Promise<Facts> {
-  const wasm = unpacked(await fetch(ASSETS.wasm.url));
+  const wasm = unpacked(await fetched(ASSETS.wasm.url));
   await init({ module_or_path: new Response(wasm, { headers: { "Content-Type": "application/wasm" } }) });
   // Apostrophes in the engine's texts are typewriter ones; print them properly.
   return JSON.parse(factsJson().replaceAll("'", "’")) as Facts;
@@ -193,12 +196,12 @@ export class Engine {
 
   /** Fetches the geometry and starts drawing. `progress` hears how much has arrived, 0 to 1. */
   static async start(canvas: HTMLCanvasElement, progress: (share: number) => void): Promise<Engine> {
-    // Its contents can be read only once, so a second start asks again. The browser will have kept it.
-    let response = await library!;
-    if (response.bodyUsed) response = await fetch(ASSETS.library.url);
+    // A second start asks again. The browser will have kept it.
+    const asked = library ?? fetched(ASSETS.library.url);
+    library = undefined;
     let received = 0;
-    const counted = response.body!.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
+    const counted = (await asked).pipeThrough(
+      new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
         transform(chunk, controller) {
           received += chunk.length;
           progress(received / ASSETS.library.size);
@@ -206,7 +209,7 @@ export class Engine {
         },
       }),
     );
-    const bytes = await new Response(unpacked(new Response(counted))).arrayBuffer();
+    const bytes = await new Response(unpacked(counted)).arrayBuffer();
     return new Engine(await App.create(canvas, new Uint8Array(bytes), SHADOWS));
   }
 
@@ -215,14 +218,14 @@ export class Engine {
     return this.app.is_lost();
   }
 
-  /** Draws the moment `t` of the tour. */
-  story(t: number): Status {
-    return JSON.parse(this.app.draw_story(t, wall())) as Status;
+  /** Draws the moment `t` of the tour. Atoms jiggle by the clock `now`, s. */
+  story(t: number, now: number): Status {
+    return JSON.parse(this.app.draw_story(t, now)) as Status;
   }
 
   /** Draws free play after `seconds` more of watching; negative seconds take things apart. */
-  workshop(product: number, design: Design, seconds: number, zoom: number): Status {
-    return JSON.parse(this.app.draw_workshop(product, design, seconds, zoom, wall())) as Status;
+  workshop(product: number, design: Design, seconds: number, zoom: number, style: number, now: number): Status {
+    return JSON.parse(this.app.draw_workshop(product, design, seconds, zoom, style, now)) as Status;
   }
 
   /** Plans a build, with arms or on a line. `fills` holds one number per material. NaN means the usual, here as for speed and block size. */
@@ -231,12 +234,13 @@ export class Engine {
   }
 }
 
-/** Atoms jiggle by this clock, s, even while the story stands still. */
-function wall(): number {
-  return performance.now() / 1000;
+/** The contents of a file. Hosts answer with a page of their own when they do not have it, so the status counts. */
+async function fetched(url: string): Promise<Contents> {
+  const response = await fetch(url);
+  if (!response.ok || !response.body) throw new Error(`could not fetch ${url} (${response.status})`);
+  return response.body;
 }
 
-function unpacked(response: Response): ReadableStream<Uint8Array> {
-  if (!response.ok || !response.body) throw new Error(`could not fetch ${response.url} (${response.status})`);
-  return response.body.pipeThrough(new DecompressionStream("gzip"));
+function unpacked(contents: Contents): Contents {
+  return contents.pipeThrough(new DecompressionStream("gzip"));
 }

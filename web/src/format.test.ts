@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { count, duration, length, mass, pace, percent, rate, scaleBar, spokenTime, timecode } from "./format";
+import { count, duration, length, mass, minutes, pace, percent, rate, scaleBar, spokenTime, timecode } from "./format";
 
 test("amounts read as words once they are large", () => {
   expect(count(1)).toBe("1");
@@ -52,4 +52,12 @@ test("rates, times and masses", () => {
   expect(percent(0.05)).toBe("5 %");
   expect(timecode(84.9)).toBe("1:24");
   expect(spokenTime(61)).toBe("1 minute 1 second");
+});
+
+test("the length of the tour is told to half a minute", () => {
+  expect(minutes(20)).toBe("½ minute");
+  expect(minutes(62)).toBe("1 minute");
+  expect(minutes(88)).toBe("1½ minutes");
+  expect(minutes(480)).toBe("8 minutes");
+  expect(minutes(750.8)).toBe("12½ minutes");
 });

@@ -7,10 +7,6 @@ use apm_scene::{Assets, AtomsId, Form, Frame, Instance, Structure};
 use bytemuck::{Pod, Zeroable};
 use wgpu::{BufferUsages as Usage, util::DeviceExt};
 
-/// Uniform offsets must be multiples of this.
-const BATCH_STRIDE: u64 = 256;
-const MAX_BATCHES: u64 = 128;
-
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct MeshInfo {
@@ -26,6 +22,14 @@ struct AtomBatch {
     atom_count: u32,
     instance_base: u32,
     spare: u32,
+}
+
+/// One batch among others in a buffer. Uniform offsets must be multiples of 256 bytes.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Slot {
+    batch: AtomBatch,
+    padding: [[u32; 4]; 15],
 }
 
 /// A buffer that is replaced by a bigger one when it no longer fits.
@@ -78,7 +82,7 @@ pub(crate) struct Geometry {
     atom_ranges: Vec<Range<u32>>,
     mesh_instances: Growing,
     atom_instances: Growing,
-    batches: wgpu::Buffer,
+    batches: Growing,
     mesh_layout: wgpu::BindGroupLayout,
     atom_layout: wgpu::BindGroupLayout,
     mesh_group: wgpu::BindGroup,
@@ -86,6 +90,7 @@ pub(crate) struct Geometry {
     mesh_draws: Vec<(usize, Range<u32>)>,
     atom_draws: Vec<(Form, Range<u32>)>,
     scratch: Vec<Instance>,
+    slots: Vec<Slot>,
 }
 
 impl Geometry {
@@ -129,9 +134,9 @@ impl Geometry {
         };
         let infos = upload(bytemuck::cast_slice(&infos), Usage::STORAGE);
         let atoms = upload(bytemuck::cast_slice(&atoms), Usage::STORAGE | Usage::COPY_DST);
-        let batches = allocate(device, BATCH_STRIDE * MAX_BATCHES, Usage::UNIFORM);
         let mesh_instances = Growing::new(device, Usage::STORAGE);
         let atom_instances = Growing::new(device, Usage::STORAGE);
+        let batches = Growing::new(device, Usage::UNIFORM);
 
         let visible = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let mesh_layout = layout(device, &[storage(0, visible), storage(1, visible)]);
@@ -156,7 +161,7 @@ impl Geometry {
             vertices: upload(bytemuck::cast_slice(&vertices), Usage::VERTEX),
             indices: upload(bytemuck::cast_slice(&indices), Usage::INDEX),
             mesh_group: mesh_group(device, &mesh_layout, &mesh_instances.buffer, &infos),
-            atom_group: atom_group(device, &atom_layout, &atom_instances.buffer, &atoms, &batches),
+            atom_group: atom_group(device, &atom_layout, &atom_instances.buffer, &atoms, &batches.buffer),
             infos,
             atoms,
             mesh_ranges,
@@ -170,6 +175,7 @@ impl Geometry {
             mesh_draws: vec![],
             atom_draws: vec![],
             scratch: vec![],
+            slots: vec![],
         }
     }
 
@@ -199,13 +205,9 @@ impl Geometry {
             let offset = u64::from(range.start) * size_of::<Atom>() as u64;
             queue.write_buffer(&self.atoms, offset, bytemuck::cast_slice(atoms));
         }
-        if self.atom_instances.write(device, queue, &frame.atom_instances) {
-            self.atom_group =
-                atom_group(device, &self.atom_layout, &self.atom_instances.buffer, &self.atoms, &self.batches);
-        }
         self.atom_draws.clear();
-        assert!(frame.atom_draws.len() <= MAX_BATCHES as usize, "{} groups of atoms", frame.atom_draws.len());
-        for (number, draw) in frame.atom_draws.iter().enumerate() {
+        self.slots.clear();
+        for draw in &frame.atom_draws {
             let range = &self.atom_ranges[draw.atoms.0 as usize];
             let batch = AtomBatch {
                 atom_base: range.start,
@@ -213,10 +215,18 @@ impl Geometry {
                 instance_base: draw.instances.start,
                 spare: 0,
             };
-            queue.write_buffer(&self.batches, number as u64 * BATCH_STRIDE, bytemuck::bytes_of(&batch));
+            self.slots.push(Slot { batch, padding: Zeroable::zeroed() });
             let first = draw.instances.start;
             let atoms = range.len() as u32 * draw.instances.len() as u32;
             self.atom_draws.push((draw.form, first..first + atoms));
+        }
+        let moved = [
+            self.atom_instances.write(device, queue, &frame.atom_instances),
+            self.batches.write(device, queue, &self.slots),
+        ];
+        if moved.contains(&true) {
+            let (instances, batches) = (&self.atom_instances.buffer, &self.batches.buffer);
+            self.atom_group = atom_group(device, &self.atom_layout, instances, &self.atoms, batches);
         }
     }
 
@@ -237,7 +247,7 @@ impl Geometry {
     pub fn draw_atoms(&self, pass: &mut wgpu::RenderPass<'_>, wanted: Form) {
         for (number, (_, instances)) in self.atom_draws.iter().enumerate().filter(|(_, (form, _))| *form == wanted)
         {
-            pass.set_bind_group(1, &self.atom_group, &[number as u32 * BATCH_STRIDE as u32]);
+            pass.set_bind_group(1, &self.atom_group, &[(number * size_of::<Slot>()) as u32]);
             pass.draw(0..4, instances.clone());
         }
     }

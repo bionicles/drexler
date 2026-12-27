@@ -1,6 +1,7 @@
 // Does the page do what it should, on every screen?
 
 import timeline from "../../narration/timeline.json";
+import { minutes } from "../../web/src/format";
 import type { Browser } from "./chrome";
 import { SCREENS, Visit, type Screen, type Setting } from "./visit";
 
@@ -33,7 +34,7 @@ const LAYOUT = ({ width, height, safe }: Screen) => `(() => {
       faults.push(name(element) + " spills over its edge");
   for (const foot of document.querySelectorAll(".foot"))
     if (foot.checkVisibility() && Math.abs(foot.getBoundingClientRect().bottom - ${height}) > 1) faults.push("the controls are not at the bottom");
-  const boxes = ["#label", "#open-truth", ".foot"].flatMap((selector) => [...document.querySelectorAll(selector)])
+  const boxes = ["#label", "#open-truth", "#notice", ".foot"].flatMap((selector) => [...document.querySelectorAll(selector)])
     .filter((element) => element.checkVisibility()).map((element) => [name(element), element.getBoundingClientRect()]);
   for (const [a, p] of boxes) for (const [b, q] of boxes)
     if (a < b && p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom) faults.push(a + " overlaps " + b);
@@ -103,10 +104,11 @@ const SYNC = `new Promise((done) => {
   look();
 })`;
 
-/** Runs every check and returns how many failed. */
-export async function checks(browser: Browser, url: string): Promise<number> {
+/** Runs every check, or those with `only` in their names, and returns how many failed. */
+export async function checks(browser: Browser, url: string, only = ""): Promise<number> {
   let failures = 0;
   const check = async (name: string, setting: Setting, test: (visit: Visit) => Promise<void>) => {
+    if (!name.includes(only)) return;
     const visit = await Visit.open(browser, url, setting);
     try {
       await test(visit);
@@ -228,7 +230,7 @@ export async function checks(browser: Browser, url: string): Promise<number> {
 
   await check("the picture turns, and comes back", { screen: SCREENS.desktop }, async (visit) => {
     await visit.goTo(45);
-    const shape = () => visit.tab.run<number[]>(THUMBNAIL);
+    const shape = () => thumbnail(visit);
     const before = await shape();
     await visit.drag([[700, 300], [760, 310], [860, 320], [960, 330]]);
     await visit.settle();
@@ -262,6 +264,9 @@ export async function checks(browser: Browser, url: string): Promise<number> {
     await bring("hydrogen-off-diamond", 1);
     const after = await listed();
     expect(!after.includes("carbon-on-diamond"), "bad news from diamond does not stop what builds on it");
+    expect(await visit.tab.run<boolean>(`document.activeElement.matches('#roadmap .supposed [data-experiment="hydrogen-off-diamond"] button')`), "the focus is lost after a result");
+    const spoken = await visit.tab.run<string>(`document.querySelector("#budget").getAttribute("aria-valuetext")`);
+    expect(spoken === "$25 million", `the budget is read as "${spoken}"`);
     const said = await visit.tab.run<string>(`document.querySelector("#roadmap .supposed + .aside").textContent`);
     expect(said.includes("Put carbon on diamond"), `the page says "${said}"`);
     await visit.tab.run(`document.querySelector("#roadmap .supposed button").click()`);
@@ -273,11 +278,13 @@ export async function checks(browser: Browser, url: string): Promise<number> {
     await visit.click("#to-workshop");
     await visit.click("#open-plan");
     await visit.settle();
+    await visit.tab.run(`globalThis.kept = document.querySelectorAll("#plan .figures dd")[1]`);
     const weight = () => visit.tab.run<string>(`document.querySelectorAll("#plan .figures dd")[1].firstChild.textContent`);
     const before = await weight();
     await visit.tab.run(`{ const fill = document.querySelector(".mixer input"); fill.value = 0.5; fill.dispatchEvent(new Event("input", { bubbles: true })); }`);
     const after = await weight();
     expect(before !== after, `a more solid frame still weighs ${after}`);
+    expect(await visit.tab.run<boolean>(`globalThis.kept.isConnected`), "the whole plan is made anew when one number changes");
     await visit.key("Escape");
     await visit.tab.run(`{ const zoom = document.querySelector("#zoom"); zoom.value = 6; zoom.dispatchEvent(new Event("input")); }`);
     await Bun.sleep(2500);
@@ -301,6 +308,109 @@ export async function checks(browser: Browser, url: string): Promise<number> {
     }
   });
 
+  await check("the tour is as long as the start page says", { screen: SCREENS.phone }, async (visit) => {
+    const said = await visit.tab.run<string>(`document.querySelector("#ready").textContent`);
+    expect(said === `${minutes(timeline.duration)}, with sound`, `it says "${said}"`);
+  });
+
+  await check("nothing is drawn while nothing moves", { screen: SCREENS.phone, before: COUNT_PICTURES }, async (visit) => {
+    const drawn = async (seconds: number) => {
+      const before = await visit.tab.run<number>(`globalThis.pictures`);
+      await Bun.sleep(1000 * seconds);
+      return (await visit.tab.run<number>(`globalThis.pictures`)) - before;
+    };
+    await Bun.sleep(3000);
+    expect((await drawn(2)) === 0, "the start page keeps drawing");
+    await visit.click("#start");
+    await Bun.sleep(1000);
+    expect((await drawn(1)) > 10, "the tour does not move");
+    await visit.click("#play");
+    await Bun.sleep(2500);
+    expect((await drawn(2)) === 0, "the tour keeps drawing after it was stopped");
+    const time = await visit.time();
+    await visit.scheme(true);
+    await Bun.sleep(600);
+    expect((await drawn(0)) >= 0 && (await visit.time()) === time, "a new colour scheme moved the tour");
+    await visit.click("#to-workshop");
+    await Bun.sleep(500);
+    expect((await drawn(1)) > 10, "the workshop does not move");
+    await visit.click("#run");
+    await Bun.sleep(4000);
+    expect((await drawn(2)) === 0, "the workshop keeps drawing after it was stopped");
+  });
+
+  await check("a style chosen in free play stays there", { screen: SCREENS.desktop }, async (visit) => {
+    await visit.goTo(45);
+    const before = await thumbnail(visit);
+    expect(Math.max(...before) - Math.min(...before) > 40, "the picture is blank while the tour stands still");
+    await visit.click("#to-workshop");
+    await visit.tab.run(`{ const styles = document.querySelector("#style"); styles.selectedIndex = 3; styles.dispatchEvent(new Event("change")); }`);
+    await visit.settle();
+    await visit.click(".aside-row [data-go=tour]");
+    await Bun.sleep(4000);
+    const off = difference(before, await thumbnail(visit));
+    expect(off < 1, `back in the tour, the picture differs by ${off}`);
+  });
+
+  await check("the tour can be read, and leads to its places", { screen: SCREENS.phone }, async (visit) => {
+    await visit.click("#intro [data-transcript]");
+    await visit.settle();
+    const text = await visit.tab.run<string>(`document.querySelector("#transcript .page").textContent`);
+    for (const { title, lines } of timeline.chapters) {
+      expect(text.includes(title.replaceAll("'", "’")), `the chapter "${title}" is missing`);
+      for (const { words } of lines) {
+        const line = words.map(([word]) => word).join(" ").replaceAll("'", "’");
+        expect(text.includes(line), `"${line}" is missing`);
+      }
+    }
+    await visit.tab.run(`document.querySelectorAll("#transcript section button")[3].click()`);
+    await visit.settle();
+    expect((await visit.mode()) === "tour", "the times do not lead into the tour");
+    const [time, start] = [await visit.time(), timeline.chapters[3]!.start];
+    expect(Math.abs(time - start) <= 1, `the fourth chapter leads to ${time} s, not ${start} s`);
+  });
+
+  await check(
+    "choices made while the picture is gone are kept",
+    { screen: SCREENS.phone, before: KEEP_DEVICE },
+    async (visit) => {
+      await visit.goTo(0);
+      await visit.click("#to-workshop");
+      await visit.settle();
+      await visit.tab.run(`globalThis.device.destroy(), globalThis.device = undefined`);
+      await Bun.sleep(100);
+      await visit.tab.run(`document.querySelectorAll("#products input")[1].click()`);
+      await visit.tab.run(`document.querySelectorAll("#design input")[1].click()`);
+      await visit.tab.until(`globalThis.device && !document.querySelector("#notice").firstChild`, 30);
+      await visit.click("#open-plan");
+      await visit.settle();
+      const title = await visit.tab.run<string>(`document.querySelector("#plan .product").textContent`);
+      expect(title.startsWith("Drone"), `the plan is for "${title}"`);
+    },
+  );
+
+  await check(
+    "if the picture does not come back, every part of the page says so, and one can try again",
+    { screen: SCREENS.phone, before: KEEP_DEVICE },
+    async (visit) => {
+      await visit.goTo(0);
+      await visit.click("#to-workshop");
+      await visit.settle();
+      await visit.tab.run(`globalThis.ask = GPU.prototype.requestAdapter; GPU.prototype.requestAdapter = async () => null; globalThis.device.destroy()`);
+      await visit.tab.until(`document.querySelector("#notice button")`, 30);
+      await visit.settle();
+      expect((await visit.mode()) !== "workshop", "free play goes on without a picture");
+      expect(await visit.tab.run<boolean>(`document.querySelector("#notice").checkVisibility() && document.querySelector("#canvas").inert`), "the notice is hidden, or the canvas can still be reached");
+      await visit.tab.run(`GPU.prototype.requestAdapter = globalThis.ask`);
+      await visit.click("#notice button");
+      await visit.tab.until(`document.body.dataset.picture === "live"`, 30);
+      await visit.settle();
+      const picture = await thumbnail(visit);
+      expect(Math.max(...picture) - Math.min(...picture) > 40, "the picture stays blank");
+      visit.tab.errors.splice(0);
+    },
+  );
+
   await check(
     "the picture comes back after the system takes the graphics device",
     { screen: SCREENS.phone, before: KEEP_DEVICE },
@@ -309,7 +419,7 @@ export async function checks(browser: Browser, url: string): Promise<number> {
       await visit.tab.run(`globalThis.device.destroy(), globalThis.device = undefined`);
       await visit.tab.until(`globalThis.device`, 20);
       await visit.settle();
-      const picture = await visit.tab.run<number[]>(THUMBNAIL);
+      const picture = await thumbnail(visit);
       expect(Math.max(...picture) - Math.min(...picture) > 40, "the picture stays blank");
     },
   );
@@ -322,9 +432,20 @@ export async function checks(browser: Browser, url: string): Promise<number> {
     visit.tab.errors.splice(0);
   });
 
+  for (const [name, screen] of Object.entries(SCREENS)) {
+    await check(`layout without WebGPU, ${name}`, { screen, before: NO_WEBGPU }, async (visit) => {
+      for (const where of ["the start page", "the tour"]) {
+        await visit.settle();
+        const faults = [...(await visit.tab.run<string[]>(LAYOUT(screen))), ...(await visit.tab.run<string[]>(CONTRAST))];
+        expect(!faults.length, `${where}: ${faults.join("; ")}`);
+        await visit.goTo(20);
+      }
+    });
+  }
+
   await check(
     "without WebGPU there are words, voice and a still picture",
-    { screen: SCREENS.phone, before: `delete Navigator.prototype.gpu;` },
+    { screen: SCREENS.phone, before: NO_WEBGPU },
     async (visit) => {
       const text = await visit.tab.run<string>(`document.querySelector("#notice").innerText`);
       expect(/Safari 26.*Chrome/.test(text), `the notice reads "${text}"`);
@@ -335,6 +456,10 @@ export async function checks(browser: Browser, url: string): Promise<number> {
       expect((await visit.time()) >= 2, "the tour does not run");
       expect(Math.abs(await visit.tab.run<number>(hidden)) < 1, "the text covers the picture during the tour");
       expect(!(await visit.tab.run<boolean>(`document.querySelector("#to-workshop").checkVisibility()`)), "free play is offered but cannot work");
+      expect(await visit.tab.run<boolean>(`document.querySelector("#canvas").inert`), "the empty canvas can still be reached");
+      await visit.click("#to-transcript");
+      await visit.settle();
+      expect(await visit.tab.run<boolean>(`document.querySelector("#transcript").checkVisibility({ visibilityProperty: true })`), "the tour cannot be read");
     },
   );
 
@@ -349,12 +474,28 @@ GPUAdapter.prototype.requestDevice = async function (options) {
   return (globalThis.device = await request.call(this, options));
 };`;
 
-/** The picture at 32 × 32, as brightness. */
-const THUMBNAIL = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
-  const small = new OffscreenCanvas(32, 32).getContext("2d");
-  small.drawImage(document.querySelector("#canvas"), 0, 0, 32, 32);
-  done([...small.getImageData(0, 0, 32, 32).data].filter((_, index) => index % 4 === 1));
-})))`;
+const NO_WEBGPU = `delete Navigator.prototype.gpu;`;
+
+/** Counts the pictures that are drawn. */
+const COUNT_PICTURES = `
+globalThis.pictures = 0;
+const next = GPUCanvasContext.prototype.getCurrentTexture;
+GPUCanvasContext.prototype.getCurrentTexture = function () {
+  globalThis.pictures += 1;
+  return next.call(this);
+};`;
+
+/** The middle of the picture as it is on screen, at 32 × 32, as brightness. */
+async function thumbnail({ tab }: Visit): Promise<number[]> {
+  const [width, height] = await tab.run<[number, number]>(`[innerWidth, innerHeight]`);
+  const clip = { x: 0, y: 0.2 * height, width, height: 0.3 * height, scale: 0.25 };
+  const { data } = await tab.send("Page.captureScreenshot", { format: "png", clip });
+  return tab.run(`(async () => {
+    const small = new OffscreenCanvas(32, 32).getContext("2d");
+    small.drawImage(await createImageBitmap(await (await fetch("data:image/png;base64,${data as string}")).blob()), 0, 0, 32, 32);
+    return [...small.getImageData(0, 0, 32, 32).data].filter((_, index) => index % 4 === 1);
+  })()`);
+}
 
 function difference(a: number[], b: number[]): number {
   return a.reduce((sum, value, index) => sum + Math.abs(value - b[index]!), 0) / a.length;

@@ -8,6 +8,3 @@ export function settle(dt: number, time: number): number {
 export function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
-
-/** True if the viewer asked their system for less movement. */
-export const calm = matchMedia("(prefers-reduced-motion: reduce)");

@@ -129,6 +129,15 @@ impl Schedule {
         started.or_else(|| mine().next().map(|task| (task, phase + 1.0)))
     }
 
+    /// When the first arm moves for a product, in cycles of the outermost of so many nested chambers, all of which follow this
+    /// schedule. Feeders whose parts are needed first have to begin first, and so have theirs.
+    pub fn beginning(&self, stages: u32) -> f64 {
+        let ratio = self.ratio as f64;
+        let own = self.tasks.iter().map(|task| f64::from(task.start)).fold(f64::INFINITY, f64::min);
+        let first = f64::from(self.offsets.iter().copied().fold(f32::INFINITY, f32::min));
+        (1..stages).fold(own, |begins, _| own.min(first + (begins - 1.0) / ratio))
+    }
+
     /// Phase of the feeder behind `hatch`, and the delivery it is working on, when the parent has
     /// done `parent` cycles (fraction included). Continuous in `parent` apart from the wrap.
     pub fn feeder(&self, hatch: usize, parent: f64) -> (f64, i64) {

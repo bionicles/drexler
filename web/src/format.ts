@@ -72,6 +72,13 @@ export function duration(seconds: number): string {
   return `${plural(minutes, "minute")}${rest ? ` ${plural(rest, "second")}` : ""}`;
 }
 
+/** About how long something takes, to half a minute: "1 minute", "12½ minutes". */
+export function minutes(seconds: number): string {
+  const halves = Math.max(1, Math.round(seconds / 30));
+  const amount = `${halves > 1 ? halves >> 1 : ""}${halves % 2 ? "½" : ""}`;
+  return `${amount} minute${halves > 2 ? "s" : ""}`;
+}
+
 export function mass(kilograms: number): string {
   if (kilograms >= 1) return `${rounded(kilograms, 3)} kg`;
   return kilograms >= 1e-3 ? `${rounded(kilograms * 1e3)} g` : `${rounded(kilograms * 1e6)} mg`;

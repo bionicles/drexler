@@ -27,3 +27,10 @@ test("the list is on show for long enough", () => {
   const [from, to] = mentioned(timeline as unknown as Timeline);
   expect(to - from).toBeGreaterThan(5);
 });
+
+test("the list does not depend on what the narrator says, only on the names of the lines", () => {
+  const changed = structuredClone(timeline) as unknown as Timeline;
+  for (const line of changed.chapters.flatMap((chapter) => chapter.lines)) line.words = [["Hm.", line.start, line.end]];
+  expect(mentioned(changed)).toEqual(mentioned(timeline as unknown as Timeline));
+  expect(() => mentioned({ chapters: [] })).toThrow("next");
+});

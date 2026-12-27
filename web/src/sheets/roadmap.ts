@@ -30,6 +30,7 @@ export class RoadmapSheet {
   private readonly supposed = make("section", {});
   private readonly steps = make("section", {});
   private readonly amount = make("output", {});
+  private readonly input = this.slider();
 
   constructor(
     sheet: Sheet,
@@ -41,7 +42,7 @@ export class RoadmapSheet {
         {},
         "Nobody can say what this factory would cost: too much is unknown. But one can say what to find out first. Set a budget, and see what it buys.",
       ),
-      this.slider(),
+      make("div.mixer", {}, make("label", {}, this.input, this.amount)),
       this.figures,
       this.supposed,
       this.steps,
@@ -67,7 +68,7 @@ export class RoadmapSheet {
     this.update();
   }
 
-  private slider(): HTMLElement {
+  private slider(): HTMLInputElement {
     const input = make("input", {
       type: "range",
       id: "budget",
@@ -81,18 +82,23 @@ export class RoadmapSheet {
       this.budget = 10 ** input.valueAsNumber;
       this.update();
     });
-    return make("div.mixer", {}, make("label", {}, input, this.amount));
+    return input;
   }
 
   private suppose(id: string, news: News | undefined): void {
     this.news = this.news.filter(([other]) => other !== id);
     if (news) this.news.push([id, news]);
+    // The button that was pressed goes away, so its place is taken by what it led to. Only the keyboard has to follow.
+    const preventScroll = !document.activeElement?.matches(":focus-visible");
     this.update();
+    const next = [this.supposed, this.steps].map((list) => list.querySelector<HTMLElement>(`[data-experiment="${id}"] :is(button, summary)`));
+    (next.find((element) => element) ?? this.input).focus({ preventScroll });
   }
 
   private update(): void {
     const plan = programme(this.budget, this.news);
     write(this.amount, dollars(this.budget));
+    this.input.setAttribute("aria-valuetext", dollars(this.budget));
     const fact = (name: string, value: string, note: string) =>
       make("div", {}, make("dt", {}, name), make("dd", {}, value, make("small", {}, note)));
     this.figures.replaceChildren(
@@ -118,7 +124,7 @@ export class RoadmapSheet {
       const undo = make("button.plain", { type: "button" }, "Take back");
       undo.addEventListener("click", () => this.suppose(id, undefined));
       const name = NEWS.find(([other]) => other === news)![1];
-      return make("li", {}, make("span", {}, this.experiment(id).name, make("small", {}, name)), undo);
+      return make("li", { "data-experiment": id }, make("span", {}, this.experiment(id).name, make("small", {}, name)), undo);
     };
     const dropped = plan.dropped.map((id) => this.experiment(id).name);
     return [

@@ -5,48 +5,67 @@ import { Captions } from "./captions";
 import { StoryClock } from "./clock";
 import { find, isControl, press, write } from "./dom";
 import { clamp } from "./ease";
-import { Engine, loadFacts, NARRATION, type Facts, type Status } from "./engine";
+import { loadFacts, NARRATION, type Engine, type Facts } from "./engine";
+import { minutes } from "./format";
 import { Gestures } from "./gestures";
+import { notify } from "./notice";
+import { Picture } from "./picture";
 import { PriceList } from "./pricelist";
 import { Readouts } from "./readouts";
 import { Scrubber } from "./scrubber";
 import { RoadmapSheet } from "./sheets/roadmap";
 import { Sheet } from "./sheets/sheet";
+import { fillTranscript } from "./sheets/transcript";
 import { fillTruth } from "./sheets/truth";
 import { Sound } from "./sound";
 import { Stage } from "./stage";
-import { showStill } from "./still";
 import { Theme } from "./theme";
 import { Workshop } from "./workshop";
 
 /** What the page is showing. The styles follow `data-mode` on the body. */
 type Mode = "intro" | "tour" | "ending" | "workshop";
 
-const canvas = find<HTMLCanvasElement>("#canvas");
+/** Everything a viewer does arrives as one of these. */
+const STIRRING = ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "input", "change", "click", "focusin"];
+/** So long after that, something on the page may still be moving, ms. */
+const SETTLING = 700;
+/** How long the first frame after a rest is taken to last, ms. */
+const FRAME = 1000 / 60;
+/** One part in so many of what the picture depends on is too little to see, even where it adds up as a movement settles. */
+const VISIBLE = 1e6;
 
 class Page {
   private mode: Mode = "intro";
-  private engine: Engine | undefined;
   private workshop: Workshop | undefined;
-  private last = 0;
   private chapter = 0;
-  private styleShown = 0;
+  /** When something last happened, and when the last frame was, unless the page is at rest. */
+  private stirred = 0;
+  private last: number | undefined;
+  /** All that the picture on the canvas depends on. */
+  private shown = "";
+  private hertz: number | null = null;
+  /** Atoms jiggle by this clock, s. It stands still when the machines do, so that one can look at a moment in peace. */
+  private watched = 0;
   private readonly clock: StoryClock;
   private readonly scrubber: Scrubber;
   private readonly captions: Captions;
   private readonly prices: PriceList;
   private readonly readouts: Readouts;
   private readonly stage: Stage;
-  private readonly gestures = new Gestures(canvas);
-  private readonly theme = new Theme();
+  private readonly picture: Picture;
+  private readonly gestures: Gestures;
+  private readonly theme = new Theme(() => this.stir());
   private readonly sound = new Sound();
   private readonly awake = new Awake();
   private readonly planSheet = new Sheet("plan");
   private readonly voice = find<HTMLAudioElement>("#voice");
+  private readonly ready = find("#ready");
 
   constructor(private readonly facts: Facts) {
     const { chapters, duration } = facts.timeline;
+    const canvas = find<HTMLCanvasElement>("#canvas");
     this.voice.src = NARRATION;
+    this.gestures = new Gestures(canvas);
     this.clock = new StoryClock(this.voice, duration, () => this.playingChanged());
     this.scrubber = new Scrubber(chapters, this.clock, () => this.moved());
     this.captions = new Captions(
@@ -55,19 +74,32 @@ class Page {
     );
     this.prices = new PriceList(facts);
     this.readouts = new Readouts(facts.paints);
-    const panels = [...document.querySelectorAll<HTMLElement>(".foot, .sheet")];
-    this.stage = new Stage(canvas, find("#label"), panels, () => this.scrubber.refresh());
+    this.stage = new Stage(canvas, find("#label"), [...document.querySelectorAll<HTMLElement>(".foot, .sheet")], () => {
+      this.scrubber.refresh();
+      this.stir();
+    });
+    this.picture = new Picture(
+      canvas,
+      (share) => write(this.ready, `Getting ready, ${Math.round(share * 100)} %`),
+      (engine) => this.use(engine),
+    );
     this.listen();
     this.playingChanged();
-    requestAnimationFrame((now) => this.frame(now));
+    void this.picture.start().then(() => {
+      write(this.ready, `${minutes(duration)}, with sound`);
+      find<HTMLButtonElement>("#start").disabled = false;
+    });
   }
 
-  /** Takes on the drawing half: at the start, and again if the system took the old one away. */
-  use(engine: Engine): void {
-    this.engine = engine;
-    this.styleShown = 0;
-    if (this.workshop) this.workshop.engine = engine;
-    else this.workshop = new Workshop(engine, this.facts, this.planSheet, () => this.gestures.home());
+  /** Takes on an engine, or does without. */
+  private use(engine: Engine | undefined): void {
+    if (engine) this.workshop ??= new Workshop(this.facts, engine.products, this.planSheet, () => this.gestures.home());
+    this.workshop?.use(engine);
+    // There is nothing to build with now.
+    if (this.picture.isStill && this.mode === "workshop") this.go("tour");
+    this.shown = "";
+    this.hertz = null;
+    this.stir();
   }
 
   private listen(): void {
@@ -76,7 +108,16 @@ class Page {
     find("#open-truth").addEventListener("click", () => truth.toggle());
     const roadmap = new Sheet("roadmap");
     new RoadmapSheet(roadmap, this.facts);
-    for (const link of document.querySelectorAll("[data-roadmap]")) link.addEventListener("click", () => roadmap.show());
+    const transcript = new Sheet("transcript");
+    fillTranscript(transcript, this.facts.timeline, (t) => {
+      this.go("tour");
+      this.clock.seek(t);
+      this.moved();
+      transcript.close();
+    });
+    for (const [link, sheet] of [["[data-roadmap]", roadmap], ["[data-transcript]", transcript]] as const) {
+      for (const button of document.querySelectorAll(link)) button.addEventListener("click", () => sheet.show());
+    }
     find("#start").addEventListener("click", () => {
       this.go("tour");
       this.clock.play();
@@ -98,7 +139,9 @@ class Page {
     // Browsers allow sound only after a tap.
     window.addEventListener("click", () => this.sound.unlock());
     window.addEventListener("keydown", (event) => this.key(event));
+    for (const kind of STIRRING) window.addEventListener(kind, () => this.stir(), { capture: true, passive: true });
     document.addEventListener("visibilitychange", () => {
+      this.stir();
       if (!document.hidden) return;
       // The tour waits for the viewer to come back.
       this.clock.pause();
@@ -131,6 +174,7 @@ class Page {
     const [icon, label] = playing ? ["pause", "Pause"] : over ? ["again", "Watch again"] : ["play", "Play"];
     find("#play use").setAttribute("href", `#i-${icon}`);
     find("#play").setAttribute("aria-label", label!);
+    this.stir();
   }
 
   private key(event: KeyboardEvent): void {
@@ -140,92 +184,72 @@ class Page {
     else if (this.mode !== "intro") this.clock.toggle();
   }
 
-  /** One frame. Browsers do not call this while the page is hidden. */
+  private get running(): boolean {
+    return this.mode === "workshop" ? !!this.workshop?.running : this.clock.playing;
+  }
+
+  /** Something may have changed, so look again, for a while. */
+  private stir(): void {
+    this.stirred = performance.now();
+    if (this.last !== undefined) return;
+    this.last = this.stirred - FRAME;
+    this.ask();
+  }
+
+  private ask(): number {
+    return requestAnimationFrame((now) => this.frame(now));
+  }
+
+  /** One frame. Browsers do not call this while the page is hidden, and we ask for none while nothing moves. */
   private frame(now: number): void {
-    requestAnimationFrame((next) => this.frame(next));
-    const elapsed = now - this.last;
+    // Asked for first, so that the page goes on even if something goes wrong in this one.
+    const next = this.ask();
+    const elapsed = Math.max(0, now - this.last!);
     this.last = now;
-    const t = this.clock.tick(now);
-    const status = this.draw(t, elapsed);
+    const moving = now - this.stirred < SETTLING;
+    const t = this.clock.tick(elapsed / 1000);
+    const drawn = this.draw(t, clamp(elapsed / 1000, 0.001, 0.1), moving);
+    if (drawn) this.stage.quality.sample(elapsed);
+    else this.stage.quality.rest();
     this.captions.update(t);
     this.prices.update(t, this.mode === "tour");
     if (this.mode === "tour" || this.mode === "ending") this.scrubber.update(t);
     const chapter = this.scrubber.chapterAt(t);
     if (chapter !== this.chapter) this.stage.quality.cut();
     this.chapter = chapter;
-    const running = this.mode === "workshop" ? !!this.workshop?.running : this.clock.playing;
-    this.sound.update(status?.hertz ?? null, running);
+    this.sound.update(this.hertz, this.running);
+    if (this.running || moving || drawn) return;
+    cancelAnimationFrame(next);
+    this.last = undefined;
   }
 
-  private draw(t: number, elapsed: number): Status | undefined {
-    const { engine, workshop } = this;
-    if (!engine || !workshop) return undefined;
-    if (engine.lost) {
-      engine.app.free();
-      this.engine = undefined;
-      void startEngine(this);
-      return undefined;
-    }
-    const dt = clamp(elapsed / 1000, 0, 0.1);
-    this.stage.quality.sample(elapsed);
-    this.stage.tick(engine, dt);
-    engine.app.set_darkness(this.theme.tick(dt));
+  /** Draws the picture, unless it would be the same as the last. Returns whether it did. */
+  private draw(t: number, dt: number, moving: boolean): boolean {
+    const engine = this.picture.live();
+    if (!engine) return false;
+    const workshop = this.mode === "workshop" ? this.workshop : undefined;
+    if (this.running) this.watched += dt;
+    const darkness = this.theme.tick(dt);
     const { yaw, pitch, distance } = this.gestures.tick(dt);
+    const scene = workshop ? [1, ...workshop.tick(dt)] : [0, t];
+    const all = [...scene, darkness, yaw, pitch, distance, this.watched, ...this.stage.tick(dt, moving)];
+    const shown = all.map((value) => Math.round(value * VISIBLE)).join();
+    if (shown === this.shown) return false;
+    this.shown = shown;
+    this.stage.set(engine);
+    engine.app.set_darkness(darkness);
     engine.app.set_orbit(yaw, pitch, distance);
-    const status = this.mode === "workshop" ? workshop.draw(dt) : engine.story(t);
+    const status = workshop ? workshop.draw(engine, dt, this.watched) : engine.story(t, this.watched);
+    if (engine.app.has_missed()) this.shown = "";
     this.readouts.update(status, this.stage.width);
-    this.dress(engine, workshop.style ?? this.facts.styles.findIndex(({ id }) => id === status.style));
-    return status;
-  }
-
-  /** Changes the drawing style. No choice (-1) means the first. */
-  private dress(engine: Engine, choice: number): void {
-    const style = Math.max(0, choice);
-    if (style === this.styleShown) return;
-    this.styleShown = style;
-    engine.app.set_style(style);
+    this.hertz = status.hertz;
+    return true;
   }
 }
 
-/** Starts the picture. Without it, the page still has its voice, captions and notes. */
-async function startEngine(page: Page): Promise<void> {
-  const progress = (share: number) => write(find("#ready"), `Getting ready, ${Math.round(share * 100)} %`);
-  try {
-    if (!("gpu" in navigator)) throw new Error(isSecureContext ? "no WebGPU" : "not secure");
-    page.use(await Engine.start(canvas, progress));
-    document.body.dataset.picture = "live";
-  } catch (reason) {
-    console.warn("There is no moving picture:", reason);
-    showStill(find("#picture"), [...document.querySelectorAll<HTMLElement>(".foot")]);
-    notice(`${explain(reason)} You can still listen and read along.`);
-  }
-}
-
-function explain(reason: unknown): string {
-  switch (reason instanceof Error && reason.message) {
-    case "not secure":
-      return "The moving picture needs a secure address, one that starts with https.";
-    case "no WebGPU":
-      return "The moving picture needs WebGPU, which this browser does not have. Safari 26 or newer has it on iPhone, iPad and Mac, and so do recent versions of Chrome, Edge and Firefox.";
-    default:
-      return "The moving picture could not start on this device.";
-  }
-}
-
-function notice(text: string): void {
-  const element = find("#notice");
-  element.hidden = false;
-  write(element, text);
-}
-
-async function begin(): Promise<void> {
-  const page = new Page(await loadFacts());
-  await startEngine(page);
-  write(find("#ready"), "Eight minutes, with sound");
-  find<HTMLButtonElement>("#start").disabled = false;
-}
-
-begin().catch((reason: unknown) => {
-  console.error(reason);
-  notice("The page did not load completely. Please check your connection and reload.");
-});
+loadFacts()
+  .then((facts) => new Page(facts))
+  .catch((reason: unknown) => {
+    console.error(reason);
+    notify("The page did not load completely. Please check your connection.", () => location.reload());
+  });

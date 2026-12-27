@@ -1,6 +1,7 @@
 // Turning and approaching the picture by hand. Movement carries on a little after letting go.
 
-import { calm, clamp, settle } from "./ease";
+import { calm } from "./calm";
+import { clamp, settle } from "./ease";
 
 interface View {
   /** Extra turn and tilt, radians. */

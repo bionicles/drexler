@@ -1,7 +1,7 @@
 // The price list: every experiment with what it costs, in the order in which the money tells most. The tour shows it
 // while the narrator talks about it, and so does the film.
 
-import type { Experiment, Programme, Timeline } from "./engine";
+import type { Experiment, Line, Programme, Timeline } from "./engine";
 import { dollars } from "./format";
 
 /** Enough for all of them, dollars. */
@@ -42,17 +42,25 @@ export type Part = { first: number } | "total";
 /** The parts that some sentences are about. */
 const ABOUT: Record<string, Part> = { cheap: { first: 3 }, total: "total" };
 
+/** The sentence that introduces the list, and the one that leaves it. */
+const FIRST = "next";
+const AFTER = "yours";
+
 /** When the narrator talks about a part of the list, and which. */
-export function parts({ chapters }: Pick<Timeline, "chapters">): { span: [from: number, to: number]; part: Part }[] {
-  const lines = chapters.flatMap((chapter) => chapter.lines);
-  return lines.flatMap(({ id, start, end }) => (ABOUT[id] ? [{ span: [start, end], part: ABOUT[id] }] : []));
+export function parts(timeline: Pick<Timeline, "chapters">): { span: [from: number, to: number]; part: Part }[] {
+  return Object.entries(ABOUT).map(([id, part]) => {
+    const { start, end } = line(timeline, id);
+    return { span: [start, end], part };
+  });
 }
 
-/** When the narrator talks about the list: from just before it is first mentioned to when the subject changes. */
-export function mentioned({ chapters }: Pick<Timeline, "chapters">): [from: number, to: number] {
-  const lines = chapters.flatMap((chapter) => chapter.lines);
-  const first = lines.findIndex(({ id }) => id === "next");
-  const after = lines.findIndex(({ id }) => id === "yours");
-  const word = lines[first]!.words.find(([text]) => text.startsWith("experiments"))!;
-  return [word[1] - 0.8, lines[after]!.start - 0.3];
+/** When the narrator talks about the list. This goes by the names of the lines, for their words may change. */
+export function mentioned(timeline: Pick<Timeline, "chapters">): [from: number, to: number] {
+  return [line(timeline, FIRST).start, line(timeline, AFTER).start - 0.3];
+}
+
+function line({ chapters }: Pick<Timeline, "chapters">, wanted: string): Line {
+  const found = chapters.flatMap((chapter) => chapter.lines).find(({ id }) => id === wanted);
+  if (!found) throw new Error(`the narration has no line called "${wanted}", which the price list goes by`);
+  return found;
 }

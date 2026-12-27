@@ -1,5 +1,5 @@
-// The machines, very quietly: one tick per arm cycle. As we shrink, the ticks run together into a purr,
-// then a tone, then rise out of hearing. Nothing here is slowed: this is the real rate.
+// The pace of the machines, very quietly: one tick for each cycle that the label on the picture counts. As we shrink, the
+// ticks run together into a purr, then a tone, then rise out of hearing. They stand for the rate, not for single contacts.
 
 import { clamp } from "./ease";
 

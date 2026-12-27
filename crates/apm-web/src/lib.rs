@@ -34,6 +34,7 @@ pub struct App {
     covered: [f32; 2],
     effort: f32,
     fineness: f32,
+    missed: bool,
     lost: Arc<AtomicBool>,
 }
 
@@ -42,7 +43,8 @@ impl App {
     /// Starts drawing on `canvas`. `library` is the baked geometry file.
     pub async fn create(canvas: HtmlCanvasElement, library: &[u8], shadows: u32) -> Result<App, JsError> {
         let library = Library::from_bytes(library).map_err(|error| JsError::new(&error))?;
-        let size = (canvas.width().max(1), canvas.height().max(1));
+        // The page says how large and how fine before the first picture. Until then, the least will do.
+        let size = (1, 1);
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas))?;
         let adapter = instance
@@ -88,6 +90,7 @@ impl App {
             covered: [0.0; 2],
             effort: 1.0,
             fineness: 1.0,
+            missed: false,
             lost,
         })
     }
@@ -118,11 +121,6 @@ impl App {
         self.renderer.darkness = darkness;
     }
 
-    /// Chooses a drawing style by its position in the list from [`facts`].
-    pub fn set_style(&mut self, index: usize) {
-        self.renderer.set_style(index);
-    }
-
     /// Sets the viewer's own turn, tilt (radians) and distance multiplier.
     pub fn set_orbit(&mut self, yaw: f32, pitch: f32, distance: f32) {
         self.orbit = Orbit { yaw, pitch, distance };
@@ -133,29 +131,36 @@ impl App {
         self.lost.load(Ordering::Relaxed)
     }
 
-    /// Draws the moment `t` of the story and returns the read-outs as JSON. `now` is wall-clock time in
-    /// seconds: atoms keep jiggling while the story is paused.
+    /// Whether the last picture did not get on to the canvas. If so, draw it again.
+    pub fn has_missed(&self) -> bool {
+        self.missed
+    }
+
+    /// Draws the moment `t` of the story, in the style that it asks for, and returns the read-outs as JSON. Atoms jiggle by
+    /// the clock `now`, in seconds.
     pub fn draw_story(&mut self, t: f32, now: f64) -> Result<String, JsError> {
         let status = self.director.compose(t, &self.view(), &self.orbit, &mut self.frame);
-        self.present(&status, now)
+        let style = STYLES.iter().position(|style| Some(style.id) == status.style).unwrap_or_default();
+        self.present(&status, style, now)
     }
 
     /// Free play: moves time on by `seconds` of watching (negative: run backwards, i.e. recycle) and
     /// draws `product` being made, magnified by `zoom` stages, in the factory (or both) that `design` stands for in
-    /// [`workshop::DESIGNS`]. Returns the read-outs as JSON.
+    /// [`workshop::DESIGNS`]. `style` is a position in the list from [`facts`]. Returns the read-outs as JSON.
     pub fn draw_workshop(
         &mut self,
         product: usize,
         design: usize,
         seconds: f64,
         zoom: f64,
+        style: usize,
         now: f64,
     ) -> Result<String, JsError> {
         let methods = *workshop::DESIGNS.get(design).ok_or_else(|| JsError::new("no such design"))?;
         let (view, kits) = (self.view(), self.director.kits());
         let status =
             self.workshop.compose(kits, product, methods, seconds, zoom, &view, &self.orbit, &mut self.frame);
-        self.present(&status, now)
+        self.present(&status, style, now)
     }
 
     /// Clears the bench, for when another product is chosen.
@@ -236,16 +241,31 @@ impl App {
     }
 
     /// Shows the composed frame and hands its read-outs to the page.
-    fn present(&mut self, status: &Status, now: f64) -> Result<String, JsError> {
+    fn present(&mut self, status: &Status, style: usize, now: f64) -> Result<String, JsError> {
         // Wrapped so that single precision stays fine enough however long the page is open.
         self.frame.jiggle_clock = (now % 1024.0) as f32;
-        use wgpu::CurrentSurfaceTexture as Current;
-        // If the canvas is hidden or being resized there is nothing to draw on; the next frame will do.
-        if let Current::Success(texture) | Current::Suboptimal(texture) = self.surface.get_current_texture() {
+        self.renderer.set_style(style);
+        let texture = self.texture();
+        self.missed = texture.is_none();
+        if let Some(texture) = texture {
             self.renderer.render(&self.frame, &texture.texture.create_view(&Default::default()));
             self.renderer.gpu().1.present(texture);
         }
         Ok(serde_json::to_string(status)?)
+    }
+
+    /// What to draw on. A canvas that has changed, or was taken away, is set up again. One that is hidden has nothing now.
+    fn texture(&self) -> Option<wgpu::SurfaceTexture> {
+        use wgpu::CurrentSurfaceTexture as Current;
+        let mut now = self.surface.get_current_texture();
+        if let Current::Outdated | Current::Lost = now {
+            self.surface.configure(self.renderer.gpu().0, &self.config);
+            now = self.surface.get_current_texture();
+        }
+        match now {
+            Current::Success(texture) | Current::Suboptimal(texture) => Some(texture),
+            _ => None,
+        }
     }
 }
 

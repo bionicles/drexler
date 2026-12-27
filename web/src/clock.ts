@@ -8,6 +8,13 @@ const JUMP = 0.3;
 const DRIFT = 0.5;
 /** How long we wait for a voice that does not arrive before going on without it, s. */
 const PATIENCE = 8;
+/** How far ahead of the story a late voice is sent, to load there and join in when the story comes by, s. */
+const AHEAD = 4;
+/** `HTMLMediaElement.HAVE_FUTURE_DATA`: it can play from here. */
+const READY = 3;
+
+/** Whether the voice leads, has fallen behind and is silent until it can join in again, or cannot be had at all. */
+type Voice = "leads" | "late" | "gone";
 
 export class StoryClock {
   /** Where we are in the story, s. */
@@ -15,20 +22,18 @@ export class StoryClock {
   playing = false;
   /** True while the viewer drags the scrubber: time follows their finger. */
   private held = false;
-  /** False once the voice has failed to load; the story then runs without it. */
-  private voiced = true;
+  private state: Voice = "leads";
   private waited = 0;
-  private last = 0;
 
   constructor(
     private readonly voice: HTMLAudioElement,
     readonly duration: number,
     private readonly changed: () => void,
   ) {
-    voice.addEventListener("error", () => (this.voiced = false));
+    voice.addEventListener("error", () => (this.state = "gone"));
     // The system can pause the voice too: a phone call, or headphones pulled out.
     voice.addEventListener("pause", () => {
-      if (this.playing && !this.held && !voice.ended) this.pause();
+      if (this.playing && this.state === "leads" && !this.held && !voice.ended) this.pause();
     });
   }
 
@@ -39,6 +44,11 @@ export class StoryClock {
 
   play(): void {
     if (this.over) this.seek(0);
+    // Another try may have better luck. The story does not wait for it.
+    if (this.state === "gone") {
+      if (this.voice.error) this.voice.load();
+      this.state = "late";
+    }
     this.playing = true;
     this.speak();
     this.changed();
@@ -73,21 +83,22 @@ export class StoryClock {
     if (this.playing) this.speak();
   }
 
-  /** Moves on to the present frame and returns the story time. */
-  tick(now: number): number {
-    const dt = clamp((now - this.last) / 1000, 0, 0.25);
-    this.last = now;
+  /** Moves on by a frame of `seconds` and returns the story time. */
+  tick(seconds: number): number {
     if (!this.playing || this.held) return this.time;
-
-    const heard = this.voice.currentTime;
-    if (!this.voiced || this.voice.ended) {
+    const dt = clamp(seconds, 0, 0.25);
+    const { voice } = this;
+    if (this.state !== "leads" || voice.ended) {
       this.time += dt;
-    } else if (this.voice.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA && !this.voice.paused) {
-      const drift = heard - (this.time + dt);
+      if (this.state === "late") this.meet();
+    } else if (voice.readyState >= READY && !voice.paused) {
+      const drift = voice.currentTime - (this.time + dt);
       this.time += dt + (Math.abs(drift) > JUMP ? drift : drift * settle(dt, DRIFT));
       this.waited = 0;
     } else if ((this.waited += dt) > PATIENCE) {
-      this.voiced = false;
+      // From here on, only we may start it. Otherwise it would begin to speak whenever it arrives.
+      this.state = "late";
+      voice.pause();
     }
     if (this.time >= this.duration) {
       this.time = this.duration;
@@ -96,11 +107,24 @@ export class StoryClock {
     return this.time;
   }
 
+  /** Lets a late voice join in if it is ready when the story comes by. If not, sends it further ahead. */
+  private meet(): void {
+    const { voice, time } = this;
+    if (time < voice.currentTime) return;
+    if (voice.readyState >= READY && time - voice.currentTime < JUMP) {
+      this.state = "leads";
+      this.waited = 0;
+      this.speak();
+    } else if (!(time + AHEAD > voice.duration)) {
+      voice.currentTime = time + AHEAD;
+    }
+  }
+
   private speak(): void {
-    if (!this.voiced || this.voice.ended) return;
+    if (this.state !== "leads" || this.voice.ended) return;
     this.voice.play().catch((reason: unknown) => {
       // Being interrupted by a pause is normal. Anything else means there will be no voice.
-      if (!(reason instanceof DOMException && reason.name === "AbortError")) this.voiced = false;
+      if (!(reason instanceof DOMException && reason.name === "AbortError")) this.state = "gone";
     });
   }
 }

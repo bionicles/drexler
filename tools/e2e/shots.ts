@@ -71,6 +71,10 @@ export const SCENES: Record<string, Scene> = {
     `document.querySelector("#open-plan").click()`,
     `document.querySelector("#plan .shares").closest("section").scrollIntoView()`,
   ),
+  transcript: async (visit) => {
+    await visit.click("#intro [data-transcript]");
+    await visit.settle();
+  },
   truth: async (visit) => {
     await visit.goTo(290);
     await visit.click("#open-truth");

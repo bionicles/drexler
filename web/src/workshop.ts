@@ -2,7 +2,7 @@
 
 import { find, make, write } from "./dom";
 import { settle } from "./ease";
-import { DESIGN, type Design, type Engine, type Facts, type Plan, type Status } from "./engine";
+import { DESIGN, type Design, type Engine, type Facts, type Product, type Status } from "./engine";
 import { length } from "./format";
 import { PlanSheet } from "./sheets/plan";
 import type { Sheet } from "./sheets/sheet";
@@ -15,31 +15,32 @@ const APPROACH = 0.25;
 const CREEP = 1e-6;
 
 export class Workshop {
-  /** Position in `facts.styles` that the viewer has picked, if any. */
-  style: number | undefined;
   running = true;
+  /** Position in `facts.styles`. */
+  private style = 0;
   private product = 0;
+  /** True until the bench has been cleared for the product. */
+  private fresh = true;
   private design: Design = DESIGN.arms;
   private direction = 1;
   /** Present speed: 1 forwards, -1 backwards, passing through 0. */
   private speed = 1;
   private magnification = 0;
-  private plan!: Plan;
   private readonly planSheet: PlanSheet;
   private readonly zoom = find<HTMLInputElement>("#zoom");
   private readonly chamber = find("#chamber");
   private readonly run = find("#run");
 
   constructor(
-    public engine: Engine,
     facts: Facts,
+    private readonly choices: Product[],
     sheet: Sheet,
     private readonly recentre: () => void,
   ) {
-    this.planSheet = new PlanSheet(sheet, () => this.engine, facts.materials);
+    this.planSheet = new PlanSheet(sheet, facts.materials, choices);
     const products = find("#products");
     products.append(
-      ...engine.products.map(({ name }, index) => {
+      ...choices.map(({ name }, index) => {
         const input = make("input", { type: "radio", name: "product", value: String(index) });
         return make("label", {}, input, make("span", {}, name));
       }),
@@ -69,13 +70,27 @@ export class Workshop {
     this.showRunning();
   }
 
-  /** Draws the next frame, `dt` seconds on. */
-  draw(dt: number): Status {
+  /** Takes on an engine, or does without for a while. What the viewer chooses meanwhile is shown when there is one again. */
+  use(engine: Engine | undefined): void {
+    this.fresh = true;
+    this.planSheet.use(engine);
+    this.describeZoom();
+  }
+
+  /** Moves on by `dt` seconds. Returns all that the picture depends on. */
+  tick(dt: number): number[] {
     const speed = this.direction * (this.running ? 1 : CREEP);
     this.speed += (speed - this.speed) * settle(dt, TURNAROUND);
     const wanted = this.zoom.disabled ? 0 : this.zoom.valueAsNumber;
     this.magnification += (wanted - this.magnification) * settle(dt, APPROACH);
-    return this.engine.workshop(this.product, this.design, this.speed * dt, this.magnification);
+    return [this.product, this.design, this.style, this.speed, this.magnification];
+  }
+
+  /** Draws that. Atoms jiggle by the clock `now`, s. */
+  draw(engine: Engine, dt: number, now: number): Status {
+    if (this.fresh) engine.app.restart_workshop();
+    this.fresh = false;
+    return engine.workshop(this.product, this.design, this.speed * dt, this.magnification, this.style, now);
   }
 
   toggle(): void {
@@ -85,17 +100,18 @@ export class Workshop {
 
   private choose(index: number): void {
     this.product = index;
-    this.engine.app.restart_workshop();
-    this.plan = this.planSheet.choose(index);
-    this.zoom.max = String(this.engine.products[index]!.stages - 1);
+    this.fresh = true;
+    this.planSheet.choose(index);
+    this.zoom.max = String(this.choices[index]!.stages - 1);
     this.zoom.value = "0";
     this.describeZoom();
     this.recentre();
   }
 
   private describeZoom(): void {
-    const { chamber } = this.plan.stages[this.zoom.disabled ? 0 : Math.round(this.zoom.valueAsNumber)]!;
-    const text = `Chambers ${length(chamber[0])} long`;
+    const stage = this.planSheet.plan?.stages[this.zoom.disabled ? 0 : Math.round(this.zoom.valueAsNumber)];
+    if (!stage) return;
+    const text = `Chambers ${length(stage.chamber[0])} long`;
     write(this.chamber, text);
     this.zoom.setAttribute("aria-valuetext", text);
   }

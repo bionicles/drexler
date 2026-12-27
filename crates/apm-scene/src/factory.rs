@@ -171,7 +171,7 @@ const DOOR: [[f32; 2]; 2] = [[0.82, 0.875], [0.02, 0.055]];
 /// A machine builds a product, and once that has driven off, it runs backwards: an old one backs in, and is taken apart. Then
 /// its shelves are as full as in the beginning, and in the same order. This is what its clock shows at both ends, in cycles:
 /// before the first small chamber begins, and when the dock is free again.
-const SWING: [f64; 2] = [-0.52, 1.70];
+const SWING: [f64; 2] = [-0.64, 1.70];
 
 /// What the clock of such a machine shows after so many `turns`. After an even number, all of its blocks are on the shelves.
 pub fn swinging(turns: f64) -> f64 {
@@ -2282,8 +2282,8 @@ mod tests {
     /// Where a machine turns around, nothing is under way: neither in its smallest chambers, nor on the dock.
     #[test]
     fn machines_turn_around_while_nothing_moves() {
-        let model = apm_core::Factory::demo();
-        assert!(SWING[0] < -model.fill_time() / model.stage(0).period, "blocks are on their way");
+        let begins = Factory::default().schedule().beginning(apm_core::Factory::demo().stages);
+        assert!((-0.02..0.0).contains(&(SWING[0] - begins)), "blocks are on their way from {begins} on");
         assert!(SWING[1] > 1.0 + f64::from(AWAY[1]), "a product is on its way");
         for (turn, end) in [(0.0, SWING[0]), (1.0, SWING[1]), (2.0, SWING[0])] {
             assert!((swinging(turn) - end).abs() < 1e-9, "{turn}");
