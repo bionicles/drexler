@@ -1383,7 +1383,10 @@ impl<'w> Painter<'w> {
         let haze = self.eye.least.dissolution(feeders);
         let stretch = FLAT + (1.0 - FLAT) * self.eye.least.depth(feeders);
         if last && self.is_works {
-            return self.mills(place, stretch, feeders, cycles, work);
+            return match mills::afar::takes_over(feeders) {
+                true => self.mills_afar(stage, place, cycles, work),
+                false => self.mills(place, stretch, feeders, cycles, work),
+            };
         }
         if last {
             return self.stock(place, stretch, feeders, cycles, work);

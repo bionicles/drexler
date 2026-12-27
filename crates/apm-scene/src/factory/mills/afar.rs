@@ -10,6 +10,11 @@ pub(super) const MIST: f32 = 0.4;
 /// How many pixels long a bay is where even these shapes begin to dissolve, and where nothing is left of them.
 const DISSOLVED: [f32; 2] = [18.0, 9.0];
 
+/// Whether these shapes stand for mills whose bays are so many pixels long: from where they begin to dissolve.
+pub(crate) fn takes_over(bays: f32) -> bool {
+    bays <= DISSOLVED[0]
+}
+
 /// Whether nothing is left of mills whose bays are so many pixels long.
 pub(super) fn is_gone(bays: f32) -> bool {
     bays <= DISSOLVED[1]
@@ -44,7 +49,7 @@ impl Make {
 impl Painter<'_> {
     /// The mill in `row` from `depth` bays on, back to where it begins, and what is behind that.
     pub(super) fn afar(&mut self, row: &Row, depth: f32, make: Make) {
-        let size = self.eye.pixels(row.bay.at, row.bay.scale);
+        let size = row.feeders;
         if is_gone(size) {
             return self.rest(&row.bay, depth);
         }
@@ -65,6 +70,16 @@ impl Painter<'_> {
         let mesh = self.kits.mill.slab;
         // Blocks are gone when their middles are, so here they begin where the last of them ends.
         let ahead = (high + blocks::HALF.x).min(seen);
+        let (tall, deep) = (0.5 * HEIGHT * BAY, 0.5 * DEPTH * BAY);
+        // At this size, outlines are all that is left to see, and haze alone does not hide them. So a cover that looks like what
+        // takes their place comes down in front of them.
+        if gone > 0.0 {
+            let [haze, warmth] = super::super::warm_haze(self.heat);
+            let front = deep + 0.25 * super::super::STANDS_OUT * BAY;
+            let corners = [Vec3::new(low, tall - 2.0 * tall * gone, -deep), Vec3::new(ahead, tall, front)];
+            let [from, to] = corners.map(|corner| corner / BAY);
+            self.out.draw(mesh, row.bay.instance(slot::AFAR, span(from, to)).haze(haze).heat(warmth));
+        }
         let mut long = |[from, to]: [f32; 2], [bottom, top]: [f32; 2], [back, front]: [f32; 2], paint| {
             let (from, to) = (from.max(low), to.min(ahead));
             if from < to && bottom < top {
@@ -77,7 +92,6 @@ impl Painter<'_> {
         let all = [BEGINNING, high];
         // There are no drums where blocks come down to the table.
         let drums = [BEGINNING, high.min(LAST + 0.5 * GAP)];
-        let (tall, deep) = (0.5 * HEIGHT * BAY, 0.5 * DEPTH * BAY);
         // The wall behind, the ceiling, the floor, the drums, and the duct above them. They are a hair thicker than those of the
         // rooms, which would show through.
         let wall = WALL * BAY + 0.05;

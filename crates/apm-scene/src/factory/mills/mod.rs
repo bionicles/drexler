@@ -22,7 +22,7 @@ use apm_geom::{
 };
 use glam::{Affine3A, Quat, Vec2, Vec3, Vec3A, Vec4};
 
-mod afar;
+pub(super) mod afar;
 mod blocks;
 mod drums;
 mod gas;
@@ -377,7 +377,8 @@ impl<'w> Painter<'w> {
     /// hide those behind them, so only the ones in front count.
     pub(super) fn mills_afar(&mut self, stage: i32, place: Place, cycles: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let (factory, last) = (self.factory, stage + 1 == self.stages);
-        let bays = self.eye.pixels(place.at, place.scale) / 3f32.powi(self.stages - stage);
+        // Mills are long. What counts is where they come nearest to the eye, as in [`Self::mills`].
+        let bays = self.width(stage, &place) / (super::RATIO as f32).powi(self.stages - stage);
         if afar::is_gone(bays) {
             return self.rest(&place, 1.0);
         }
