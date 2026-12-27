@@ -628,6 +628,7 @@ impl Act for FactoryTour {
             heat,
             blur,
             worn: Some(self.faulty),
+            way: self.factory.way(),
         };
         if inside.is_none() || zoom < NEARBY {
             self.factory.draw(kits, 0, &moment, seen, out);
@@ -698,7 +699,7 @@ impl FactoryTour {
 #[cfg(test)]
 mod tests {
     use super::{super::clock::TICK, *};
-    use crate::{library::tests::outline_of_car, timeline::Timeline};
+    use crate::{factory::Route, library::tests::outline_of_car, timeline::Timeline};
 
     /// Nothing in particular.
     fn tour() -> (FactoryTour, Cues, f32) {
@@ -787,6 +788,7 @@ mod tests {
                     heat: 0.0,
                     blur: 0.0,
                     worn: None,
+                    way: Route::default(),
                 };
                 assert!(!moment.leaves_gaps(&seen), "{size:?} looks past the factory at {t}");
             }

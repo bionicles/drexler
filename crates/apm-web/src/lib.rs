@@ -17,6 +17,7 @@ use apm_scene::{
     story::{Director, Status},
     workshop::{self, Workshop},
 };
+use glam::{Vec2, Vec3};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
@@ -121,9 +122,30 @@ impl App {
         self.renderer.darkness = darkness;
     }
 
-    /// Sets the viewer's own turn, tilt (radians) and distance multiplier.
-    pub fn set_orbit(&mut self, yaw: f32, pitch: f32, distance: f32) {
-        self.orbit = Orbit { yaw, pitch, distance };
+    /// Sets the viewer's own turn, tilt (radians), distance multiplier, and how far the look has slid: see [`Orbit`].
+    pub fn set_orbit(&mut self, yaw: f32, pitch: f32, distance: f32, x: f32, y: f32, z: f32) {
+        self.orbit = Orbit { yaw, pitch, distance, slide: Vec3::new(x, y, z) };
+    }
+
+    /// How that has to change for the scene to follow a finger by so many CSS pixels.
+    pub fn followed(&self, dx: f32, dy: f32) -> Vec<f32> {
+        let high = self.config.height as f32 / self.renderer.density;
+        self.orbit.followed(&self.frame.camera, Vec2::new(dx, dy) / high).to_array().into()
+    }
+
+    /// Which chambers of the workshop lead to the one at a point of the picture, given as shares of its width and height.
+    pub fn way_to(&self, x: f32, y: f32) -> Option<Vec<u8>> {
+        self.workshop.way_to(Vec2::new(2.0 * x - 1.0, 1.0 - 2.0 * y))
+    }
+
+    /// Takes the way through these chambers: see [`Workshop::take`]. Returns how far the look has to slide with it.
+    pub fn take_way(&mut self, rows: &[u8]) -> Vec<f32> {
+        self.workshop.take(rows).to_array().into()
+    }
+
+    /// Which chambers lead to the one in view, so many stages in.
+    pub fn way(&self, depth: usize) -> Vec<u8> {
+        self.workshop.way(depth).to_vec()
     }
 
     /// Whether the browser took the graphics device away. If so, create a new [`App`].

@@ -65,6 +65,16 @@ export const SCENES: Record<string, Scene> = {
   drone: workshop(product(1)),
   cabin: workshop(product(2)),
   rocket: workshop(product(3)),
+  leapt: async (visit) => {
+    await workshop(`document.querySelector("#map").hidden = false`)(visit);
+    await visit.tab.run(`document.querySelector("#boxes button:nth-child(4)").click()`);
+    await Bun.sleep(3500);
+  },
+  contents: async (visit) => {
+    await visit.goTo(90);
+    await visit.click("#open-map");
+    await Bun.sleep(900);
+  },
   factory: workshop(product(4)),
   studio: workshop(style(1)),
   electron: workshop(style(2)),

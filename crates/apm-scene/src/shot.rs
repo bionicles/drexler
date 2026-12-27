@@ -46,11 +46,23 @@ pub struct Orbit {
     pub pitch: f32,
     /// Distance multiplier.
     pub distance: f32,
+    /// Where to look instead of at the middle of the scene: a direction in it, times the usual distance of the eye.
+    pub slide: Vec3,
+}
+
+impl Orbit {
+    /// How [`Self::slide`] has to change for what is in the middle of the picture to follow a finger that moves to the right and
+    /// down by these shares of the picture's height.
+    pub fn followed(&self, camera: &Camera, by: Vec2) -> Vec3 {
+        let world_from_view = camera.rotation.inverse();
+        let high = 2.0 * (0.5 * camera.fov_y).tan() * self.distance;
+        world_from_view * Vec3::new(-by.x, by.y, 0.0) * high
+    }
 }
 
 impl Default for Orbit {
     fn default() -> Self {
-        Self { yaw: 0.0, pitch: 0.0, distance: 1.0 }
+        Self { yaw: 0.0, pitch: 0.0, distance: 1.0, slide: Vec3::ZERO }
     }
 }
 
@@ -104,10 +116,10 @@ impl Shot {
         let [above, below] = view.covered;
         let free = 1.0 - above - below;
         let extent = |axis: Vec3| axis.abs().dot(self.half);
-        let distance = (extent(right) / tan.x).max(extent(up) / (tan.y * free)) + 0.6 * extent(back);
-        let distance = distance * orbit.distance;
+        let usual = (extent(right) / tan.x).max(extent(up) / (tan.y * free)) + 0.6 * extent(back);
+        let distance = usual * orbit.distance;
         // Centre the picture in what is left free.
-        let look = self.center - up * ((below - above) * tan.y * distance);
+        let look = self.center + orbit.slide * usual - up * ((below - above) * tan.y * distance);
         let eye = look + back * distance;
         let camera = Camera::looking(-back, fov, distance);
         (eye, camera, Eye::new(&camera, view.aspect, view.height, view.fineness))
@@ -154,5 +166,20 @@ mod tests {
                 assert!((-0.72..1.12).contains(&y), "aspect {aspect}: y {y}");
             }
         }
+    }
+
+    #[test]
+    fn what_a_finger_holds_follows_it() {
+        let shot = Shot::new(Vec3::new(0.2, 0.1, 0.0), Vec3::new(0.9, 0.3, 0.3), [25.0, 60.0], [12.0, 18.0]);
+        let view = Viewport { aspect: 1.5, height: 1000.0, covered: [0.0, 0.0], fineness: 1.0 };
+        let before = Orbit { yaw: 0.7, pitch: 0.2, distance: 0.6, slide: Vec3::new(0.1, 0.0, -0.05) };
+        let (eye, camera, _) = shot.frame(&view, &before);
+        let held = eye + camera.rotation.inverse() * Vec3::NEG_Z * camera.focus;
+        let by = Vec2::new(0.2, 0.1);
+        let after = Orbit { slide: before.slide + before.followed(&camera, by), ..before };
+        let (eye, camera, seen) = shot.frame(&view, &after);
+        let p = camera.rotation * (held - eye);
+        let on_screen = 0.5 * Vec2::new(p.x, -p.y) / (-p.z * seen.tan_half.y);
+        assert!((on_screen - by).length() < 1e-4, "it is at {on_screen}");
     }
 }

@@ -72,6 +72,7 @@ fn main() {
                 heat: 0.0,
                 blur: 0.0,
                 worn: None,
+                way: factory.way(),
             };
             factory.draw(&library.kits, product, &moment, view, &mut frame);
             let drawn: usize = frame

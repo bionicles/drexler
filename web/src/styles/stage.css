@@ -49,18 +49,43 @@
 #bar { flex: none; height: 7px; border: solid var(--ink); border-width: 0 1.5px 1.5px; }
 #rate, #parallel, #pace { color: var(--quiet); }
 
-#open-truth { flex: none; min-height: 44px; padding: 0 14px; font: 500 16px var(--serif); pointer-events: auto; }
+#corner { flex: none; position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#corner > * { pointer-events: auto; }
+#corner button.tag { min-height: 44px; padding: 0 14px; font: 500 16px var(--serif); }
+
+#corner #recentre { border-color: var(--coral); }
+#recentre[hidden] { display: none; }
+
+/* Boxes in boxes: the one in view, the one around it, and those behind. */
+/* It hangs below the buttons, so that nothing has to make room for it. */
+#map { position: absolute; top: calc(100% + 8px); right: 0; width: 148px; padding: 8px 8px 6px; font-size: 12px; line-height: 1.3; color: var(--quiet); }
+#map[hidden], body:not([data-mode="workshop"]) #map { display: none; }
+#boxes { position: relative; aspect-ratio: 100 / 67; }
+#boxes > * { position: absolute; padding: 0; border: 0.5px solid var(--quiet); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+#boxes [aria-current] { background: var(--coral); border-color: var(--outline); }
+#map p { margin-top: 6px; }
+@media (hover: hover) { #boxes button:not([aria-current]):hover { background: var(--teal); } }
 
 [data-mode="intro"] #label, [data-picture="still"] #label { display: none; }
-[data-mode="intro"] #open-truth, [data-picture="still"] #open-truth { margin-left: auto; }
+[data-mode="intro"] #corner, [data-picture="still"] #corner { flex-direction: row; margin-left: auto; }
+
+/* On phones, it shares the width with the label. */
+@container (max-width: 480px) {
+  #map { width: 132px; }
+}
+/* The smallest have no room for both. */
+@container (max-width: 340px) {
+  #corner { flex-flow: row wrap; justify-content: flex-end; margin-left: auto; }
+}
 
 /* On phones held upright, notes and picture share the height, so the label steps aside. */
 @media (max-aspect-ratio: 1/1) {
-  [data-sheet] :is(#label, #open-truth) { display: none; }
+  [data-sheet] :is(#label, #corner) { display: none; }
 }
 
 /* Phones on their side have little height, so the label spreads out. */
 @media (max-height: 480px) {
+  #corner { flex-flow: row-reverse wrap; justify-content: flex-start; max-width: 260px; }
   #label { width: auto; max-width: 260px; padding: 7px 12px 8px; font-size: 12px; line-height: 1.4; }
   #place { font-size: 16px; }
   #scale { margin: 2px 0; }

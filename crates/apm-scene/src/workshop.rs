@@ -1,10 +1,10 @@
 //! Free play: any product, at any magnification, forwards or backwards.
 
 use apm_core::{Factory as Model, Method, factory::REFERENCE_SPEED};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use crate::{
-    factory::{Factory, Moment, RATIO, Site},
+    factory::{Eye, Factory, Moment, RATIO, Route, Site},
     frame::Frame,
     library::{Kits, ProductKit},
     shot::{Orbit, Shot, Viewport},
@@ -29,6 +29,9 @@ pub const DESIGNS: [&[Method]; 3] = [&[Method::Arms], &[Method::Line], &[Method:
 
 /// How long the picture takes to fade out or in, s.
 const FADE: f64 = 0.3;
+/// If less time than this passes from one picture to the next, the machines stand still, or are about to, s. No screen shows
+/// pictures as quickly as that.
+const STILL: f64 = 2e-3;
 
 /// How far below the first factory the second one stands, where both are shown.
 const BELOW: f32 = 0.66;
@@ -80,12 +83,15 @@ impl Bench {
         self.factory.hero_is_busy(product, self.orders(backwards), self.cycles, depth)
     }
 
-    /// Goes on, or back, to when that chamber and all `stages` on the way in have something to do.
-    fn skip(&mut self, product: &ProductKit, backwards: bool, stages: u32) {
+    /// Goes on, or back, to when that chamber and all `stages` on the way in have something to do. Returns whether there is
+    /// such a time.
+    fn skip(&mut self, product: &ProductKit, backwards: bool, stages: u32) -> bool {
         const TRIES: usize = 2000;
         let before = self.cycles;
         for _ in 0..TRIES {
-            let Some(idle) = (1..stages).find(|&depth| !self.is_busy(product, backwards, depth)) else { return };
+            let Some(idle) = (1..stages).find(|&depth| !self.is_busy(product, backwards, depth)) else {
+                return true;
+            };
             // To the beginning of its next product, or to the end of the last.
             let now = self.factory.hero_cycles(self.cycles, idle).floor();
             let next = if backwards { now - 1e-3 } else { now + 1.0 + 1e-3 };
@@ -95,7 +101,17 @@ impl Bench {
             }
         }
         self.cycles = before;
+        false
     }
+}
+
+/// What a picture of one factory showed.
+#[derive(Clone, Copy, Debug)]
+struct Seen {
+    moment: Moment,
+    eye: Eye,
+    /// The usual distance of the eye.
+    usual: f32,
 }
 
 /// The state of free play.
@@ -104,11 +120,23 @@ pub struct Workshop {
     benches: [Bench; 2],
     /// How far the picture has faded, to skip a time in which the chamber in view has nothing to do.
     veil: f64,
+    /// The way inwards that the view takes.
+    way: Route,
+    /// Where on which way there never is anything to do, so that nothing can be skipped.
+    barren: Option<(Route, u32)>,
+    /// The last picture, unless it showed two factories.
+    seen: Option<Seen>,
 }
 
 impl Default for Workshop {
     fn default() -> Self {
-        Self { benches: [Method::Arms, Method::Line].map(Bench::new), veil: 0.0 }
+        Self {
+            benches: [Method::Arms, Method::Line].map(Bench::new),
+            veil: 0.0,
+            way: Route::default(),
+            barren: None,
+            seen: None,
+        }
     }
 }
 
@@ -116,6 +144,32 @@ impl Workshop {
     /// Starts over with an empty bench.
     pub fn restart(&mut self) {
         *self = Self::default();
+    }
+
+    /// Which chambers lead to the one that is seen at a point of the picture, whose edges are at -1 and 1.
+    pub fn way_to(&self, point: Vec2) -> Option<Vec<u8>> {
+        /// Smaller ones than this many pixels are hard to hit.
+        const LEAST: f32 = 24.0;
+        let Seen { moment, eye, .. } = self.seen?;
+        moment.way_to(&eye, eye.ray(point), LEAST)
+    }
+
+    /// Takes the way through these chambers from now on: which of the three at the window comes next at every stage, the lowest
+    /// being 0. If the view slides by what this returns, as in [`Orbit::slide`], the picture stays where it is.
+    pub fn take(&mut self, rows: &[u8]) -> Vec3 {
+        let before = std::mem::replace(&mut self.way, Route::through(rows));
+        for bench in &mut self.benches {
+            bench.factory.take(self.way);
+        }
+        self.seen.take().map_or(Vec3::ZERO, |Seen { moment, usual, .. }| {
+            let aside = before.looks_aside(moment.zoom) - self.way.looks_aside(moment.zoom);
+            (aside * (RATIO as f64).powf(moment.zoom)).as_vec3() / usual
+        })
+    }
+
+    /// Which chambers lead to the one in view, `depth` stages in.
+    pub fn way(&self, depth: usize) -> &[u8] {
+        self.way.to(depth)
     }
 
     fn bench(&mut self, method: Method) -> &mut Bench {
@@ -166,16 +220,22 @@ impl Workshop {
         out.camera = camera;
         // Where the product is hollow, chambers have nothing to do, some for a long time. Nobody wants to watch that.
         let (depth, backwards) = (zoom.round() as u32, seconds < 0.0);
-        let idle = methods.len() == 1 && {
+        // While they stand still, there is nothing to wait for either.
+        let here = (self.way, depth);
+        let stands = seconds.abs() < STILL;
+        let idle = methods.len() == 1 && !stands && self.barren != Some(here) && {
             let bench = self.bench(methods[0]);
             let idle = !bench.is_busy(&kits.products[product], backwards, depth);
             if idle && self.veil >= 1.0 {
-                self.bench(methods[0]).skip(&kits.products[product], backwards, model.stages);
+                let is_over = self.bench(methods[0]).skip(&kits.products[product], backwards, model.stages);
+                self.barren = (!is_over).then_some(here);
             }
             idle && self.veil < 1.0
         };
-        self.veil = (self.veil + seconds.abs() / if idle { FADE } else { -FADE }).clamp(0.0, 1.0);
+        let faded = self.veil + seconds.abs() / if idle { FADE } else { -FADE };
+        self.veil = if stands { 0.0 } else { faded.clamp(0.0, 1.0) };
         out.veil = self.veil as f32;
+        self.seen = None;
         for (place, (method, model)) in methods.iter().zip(&models).enumerate() {
             let bench = self.bench(*method);
             bench.turn(seconds * pace / model.stage(0).period);
@@ -193,8 +253,12 @@ impl Workshop {
                 heat: 0.0,
                 blur: 0.0,
                 worn: None,
+                way: bench.factory.way(),
             };
             bench.factory.draw(kits, product, &moment, seen, out);
+            if methods.len() == 1 {
+                self.seen = Some(Seen { moment, eye: seen, usual: camera.focus / orbit.distance });
+            }
         }
 
         let stage = model.stage(zoom.round() as u32);
@@ -219,7 +283,7 @@ impl Workshop {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::tests::outline_of_car;
+    use crate::library::tests::{outline, outline_of_car};
 
     #[test]
     fn there_is_always_a_time_when_all_stages_are_busy() {
@@ -238,6 +302,59 @@ mod tests {
                     bench.cycles
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_picture_that_stands_still_is_never_faded() {
+        let kits = outline().kits;
+        let view = Viewport { aspect: 1.6, height: 300.0, covered: [0.0; 2], fineness: 0.0 };
+        let mut workshop = Workshop::default();
+        let mut veils = Vec::new();
+        for _ in 0..400 {
+            for seconds in [0.02, 1e-8] {
+                let mut frame = Frame::default();
+                workshop.compose(&kits, 0, DESIGNS[0], seconds, 3.0, &view, &Orbit::default(), &mut frame);
+                veils.push((seconds, frame.veil));
+            }
+            workshop.compose(&kits, 0, DESIGNS[0], 0.05, 3.0, &view, &Orbit::default(), &mut Frame::default());
+        }
+        assert!(veils.iter().any(|(seconds, veil)| *seconds > STILL && *veil > 0.0), "nothing was skipped");
+        assert!(veils.iter().all(|(seconds, veil)| *seconds > STILL || *veil == 0.0));
+    }
+
+    /// Any chamber at the window can be tapped, and going there moves the picture without a jump.
+    #[test]
+    fn one_can_leap_into_every_box_at_the_window() {
+        let kits = outline().kits;
+        let view = Viewport { aspect: 1.6, height: 900.0, covered: [0.0, 0.1], fineness: 1.0 };
+        let mut workshop = Workshop::default();
+        let show = |workshop: &mut Workshop, zoom: f64, slide: Vec3| {
+            let orbit = Orbit { slide, ..Orbit::default() };
+            workshop.compose(&kits, 0, DESIGNS[0], 1e-6, zoom, &view, &orbit, &mut Frame::default());
+            workshop.seen.expect("one factory")
+        };
+        let mut way: Vec<u8> = Vec::new();
+        // Into a box, or over to the one beside.
+        for (goes_in, row) in [(true, 2), (false, 0), (true, 0), (true, 1), (false, 2), (true, 2), (false, 1)] {
+            let next = [&way[..way.len() - usize::from(!goes_in)], &[row]].concat();
+            let zoom = way.len() as f64;
+            let before = show(&mut workshop, zoom, Vec3::ZERO);
+            // Where that box is in the picture, as it is now.
+            let route = Route::through(&next);
+            let (on_route, _) = Moment { way: route, ..before.moment }.place_of(next.len() as i32);
+            let aside = route.looks_aside(zoom) - workshop.way.looks_aside(zoom);
+            let there = on_route + (aside * 3f64.powf(zoom)).as_vec3();
+            let seen = Vec3::from(before.eye.axes.transpose() * glam::Vec3A::from(there));
+            let point = seen.truncate() / seen.z / before.eye.tan_half;
+            if point.abs().max_element() < 0.98 {
+                assert_eq!(workshop.way_to(point), Some(next.clone()), "from {way:?}");
+            }
+            let slide = workshop.take(&next);
+            let after = show(&mut workshop, zoom, slide);
+            let (place, _) = after.moment.place_of(next.len() as i32);
+            assert!((place - there).length() < 2e-3, "it jumps from {there} to {place}");
+            way = next;
         }
     }
 }

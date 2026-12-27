@@ -4,6 +4,8 @@ import { find, make, write } from "./dom";
 import { settle } from "./ease";
 import { DESIGN, type Design, type Engine, type Facts, type Product, type Status } from "./engine";
 import { length } from "./format";
+import type { Slide } from "./gestures";
+import { BoxMap, type Way } from "./map";
 import { PlanSheet } from "./sheets/plan";
 import type { Sheet } from "./sheets/sheet";
 
@@ -30,12 +32,15 @@ export class Workshop {
   private readonly zoom = find<HTMLInputElement>("#zoom");
   private readonly chamber = find("#chamber");
   private readonly run = find("#run");
+  private readonly map = new BoxMap((way) => this.go(way));
+  private engine: Engine | undefined;
 
   constructor(
     facts: Facts,
     private readonly choices: Product[],
     sheet: Sheet,
-    private readonly recentre: () => void,
+    /** Brings the view back to the middle, after the scene has moved so far under it. */
+    private readonly recentre: (from?: Slide) => void,
   ) {
     this.planSheet = new PlanSheet(sheet, facts.materials, choices);
     const products = find("#products");
@@ -73,6 +78,7 @@ export class Workshop {
   /** Takes on an engine, or does without for a while. What the viewer chooses meanwhile is shown when there is one again. */
   use(engine: Engine | undefined): void {
     this.fresh = true;
+    this.engine = engine;
     this.planSheet.use(engine);
     this.describeZoom();
   }
@@ -86,10 +92,28 @@ export class Workshop {
     return [this.product, this.design, this.style, this.speed, this.magnification];
   }
 
+  /** Goes into the box that is seen at a place of the picture, given as shares of its width and height, if there is one. */
+  leap(x: number, y: number): boolean {
+    const way = this.engine?.app.way_to(x, y);
+    if (way) this.go([...way]);
+    return !!way;
+  }
+
+  /** Goes to the chamber that these lead to. */
+  private go(way: Way): void {
+    if (!this.engine || this.zoom.disabled) return;
+    const moved = this.engine.app.take_way(Uint8Array.from(way));
+    this.zoom.value = String(way.length);
+    this.describeZoom();
+    this.recentre([...moved] as unknown as Slide);
+  }
+
   /** Draws that. Atoms jiggle by the clock `now`, s. */
   draw(engine: Engine, dt: number, now: number): Status {
     if (this.fresh) engine.app.restart_workshop();
     this.fresh = false;
+    const depth = this.zoom.disabled ? 0 : Math.round(this.zoom.valueAsNumber);
+    this.map.update([...engine.app.way(depth)], this.choices[this.product]!.stages);
     return engine.workshop(this.product, this.design, this.speed * dt, this.magnification, this.style, now);
   }
 

@@ -34,7 +34,7 @@ pub const RATIO: usize = 3;
 /// Where the infinitely nested feeder chambers converge: x = −½ − (⅓ + ⅑ + …), at the window. The
 /// path to it goes through the middle hatch next to the window at every stage.
 pub const LIMIT: Vec3 = Vec3::new(-1.0, 0.0, 0.5 * DEPTH);
-/// The hatch on the way to [`LIMIT`].
+/// The hatch on the way to [`LIMIT`], which the tour takes.
 pub const HERO: usize = 5;
 
 /// How far a finished product is on its way out, 0–1: where it is, seen from its place on the dock; how far the platform that
@@ -381,9 +381,19 @@ impl Eye {
     }
     /// Directions towards the corners of the picture.
     fn corners(&self) -> [Vec3; 4] {
-        let Vec2 { x, y } = self.tan_half;
-        [[x, y], [-x, y], [x, -y], [-x, -y]].map(|[x, y]| self.axes * Vec3::new(x, y, 1.0))
+        [[1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]].map(|corner| self.ray(corner.into()))
     }
+    /// The direction towards a point of the picture, whose edges are at -1 and 1.
+    pub fn ray(&self, point: Vec2) -> Vec3 {
+        self.axes * (point * self.tan_half).extend(1.0)
+    }
+}
+
+/// How far away a ray from the eye enters an upright box, in lengths of the ray, if it does.
+fn strikes(ray: Vec3, center: Vec3, half: Vec3) -> Option<f32> {
+    let [a, b] = [center - half, center + half].map(|corner| corner / ray);
+    let (enters, leaves) = (a.min(b).max_element(), a.max(b).min_element());
+    (enters > 0.0 && enters < leaves).then_some(enters)
 }
 
 /// Position and size of a chamber relative to the eye. Chambers never rotate, but the recycler's are
@@ -805,6 +815,8 @@ pub struct Factory {
     cell_of: Vec<[usize; RATIO]>,
     /// The works behind the stockroom, and after how many stages with arms they come.
     works: Option<(u32, Box<Factory>)>,
+    /// The way inwards that everything named after a hero follows.
+    way: Route,
 }
 
 impl Default for Factory {
@@ -829,12 +841,22 @@ impl Factory {
                     (RATIO - 1 - delivery) + RATIO * (hatch / RATIO + RATIO * (hatch % RATIO));
             }
         }
-        Self { method, schedule, mounts, cell_of, works: None }
+        Self { method, schedule, mounts, cell_of, works: None, way: Route::default() }
     }
 
     /// The same factory, with the works that make its microblocks behind so many `stages`.
     pub fn with_works(self, stages: u32) -> Self {
         Self { works: Some((stages, Box::new(Self::new(Method::Line)))), ..self }
+    }
+
+    /// The way inwards that the view takes.
+    pub fn way(&self) -> Route {
+        self.way
+    }
+
+    /// Takes another way from now on. In the works there is only one.
+    pub fn take(&mut self, way: Route) {
+        self.way = way;
     }
 
     /// How many products the feeder behind `hatch` has made when its parent has made `cycles`, fractions included.
@@ -877,14 +899,16 @@ pub struct Moment {
     pub blur: f32,
     /// Which block in the recycler's rows fails the check while we look.
     pub worn: Option<i64>,
+    /// The way that the view takes inwards: the same as the factory's.
+    pub way: Route,
 }
 
 impl Moment {
-    /// Where the stage-`stage` chamber on the way to [`LIMIT`] is, or would be if the factory went on outwards. Behind
+    /// Where the stage-`stage` chamber on the [way](Route) is, or would be if the factory went on outwards. Behind
     /// the last stage with arms comes the stockroom, and then the works.
     fn place(&self, stage: i32) -> Place {
         let number = (1..=stage).fold(0, |number, inner| {
-            let number = feeder_number(number, HERO);
+            let number = feeder_number(number, self.way.hatch(inner as u32 - 1));
             // Between the works and the hatch in front of them, there is a row of bays with numbers of their own.
             if inner == self.stages { number.wrapping_add(WORKS_NUMBER) } else { number }
         });
@@ -894,7 +918,9 @@ impl Moment {
             let scale = (RATIO as f64).powf(zoom - f64::from(stage)) as f32;
             let fixed = self.about.unwrap_or(limit);
             let shift = (limit - fixed) * (RATIO as f64).powf(zoom) as f32;
-            let at = shift + (self.site.origin - limit) * scale - (self.eye - fixed);
+            let aside = self.way.aside(stage.max(0) as u32) - self.way.looks_aside(zoom);
+            let aside = (aside * (RATIO as f64).powf(zoom)).as_vec3();
+            let at = shift + aside + (self.site.origin - limit) * scale - (self.eye - fixed);
             Place { at, scale, mirrored: self.site.mirrored, stretch: 1.0, number, is_behind: false, floor: 0 }
         };
         let in_works = |stage: i32| stage >= self.stages;
@@ -915,7 +941,7 @@ impl Moment {
         .numbered(number)
     }
 
-    /// Centre, relative to the eye, and length of the stage-`stage` chamber on the way to [`LIMIT`].
+    /// Centre, relative to the eye, and length of the stage-`stage` chamber on the [way](Route).
     pub fn place_of(&self, stage: i32) -> (Vec3, f32) {
         let place = self.place(stage);
         (place.at, place.scale)
@@ -943,6 +969,36 @@ impl Moment {
         let outside = self.zoom.floor() as i32 - 1;
         let deepest = self.stages + if self.in_works() { WORKS_STAGES } else { 0 } - 1;
         if self.place(outside).fills(eye) { outside } else { outside - 1 }.clamp(0, deepest)
+    }
+
+    /// Which chambers lead to the one at the window that is in this direction from the eye, of those that are at least `least`
+    /// pixels long: from the one around the chamber in view to two stages further in.
+    pub fn way_to(&self, eye: &Eye, ray: Vec3, least: f32) -> Option<Vec<u8>> {
+        let here = self.zoom.round() as i32;
+        let outer = (here - 1).max(0);
+        let mut rows: Vec<Vec<u8>> = vec![self.way.to(outer as usize).to_vec()];
+        let mut places = vec![self.place(outer)];
+        let mut nearest: Option<(f32, Vec<u8>)> = None;
+        for stage in outer..=(here + 2).min(self.stages - 1) {
+            let mut inside = (Vec::new(), Vec::new());
+            for (place, rows) in places.iter().zip(&rows) {
+                let (center, half) = place.bounds(-0.5);
+                if let Some(at) = strikes(ray, center, half)
+                    && eye.pixels(place.at, place.scale) >= least
+                    && nearest.as_ref().is_none_or(|(before, _)| at < *before)
+                {
+                    nearest = Some((at, rows.clone()));
+                }
+                if stage + 1 < self.stages {
+                    for (row, hatch) in Route::HATCHES.into_iter().enumerate() {
+                        inside.0.push(place.feeder(hatch));
+                        inside.1.push([rows.as_slice(), &[row as u8]].concat());
+                    }
+                }
+            }
+            (places, rows) = inside;
+        }
+        nearest.map(|(_, rows)| rows)
     }
 
     /// Whether some of the factory is in view but not drawn.
@@ -1078,6 +1134,7 @@ struct Painter<'a> {
 impl Factory {
     /// Draws everything visible at `moment`.
     pub fn draw(&self, kits: &Kits, product: usize, moment: &Moment, eye: Eye, out: &mut Frame) {
+        debug_assert_eq!(self.way, moment.way);
         let top = moment.outermost(&eye);
         let place = moment.place(top);
         let product = &kits.products[product];
@@ -1112,12 +1169,12 @@ impl Factory {
         }
     }
 
-    /// The clock of the stage-`depth` chamber on the way to [`LIMIT`].
+    /// The clock of the stage-`depth` chamber on the [way](Route).
     pub fn hero_cycles(&self, cycles: f64, depth: u32) -> f64 {
-        (0..depth).fold(cycles, |cycles, n| self.at(n).0.feeder(HERO, cycles) + self.at(n + 1).1)
+        (0..depth).fold(cycles, |cycles, n| self.at(n).0.feeder(self.way.hatch(n), cycles) + self.at(n + 1).1)
     }
 
-    /// What the stage-`depth` chamber on the way to [`LIMIT`] builds in one of its cycles.
+    /// What the stage-`depth` chamber on the [way](Route) builds in one of its cycles.
     fn hero_work<'a>(
         &self,
         outermost: &dyn Fn(i64) -> Work<'a>,
@@ -1131,17 +1188,17 @@ impl Factory {
             let work = self.hero_work(outermost, outer, cycle, mirrored);
             if feeds_works { work.of_microblocks() } else { work }
         };
-        self.at(outer).0.feeder_work(HERO, &feeds, cycle, mirrored)
+        self.at(outer).0.feeder_work(self.way.hatch(outer), &feeds, cycle, mirrored)
     }
 
-    /// Whether the stage-`depth` chamber on the way to [`LIMIT`] has something to build at `cycles`, if so many
+    /// Whether the stage-`depth` chamber on the [way](Route) has something to build at `cycles`, if so many
     /// products have been ordered.
     pub fn hero_is_busy(&self, product: &ProductKit, orders: i64, cycles: f64, depth: u32) -> bool {
         let cycle = self.hero_cycles(cycles, depth).floor() as i64;
         is_real(self.hero_work(&ordered(product, orders), depth, cycle, false))
     }
 
-    /// Half the size of the parts of the block that the stage-`depth` chamber on the way to [`LIMIT`] works on.
+    /// Half the size of the parts of the block that the stage-`depth` chamber on the [way](Route) works on.
     pub fn hero_half(
         &self,
         product: &ProductKit,
@@ -1156,7 +1213,7 @@ impl Factory {
         }
     }
 
-    /// The kinds of block that the stage-`depth` chamber on the way to [`LIMIT`] builds in the cycles after `cycles`, if
+    /// The kinds of block that the stage-`depth` chamber on the [way](Route) builds in the cycles after `cycles`, if
     /// they are blocks of one kind.
     pub fn hero_paints(&self, product: &ProductKit, cycles: f64, depth: u32, count: i64) -> Vec<Option<Paint>> {
         let outermost = ordered(product, i64::MAX);
@@ -1168,7 +1225,7 @@ impl Factory {
         (now..now + count).map(paint).collect()
     }
 
-    /// A moment soon after `cycles` when the chambers on the way to [`LIMIT`] at all these `depths` have something to
+    /// A moment soon after `cycles` when the chambers on the [way](Route) at all these `depths` have something to
     /// build if so many products have been ordered, and go on having it for a `spell` of the outermost chamber's cycles.
     /// With a `paint`, it has to be blocks of that kind in the works and in the last of these chambers. In a `mirrored`
     /// factory, other parts of the product come from the chambers on that way.
@@ -1209,12 +1266,12 @@ impl Factory {
         (0..(SEARCHED / step) as u32).map(|n| cycles + step * f64::from(n)).find(lasts)
     }
 
-    /// The outermost chamber's clock when that of the stage-`depth` chamber on the way to [`LIMIT`] shows `cycles`:
+    /// The outermost chamber's clock when that of the stage-`depth` chamber on the [way](Route) shows `cycles`:
     /// the inverse of [`Self::hero_cycles`].
     pub fn outermost_cycles(&self, cycles: f64, depth: u32) -> f64 {
-        (0..depth)
-            .rev()
-            .fold(cycles, |cycles, n| (cycles - self.at(n + 1).1 - self.at(n).0.feeder(HERO, 0.0)) / RATIO as f64)
+        (0..depth).rev().fold(cycles, |cycles, n| {
+            (cycles - self.at(n + 1).1 - self.at(n).0.feeder(self.way.hatch(n), 0.0)) / RATIO as f64
+        })
     }
 
     /// How many blocks the row behind [`HERO`] has handed on when so many cycles of the last chamber with arms are over.
@@ -1226,7 +1283,7 @@ impl Factory {
         self.outermost_cycles(blocks + QUEUED, stages)
     }
 
-    /// How many pitches the belt has moved in the mill behind the last chamber on the way to [`LIMIT`], when the
+    /// How many pitches the belt has moved in the mill behind the last chamber on the [way](Route), when the
     /// outermost chamber's clock shows `cycles`.
     pub fn belt(&self, cycles: f64) -> f64 {
         self.hero_cycles(cycles, self.deepest() + 1) * TIPS_PER_BLOCK as f64
@@ -1329,10 +1386,11 @@ impl<'w> Painter<'w> {
             return self.chamber(stage, place, 0.0, cycles, work);
         }
         let factory = self.factory;
-        let inner = factory.feeder(HERO, cycles);
+        let hatch = factory.way.hatch(stage as u32);
+        let inner = factory.feeder(hatch, cycles);
         let last = stage + 1 == self.stages;
         let whole = |cycle| if last { work(cycle).of_microblocks() } else { work(cycle) };
-        let feeds = |cycle| factory.feeder_work(HERO, &whole, cycle, place.mirrored);
+        let feeds = |cycle| factory.feeder_work(hatch, &whole, cycle, place.mirrored);
         if last && factory.works.is_some() {
             return self.in_works(|works, first| works.descend(first, place, inner + QUEUED, &feeds));
         }
@@ -2127,6 +2185,9 @@ pub mod latch;
 mod line;
 pub mod mills;
 pub mod oven;
+mod route;
+
+pub use route::Route;
 
 #[cfg(test)]
 mod tests {

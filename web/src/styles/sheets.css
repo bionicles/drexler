@@ -36,6 +36,24 @@
 .page details dt { font-size: 13px; color: var(--quiet); }
 .page details dd { margin-bottom: 10px; }
 
+/* Map and contents */
+.plan { position: relative; max-width: 560px; margin: 4px 0 10px; }
+.plan svg { display: block; width: 100%; height: auto; stroke-linejoin: round; }
+.plan path { fill: none; stroke: var(--ink); stroke-width: 0.7; }
+.plan .wall { fill: color-mix(in srgb, var(--ink) 7%, transparent); }
+.plan .line { stroke: var(--quiet); stroke-width: 0.45; }
+.plan .car { fill: var(--teal); }
+.plan .dot { position: absolute; width: 26px; height: 26px; margin: -13px; padding: 0; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--paper); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.plan .dot[aria-current] { background: var(--coral); color: var(--outline); border-color: var(--outline); }
+.contents { list-style: none; max-width: 560px; }
+.contents li { border-top: 1px solid var(--line); }
+.contents button { display: flex; align-items: baseline; gap: 12px; width: 100%; min-height: 44px; padding: 10px 6px; text-align: left; }
+.contents b { width: 1.6em; font-weight: 500; color: var(--quiet); text-align: right; font-variant-numeric: tabular-nums; }
+.contents span { flex: 1; font-weight: 500; }
+.contents time { color: var(--quiet); font-variant-numeric: tabular-nums; }
+.contents [aria-current] { background: color-mix(in srgb, var(--mustard) 34%, transparent); }
+.help { max-width: 60ch; margin-top: 14px; font-size: 14px; color: var(--quiet); }
+
 /* The tour to read */
 .told header { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 0; touch-action: auto; }
 .told header::before { display: none; }

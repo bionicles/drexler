@@ -819,8 +819,8 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn files_round_trip() {
+    /// A library in which every mesh is a plain block, quick enough for tests.
+    pub(crate) fn outline() -> Library {
         let mut assets = Assets::default();
         let id = assets.mesh(MeshAsset {
             mesh: machines::block(),
@@ -829,7 +829,7 @@ pub(crate) mod tests {
         });
         let mill = MillKit::build(&mut assets);
         let kits = Kits {
-            arms: vec![ArmKit { foot: id, turret: id, upper: id, fore: id, hand: id }],
+            arms: vec![ArmKit { foot: id, turret: id, upper: id, fore: id, hand: id }; 4],
             fixtures: Fixtures {
                 shell: [id; 2],
                 room: id,
@@ -859,7 +859,12 @@ pub(crate) mod tests {
             corner: Corner::default(),
             products: vec![outline_of_car()],
         };
-        let library = Library { assets, kits };
+        Library { assets, kits }
+    }
+
+    #[test]
+    fn files_round_trip() {
+        let library = outline();
         let again = Library::from_bytes(&library.to_bytes()).unwrap();
         assert_eq!(again.assets.atoms, library.assets.atoms);
         assert!(Library::from_bytes(&library.to_bytes()[..100]).is_err());

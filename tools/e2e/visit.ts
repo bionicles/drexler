@@ -73,16 +73,22 @@ export class Visit {
     }
   }
 
-  /** Drags the mouse or finger along a list of points. */
-  async drag(points: [number, number][], pause = 20): Promise<void> {
+  /** Drags the mouse or finger along a list of points, with either button. */
+  async drag(points: [number, number][], pause = 20, button: "left" | "right" = "left"): Promise<void> {
+    const held = button === "left" ? 1 : 2;
     const mouse = (type: string, [x, y]: [number, number]) =>
-      this.tab.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+      this.tab.send("Input.dispatchMouseEvent", { type, x, y, button, buttons: type === "mouseReleased" ? 0 : held, clickCount: 1 });
     await mouse("mousePressed", points[0]!);
     for (const point of points.slice(1)) {
       await mouse("mouseMoved", point);
       await Bun.sleep(pause);
     }
     await mouse("mouseReleased", points.at(-1)!);
+  }
+
+  /** Taps twice. */
+  async tapTwice(x: number, y: number): Promise<void> {
+    for (let tap = 0; tap < 2; tap++) await this.drag([[x, y]], 0);
   }
 
   /** Enters the tour, stopped at `t`. Works by the keyboard, five seconds a step. */

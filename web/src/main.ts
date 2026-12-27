@@ -7,13 +7,14 @@ import { find, isControl, press, write } from "./dom";
 import { clamp } from "./ease";
 import { loadFacts, NARRATION, type Engine, type Facts } from "./engine";
 import { minutes } from "./format";
-import { Gestures } from "./gestures";
+import { Gestures, type Slide } from "./gestures";
 import { notify } from "./notice";
 import { Picture } from "./picture";
 import { PriceList } from "./pricelist";
 import { warmingCard } from "./warming";
 import { Readouts } from "./readouts";
 import { Scrubber } from "./scrubber";
+import { Contents } from "./sheets/contents";
 import { RoadmapSheet } from "./sheets/roadmap";
 import { Sheet } from "./sheets/sheet";
 import { fillTranscript } from "./sheets/transcript";
@@ -63,12 +64,20 @@ class Page {
   private readonly planSheet = new Sheet("plan");
   private readonly voice = find<HTMLAudioElement>("#voice");
   private readonly ready = find("#ready");
+  private readonly recentre = find("#recentre");
+  private contents!: Contents;
 
   constructor(private readonly facts: Facts) {
     const { chapters, duration } = facts.timeline;
     const canvas = find<HTMLCanvasElement>("#canvas");
     this.voice.src = NARRATION;
-    this.gestures = new Gestures(canvas);
+    this.gestures = new Gestures(canvas, {
+      followed: (dx, dy) => [...(this.picture.live()?.app.followed(dx, dy) ?? [0, 0, 0])] as Slide,
+      leap: (x, y) => {
+        const { left, top, width, height } = canvas.getBoundingClientRect();
+        return this.mode === "workshop" && !!this.workshop?.leap((x - left) / width, (y - top) / height);
+      },
+    });
     this.clock = new StoryClock(this.voice, duration, () => this.playingChanged());
     this.scrubber = new Scrubber(chapters, this.clock, () => this.moved());
     this.captions = new Captions(
@@ -103,7 +112,7 @@ class Page {
 
   /** Takes on an engine, or does without. */
   private use(engine: Engine | undefined): void {
-    if (engine) this.workshop ??= new Workshop(this.facts, engine.products, this.planSheet, () => this.gestures.home());
+    if (engine) this.workshop ??= new Workshop(this.facts, engine.products, this.planSheet, (from) => this.gestures.home(from));
     this.workshop?.use(engine);
     // There is nothing to build with now.
     if (this.picture.isStill && this.mode === "workshop") this.go("tour");
@@ -118,12 +127,27 @@ class Page {
     find("#open-truth").addEventListener("click", () => truth.toggle());
     const roadmap = new Sheet("roadmap");
     new RoadmapSheet(roadmap, this.facts);
-    const transcript = new Sheet("transcript");
-    fillTranscript(transcript, this.facts.timeline, (t) => {
+    const watch = (t: number) => {
       this.go("tour");
       this.clock.seek(t);
       this.moved();
-      transcript.close();
+      Sheet.closeAll();
+    };
+    const transcript = new Sheet("transcript");
+    fillTranscript(transcript, this.facts.timeline, watch);
+    const contents = new Sheet("contents");
+    this.contents = new Contents(contents, this.facts.timeline, watch);
+    const map = find("#map");
+    // Where there is room, it is there from the start.
+    map.hidden = window.innerWidth < 700 || window.innerHeight < 600;
+    this.recentre.addEventListener("click", () => {
+      this.gestures.home();
+      // It is about to go away.
+      find("#canvas").focus({ preventScroll: true });
+    });
+    find("#open-map").addEventListener("click", () => {
+      if (this.mode === "workshop") map.hidden = !map.hidden;
+      else contents.toggle();
     });
     for (const [link, sheet] of [["[data-roadmap]", roadmap], ["[data-transcript]", transcript]] as const) {
       for (const button of document.querySelectorAll(link)) button.addEventListener("click", () => sheet.show());
@@ -227,6 +251,8 @@ class Page {
     if (this.mode === "tour" || this.mode === "ending") this.scrubber.update(t);
     const chapter = this.scrubber.chapterAt(t);
     if (chapter !== this.chapter) this.stage.quality.cut();
+    this.contents.update(chapter);
+    this.recentre.hidden = !this.gestures.isAway;
     this.chapter = chapter;
     this.sound.update(this.hertz, this.running);
     if (this.running || moving || drawn) return;
@@ -241,15 +267,15 @@ class Page {
     const workshop = this.mode === "workshop" ? this.workshop : undefined;
     if (this.running) this.watched += dt;
     const darkness = this.theme.tick(dt);
-    const { yaw, pitch, distance } = this.gestures.tick(dt);
+    const { yaw, pitch, distance, slide } = this.gestures.tick(dt);
     const scene = workshop ? [1, ...workshop.tick(dt)] : [0, t];
-    const all = [...scene, darkness, yaw, pitch, distance, this.watched, ...this.stage.tick(dt, moving)];
+    const all = [...scene, darkness, yaw, pitch, distance, ...slide, this.watched, ...this.stage.tick(dt, moving)];
     const shown = all.map((value) => Math.round(value * VISIBLE)).join();
     if (shown === this.shown) return false;
     this.shown = shown;
     this.stage.set(engine);
     engine.app.set_darkness(darkness);
-    engine.app.set_orbit(yaw, pitch, distance);
+    engine.app.set_orbit(yaw, pitch, distance, ...slide);
     const status = workshop ? workshop.draw(engine, dt, this.watched) : engine.story(t, this.watched);
     if (engine.app.has_missed()) this.shown = "";
     this.readouts.update(status, this.stage.width, workshop ? 1 : this.clock.speed);

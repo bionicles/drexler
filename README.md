@@ -22,9 +22,10 @@ should between two others, and nobody has a recipe for anything but solid diamon
 
 - **Take the tour.** Thirteen minutes and not a single cut: from the garage along a shelf of blocks down to one acetylene
   molecule and back, and then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
-  word, and a timeline you can drag.
+  word, and a timeline you can drag. The map leads to every chapter. Turn the picture with a finger or the mouse, and slide it with
+  two fingers or the right button.
 - **Build something else.** A car, a drone, a cabin, a rocket, or another factory. Look closer, up to the last of its
-  fourteen or so nested stages. Run it backwards to recycle what you made.
+  fourteen or so nested stages. Tap a box twice, or once on the map, and you are in it. Run it backwards to recycle what you made.
 - **Compare two factories.** Next to the book's, whose arms place 27 parts one after another, stands our own design,
   a line that joins them all at once while they move. At the same part speed it finishes a car every 3.8 seconds
   instead of 30. The plan says what that costs.

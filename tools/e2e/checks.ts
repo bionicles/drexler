@@ -26,7 +26,8 @@ const LAYOUT = ({ width, height, safe }: Screen) => `(() => {
     const right = Math.min(${width} - safe.right, element.closest("#frame")?.getBoundingClientRect().right ?? Infinity);
     if (box.left < safe.left || box.right > right + 0.5 || box.top < safe.top || box.bottom > ${height} - safe.bottom + 0.5)
       faults.push(name(element) + " leaves the safe area: " + [box.left, box.top, box.right, box.bottom].map(Math.round));
-    if (box.height < 43.5) faults.push(name(element) + " is only " + box.height + " high");
+    // The boxes on the map get small, but one can tap them in the picture too.
+    if (box.height < 43.5 && !element.closest("#boxes")) faults.push(name(element) + " is only " + box.height + " high");
   }
   // The knob of the timeline may stand half its width over the end.
   for (const element of document.querySelectorAll("#frame *, .sheet:not([inert]) *"))
@@ -34,7 +35,7 @@ const LAYOUT = ({ width, height, safe }: Screen) => `(() => {
       faults.push(name(element) + " spills over its edge");
   for (const foot of document.querySelectorAll(".foot"))
     if (foot.checkVisibility() && Math.abs(foot.getBoundingClientRect().bottom - ${height}) > 1) faults.push("the controls are not at the bottom");
-  const boxes = ["#label", "#open-truth", "#notice", ".foot"].flatMap((selector) => [...document.querySelectorAll(selector)])
+  const boxes = ["#label", "#open-truth", "#open-map", "#recentre", "#notice", ".foot"].flatMap((selector) => [...document.querySelectorAll(selector)])
     .filter((element) => element.checkVisibility()).map((element) => [name(element), element.getBoundingClientRect()]);
   for (const [a, p] of boxes) for (const [b, q] of boxes)
     if (a < b && p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom) faults.push(a + " overlaps " + b);
@@ -241,6 +242,50 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await Bun.sleep(4000);
     const left = difference(before, await shape());
     expect(left < 0.35 * turned, `the view did not come back: ${left} of ${turned}`);
+  });
+
+  await check("the contents lead to every chapter", { screen: SCREENS.phone }, async (visit) => {
+    await visit.click("#open-map");
+    const entries = await visit.tab.run<number>(`document.querySelectorAll(".contents button").length`);
+    expect(entries === timeline.chapters.length, `there are ${entries} entries for ${timeline.chapters.length} chapters`);
+    const lost = await visit.tab.run<string>(`[...document.querySelectorAll(".plan .dot")].filter((dot) => dot.style.left === "0%").map((dot) => dot.title).join()`);
+    expect(!lost, `the plan does not say where these are: ${lost}`);
+    for (const chapter of [3, 8]) {
+      await visit.tab.run(`document.querySelectorAll(".contents button")[${chapter}].click()`);
+      const [there, start] = [await visit.time(), timeline.chapters[chapter]!.start];
+      expect(Math.abs(there - start) < 2, `chapter ${chapter + 1} leads to ${there} s, not ${start} s`);
+      expect((await visit.mode()) === "tour", "it is not in the tour");
+      await visit.click("#open-map");
+    }
+  });
+
+  await check("one can slide the picture, and leap into boxes", { screen: SCREENS.desktop }, async (visit) => {
+    await visit.goTo(0);
+    await visit.click("#to-workshop");
+    await visit.settle();
+    const depth = () => visit.tab.run<number>(`document.querySelector("#zoom").valueAsNumber`);
+    const marked = () => visit.tab.run<string>(`document.querySelector("#boxes [aria-current]").getAttribute("aria-label")`);
+    await visit.click("#run");
+    await visit.settle();
+    const before = await thumbnail(visit);
+    await visit.drag([[700, 300], [760, 320], [860, 340]], 20, "right");
+    await visit.settle();
+    const slid = difference(before, await thumbnail(visit));
+    expect(slid > 4, `sliding changed the picture by only ${slid}`);
+    const offered = () => visit.tab.run<boolean>(`!document.querySelector("#recentre").hidden`);
+    expect(await offered(), "there is no way back");
+    await visit.click("#recentre");
+    await Bun.sleep(4000);
+    const back = difference(before, await thumbnail(visit));
+    expect(back < 1.5 && !(await offered()), `it comes back to within ${back}`);
+    // On the map: the lowest of the three boxes behind the first chamber.
+    await visit.tab.run(`document.querySelector("#boxes button:nth-child(2)").click()`);
+    await visit.settle();
+    expect((await depth()) === 1 && (await marked()) === "Stage 2, below", `the map leads to ${await marked()}`);
+    // In the picture: a box to the left of the one in view, which is in the middle.
+    await visit.tapTwice(420, 330);
+    await visit.settle();
+    expect((await depth()) >= 1 && (await marked()) !== "Stage 2, below", `a double tap leads to ${await marked()}`);
   });
 
   await check("the tour runs as fast as the viewer likes, and the page remembers", { screen: SCREENS.phone }, async (visit) => {

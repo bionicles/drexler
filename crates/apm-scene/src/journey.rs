@@ -9,8 +9,8 @@ use glam::{DVec3, Vec3};
 use crate::{
     ease::linstep,
     factory::{
-        HERO, LIMIT, Moment, RATIO, STOCK_BAYS, Site, WORKS_STAGES, feeder_center, joint::Seam, works_center,
-        works_zoom,
+        HERO, LIMIT, Moment, RATIO, Route, STOCK_BAYS, Site, WORKS_STAGES, feeder_center, joint::Seam,
+        works_center, works_zoom,
     },
     shot::Shot,
 };
@@ -231,6 +231,7 @@ impl Look {
             heat: 0.0,
             blur: 0.0,
             worn: None,
+            way: Route::default(),
         }
     }
 }
