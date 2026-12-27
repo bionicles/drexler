@@ -280,6 +280,21 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await said()) === "practically never", `at 77 K it misses ${await said()}`);
   });
 
+  await check("pressing helps acetylene on to its test bench's tool", { screen: SCREENS.phone }, async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.click("#truth [data-roadmap]");
+    const experiment = `document.querySelector('#roadmap [data-experiment="loading-computed"]')`;
+    await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
+    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
+    const said = () => visit.tab.run<string[]>(`[...${experiment}.querySelectorAll(".trial dd")].map((it) => it.textContent)`);
+    const left = await said();
+    expect(left[0] === "0.72 eV" && left[2]!.startsWith("No"), `left alone: ${left.join(", ")}`);
+    await visit.tab.run(`{ const it = ${experiment}.querySelector(".trial .named input"); it.value = 0.5; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
+    const pressed = await said();
+    expect(pressed[0] === "0.43 eV" && pressed[2]!.startsWith("Yes"), `pressed: ${pressed.join(", ")}`);
+  });
+
   await check("the roadmap answers to money and to results", { screen: SCREENS.phone }, async (visit) => {
     await visit.goTo(0);
     await visit.click("#open-truth");

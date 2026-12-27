@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 
 use serde::Serialize;
 
-use crate::units::{DALTON, T_ROOM, rms, thermal_energy, thermal_rms};
+use crate::units::{DALTON, H_BAR, T_ROOM, rms, thermal_energy, thermal_rms};
 
 /// Molecular encounters per second that one mechanism can guide (C35).
 pub const ENCOUNTERS_PER_SECOND: f64 = 1e7;
@@ -189,6 +189,31 @@ impl Tool {
             (-0.5 * reach * reach * narrow).exp() / (narrow * x * y)
         };
         (0..TURNS).map(slice).sum::<f64>() / f64::from(TURNS)
+    }
+}
+
+/// How a roller presses a molecule on to a tool.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Press {
+    /// Share of the time between two steps of a tool in which it touches the roller. Our choice.
+    pub touches: f64,
+    /// Force, N. Our choice.
+    pub force: f64,
+    /// How far the molecule moves under it, from where it rests on the tool to the top of the barrier, m: what our sums for the
+    /// tool of the film come to.
+    pub way: f64,
+}
+
+/// The rollers of the mill.
+pub const ROLLER: Press = Press { touches: 0.1, force: 0.5e-9, way: 0.93e-10 };
+
+impl Press {
+    /// The highest barrier without pressing, J, over which all molecules get but one in `1 / missed`, if a tool takes a step
+    /// every `period` seconds. Eyring's law, and the work of the roller.
+    pub fn overcomes(&self, period: f64, missed: f64, t: f64) -> f64 {
+        const PLANCK: f64 = 2.0 * PI * H_BAR;
+        let tries = thermal_energy(t) / PLANCK * self.touches * period;
+        thermal_energy(t) * (tries / missed.recip().ln()).ln() + self.force * self.way
     }
 }
 

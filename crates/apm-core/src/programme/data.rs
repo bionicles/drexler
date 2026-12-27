@@ -9,6 +9,9 @@ use Limit::{AtLeast, AtMost};
 use Prior::{Decades, Plain};
 use Stake::{Everything, Redesign, Slower};
 
+/// The highest barrier that acetylene may have to get over, eV: see [`crate::mill::Press`].
+pub(super) const LOADING: f64 = 0.79;
+
 /// What has to be known.
 pub const QUESTIONS: &[Question] = &[
     // Does the chemistry work at all?
@@ -97,11 +100,11 @@ pub const QUESTIONS: &[Question] = &[
         id: "loading",
         ask: "How high is the barrier to get acetylene on to a tool?",
         unit: "eV",
-        prior: Plain([0.2, 0.45, 1.5]),
-        limit: AtMost(0.90),
+        prior: Plain([0.5, 0.72, 0.95]),
+        limit: AtMost(LOADING),
         stake: Redesign,
         otherwise: "The mill needs another feedstock, or a detour to prepare it.",
-        basis: "1.49 computed for a tool with two germanium atoms; 0.43 measured for a small carbon radical. No number for our tool.",
+        basis: "At most 0.72 for our own tool, along the way that we followed in density functional theory, which is often off by 0.1 or 0.2. Pressed on with half a nanonewton, 0.43 is left. For another tool with two germanium atoms, 1.49 has been published.",
     },
     Question {
         id: "empty-pockets",
@@ -278,7 +281,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "loading-computed",
         name: "Compute how acetylene gets on to the tool",
-        how: "Barriers for a germanium tool that is pressed on to acetylene, for every hydrogen that then has to go, and for a second molecule that attacks.",
+        how: "Barriers for every molecule that a tool meets: acetylene, what takes its two hydrogens, and a second molecule that attacks. So far we have followed the first of these steps for the tool of the film, and checked it with the usual accuracy. The others need better methods.",
         kind: Computed,
         readings: &[reading("loading", 0.10)],
         chance: 0.95,
@@ -629,7 +632,7 @@ mod tests {
         energy::published_steps,
         heat::{Slab, load, power_density},
         joint::{DIAMOND_MODULUS, Faces},
-        mill::{BELT, BLOCK_PAIRS, HALFWAY, STEPS_PER_PAIR, mistakes_allowed, stiffness_for},
+        mill::{BELT, BLOCK_PAIRS, HALFWAY, ROLLER, STEPS_PER_PAIR, mistakes_allowed, stiffness_for, unhurried},
         units::{EV, T_ROOM, thermal_energy},
     };
 
@@ -667,6 +670,7 @@ mod tests {
         agrees("tool-stiffness", stiffness_for(per_step, limit("tolerance") * 1e-10));
         assert!(limit("tolerance") * 1e-10 <= HALFWAY, "from there on, the next place is closer");
         agrees("side-reactions", thermal_energy(T_ROOM) / EV * per_step.recip().ln());
+        agrees("loading", ROLLER.overcomes(unhurried().recip(), per_step, T_ROOM) / EV);
         agrees("steps-per-pair", per_pair * (limit("side-reactions") * EV / thermal_energy(T_ROOM)).exp());
         // Water comes in at 25 °C and must not boil.
         let per_megajoule = Slab::default().rise(power_density()).total() / 30.0;

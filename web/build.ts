@@ -49,6 +49,7 @@ const assets = {
   library: await packed("library", "public/library.apm"),
   narration: await publish("narration.mp3", await read("public/narration.mp3")),
   joints: await packed("joints", "assets/bench/joints.json"),
+  loading: await packed("loading", "assets/bench/loading.json"),
 };
 const posters = {
   light: await publish("poster-light.webp", await read("public/poster-light.webp")),

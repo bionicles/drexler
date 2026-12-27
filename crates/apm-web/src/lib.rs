@@ -321,6 +321,12 @@ pub fn facts() -> Result<String, JsError> {
         pairs: f64,
         steps: f64,
     }
+    /// How long a roller touches a tool, s, and how rarely a tool may stay empty.
+    #[derive(Serialize)]
+    struct Roller {
+        seconds: f64,
+        missed: f64,
+    }
     #[derive(Serialize)]
     struct Facts {
         paints: Vec<Swatch>,
@@ -334,6 +340,7 @@ pub fn facts() -> Result<String, JsError> {
         warming: [f64; 2],
         samples: apm_core::strategy::latch::Samples,
         aim: Aim,
+        roller: Roller,
     }
     let swatch = |(paint, light, dark)| Swatch {
         name: format!("{paint:?}"),
@@ -357,6 +364,10 @@ pub fn facts() -> Result<String, JsError> {
             allowed: mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR,
             pairs: mill::BLOCK_PAIRS,
             steps: mill::STEPS_PER_PAIR,
+        },
+        roller: Roller {
+            seconds: mill::ROLLER.touches / mill::unhurried(),
+            missed: mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR,
         },
         timeline,
     })?)

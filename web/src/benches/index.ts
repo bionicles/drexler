@@ -2,11 +2,13 @@
 
 import { load, type Facts } from "../engine";
 import { joints } from "./joints";
+import { loading, type Part } from "./loading";
 import { shake } from "./shake";
 import type { Tearing } from "./tearing";
 
 /** Sets up the bench for an experiment. What it needs is only fetched when somebody asks for it. */
 export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "stiffness-computed": async (facts) => shake(facts.aim),
+  "loading-computed": async (facts) => loading(facts, await load<Part[]>("loading")),
   "joints-computed": async (facts) => joints(facts.samples, await load<Tearing>("joints")),
 };

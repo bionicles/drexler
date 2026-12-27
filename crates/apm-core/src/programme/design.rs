@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use super::{Belief, Limit, Prior, QUESTIONS, Question};
+use super::{Belief, Limit, Prior, QUESTIONS, Question, data::LOADING};
 use crate::{
     energy::{BONDING_PER_KG, HAND_SPEED},
     factory::{Factory, GARAGE_PERIOD},
@@ -244,7 +244,7 @@ impl Design {
             "loading" => {
                 // Heat is not what limits it: tools are filled at room temperature.
                 let more = thermal_energy(T_ROOM) / EV * self.queue.ln();
-                (1.0 + more / 0.90, None)
+                (1.0 + more / LOADING, None)
             }
             "heat-per-kilogram" => (ratio(&|design| design.mills), None),
             "tough-joints" => {

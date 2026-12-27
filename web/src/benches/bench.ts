@@ -1,7 +1,7 @@
 // Test benches: a small simulation of an experiment, to try before anybody pays for the real one.
 
 import { calm } from "../calm";
-import { make } from "../dom";
+import { make, write } from "../dom";
 
 /** How far to trust what a bench shows. */
 export type Standing = "Computed" | "Rehearsed";
@@ -16,7 +16,7 @@ export interface Paper {
   pen: CanvasRenderingContext2D;
   width: number;
   height: number;
-  colour(name: "paper" | "ink" | "quiet" | "line" | "teal" | "coral" | "mustard"): string;
+  colour(name: "paper" | "ink" | "outline" | "quiet" | "line" | "teal" | "coral" | "mustard"): string;
 }
 
 /** A picture that is drawn anew for as long as it can be seen. `draw` gets the seconds that it has been seen for. */
@@ -65,6 +65,29 @@ export function choice(name: string, options: string[], chosen: (index: number) 
     }),
   );
   return field;
+}
+
+/** A slider with its name above it. `chosen` takes the value and says it in words, and `then` follows every change. */
+export function slider(
+  name: string,
+  { least, most, step, value }: { least: number; most: number; step: number; value: number },
+  chosen: (value: number) => string,
+  then: () => void,
+): HTMLElement {
+  const range = { type: "range", min: `${least}`, max: `${most}`, step: `${step}`, value: `${value}` };
+  const input = make("input", { ...range, "aria-label": name }) as HTMLInputElement;
+  const said = make("output", {});
+  const tell = () => {
+    const text = chosen(Number(input.value));
+    write(said, text);
+    input.setAttribute("aria-valuetext", text);
+  };
+  input.addEventListener("input", () => {
+    tell();
+    then();
+  });
+  tell();
+  return make("label", {}, make("span", {}, name), input, said);
 }
 
 /** The whole bench: what there is to see, how far to trust it, and what only the experiment itself can tell. */

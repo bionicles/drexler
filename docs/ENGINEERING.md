@@ -25,16 +25,16 @@ Each line shows how many of the 24 answers would then probably be good enough, w
 
 | | Change | Price | Good enough, of 24 |
 | --- | --- | --- | --- |
-| | The factory as drawn | | 11.9 |
+| | The factory as drawn | | 11.8 |
 | 1 | **Take five minutes, not thirty seconds**. The mills make one car a day, so a car in thirty seconds helps nobody. At a tenth of the speed, small arms need a fortieth of the force, and friction, steering and motors have ten times as much time. | None. | 13.3 |
 | 2 | **Steer a thousand small arms with one computer**. Most of the smallest arms do the same thing at the same time. A thousand of them follow one command. | If one of them stops, the others do not notice. So blocks have to be checked behind every group. | 13.9 |
 | 3 | **Make the first blocks 27 times smaller**. Every block is checked, and a flawed one is thrown away. A smaller block has fewer chances for a flaw, so each step may go wrong 27 times as often. And each pair may take thirty steps instead of ten. | One more stage of presses, and three times as many drums. | 15.2 |
-| 4 | **Put bolts all over every joint**. As drawn, one mill in 27 makes slots, so bolts hold a ninth of a joint. With slots in all blocks along a joint, tearing it takes nine times as much energy: by our simulation of single bolts, more than a hard stop has. Faces touch only on raised pads, so most dust falls between them. | Nine times as many mills for slots and rails, and moving parts in every block. | 16.8 |
-| 5 | **Give each tool a queue**. Tools ride on a belt of their own, as in the community's drawing of Drexler's arm: they are filled, checked and calmed far from the diamond, a thousand times longer than on a drum. Empty ones go round again. | A thousand times as many tools. They weigh little. | 17.3 |
-| 6 | **Stand the tools on a wide base**. By our quantum chemistry, the last atoms of a tool give way by 13 N/m at worst, whether they are held by one germanium atom or two. All the rest should be so stiff that it does not add to that. | None. | 17.9 |
-| 7 | **Cool the mills**. Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys. | Electricity for cooling, see the table. | 18.3 |
-| 8 | **Pull parts into place with tapered keys**. Cones that slide into cones, as in ordinary machines. They only have to catch. | None. | 18.8 |
-| 9 | **Roll, and repair every week**. Rollers slide a hundred times less far than sliders. And the factory makes its own spare parts. | More parts, and a small arm for repairs. | 19.8 |
+| 4 | **Put bolts all over every joint**. As drawn, one mill in 27 makes slots, so bolts hold a ninth of a joint. With slots in all blocks along a joint, tearing it takes nine times as much energy: by our simulation of single bolts, more than a hard stop has. Faces touch only on raised pads, so most dust falls between them. | Nine times as many mills for slots and rails, and moving parts in every block. | 16.7 |
+| 5 | **Give each tool a queue**. Tools ride on a belt of their own, as in the community's drawing of Drexler's arm: they are filled, checked and calmed far from the diamond, a thousand times longer than on a drum. Empty ones go round again. | A thousand times as many tools. They weigh little. | 17.4 |
+| 6 | **Stand the tools on a wide base**. By our quantum chemistry, the last atoms of a tool give way by 13 N/m at worst, whether they are held by one germanium atom or two. All the rest should be so stiff that it does not add to that. | None. | 18.0 |
+| 7 | **Cool the mills**. Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys. | Electricity for cooling, see the table. | 18.4 |
+| 8 | **Pull parts into place with tapered keys**. Cones that slide into cones, as in ordinary machines. They only have to catch. | None. | 18.9 |
+| 9 | **Roll, and repair every week**. Rollers slide a hundred times less far than sliders. And the factory makes its own spare parts. | More parts, and a small arm for repairs. | 19.9 |
 
 These numbers add up 24 separate guesses of ours. Read them as a compass and not as a forecast: they show which change is
 worth more than which. We do not say how likely it is that all answers are good. That depends on how they hang together, and
@@ -57,7 +57,7 @@ be another factory.
 | How far may the tool be off? | at least 1.3 Å | at least 0.96 Å | under 1 % | 6 % |
 | How often is a tool in a state in which it does not react? | at most 3.5 × 10⁻⁸ per step | at most 3.1 × 10⁻⁷ per step | 45 % | 84 % |
 | How many steps does it take to add two carbon atoms? | at most 10 steps | at most 30 steps | 25 % | 89 % |
-| How high is the barrier to get acetylene on to a tool? | at most 0.9 eV | at most 1.1 eV | 77 % | 84 % |
+| How high is the barrier to get acetylene on to a tool? | at most 0.79 eV | at most 0.97 eV | 70 % | 96 % |
 | How often does a pocket come round empty? | at most 0.007 per turn | at most 0.21 per turn | 68 % | over 99 % |
 | How often does a stray molecule reach an open tool? | at most 3.5 × 10⁻⁷ per step | at most 9.5 × 10⁻⁶ per step | 58 % | 79 % |
 | How much heat does bonding give off? | at most 96 MJ/kg | at most 190 MJ/kg | 73 % | 98 % |
@@ -81,12 +81,12 @@ wanted step may have no higher barrier than this if it is to happen in a microse
 
 | Mills at | Good enough, of 24 | Barrier of a wanted step, at most | Electricity for cooling, for each car |
 | --- | --- | --- | --- |
-| 300 K | 19.3 | 0.35 eV | $0 |
-| 250 K | 19.5 | 0.29 eV | $570 |
-| **200 K** | 19.8 | 0.23 eV | $1,400 |
-| 150 K | 20.0 | 0.17 eV | $2,800 |
-| 100 K | 20.2 | 0.12 eV | $5,700 |
-| 77 K | 20.3 | 0.09 eV | $8,200 |
+| 300 K | 19.5 | 0.35 eV | $0 |
+| 250 K | 19.6 | 0.29 eV | $570 |
+| **200 K** | 19.9 | 0.23 eV | $1,400 |
+| 150 K | 20.1 | 0.17 eV | $2,800 |
+| 100 K | 20.3 | 0.12 eV | $5,700 |
+| 77 K | 20.4 | 0.09 eV | $8,200 |
 
 ## 2. Who can build which part today?
 

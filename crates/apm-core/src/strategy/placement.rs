@@ -192,7 +192,7 @@ impl Placement for InTwoRounds {
         Some([tries(5, 5), tries(1, 5)])
     }
     fn doubt(&self) -> &'static str {
-        "Without shortcuts, only 1 of 5 pairs in the gaps ends in its place. It needs the same good vacuum."
+        "Without shortcuts, only 1 of 5 pairs in the gaps ends in its place if the tool aims straight. It needs the same good vacuum."
     }
 }
 

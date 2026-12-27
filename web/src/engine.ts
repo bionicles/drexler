@@ -2,8 +2,11 @@
 
 import init, { App, facts as factsJson, programme as programmeJson, shaken as shakenInEngine } from "../pkg/apm_web.js";
 
+/** Test benches that need a file of their own. */
+type Bench = "joints" | "loading";
+
 /** Written into the script by build.ts. */
-declare const ASSETS: Record<"wasm" | "library" | "narration" | "joints", { url: string; size: number }>;
+declare const ASSETS: Record<"wasm" | "library" | "narration" | Bench, { url: string; size: number }>;
 
 export const NARRATION = ASSETS.narration.url;
 
@@ -115,6 +118,8 @@ export interface Facts {
   warming: [book: number, ours: number];
   samples: Samples;
   aim: Aim;
+  /** How long a roller touches a tool, s, and how rarely a tool may stay empty. */
+  roller: { seconds: number; missed: number };
 }
 
 /** What it takes to put a tool in the right place. */
@@ -208,7 +213,7 @@ export function shaken(tool: number, reach: number, kelvin: number): { trembles:
 }
 
 /** Fetches what a test bench shows. */
-export async function load<T>(name: "joints"): Promise<T> {
+export async function load<T>(name: Bench): Promise<T> {
   return (await new Response(unpacked(await fetched(ASSETS[name].url))).json()) as T;
 }
 

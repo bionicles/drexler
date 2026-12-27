@@ -123,8 +123,8 @@ month of work, and nothing more.
 **The table compares ideas, and flatters them all.** These trials take shortcuts: in the quantum ones, hydrogen is four times
 as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The leading idea has also been
 tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first end
-in their places, but only 1 of 5 in the gaps. Neither more time nor more pressure solves that. It is the next problem to
-work on.
+in their places, but only 1 of 5 in the gaps. Neither more time nor more pressure solves that, nor does a pull to the side.
+Aimed 0.03 nanometres to one side and turned by 10 degrees, the first trial in a gap has worked. That has to be repeated.
 
 **What is hard about it.** On bare ridges, the tool lets go whenever it goes straight up. But on its way, the pair stands up:
 its lower atom holds on to both places at once, and mostly it still does so when the tool is gone. Then nothing keeps it from

@@ -4,10 +4,10 @@ import { make, write } from "../dom";
 import { shaken, type Aim } from "../engine";
 import { count, percent, rounded } from "../format";
 import { bell } from "./bell";
-import { bench, choice, moving, type Paper } from "./bench";
+import { bench, choice, moving, slider, type Paper } from "./bench";
 
-/** Temperatures one can choose, K. The usual one is that of a room. */
-const HEAT = { least: 4, most: 600, usual: 300 };
+/** Temperatures one can choose, K. */
+const HEAT = { least: 4, most: 600 };
 /** The picture shows so many tries a second, and so many at once. */
 const TRIES = 60;
 const SHOWN = 900;
@@ -22,28 +22,13 @@ const between = (low: number, high: number) => [...new Set([low, high].map((valu
 
 export function shake({ tools, reach, allowed, pairs, steps }: Aim): HTMLElement {
   let tool = 0;
-  let heat = HEAT.usual;
+  let heat = 300;
   let off = reach * 1e10;
   let state = shaken(tool, off * 1e-10, heat);
 
   const picture = moving("Where a tool comes down on a row of atoms, seen from above", 0.72, (paper, seconds) => {
     surface(paper, state, off, seconds ? Math.floor(seconds * TRIES) : SHOWN);
   });
-  const slider = (name: string, min: number, max: number, step: number, value: number, chosen: (value: number) => string) => {
-    const input = make("input", { type: "range", min: `${min}`, max: `${max}`, step: `${step}`, value: `${value}`, "aria-label": name }) as HTMLInputElement;
-    const said = make("output", {});
-    const tell = () => {
-      const text = chosen(Number(input.value));
-      write(said, text);
-      input.setAttribute("aria-valuetext", text);
-    };
-    input.addEventListener("input", () => {
-      tell();
-      renew();
-    });
-    tell();
-    return make("label", {}, make("span", {}, name), input, said);
-  };
   const [far, often, good, basis] = [make("dd", {}), make("dd", {}), make("dd", {}), make("small", {})];
   const renew = () => {
     state = shaken(tool, off * 1e-10, heat);
@@ -68,8 +53,8 @@ export function shake({ tools, reach, allowed, pairs, steps }: Aim): HTMLElement
     make(
       "div.mixer.named",
       {},
-      slider("Temperature", HEAT.least, HEAT.most, 2, heat, (value) => `${(heat = value)} K`),
-      slider("It may be off by", 0.3, off, 0.02, off, (value) => `${rounded((off = value), 3)} Å`),
+      slider("Temperature", { ...HEAT, step: 2, value: heat }, (value) => `${(heat = value)} K`, () => renew()),
+      slider("It may be off by", { least: 0.3, most: off, step: 0.02, value: off }, (value) => `${rounded((off = value), 3)} Å`, () => renew()),
     ),
     make(
       "dl.figures",

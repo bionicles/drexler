@@ -116,6 +116,8 @@ export const SCENES: Record<string, Scene> = {
     await visit.settle();
   },
   joints: bench("joints-computed"),
+  loading: bench("loading-computed"),
+  loaded: bench("loading-computed", slide(".trial .named input", 0.5)),
   shake: bench("stiffness-computed"),
   shaken: bench("stiffness-computed", `document.querySelectorAll(".trial fieldset input")[1].click()`, slide(".trial .named input", 600)),
   latched: bench(
