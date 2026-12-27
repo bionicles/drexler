@@ -316,7 +316,10 @@ mod tests {
     fn every_part_survives_carving() {
         for part in [rotor, axle, drum, roller] {
             for (shape, paint) in part() {
-                assert!(crate::crystal::carve(&shape, paint).len() > 100, "{paint:?} part has nearly no atoms");
+                assert!(
+                    crate::Crystal::carve(&[(shape, paint)]).atoms.len() > 100,
+                    "{paint:?} part has nearly no atoms"
+                );
             }
         }
     }
@@ -403,7 +406,7 @@ mod tests {
     fn binding_sites_leave_room_for_acetylene_but_hold_it_close() {
         let pockets = rows().map(|z| (roller(), v(POCKET, 0.0, z)));
         for (parts, place) in pockets.chain([(rotor(), Vec3::X * ROTOR)]) {
-            let atoms = crate::crystal::carve(&parts[0].0, parts[0].1);
+            let atoms = crate::Crystal::carve(&parts).visible();
             for guest in Molecule::Acetylene.atoms() {
                 let p = place + Vec3::Z * guest.position[0];
                 let nearest = atoms.iter().map(|a| p.distance(a.position.into())).fold(f32::MAX, f32::min);

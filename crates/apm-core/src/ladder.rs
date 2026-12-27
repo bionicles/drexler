@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn one_arm_becomes_a_factory_within_months() {
-        let growth = growth(1352.0);
+        let growth = growth(crate::plan::CAR);
         println!("{growth:?}");
         assert!((60.0..80.0).contains(&growth.doublings));
         assert!((30.0..120.0).contains(&(growth.time / 86_400.0)));

@@ -8,55 +8,60 @@ find a way up from what exists, count the cost, and say beforehand what would en
 
 ## In short
 
-- **As drawn, it would almost surely fail.** The film shows the book's factory. The chance that it can live with all
-  24 answers that we don't have yet is about 1 in 80 million, by our own estimates.
-- **Nine changes bring that to about 1 in 20.** The two that help most cost next to nothing: take
-  five minutes for a car instead of thirty seconds, and make the first blocks smaller.
+- **As drawn, it would fail.** The film shows the book's factory. It hangs on 24 answers that nobody has yet. By our own
+  estimates, it could live with about 12 of them, and it needs them all.
+- **Nine changes bring that to about 20.** The two that help most are smaller first blocks, and bolts all over
+  every joint. Taking five minutes for a car instead of thirty seconds costs nothing at all.
+- **The hardest part is aiming.** Heat shakes every tool. What decides is how stiff it is, together with how far it may be
+  off, and with all changes the chance for that is still small. Colder mills or stiffer tools help most.
 - **7 of the 18 sizes of machine could be built today**, on blocks made in other ways, and 5 more would stretch
   the makers of silicon machines. That is where a company should start, because it can sell something.
-- **A finished factory would be cheap, and a car would cost about $4,000 to run through it.** The money goes into the
+- **A finished factory would be cheap, and a car would cost about $3,800 to run through it.** The money goes into the
   way there: $5.7 million to $20 million to learn whether it can work, and then perhaps $170 million to $680 million, which is little more than a guess.
 
 ## 1. From a drawing to a design with margins
 
-Each line shows the odds with all changes down to that line.
+Each line shows how many of the 24 answers would then probably be good enough, with all changes down to that line.
 
-| | Change | Price | Odds that every answer is good enough |
+| | Change | Price | Good enough, of 24 |
 | --- | --- | --- | --- |
-| | The factory as drawn | | 1 in 80 million |
-| 1 | **Take five minutes, not thirty seconds**. The mills make one car a day, so a car in thirty seconds helps nobody. At a tenth of the speed, small arms need a fortieth of the force, and friction, steering and motors have ten times as much time. | None. | 1 in 2 million |
-| 2 | **Make the first blocks 27 times smaller**. Every block is checked, and a flawed one is thrown away. A smaller block has fewer chances for a flaw, so each step may go wrong 27 times as often. And each pair may take thirty steps instead of ten. | One more stage of presses, and three times as many drums. | 1 in 90,000 |
-| 3 | **Latch the blocks with bolts**. Bolts ten nanometres long reach into the next block, on rails that a key pushes aside. In our simulation, tearing them takes half as much energy again as a hard stop needs. Faces touch only on raised pads, so most dust falls between them. | A tenth of each face, and moving parts in every block. | 1 in 5,000 |
-| 4 | **Give each tool a queue**. Tools ride on a belt of their own, as in the community's drawing of Drexler's arm: they are filled, checked and calmed far from the diamond, a thousand times longer than on a drum. Empty ones go round again. | A thousand times as many tools. They weigh little. | 1 in 3,000 |
-| 5 | **Stand the tools on a wide base**. By our quantum chemistry, the last atoms of a tool give way by 13 N/m at worst, whether they are held by one germanium atom or two. All the rest should be so stiff that it does not add to that. | None. | 1 in 1,000 |
-| 6 | **Cool the mills**. Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys. | Electricity for cooling, see the table. | 1 in 400 |
-| 7 | **Pull parts into place with tapered keys**. Cones that slide into cones, as in ordinary machines. They only have to catch. | None. | 1 in 200 |
-| 8 | **Roll, and repair every week**. Rollers slide a hundred times less far than sliders. And the factory makes its own spare parts. | More parts, and a small arm for repairs. | 1 in 60 |
-| 9 | **Try silicon beside diamond**. Tools have taken single hydrogens off silicon and put carbon on it. If diamond refuses, silicon parts are weaker and heavier, but they would show whether the rest works. | A second line of experiments, until the gate where one of them goes. | 1 in 20 |
+| | The factory as drawn | | 11.9 |
+| 1 | **Take five minutes, not thirty seconds**. The mills make one car a day, so a car in thirty seconds helps nobody. At a tenth of the speed, small arms need a fortieth of the force, and friction, steering and motors have ten times as much time. | None. | 13.3 |
+| 2 | **Steer a thousand small arms with one computer**. Most of the smallest arms do the same thing at the same time. A thousand of them follow one command. | If one of them stops, the others do not notice. So blocks have to be checked behind every group. | 13.9 |
+| 3 | **Make the first blocks 27 times smaller**. Every block is checked, and a flawed one is thrown away. A smaller block has fewer chances for a flaw, so each step may go wrong 27 times as often. And each pair may take thirty steps instead of ten. | One more stage of presses, and three times as many drums. | 15.2 |
+| 4 | **Put bolts all over every joint**. As drawn, one mill in 27 makes slots, so bolts hold a ninth of a joint. With slots in all blocks along a joint, tearing it takes nine times as much energy: by our simulation of single bolts, more than a hard stop has. Faces touch only on raised pads, so most dust falls between them. | Nine times as many mills for slots and rails, and moving parts in every block. | 16.8 |
+| 5 | **Give each tool a queue**. Tools ride on a belt of their own, as in the community's drawing of Drexler's arm: they are filled, checked and calmed far from the diamond, a thousand times longer than on a drum. Empty ones go round again. | A thousand times as many tools. They weigh little. | 17.3 |
+| 6 | **Stand the tools on a wide base**. By our quantum chemistry, the last atoms of a tool give way by 13 N/m at worst, whether they are held by one germanium atom or two. All the rest should be so stiff that it does not add to that. | None. | 17.9 |
+| 7 | **Cool the mills**. Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys. | Electricity for cooling, see the table. | 18.3 |
+| 8 | **Pull parts into place with tapered keys**. Cones that slide into cones, as in ordinary machines. They only have to catch. | None. | 18.8 |
+| 9 | **Roll, and repair every week**. Rollers slide a hundred times less far than sliders. And the factory makes its own spare parts. | More parts, and a small arm for repairs. | 19.8 |
 
-These odds multiply 24 separate guesses of ours as if they had nothing to do with each other. Read them as a compass
-and not as a forecast: they show which change is worth more than which.
+These numbers add up 24 separate guesses of ours. Read them as a compass and not as a forecast: they show which change is
+worth more than which. We do not say how likely it is that all answers are good. That depends on how they hang together, and
+nobody knows.
 
 What is left after all changes is mostly about chemistry: whether anyone else can place carbon with a tool, whether
 diamond lets go of a chosen hydrogen, and how exactly a tool has to be aimed. No drawing helps there. Only experiments do.
+Should diamond refuse, silicon is worth a try: tools have taken single hydrogens off it and put carbon on it. But that would
+be another factory.
 
 ### What the new design asks for
 
 | Question | As drawn it needs | Now it needs | Chance before | Chance now |
 | --- | --- | --- | --- | --- |
 | Can another laboratory place carbon on silicon, too? | yes | yes | 75 % | 75 % |
-| Can a tool take a chosen hydrogen atom off diamond? | yes | yes | 60 % | 95 % |
-| Can a tool put carbon on diamond, where we choose? | yes | yes | 55 % | 80 % |
-| How far ahead of the worst unwanted reaction is the wanted one? | at least 0.4 eV | at least 0.23 eV | 34 % | 83 % |
-| How stiff is the tip of the tool? | at least 8.1 N/m | at least 4.6 N/m | 17 % | over 99 % |
-| How far may the tool be off? | at least 0.7 Å | at least 0.53 Å | 25 % | 47 % |
-| How often is a tool in a state in which it does not react? | at most 1.7 × 10⁻⁷ per step | at most 1.5 × 10⁻⁶ per step | 53 % | 91 % |
-| How many steps does it take to add two carbon atoms? | at most 9.1 steps | at most 27 steps | 19 % | 86 % |
+| Can a tool take a chosen hydrogen atom off diamond? | yes | yes | 60 % | 60 % |
+| Can a tool put carbon on diamond, where we choose? | yes | yes | 55 % | 55 % |
+| How far ahead of the worst unwanted reaction is the wanted one? | at least 0.44 eV | at least 0.26 eV | 25 % | 75 % |
+| How stiff is the tip of the tool? | at least 9 N/m | at least 9 N/m | 9 % | 68 % |
+| How far may the tool be off? | at least 1.3 Å | at least 0.96 Å | under 1 % | 6 % |
+| How often is a tool in a state in which it does not react? | at most 3.5 × 10⁻⁸ per step | at most 3.1 × 10⁻⁷ per step | 45 % | 84 % |
+| How many steps does it take to add two carbon atoms? | at most 10 steps | at most 30 steps | 25 % | 89 % |
 | How high is the barrier to get acetylene on to a tool? | at most 0.9 eV | at most 1.1 eV | 77 % | 84 % |
-| How often does a pocket come round empty? | at most 0.012 per turn | at most 0.36 per turn | 79 % | over 99 % |
-| How often does a stray molecule reach an open tool? | at most 1.7 × 10⁻⁶ per step | at most 4.6 × 10⁻⁵ per step | 70 % | 86 % |
+| How often does a pocket come round empty? | at most 0.007 per turn | at most 0.21 per turn | 68 % | over 99 % |
+| How often does a stray molecule reach an open tool? | at most 3.5 × 10⁻⁷ per step | at most 9.5 × 10⁻⁶ per step | 58 % | 79 % |
 | How much heat does bonding give off? | at most 96 MJ/kg | at most 190 MJ/kg | 73 % | 98 % |
-| How much energy does it take to tear a joint with latches? | at least 4.3 J/m² | at least 4.3 J/m² | 42 % | 58 % |
+| How much energy does it take to tear a joint with latches? | at least 4.3 J/m² | at least 4.3 J/m² | under 1 % | 58 % |
 | How strongly do two clean, flat diamond faces hold each other? | at least 0.027 J/m² | at least 2.7 × 10⁻⁴ J/m² | 79 % | over 99 % |
 | How many particles land on a square metre of joint? | at most 1 per m² | at most 1,000 per m² | 9 % | 87 % |
 | How exactly does a part of a millimetre fall into place? | at most 2 × 10⁻⁷ m | at most 2 × 10⁻⁶ m | 42 % | 95 % |
@@ -74,14 +79,14 @@ diamond lets go of a chosen hydrogen, and how exactly a tool has to be aimed. No
 Cold makes tools steadier and wrong reactions rarer. But the wanted reactions get slower, too. At each temperature, a
 wanted step may have no higher barrier than this if it is to happen in a microsecond. A tool that presses can lower it.
 
-| Mills at | Odds of the whole design | Barrier of a wanted step, at most | Electricity for cooling, for each car |
+| Mills at | Good enough, of 24 | Barrier of a wanted step, at most | Electricity for cooling, for each car |
 | --- | --- | --- | --- |
-| 300 K | 1 in 70 | 0.35 eV | $0 |
-| 250 K | 1 in 40 | 0.29 eV | $590 |
-| **200 K** | 1 in 20 | 0.23 eV | $1,500 |
-| 150 K | 1 in 20 | 0.17 eV | $2,900 |
-| 100 K | 1 in 10 | 0.12 eV | $5,900 |
-| 77 K | 1 in 10 | 0.09 eV | $8,500 |
+| 300 K | 19.3 | 0.35 eV | $0 |
+| 250 K | 19.5 | 0.29 eV | $570 |
+| **200 K** | 19.8 | 0.23 eV | $1,400 |
+| 150 K | 20.0 | 0.17 eV | $2,800 |
+| 100 K | 20.2 | 0.12 eV | $5,700 |
+| 77 K | 20.3 | 0.09 eV | $8,200 |
 
 ## 2. Who can build which part today?
 
@@ -126,17 +131,17 @@ So it can be built from both ends:
 The speeds behind the times are what we would ask for. Nobody has reached them. The last step is the one that counts: an
 arm that can make the parts of another arm. It has about 10 million atoms, and at a thousand atoms a second that takes
 2.8 hours. If a tenth of its time goes into placing atoms, 69 doublings lead from there to the
-156 kilograms of such machines that a car a day needs. That would take about 80 days.
+150 kilograms of such machines that a car a day needs. That would take about 80 days.
 
 ## 4. What it costs
 
 | For each car | |
 | --- | --- |
-| Acetylene | $1,500 |
-| Electricity for bonding | $1,000 |
-| Electricity for cooling the mills to 200 kelvin | $1,500 |
+| Acetylene | $1,400 |
+| Electricity for bonding | $990 |
+| Electricity for cooling the mills to 200 kelvin | $1,400 |
 | The factory itself: about 2100 kilograms of the same material, worn out after 1826 cars | $3 |
-| **Together** | **$4,000** |
+| **Together** | **$3,800** |
 
 Rent, people, safety, insurance and profit come on top, and so does paying back what the way there has cost.
 

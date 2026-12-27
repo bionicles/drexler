@@ -3,14 +3,13 @@
 use apm_core::{
     Factory,
     ladder::{self, FIRST_ARM, Maker, RUNGS, Rung, Size},
+    plan::CAR,
     programme::{Belief, CHANGES, Change, Design, EXPERIMENTS, LATER, Limit, QUESTIONS, Question},
 };
 use apm_tools::words::{between, dollars, number, one_in, percent};
 
 /// The generated page.
 const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ENGINEERING.md");
-/// Mass of the car, kg.
-const CAR: f64 = 1352.0;
 /// Cars that a factory makes before it is worn out: one a day for five years.
 const CARS: f64 = 1826.0;
 
@@ -29,8 +28,8 @@ fn length(metres: f64) -> String {
 }
 
 fn change(number: usize, change: &Change) -> String {
-    let odds = one_in(Design::with(number).chance());
-    format!("| {number} | **{}**. {} | {} | 1 in {odds} |\n", change.name, change.how, change.price)
+    let holds = Design::with(number).answered();
+    format!("| {number} | **{}**. {} | {} | {holds:.1} |\n", change.name, change.how, change.price)
 }
 
 fn asks(question: &Question) -> String {
@@ -56,8 +55,8 @@ fn temperature(kelvin: f64) -> String {
     let design = Design::proposed().at(kelvin);
     let mark = if kelvin == Design::proposed().temperature { "**" } else { "" };
     format!(
-        "| {mark}{kelvin:.0} K{mark} | 1 in {} | {:.2} eV | {} |\n",
-        one_in(design.chance()),
+        "| {mark}{kelvin:.0} K{mark} | {:.1} | {:.2} eV | {} |\n",
+        design.answered(),
         design.wanted(),
         dollars(design.running(CAR)[2]),
     )
@@ -119,10 +118,12 @@ find a way up from what exists, count the cost, and say beforehand what would en
 
 ## In short
 
-- **As drawn, it would almost surely fail.** The film shows the book's factory. The chance that it can live with all
-  {count} answers that we don't have yet is about 1 in {odds_drawn}, by our own estimates.
-- **{changes_count} changes bring that to about 1 in {odds_proposed}.** The two that help most cost next to nothing: take
-  five minutes for a car instead of thirty seconds, and make the first blocks smaller.
+- **As drawn, it would fail.** The film shows the book's factory. It hangs on {count} answers that nobody has yet. By our own
+  estimates, it could live with about {holds_drawn:.0} of them, and it needs them all.
+- **{changes_count} changes bring that to about {holds_proposed:.0}.** The two that help most are smaller first blocks, and bolts all over
+  every joint. Taking five minutes for a car instead of thirty seconds costs nothing at all.
+- **The hardest part is aiming.** Heat shakes every tool. What decides is how stiff it is, together with how far it may be
+  off, and with all changes the chance for that is still small. Colder mills or stiffer tools help most.
 - **{today} of the {all} sizes of machine could be built today**, on blocks made in other ways, and {stretch} more would stretch
   the makers of silicon machines. That is where a company should start, because it can sell something.
 - **A finished factory would be cheap, and a car would cost about {total} to run through it.** The money goes into the
@@ -130,17 +131,20 @@ find a way up from what exists, count the cost, and say beforehand what would en
 
 ## 1. From a drawing to a design with margins
 
-Each line shows the odds with all changes down to that line.
+Each line shows how many of the {count} answers would then probably be good enough, with all changes down to that line.
 
-| | Change | Price | Odds that every answer is good enough |
+| | Change | Price | Good enough, of {count} |
 | --- | --- | --- | --- |
-| | The factory as drawn | | 1 in {odds_drawn} |
+| | The factory as drawn | | {holds_drawn:.1} |
 {changes}
-These odds multiply {count} separate guesses of ours as if they had nothing to do with each other. Read them as a compass
-and not as a forecast: they show which change is worth more than which.
+These numbers add up {count} separate guesses of ours. Read them as a compass and not as a forecast: they show which change is
+worth more than which. We do not say how likely it is that all answers are good. That depends on how they hang together, and
+nobody knows.
 
 What is left after all changes is mostly about chemistry: whether anyone else can place carbon with a tool, whether
 diamond lets go of a chosen hydrogen, and how exactly a tool has to be aimed. No drawing helps there. Only experiments do.
+Should diamond refuse, silicon is worth a try: tools have taken single hydrogens off it and put carbon on it. But that would
+be another factory.
 
 ### What the new design asks for
 
@@ -152,7 +156,7 @@ diamond lets go of a chosen hydrogen, and how exactly a tool has to be aimed. No
 Cold makes tools steadier and wrong reactions rarer. But the wanted reactions get slower, too. At each temperature, a
 wanted step may have no higher barrier than this if it is to happen in a microsecond. A tool that presses can lower it.
 
-| Mills at | Odds of the whole design | Barrier of a wanted step, at most | Electricity for cooling, for each car |
+| Mills at | Good enough, of {count} | Barrier of a wanted step, at most | Electricity for cooling, for each car |
 | --- | --- | --- | --- |
 {temperatures}
 ## 2. Who can build which part today?
@@ -221,8 +225,8 @@ them away later.
 - A chamber the size of a matchbox can't work for a day without help.
 ",
         count = QUESTIONS.len(),
-        odds_drawn = one_in(drawn.chance()),
-        odds_proposed = one_in(proposed.chance()),
+        holds_drawn = drawn.answered(),
+        holds_proposed = proposed.answered(),
         changes_count = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][CHANGES.len()],
         today = list.iter().filter(|size| matches!(size.maker, Maker::Workshop | Maker::Watchmaker)).count(),
         stretch = list.iter().filter(|size| size.maker == Maker::Foundry).count(),

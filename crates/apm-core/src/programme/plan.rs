@@ -48,8 +48,6 @@ pub struct Plan {
     pub bad: f64,
     /// The same for things that we know no way round.
     pub fatal: f64,
-    /// Chance that the design as drawn can live with every single answer.
-    pub all_hold: f64,
     /// For each question, in the order of [`QUESTIONS`]: chance that the design can live with the answer.
     pub chances: Vec<f64>,
     /// Experiments that no longer make sense, because of what others found.
@@ -61,6 +59,8 @@ pub struct Plan {
 pub struct Programme {
     beliefs: Vec<Belief>,
     done: Vec<bool>,
+    /// Which of these gave an answer.
+    told: Vec<bool>,
 }
 
 /// Where in a list something with this name is.
@@ -117,11 +117,15 @@ impl Views {
 impl Default for Programme {
     /// As things stand: what we believed at first, and all findings since.
     fn default() -> Self {
-        let mut programme =
-            Self { beliefs: QUESTIONS.iter().map(Belief::new).collect(), done: vec![false; EXPERIMENTS.len()] };
+        let mut programme = Self {
+            beliefs: QUESTIONS.iter().map(Belief::new).collect(),
+            done: vec![false; EXPERIMENTS.len()],
+            told: vec![false; EXPERIMENTS.len()],
+        };
         for finding in FINDINGS {
             let i = experiment(finding.experiment);
             programme.done[i] = true;
+            programme.told[i] = !finding.answers.is_empty();
             for (id, value) in finding.answers {
                 let reading = EXPERIMENTS[i].readings.iter().find(|reading| reading.question == *id);
                 let q = question(id);
@@ -137,7 +141,8 @@ impl Programme {
     pub fn suppose(&mut self, id: &str, news: News) {
         let Some(i) = EXPERIMENTS.iter().position(|experiment| experiment.id == id) else { return };
         self.done[i] = true;
-        if news == News::Nothing {
+        self.told[i] = news != News::Nothing;
+        if !self.told[i] {
             return;
         }
         for reading in EXPERIMENTS[i].readings {
@@ -167,7 +172,11 @@ impl Programme {
                 .iter()
                 .enumerate()
                 .filter(|(_, other)| other.readings.iter().any(|reading| reading.question == id));
-            let found = found.map(|(j, other)| if self.done[j] { 1.0 } else { other.chance }).fold(0.0, f64::max);
+            let found = found.map(|(j, other)| match (self.done[j], self.told[j]) {
+                (true, told) => f64::from(u8::from(told)),
+                _ => other.chance,
+            });
+            let found = found.fold(0.0, f64::max);
             found * self.beliefs[question(id)].chance()
         })
     }
@@ -211,7 +220,6 @@ impl Programme {
             cleared: 0.0,
             bad: 0.0,
             fatal: 0.0,
-            all_hold: self.beliefs.iter().map(Belief::chance).product(),
             chances: self.beliefs.iter().map(Belief::chance).collect(),
             dropped: (0..EXPERIMENTS.len())
                 .filter(|&i| !self.done[i] && self.is_pointless(i))

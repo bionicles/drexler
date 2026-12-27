@@ -6,10 +6,10 @@ Everything the simulation shows, how well supported it is, and what would settle
 list under “What's real?”. C-numbers refer to the [claims table](source/radical-abundance-ch10-paraphrase.md#claims-table).
 
 - **Demonstrated** (1): done in a laboratory or in industry.
-- **Calculated** (7): follows from established physics, and a test in this repository reproduces it.
-- **Simulated** (5): simulated here with a published model that has known limits.
-- **Assumed** (16): a design choice of ours: plausible, but nobody has built it.
-- **Open** (8): unknown: it needs research before anyone could build it.
+- **Calculated** (5): follows from established physics, and a test in this repository reproduces it.
+- **Simulated** (2): simulated here with a published model that has known limits.
+- **Assumed** (18): a design choice of ours: plausible, but nobody has built it.
+- **Open** (11): unknown: it needs research before anyone could build it.
 
 ## Factory
 
@@ -17,7 +17,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Calculated.** Hands move at the same speed at every stage: 3.6 metres a second on average, and about 6 at most. So each stage works three times as fast as the one it feeds.
 
-- **Missing:** Nothing in principle: this is geometry plus constant speed. But small arms get jerked harder, the smaller they are, and nobody has tried.
+- **Missing:** That is geometry, if arms of every size can move at the same speed. The smaller they are, the harder they get jerked, the more they stick, and the more heat makes them tremble. Nobody has tried it over so many sizes.
 - **Closes with:** Already checked: tests in our code reproduce these numbers.
 
 ### Fourteen nested stages
@@ -73,9 +73,9 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### What the car is made of
 
-**Assumed.** A car whose shape is computed, cut into blocks, and weighed from each material's density and fill. All of it is carbon and hydrogen, because our mills can place nothing else.
+**Open.** A car whose shape is computed, cut into blocks, and weighed from each material's density and fill. All of it is carbon and hydrogen, because our mills can place nothing else.
 
-- **Missing:** It is not crash-tested. Motors, computers, lamps and energy cells of carbon alone are stand-ins: they have a place, a weight and a colour, but no designed interior. In the picture, their pieces are plain bricks of diamond, and they would really differ in which atoms are left out. The nearest thing in a laboratory is an energy store of twisted nanotube ropes, which held up to 2.1 megajoules a kilogram. The strength that we give for a block is what its struts bear under pressure before they buckle. The joints between blocks bear far less when they are pulled. Materials that expand differently when they warm up can also peel off each other. At 1,300 kilograms our car is no lighter than one made of steel, though the book's prices count on a light one.
+- **Missing:** Our mills lay solid diamond, and nothing else. How they would make the hollow frame, the ropes of the energy cells, the wires or the rubber of the tyres is not designed. That takes a recipe for each: which atoms go where, in which order, and how edges are closed. And the car is not crash-tested. Motors, computers, lamps and energy cells of carbon alone are stand-ins: they have a place, a weight and a colour, but no designed interior. In the picture, their pieces are plain bricks of diamond. The nearest thing in a laboratory is an energy store of twisted nanotube ropes, which held up to 2.1 megajoules a kilogram. The strength that we give for a block is what its struts bear under pressure before they buckle. The joints between blocks bear far less when they are pulled. Materials that expand differently when they warm up can also peel off each other. At 1,300 kilograms our car is no lighter than one made of steel, though the book's prices count on a light one.
 - **Closes with:** Structural analysis of the block lattice, with its joints; real designs for each functional block; and a lighter car.
 
 ## Microblocks
@@ -89,9 +89,9 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### A car that holds together
 
-**Simulated.** Blocks are latched, with bolts on rails that slide. We watch how mills make them: slots where the tools come empty, and rails with bolts, which a chain slides into the blocks. Everything stands on end there and gets narrower upwards, so no atom is laid over an edge. A test checks that, and that the parts fit. From there on, every block keeps its slots and rails, press after press, until they are too small to be seen. Then we watch one joint being shut in the factory, and opened in the recycler, drawn to scale. In our simulation, two slices of a bolt broke at the neck, and not at the head or the lips. A whole one would bear 470 billionths of a newton. By calculation, a face full of them stops a crack a millimetre wide in a hard stop, with a fifth to spare. Six other ideas failed the same test, glue among them.
+**Open.** Blocks are latched, with bolts on rails that slide. We watch how mills make them: slots where the tools come empty, and rails with bolts, which a chain slides into the blocks. Everything stands on end there and gets narrower upwards, so no atom is laid over an edge. A test checks that, and that the parts fit. From there on, every block keeps its slots and rails, press after press, until they are too small to be seen. Then we watch one joint being shut in the factory, and opened in the recycler, drawn to scale. In our simulation, two slices of a bolt broke at the neck, and not at the head or the lips. A whole one would bear 470 billionths of a newton. By calculation from that, a face full of them stops a crack a millimetre wide in a hard stop, with a fifth to spare. Six other ideas failed the same test, glue among them.
 
-- **Missing:** The latch reaches 6 nanometres deep into each block. So it only fits blocks from about 0.3 microns up, which is 15 of the 17 sizes. Smaller pieces are pressed together for good, by a bond that we have not designed. A slow key can push a rail over some 300 bolts, or 4 microns, before it bends. So a long face needs many rails, and a key for each, and we have not drawn them. The walls of the slots take more tools than an ordinary block: 18 drums in every layer instead of 6. The film shows no more of them than for a plain block. Only one mill in 27 makes slots there, and one makes guides for rails, so a joint would have bolts on a ninth of its height at most. For the strength above, all mills along that face would have to. And the mill for the rails makes no blocks. So the press takes some from the lane behind it, and leaves out three of 27 in the middle of a block, where nobody sees them. What such a cavity does to the strength, we have not worked out. Nor does the film show how the finished blocks are turned from the way they stand in the mill to the way they lie in the joint, or what closes the tops of the lips with hydrogen. We pulled single bolts, far faster than any real crash. A crack that runs from one bolt to the next may find it easier, and so may one that runs through the hollow inside of a block, beside the joint. The bolts are drawn in one joint only, but every joint needs them. Nobody has built one. And whether they stick, or slide by themselves, after years on the road, nobody knows yet.
+- **Missing:** The latch reaches 6 nanometres deep into each block. So it only fits blocks from about 0.3 microns up, which is 15 of the 17 sizes. Smaller pieces are pressed together for good, by a bond that we have not designed. A slow key can push a rail over some 300 bolts, or 4 microns, before it bends. So a long face needs many rails, and a key for each, and we have not drawn them. The walls of the slots take more tools than an ordinary block: 18 drums in every layer instead of 6. The film shows no more of them than for a plain block. Only one mill in 27 makes slots there, and one makes guides for rails, so a joint would have bolts on a ninth of its height at most. That bears only two fifths of the load. For the strength above, all mills along that face have to make them. And the mill for the rails makes no blocks. So the press takes some from the lane behind it, and leaves out three of 27 in the middle of a block, where nobody sees them. What such a cavity does to the strength, we have not worked out. Nor does the film show how the finished blocks are turned from the way they stand in the mill to the way they lie in the joint, or what closes the tops of the lips with hydrogen. We pulled single bolts, far faster than any real crash. A crack that runs from one bolt to the next may find it easier, and so may one that runs through the hollow inside of a block, beside the joint. The bolts are drawn in one joint only, but every joint needs them. Nobody has built one. And whether they stick, or slide by themselves, after years on the road, nobody knows yet.
 - **Closes with:** Simulating a crack along a whole row of bolts. Then etching larger ones into silicon and tearing them.
 
 ### Works that make the blocks
@@ -105,14 +105,14 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** Behind the tools of every layer, a row of needles feels its way over the new atoms. If one jumps, a flag goes up beside the block. At the end of the belt, clamps lift every flagged block into a loft, and a spare comes down into its place. The scrap leaves in blocks of its own, for the same oven as worn-out ones.
 
-- **Missing:** How much scrap there would be, nobody knows. In the film it is one block in 74, and that is our choice. As far as we know, nobody has laid carbon on diamond with a tool, so nobody can say how often it goes wrong. One mistake in 575,000 pairs spoils half of the blocks, and one in 100,000 nearly all. Then every kilogram takes twice the energy, heat and acetylene, and our other figures leave that out. The needles feel only what sticks out or is missing on top. They have bare diamond under them, and might react with it. Nothing is mended: a machine that takes a wrong pair off again would help most, and we have none. Further on, where pieces are pressed together, nothing is inspected.
+- **Missing:** How much scrap there would be, nobody knows. In the film it is one block in 74, and that is our choice. As far as we know, nobody has laid carbon on diamond with a tool, so nobody can say how often it goes wrong. One mistake in 575,000 pairs spoils half of the blocks. Then every kilogram takes twice the energy, heat and acetylene, and our other figures leave that out. One in 100,000 spoils nearly all, and it takes more than fifty times as much. The needles feel only what sticks out or is missing on top. They have bare diamond under them, and might react with it. Nothing is mended: a machine that takes a wrong pair off again would help most, and we have none. Further on, where pieces are pressed together, nothing is inspected.
 - **Closes with:** Error rates from the first hundred placements on diamond. A tool that checks each pair and takes a wrong one off. Smaller blocks, of which fewer are spoilt.
 
 ### A stockroom that is big enough
 
-**Assumed.** Behind every hatch runs a shelf 75 centimetres deep. Together, the shelves hold a whole car's worth of blocks, in the order in which the arms will need them. We ride along one of them, from the hatch to the works that make its blocks.
+**Assumed.** Behind every hatch runs a shelf one and a half metres deep. Together, the shelves hold a whole car's worth of blocks, in the order in which the arms will need them. We ride along one of them, from the hatch to the works that make its blocks.
 
-- **Missing:** Only the two ends of the shelf are drawn block by block. What is in between looks alike, so it goes by in a blur. The order on the shelves is that of one kind of car. For any other product, the blocks have to be sorted anew, and we have no machine for that. The few blocks of other kinds that stand beside the row are for show.
+- **Missing:** That depth is an average. A hatch that only serves solid parts of the car would need four metres of blocks, and one that serves the cabin none. How they share is not designed. Only the two ends of the shelf are drawn block by block. What is in between looks alike, so it goes by in a blur. The order on the shelves is that of one kind of car. For any other product, the blocks have to be sorted anew, and we have no machine for that. The few blocks of other kinds that stand beside the row are for show.
 - **Closes with:** A sorting yard for blocks, and a simulation of a day in which orders change.
 
 ## Recycling
@@ -126,7 +126,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Blocks that find their way back
 
-**Simulated.** Nothing carries blocks from a recycler back to a factory. Every machine is both. It takes an old car apart, and each block goes back to the place on the shelf that it came from, last one first. Then the machine runs forwards again, and builds the next car from that shelf. In the last scene, two of them take turns at one dock: a new car drives off, an old one backs in, and one machine builds while the other takes apart. Tests check that they never need the dock at the same time, and that nothing is under way where a machine turns around.
+**Assumed.** Nothing carries blocks from a recycler back to a factory. Every machine is both. It takes an old car apart, and each block goes back to the place on the shelf that it came from, last one first. Then the machine runs forwards again, and builds the next car from that shelf. In the last scene, two of them take turns at one dock: a new car drives off, an old one backs in, and one machine builds while the other takes apart. Tests check that they never need the dock at the same time, and that nothing is under way where a machine turns around.
 
 - **Missing:** This only works for the same product over and over. For another one, the blocks have to be sorted first. A block that fails is taken out of the row, and its place has to be filled with a new one of just the same kind. We do not show that: spares would have to wait beside the gate. So every machine needs both an oven and mills behind its shelves. We show the mills in one machine and the oven in the other. And old cars would not come back in one piece, clean and all alike.
 - **Closes with:** A gate that puts a spare into the gap, and a simulation of a shelf after a hundred cars.
@@ -140,9 +140,9 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Turning damaged blocks into gas
 
-**Simulated.** Damaged blocks go into an oven behind a wall five centimetres thick, where hydrogen glows. Single hydrogen atoms pick the carbon off, one atom at a time. We follow the corner of a block while 9,000 atoms leave it. Each leaves as methane, and in the hottest part of the gas that turns into acetylene. From afar, the block shrinks, and stays a block.
+**Assumed.** Damaged blocks go into an oven behind a wall five centimetres thick, where hydrogen glows. Single hydrogen atoms pick the carbon off, one atom at a time. We follow the corner of a block while 9,000 atoms leave it. Each leaves as methane, and in the hottest part of the gas that turns into acetylene. From afar, the block shrinks, and stays a block.
 
-- **Missing:** The corner is not simulated with forces. It follows a simple rule: at 1,100 kelvin, each neighbour that holds an atom makes it stay about 4,600 times longer. That rule lets rows unzip from their ends. In a laboratory, hydrogen like this takes between 3 and 100 nanometres an hour off diamond, depending on the face and the heat. We show 10. So a block a few hundred nanometres wide is gone in a day, and the oven has to hold a day's worth of them. That all six sides go equally fast is a simplification. We draw one in nine of the methane molecules, and too many of hydrogen. How much of the methane becomes acetylene, and how the gas is cooled fast enough to keep it, is not designed. Nor is the lock that lets blocks through the wall while hydrogen stays in. Blocks that contain other elements are not simulated.
+- **Missing:** The corner is not simulated with forces. It follows a simple rule: at 1,100 kelvin, each neighbour that holds an atom makes it stay about 4,600 times longer. That rule lets rows unzip from their ends. In a laboratory, hydrogen like this takes between 3 and 100 nanometres an hour off diamond, depending on the face and the heat. We show 10. So a block a few hundred nanometres wide is gone in a day, and the oven has to hold a day's worth of them. That all six sides go equally fast is a simplification. We draw one in nine of the methane molecules, and too many of hydrogen. How much of the methane becomes acetylene, and how the gas is cooled fast enough to keep it, is not designed. We assume that nine tenths of the carbon come back, and that two kilograms in a thousand are made up from outside. Nor is the lock that lets blocks through the wall while hydrogen stays in. Blocks that contain other elements are not simulated.
 - **Closes with:** Etching diamond grains a few hundred nanometres wide in a hydrogen plasma, and weighing what comes off. Then a model of the gas, checked against reactors in industry.
 
 ### Reuse without wear
@@ -156,24 +156,24 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Purifying the feedstock
 
-**Calculated.** Impurities fall by a constant factor at every sorting stage.
+**Assumed.** Impurities fall by a constant factor at every sorting stage.
 
-- **Missing:** The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed. Each one you see stands for about forty, and we show far more impurities than would get through. Each rotor is solid, and a test checks that no molecule fits between it and its wall. But pockets can stay empty, and gas can leak past a roller. Either would leave a flaw in the block, and we found no measured number for it.
+- **Missing:** The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed. Even after five of them, some 300 billion wrong molecules would get in for every car, and we have not worked out how many of them would spoil a block. Each one you see stands for about forty, and we show far more impurities than would get through. Each rotor is solid, and a test checks that no molecule fits between it and its wall. But pockets can stay empty, and gas can leak past a roller. Either would leave a flaw in the block, and we found no measured number for it.
 - **Closes with:** Computed binding energies for real pocket designs. Zeolite and membrane separations are today's analogue.
 
 ### Handling acetylene
 
-**Assumed.** Acetylene flows over the drums as a gas, as dense as at about 1.5 bar, and comes in mixed with others at about 3. Every section of a mill has gas of its own. By a simple sum, its duct can carry eighty thousand times what a car a day takes.
+**Assumed.** Acetylene flows over the drums as a gas, as dense as at about 1.5 bar, and comes in mixed with others at about 3. Every section of a mill has gas of its own. By a simple sum, its duct can carry twelve thousand times what a car a day takes.
 
-- **Missing:** At the book's rate of ten million steps a second, the duct could only just carry enough. Pure acetylene can explode above about 2 bar, and mixtures at higher pressure. In channels a few nanometres high it should be safe, because the walls take up heat at once: crystals with pores that small hold it stably. The danger is in the pipes and valves outside.
+- **Missing:** At the book's rate of ten million steps a second, the duct could carry only a sixth of what the tools take. Pure acetylene can explode above about 2 bar, and mixtures at higher pressure. In channels a few nanometres high, the walls take up heat at once, and crystals with pores that small hold it stably. But nobody has tested such a machine, and the pipes and valves outside are dangerous in any case. And right beside this gas are bare faces of diamond that must not meet it. The drawing keeps them apart by rollers in close walls. How much leaks past them, we do not know.
 - **Closes with:** Mixing it with another gas in the supply pipes, and a safety test of the whole line.
 
 ### Molecular machine parts
 
-**Assumed.** Wheels and belts carved from a true diamond lattice, with hydrogen on every surface.
+**Assumed.** Wheels, drums and rollers cut out of single crystals of diamond. Where two atoms of the surface would put their hydrogens into the same place, they pair up instead, as on real diamond. Then the outer half nanometre relaxes, in the force field of our simulations. Every carbon atom has four bonds, and no two hydrogens are closer to each other than 0.16 nanometres.
 
-- **Missing:** The carved shapes are not energy-minimised, and curved surfaces would relax or rearrange. Each tool hangs on a stem that bends as the tool swings, so that it stands upright on the block. A test checks that tools stay clear of their drum and of each other, but we draw the stem as a straight rod that gets more than twice as long and short again. No rod does that. What bends it instead is not designed. Drums turn in bearings at both ends. You see only the rear ones: the front ones are cut away, like the wall they stand on.
-- **Closes with:** Relaxing each part with a quantum-derived force field.
+- **Missing:** Walls, floors and belts show the pattern of an ideal crystal, and are not relaxed. A force field only finds the nearest shape that holds, and there may be better ones. Each tool hangs on a stem that bends as the tool swings, so that it stands upright on the block. A test checks that tools stay clear of their drum and of each other, but we draw the stem as a straight rod that gets more than twice as long and short again. No rod does that. What bends it instead is not designed. Drums turn in bearings at both ends. You see only the rear ones: the front ones are cut away, like the wall they stand on.
+- **Closes with:** Checking each part with quantum chemistry, at its corners first. A mechanism that turns the tools without stretching.
 
 ## Bonding
 
@@ -200,7 +200,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Getting tools ready again
 
-**Calculated.** Rollers press acetylene on to the empty tools, and keep its two hydrogens. By our quantum chemistry, the end of the tool can do its part. The molecule has to get over about 0.5 electronvolts, and is then held by 1. Something with an open bond that is hungry enough takes both hydrogens off again, without any barrier. What is left is a loaded tool.
+**Open.** Rollers press acetylene on to the empty tools, and keep its two hydrogens. By our quantum chemistry, the end of the tool can do its part. The molecule has to get over about 0.5 electronvolts, and is then held by 1. Something with an open bond that is hungry enough takes both hydrogens off again, without any barrier. What is left is a loaded tool.
 
 - **Missing:** We followed each step along one straight way, for the last 39 atoms of the tool and without heat. The pocket that holds the molecule and takes its hydrogens is drawn, but not worked out. Each time, its own open bonds have to be freed of hydrogen, and that takes energy from the drive.
 - **Closes with:** The whole round in quantum chemistry, with a pocket made of real atoms. Then one tool on a scanning probe that is loaded a thousand times.
@@ -216,7 +216,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Open.** The book's rate for one tool.
 
-- **Missing:** Nothing in a laboratory comes near this rate, and today single bonds are made one tip at a time. But this factory does not need it. It has so many tools that for a car a day, each has to act about 125 times a second.
+- **Missing:** Nothing in a laboratory comes near this rate, and today single bonds are made one tip at a time. But this factory does not need it. It has so many tools that for a car a day, each has to act about 120 times a second.
 - **Closes with:** Stiff, parallel molecular mechanisms in place of single scanning-probe tips.
 
 ### The first step on the way there
@@ -230,7 +230,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Open.** Billions of atoms in a row, without a mistake.
 
-- **Missing:** If bad blocks from the mill are sorted out, one mistake in six million steps still leaves half of them good. For 99 good ones in a hundred, it has to be one in 400 million. In the laboratory, it is about one in ten. Our own simulated tools are too soft. By thermal motion alone, the one that places carbon would reach the wrong atom about once in 80,000 steps. That is some seventy times too often, give or take a factor of four. Quantum chemistry on a small piece of it confirms that it is so soft. The best published set of reactions just meets the limit, on paper. Excited tools, empty pockets and stray molecules add to it.
+- **Missing:** If bad blocks from the mill are sorted out, one mistake in six million steps still leaves half of them good. For 99 good ones in a hundred, it has to be one in 400 million. In the laboratory, it is about one in ten. And at least five kinds of mistakes have to share what is allowed: unwanted reactions, tools that heat shakes on to the wrong atom, tools that are excited and do not react, empty pockets, and stray molecules. For half of the blocks, each kind may only happen once in 29 million steps. Our own simulated tools are too soft for that. By thermal motion alone, the one that places carbon would get closer to the wrong atom than to the right one about once in 80,000 steps. And a step may already fail when the tool is off by less: quantum chemistry of a related tool allows 0.03 to 0.1 nanometres. At 0.07, a tool has to be five times as stiff as ours. The best published set of reactions, on paper, keeps unwanted ones 0.40 electronvolts behind, and it should be 0.44. Cooling the mills helps against all of this.
 - **Closes with:** Quantum chemistry of every step and its side reactions, then error rates measured over long sequences.
 
 ## Energy
@@ -239,21 +239,21 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Assumed.** 30 megajoules for each kilogram, nearly all of it for bonding atoms.
 
-- **Missing:** This is the book's comparison with burning coal, not a calculation. Chemistry sets a floor of 9. Reactions published so far add up to 96, if none of the work of pulling bonds apart is recovered. Most of that, 77, goes into tearing tools off what they have placed. A machine that got 80 % of it back, as a spring does, would need 35. Which mechanism could do that is open. Scrap is not counted either. Every figure here for heat, power and cost grows with it. The energy inside the acetylene itself is not counted; it is part of its price.
+- **Missing:** This is the book's comparison with burning coal, not a calculation. The reaction as a whole, from acetylene to diamond and hydrogen, gives off 9. Our own sum of the steps that have been published comes to 96, if none of the work of pulling bonds apart is recovered. Nobody has measured any of it. Most of that, 77, goes into tearing tools off what they have placed. A machine that got 80 % of it back, as a spring does, would need 35. Which mechanism could do that is open. Scrap is not counted either. Every figure here for heat, power and cost grows with it. The energy inside the acetylene itself is not counted; it is part of its price.
 - **Closes with:** A complete, step-by-step reaction sequence with computed energies.
 
 ### What a car would cost
 
 **Assumed.** The book says that a car could cost no more than a good dinner.
 
-- **Missing:** Not this car. At 2026 prices, electricity for bonding comes to about 1,000 dollars, and the acetylene to about 1,500. With the reactions published so far, electricity would be three times that. A dinner's price needs a car about ten times as light, or one made almost wholly from used blocks.
+- **Missing:** Not this car. At 2026 prices, electricity for bonding comes to about 1,000 dollars, and the acetylene to about 1,500. By our sum of the reactions published so far, electricity would be three times that. A dinner's price needs a car about ten times as light, or one made almost wholly from used blocks.
 - **Closes with:** The same experiments that settle the energy, and a lighter design.
 
 ### Getting rid of the heat
 
-**Calculated.** At one car a day, day and night, the mills give off 450 kilowatts. Per square metre of the factory's back wall, that is half as much as a cooker's plate. A film of water behind the wall leaves about 9 degrees warmer, and two fans outside cool it again. If bonding gives off three times as much as the book reckons, as published reactions do, it is 29 degrees, and takes three such coolers. Tests check the sums against a small simulation of heat flow, and that every part of the film gets its water to within two percent.
+**Calculated.** At one car a day, day and night, the mills give off 450 kilowatts. Per square metre of the factory's back wall, that is half as much as a cooker's plate. A film of water behind the wall leaves about 9 degrees warmer, and two fans outside cool it again. If bonding gives off three times as much as the book reckons, as in our sum of published reactions, it is 28 degrees, and takes three such coolers. Tests check the method against a small simulation of heat flow, for a plate that is cooled on both sides, and that every part of the film gets its water to within two percent.
 
-- **Missing:** Speed does not come from cooling. A car every 30 seconds, all from new blocks, would give off more than a gigawatt. That would take almost 2,900 such machines, each with a film of its own, and six tonnes of water a second. So blocks are made ahead of time, and used again. If two in a hundred have to be replaced, as the narrator says, one machine can take apart and rebuild 50 cars a day, and 58 machines make one every 30 seconds. In the last scene, sped up five times, each of the two makes one every 133 seconds. That is a short spell from stock: it could only last if fewer than one block in 650 had to be made anew. We assume that heat crosses the machines' joints as easily as glass. The mills are 0.07 millimetres deep, so their far end is then only about 1 degree hotter than the wall. If heat crossed ten times worse, that would be 12.
+- **Missing:** Speed does not come from cooling. A car every 30 seconds, all from new blocks, would give off more than a gigawatt. That would take almost 2,900 such machines, each with a film of its own, and 36 tonnes of water a second. So blocks are made ahead of time, and used again. If two in a hundred have to be replaced, as the narrator says, one machine can take apart and rebuild 50 cars a day, and 58 machines make one every 30 seconds. In the last scene, sped up five times, each of the two makes one every 133 seconds. That is a short spell from stock: it could only last if fewer than one block in 650 had to be made anew. Sorting molecules adds up to a tenth to the heat. We assume that heat crosses the machines' joints as easily as glass. The mills are 0.07 millimetres deep, so their far end is then only about 1 degree hotter than the wall. If heat crossed ten times worse, that would be 12.
 - **Closes with:** A full reaction sequence, which says how much heat there is. Then a cooled test plate.
 
 ### Using the heat
@@ -265,16 +265,16 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### A power station
 
-**Calculated.** Not shown. How much electricity a machine needs depends on where its blocks come from. A car a day out of used ones takes 24 kilowatts on average, and a tenth of a megawatt of solar panels supplies that. Out of new ones, with acetylene from a pipe, it is 450 kilowatts, less than one wind turbine makes. With carbon from the air, it is 2.1 megawatts: two wind turbines, or 9 megawatts of panels. A nuclear reactor is only worth it for thousands of machines. A car every 30 seconds, all from new blocks, would take one large reactor, or six with carbon from the air.
+**Calculated.** Not shown. How much electricity a machine needs depends on where its blocks come from. A car a day out of used ones takes 25 kilowatts on average, and a tenth of a megawatt of solar panels supplies that. Out of new ones, with acetylene from a pipe, it is 500 kilowatts, less than one wind turbine makes. With carbon from the air, it is 2.1 megawatts: two wind turbines, or 9 megawatts of panels. A nuclear reactor is only worth it for thousands of machines. A car every 30 seconds, all from new blocks, would take one or two large reactors, or six with carbon from the air.
 
 - **Missing:** Sun and wind come and go. The shelves help: mills can make blocks while there is power, and arms put cars together at any time. But mills that only run while the sun shines need four times as many walls and films of water. Or it takes batteries for about 30 megawatt hours, for a car a day with carbon from the air. We have not worked out which is cheaper, nor what starts the mills and stops them.
 - **Closes with:** A year of weather for one place, and a simulation of mills, shelves and batteries that go with it.
 
 ### Carbon from the air
 
-**Calculated.** Behind the factory stand filters that catch carbon dioxide from the air, twenty fans, and two tanks in which it turns into acetylene. The car is made of carbon, and holds what was in five tonnes of carbon dioxide for as long as it lasts. The filters let go of it when they are warmed to about 100 degrees, and the factory's own heat is enough for that. The water goes round between 88 and 97 degrees.
+**Calculated.** Behind the factory stand filters that catch carbon dioxide from the air, twenty fans, and two tanks in which it turns into acetylene. The car is made of carbon, and holds what was in five tonnes of carbon dioxide for as long as it lasts. The filters let go of it when they are warmed, and the factory's own heat is enough for that. The water goes round between 88 and 97 degrees.
 
-- **Missing:** The heat is the smaller part. To turn carbon dioxide into acetylene takes at least 70 billion joules of electricity for each car, almost twice as much as bonding. With today's losses, a car would need some 50 megawatt hours in all, about 5,000 dollars' worth. More carbon dioxide is held than given off only if a kilowatt hour causes less than 95 grams of it: with wind or sun, but not with gas or coal. The filters are drawn about half as large as today's would be for five tonnes a day. What is in the tanks is not designed: every step has been done, but nobody makes acetylene from carbon dioxide in one plant. And the mills would run at almost 100 degrees, where atoms shake a tenth further than in our trials.
+- **Missing:** With water at 97 degrees, the filters have to let go at 85 or so. Solid filters of today need 80 to 120, and the coolest ones a vacuum as well. If bonding gives off three times as much heat, the water would boil, or has to flow faster. But the heat is the smaller part. To turn carbon dioxide into acetylene takes at least 70 billion joules of electricity for each car, almost twice as much as bonding. With today's losses, a car would need some 51 megawatt hours in all, about 5,000 dollars' worth. More carbon dioxide is held than given off only if a kilowatt hour causes less than 95 grams of it: with wind or sun, but not with gas or coal. The filters are drawn about half as large as today's would be for five tonnes a day. What is in the tanks is not designed: every step has been done, but nobody makes acetylene from carbon dioxide in one plant. And the mills would run at almost 100 degrees, where atoms shake a tenth further than in our trials.
 - **Closes with:** Error rates of tools at 100 degrees. Then a pilot plant that makes a kilogram of clean acetylene from air, water and electricity.
 
 ## Beyond

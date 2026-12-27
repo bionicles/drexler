@@ -10,18 +10,18 @@ the budget and try out results.
 
 - **All 23 experiments cost $5.7 million to $20 million** and take about 5 years. None of them needs a factory.
 - **Most of the knowledge is cheap.** The table shows what each budget buys.
-- **Expect bad news.** By our own numbers, the chance that this design can live with all 24 answers is about 1 in
-  80 million. So whatever gets built one day won't be what we drew. The money is for finding out early, while it is
-  cheap, what has to change, and whether something can't be changed at all.
+- **Expect bad news.** By our own numbers, this design can live with about 12 of the 24 answers, and it needs them
+  all. So whatever gets built one day won't be what we drew. The money is for finding out early, while it is cheap, what has
+  to change, and whether something can't be changed at all.
 
 | Budget | Experiments | Months | Uncertainty cleared up | Chance to find something that has to change | Chance to find something that we know no way round |
 | --- | --- | --- | --- | --- | --- |
-| $30,000 | 3 | 2 | 8 % | 71 % | 30 % |
-| $100,000 | 4 | 6 | 11 % | 83 % | 30 % |
-| $300,000 | 7 | 12 | 19 % | 95 % | 38 % |
-| $1.0 million | 15 | 12 | 30 % | over 99 % | 45 % |
-| $3.0 million | 20 | 26 | 41 % | over 99 % | 67 % |
-| $10 million | 22 | 40 | 50 % | over 99 % | 76 % |
+| $30,000 | 3 | 2 | 8 % | 83 % | 30 % |
+| $100,000 | 5 | 5 | 12 % | 94 % | 30 % |
+| $300,000 | 7 | 12 | 20 % | 98 % | 38 % |
+| $1.0 million | 15 | 12 | 31 % | over 99 % | 45 % |
+| $3.0 million | 20 | 26 | 40 % | over 99 % | 72 % |
+| $10 million | 22 | 40 | 49 % | over 99 % | 80 % |
 
 “Uncertainty cleared up” counts how much less open the questions below will be, on average, weighed by what is at stake.
 
@@ -34,27 +34,27 @@ estimates of ours, not quotes.
 | --- | --- | --- | --- | --- | --- |
 | 1 | **Compute how acetylene gets on to the tool**. Barriers for a germanium tool that is pressed on to acetylene, for every hydrogen that then has to go, and for a second molecule that attacks. | $3,000 to $20,000 | 0 to 2 | 16 % | $7,700 |
 | 2 | **Compute how joints tear, at every size**. Elastic blocks from 3 nanometres to a metre, with plain faces, ridges, hooks and latches, and with spots that have not bonded. | $5,000 to $40,000 | 0 to 2 | 30 % | $22,000 |
-| 3 | **Compute how stiff the tool is**. Bend the whole tool sideways with quantum chemistry, and then stiffer ones, held by two bonds or three. So far we have done it for a small piece of one. | $2,000 to $12,000 | 0 to 1 | 51 % | $27,000 |
-| 4 | **Drop keyed parts into place**. Silicon blocks of a millimetre with matching grooves, placed a thousand times by a fast machine, then stacked ten high. | $30,000 to $110,000 | 0 to 6 | 41 % | $84,000 |
-| 5 | **Design a pocket that fills and a seam that holds**. Molecular dynamics of one pocket and one roller, with acetylene and its usual impurities. | $20,000 to $80,000 | 0 to 5 | 4 % | $120,000 |
+| 3 | **Compute how stiff the tool is**. Bend the whole tool sideways with quantum chemistry, and then stiffer ones, held by two bonds or three. So far we have done it for a small piece of one. | $2,000 to $12,000 | 0 to 1 | 72 % | $27,000 |
+| 4 | **Design a pocket that fills and a seam that holds**. Molecular dynamics of one pocket and one roller, with acetylene and its usual impurities. | $20,000 to $80,000 | 0 to 5 | 13 % | $67,000 |
+| 5 | **Drop keyed parts into place**. Silicon blocks of a millimetre with matching grooves, placed a thousand times by a fast machine, then stacked ten high. | $30,000 to $110,000 | 0 to 6 | 41 % | $120,000 |
 | 6 | **Design the controller of the smallest arm**. Write the smallest circuit that makes one arm do its movements, with and without feedback, and simulate its size and power. | $10,000 to $50,000 | 0 to 3 | 59 % | $150,000 |
 | 7 | **Slide for a thousand kilometres**. Twenty graphite and diamond sliders side by side on a turntable in vacuum, at up to 10 metres a second, until they fail. | $80,000 to $280,000 | 0 to 12 | 32 % | $300,000 |
 | 8 | **Age diamond with gamma rays**. Thousands of years of natural radiation in a day, on powder, flat faces and small resonators. Then count what has changed. | $40,000 to $170,000 | 0 to 6 | 17 % | $380,000 |
 | 9 | **Test grips that let go**. Small posts with switchable faces, pulled off silicon and diamond in vacuum, switched on and switched off. | $60,000 to $200,000 | 0 to 8 | 20 % | $490,000 |
 | 10 | **Tear joints with latches**. Etch ridges, hooks and dovetails into silicon chips, press them together and split them with a blade. | $50,000 to $200,000 | 2 to 11 | 33 % | $590,000 |
-| 11 | **Compute how fast an excited tool calms down**. Quantum chemistry of the excited state, then simulated tools that come down on a surface at 80 to 300 kelvin. | $20,000 to $80,000 | 0 to 5 | 12 % | $630,000 |
+| 11 | **Compute how fast an excited tool calms down**. Quantum chemistry of the excited state, then simulated tools that come down on a surface at 80 to 300 kelvin. | $20,000 to $80,000 | 0 to 5 | 23 % | $630,000 |
 | 12 | **Count the joints that dirt spoils**. Close and open wafers hundreds of times in a sealed chamber, first empty, then with something rubbing beside them. | $50,000 to $180,000 | 0 to 8 | 69 % | $720,000 |
 | 13 | **Split two flat faces with a blade**. Silicon first, then polished diamond with hydrogen on its surface. The length of the crack says how strongly the faces hold. | $60,000 to $220,000 | 0 to 9 | 8 % | $840,000 |
-| 14 | **Measure how full the best acetylene trap gets**. Gas uptake of a porous crystal, and a search for the pockets that stay empty. | $25,000 to $100,000 | 0 to 6 | 2 % | $890,000 |
-| 15 | **Compute one whole layer of diamond, step by step**. Every reaction from acetylene to a finished layer: how it begins, ends and meets an edge, and how each tool is made ready again, with all unwanted reactions beside it. Our own trials are a start: they work beside finished rows, and fail at the edges of a block. A second group checks it without seeing the first one's numbers. | $300,000 to $1.5 million | 2 to 14 | 79 % | $1.6 million |
-| 16 | **Simulate mistakes that happen once in a billion times**. Train a fast model on the layer's reactions, then sample rare events with it at the speed of a real machine. | $80,000 to $300,000 | 14 to 26 | 49 % | $1.7 million |
+| 14 | **Measure how full the best acetylene trap gets**. Gas uptake of a porous crystal, and a search for the pockets that stay empty. | $25,000 to $100,000 | 0 to 6 | 3 % | $890,000 |
+| 15 | **Compute one whole layer of diamond, step by step**. Every reaction from acetylene to a finished layer: how it begins, ends and meets an edge, and how each tool is made ready again, with all unwanted reactions beside it. Our own trials are a start: they work beside finished rows, and fail at the edges of a block. A second group checks it without seeing the first one's numbers. | $300,000 to $1.5 million | 2 to 14 | 90 % | $1.6 million |
+| 16 | **Simulate mistakes that happen once in a billion times**. Train a fast model on the layer's reactions, then sample rare events with it at the speed of a real machine. | $80,000 to $300,000 | 14 to 26 | 68 % | $1.7 million |
 | 17 | **Test a motor with gaps of 50 nanometres**. Order electrostatic motors from a foundry, and raise the voltage in vacuum until they spark. | $60,000 to $220,000 | 0 to 11 | 39 % | $1.8 million |
 | 18 | **Send heat through a stack of parts**. Thin membranes laid on each other, heated by a laser on one side. | $30,000 to $100,000 | 0 to 6 | 1 % | $1.9 million |
 | 19 | **Build one working chamber the size of a matchbox**. Four small arms put 27 silicon parts together, up to 55 times a second, for 100,000 rounds. | $180,000 to $600,000 | 6 to 23 | 58 % | $2.2 million |
-| 20 | **Place carbon on silicon in a second laboratory**. 100 attempts in a row at places chosen beforehand, scored by people who did not do them. At least 80 have to work. Then thousands more, aimed a little off on purpose. | $900,000 to $3.0 million | 0 to 17 | 73 % | $3.9 million |
-| 21 | **Measure whether gas creeps through a flat contact**. Tiny wells with a flat lid pressed on. If gas leaks in, a thin membrane above bulges. | $150,000 to $500,000 | 5 to 20 | 6 % | $4.1 million |
+| 20 | **Place carbon on silicon in a second laboratory**. 100 attempts in a row at places chosen beforehand, scored by people who did not do them. At least 80 have to work. Then thousands more, aimed a little off on purpose. | $900,000 to $3.0 million | 0 to 17 | 95 % | $3.9 million |
+| 21 | **Measure whether gas creeps through a flat contact**. Tiny wells with a flat lid pressed on. If gas leaks in, a thin membrane above bulges. | $150,000 to $500,000 | 5 to 20 | 10 % | $4.1 million |
 | 22 | **Take single hydrogen atoms off diamond**. 100 places chosen beforehand, on three samples, at 77 kelvin or below. At least 90 have to lose just one atom. The first hurdle is a surface that is flat and clean enough to see atoms on. | $1.5 million to $5.0 million | 17 to 40 | 23 % | $6.9 million |
-| 23 | **Put carbon on diamond with a tool**. 100 places chosen beforehand. At least 80 have to hold a pair of carbon atoms afterwards, and a second laboratory has to repeat it. | $2.0 million to $7.0 million | 40 to 66 | 61 % | $11 million |
+| 23 | **Put carbon on diamond with a tool**. 100 places chosen beforehand. At least 80 have to hold a pair of carbon atoms afterwards, and a second laboratory has to repeat it. | $2.0 million to $7.0 million | 40 to 66 | 82 % | $11 million |
 
 **When to stop.** If nobody else can place carbon on silicon, stop everything that builds on it until it is clear why. If
 fewer than 30 of 100 hydrogen atoms come off diamond after two years, leave diamond. If fewer than 20 of 100 places on
@@ -73,14 +73,14 @@ range that we give. Most limits follow from the model behind the simulation, and
 | Can another laboratory place carbon on silicon, too? | open. One group, several papers, one of them peer-reviewed. The chance is our judgement. | yes | 75 % | Everything. All that is known about placing carbon with a tool comes from one company. If others cannot repeat it, there is nothing to build on. |
 | Can a tool take a chosen hydrogen atom off diamond? | open. Done on silicon at 4 K. A British group spent ten months on diamond, got no more than a few poor images, and went on with silicon. | yes | 60 % | Everything. Diamond is then the wrong material to build with. |
 | Can a tool put carbon on diamond, where we choose? | open. Only computed so far, as far as we know. The chance holds if hydrogen can be taken off. | yes | 55 % | Everything. Diamond is then the wrong material to build with. |
-| How far ahead of the worst unwanted reaction is the wanted one? | 0.33 eV (from 0.15 to 0.6). The one complete set of tools on paper asks for 0.40 eV and lists several reactions with less. The closest relative of our own step has 0.33 eV. | at least 0.4 eV | 34 % | Everything. More than half of the blocks from the mill have a flaw. Working at 80 kelvin would allow 0.11 eV, but costs three to seven watts of cooling for every watt of heat. |
-| How stiff is the tip of the tool? | 6 N/m (from 4 to 10). 7.3 and 5.9 in our own simulation, for the two tools. Quantum chemistry on a small piece of one gives 9.9 where our force field gives 11.3, so they really are that soft. | at least 8.1 N/m | 17 % | A redesign. Heat shakes the tool on to the wrong atom too often. Tools held by two bonds would be stiffer. |
-| How far may the tool be off? | 0.5 Å (from 0.3 to 1). Computed for a related tool: 0.5 to 1.0 for a lone pair of atoms, 0.3 between two others. | at least 0.7 Å | 25 % | A redesign. Even the stiffest tool of this kind misses too often at room temperature. It takes tools with two bonds, guides, or cold. |
-| How often is a tool in a state in which it does not react? | 1 × 10⁻⁷ per step (from 1 × 10⁻¹² to 8 × 10⁻⁴). Up to 0.08 % of these tools are in an excited state at room temperature. Nobody has computed how fast they leave it. | at most 1.7 × 10⁻⁷ per step | 53 % | Speed or cost. Tools have to wait at each atom until they have calmed down: ten thousand steps a second instead of ten million. |
-| How many steps does it take to add two carbon atoms? | 14 steps (from 6 to 40). Our count of published steps gives about fourteen. A rule of thumb says ten for each atom, and half that with pairs. Our own simulated layer takes 4.8 on the surface, but that leaves out everything that makes tools ready again, and no tool has done all of them yet. | at most 9.1 steps | 19 % | A redesign. Each step adds its own mistakes, so more than half of the blocks have a flaw, even with the best steps on paper. Smaller blocks from the mill would help. |
+| How far ahead of the worst unwanted reaction is the wanted one? | 0.33 eV (from 0.15 to 0.6). The one complete set of tools on paper asks for 0.40 eV and lists several reactions with less. The closest relative of our own step has 0.33 eV. | at least 0.444 eV | 25 % | Everything. More than half of the blocks from the mill have a flaw. Working at 80 kelvin would allow 0.12 eV, but costs three to seven watts of cooling for every watt of heat. |
+| How stiff is the tip of the tool? | 6 N/m (from 4 to 10). 7.3 and 5.9 in our own simulation, for the two tools. Quantum chemistry on a small piece of one gives 9.9 where our force field gives 11.3, so they really are that soft. | at least 9 N/m | 9 % | A redesign. Heat shakes the tool on to the wrong atom too often, unless a step still goes well when it is off by more. Tools held by two bonds would be stiffer. |
+| How far may the tool be off? | 0.5 Å (from 0.3 to 1). What counts is this together with the stiffness: a tool half as stiff has to be allowed to be off by 1.4 times as much. Computed for a related tool: 0.5 to 1.0 for a lone pair of atoms, 0.3 between two others. | at least 1.26 Å | under 1 % | A redesign. Even the stiffest tool of this kind misses too often at room temperature. It takes tools with two bonds, guides, or cold. |
+| How often is a tool in a state in which it does not react? | 1 × 10⁻⁷ per step (from 1 × 10⁻¹² to 8 × 10⁻⁴). Up to 0.08 % of these tools are in an excited state at room temperature. Nobody has computed how fast they leave it. | at most 3.5 × 10⁻⁸ per step | 45 % | Speed or cost. Tools have to wait at each atom until they have calmed down: ten thousand steps a second instead of ten million. |
+| How many steps does it take to add two carbon atoms? | 14 steps (from 6 to 40). Our count of published steps gives about fourteen. A rule of thumb says ten for each atom, and half that with pairs. Our own simulated layer takes 4.8 on the surface, but that leaves out everything that makes tools ready again, and no tool has done all of them yet. | at most 10 steps | 25 % | A redesign. Each step adds its own mistakes, so more than half of the blocks have a flaw, even with the best steps on paper. Smaller blocks from the mill would help. |
 | How high is the barrier to get acetylene on to a tool? | 0.45 eV (from 0.2 to 1.5). 1.49 computed for a tool with two germanium atoms; 0.43 measured for a small carbon radical. No number for our tool. | at most 0.9 eV | 77 % | A redesign. The mill needs another feedstock, or a detour to prepare it. |
-| How often does a pocket come round empty? | 0.003 per turn (from 1 × 10⁻⁴ to 0.05). Extrapolated from the best crystal that traps acetylene. Moving pockets have a tenth of a microsecond to fill. | at most 0.012 per turn | 79 % | A redesign. A missing molecule is a flaw in the block. Even three chances to fill each tool are then too few. |
-| How often does a stray molecule reach an open tool? | 1 × 10⁻⁷ per step (from 1 × 10⁻¹⁴ to 0.001). Our estimate for the gap beside a roller. Nobody has measured one. | at most 1.7 × 10⁻⁶ per step | 70 % | A redesign. Every stray molecule leaves a flaw. The mill needs pumped rooms between the gas and the tools. |
+| How often does a pocket come round empty? | 0.003 per turn (from 1 × 10⁻⁴ to 0.05). Extrapolated from the best crystal that traps acetylene. Moving pockets have a tenth of a microsecond to fill. | at most 0.007 per turn | 68 % | A redesign. A missing molecule is a flaw in the block. Even three chances to fill each tool are then too few. |
+| How often does a stray molecule reach an open tool? | 1 × 10⁻⁷ per step (from 1 × 10⁻¹⁴ to 0.001). Our estimate for the gap beside a roller. Nobody has measured one. | at most 3.5 × 10⁻⁷ per step | 58 % | A redesign. Every stray molecule leaves a flaw. The mill needs pumped rooms between the gas and the tools. |
 | How much heat does bonding give off? | 70 MJ/kg (from 20 to 160). Chemistry sets a floor of 9. Published steps add up to 96 if no work is recovered. | at most 96 MJ/kg | 73 % | Speed or cost. Water would boil in mills that are packed as closely as we assume. They have to run slower, or be spread out. |
 | How much energy does it take to tear a joint with latches? | 3 J/m² (from 0.2 to 100). Bare faces have 0.09. Solid diamond has about 24, and a hollow block about 7. | at least 4.3 J/m² | 42 % | Everything. A hard stop runs a crack through the car, from any spot of a millimetre that has not bonded. |
 | How strongly do two clean, flat diamond faces hold each other? | 0.07 J/m² (from 0.01 to 0.25). 0.09 by theory, 0.14 to 0.27 simulated, 0.004 to 0.06 measured on faces that were not quite flat. | at least 0.027 J/m² | 79 % | A redesign. Not even everyday loads hold, if a spot of a tenth of a millimetre has not bonded. Every joint then needs latches from the start. |
@@ -132,6 +132,7 @@ Only if all of the above goes well. These prices are little more than guesses.
 4. When a result comes in, Bayes' rule updates the belief, and the plan is made anew. Results go into `FINDINGS` in
    `crates/apm-core/src/programme.rs`.
 
-What this cannot do: it treats questions as independent, though some hang together. It looks one step ahead, not at all
+What this cannot do: it treats questions as independent, though some hang together, so all chances of bad news in the two
+tables above are rough. It looks one step ahead, not at all
 possible orders. It knows nothing about people, laboratories or luck. And it can't rank a question that nobody has thought
 of yet.

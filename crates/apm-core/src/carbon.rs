@@ -5,7 +5,7 @@
 
 use serde::Serialize;
 
-use crate::energy::BONDING_PER_KG;
+use crate::energy::EnergyLedger;
 
 /// Carbon dioxide that holds a kilogram of carbon, kg.
 pub const DIOXIDE: f64 = 44.01 / 12.011;
@@ -21,7 +21,7 @@ pub struct FromAir {
     pub held: f64,
     /// The least energy for its acetylene, J.
     pub least: f64,
-    /// Electricity for all of it, bonding included, J.
+    /// Electricity for all of it, J, with that for sorting, bonding and moving.
     pub electricity: f64,
 }
 
@@ -33,7 +33,11 @@ impl FromAir {
     /// For `mass` kilograms, all of it carbon.
     pub fn of(mass: f64) -> Self {
         let least = BURNING * mass;
-        Self { held: DIOXIDE * mass, least, electricity: least / Self::EFFICIENCY + BONDING_PER_KG * mass }
+        Self {
+            held: DIOXIDE * mass,
+            least,
+            electricity: least / Self::EFFICIENCY + EnergyLedger::demo().total() * mass,
+        }
     }
 
     /// How much carbon dioxide a kilowatt hour may cause before more is given off than is held, g.
@@ -61,11 +65,11 @@ mod tests {
     /// What the list of gaps says about the car in the tour.
     #[test]
     fn a_car_holds_the_carbon_of_five_tons_of_carbon_dioxide() {
-        let car = FromAir::of(1300.0);
+        let car = FromAir::of(crate::plan::CAR);
         assert!((4.7e3..4.8e3).contains(&car.held), "{} kg", car.held);
         assert!((69e9..71e9).contains(&car.least), "{} J", car.least);
         let hours = car.electricity / 3.6e9;
-        assert!((49.0..51.0).contains(&hours), "{hours} MWh");
+        assert!((50.0..52.5).contains(&hours), "{hours} MWh");
         // Twenty fans of 1.24 metres blow it through at a moderate pace.
         let each = draught(car.held) / (20.0 * std::f64::consts::PI * 0.62 * 0.62);
         assert!((4.0..6.0).contains(&each), "{each} m/s");
@@ -78,7 +82,7 @@ mod tests {
         let [water, sand] = stored(50.0);
         assert!((3.0..3.3).contains(&(water / sand)));
         // A day's heat of the factory.
-        let day = crate::heat::load(1300.0, 1.0);
+        let day = crate::heat::load(crate::plan::CAR, 1.0);
         assert!((180.0..190.0).contains(&(day / water)), "{} m³", day / water);
     }
 }

@@ -3,6 +3,7 @@
 use apm_core::{
     Factory,
     mill::{TOOLS_AROUND, tool_rate},
+    plan::CAR,
     strategy::{
         LATCHES, Latch, Placement,
         latch::{BOLT, NEEDED, Trial, trials},
@@ -41,8 +42,11 @@ fn placement(placement: &dyn Placement) -> String {
     let went =
         |(Tries { right, all }, evidence): (Tries, Evidence)| format!("{right} of {all}, {}", evidence.describe());
     let or_not = |trial: Option<(Tries, Evidence)>| trial.map_or("not tried".into(), went);
+    let honest = placement.without_shortcuts().map_or("not tried".into(), |[first, gaps]| {
+        format!("{} of {} laid first, {} of {} in the gaps", first.right, first.all, gaps.right, gaps.all)
+    });
     format!(
-        "| **{}**. {} | {:.0} | {} | {} | {} | {} | {} |\n",
+        "| **{}**. {} | {:.0} | {} | {} | {} | {} | {honest} | {} |\n",
         placement.name(),
         placement.how(),
         placement.steps(),
@@ -58,8 +62,6 @@ fn placement(placement: &dyn Placement) -> String {
 fn between_drums(factory: &Factory) -> f64 {
     /// Three drums stand in every bay, 49.56 nanometres long, and tools are 2.14 apart.
     const PITCHES: f64 = 49.56 / 3.0 / 2.14;
-    /// Mass of a car, kg.
-    const CAR: f64 = 1300.0;
     let [_, height, width] = factory.chamber;
     PITCHES / (tool_rate([height, width], CAR, 86_400.0) * TOOLS_AROUND)
 }
@@ -107,8 +109,8 @@ simulated it.
 on the diamond, and the tool has to let go. First on open ground, and then beside a finished row, for most of a layer is
 like that. The first pair of a row is easier or harder, so it is listed as well.
 
-| Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well, in the hardest place tried | Doubt |
-| --- | --- | --- | --- | --- | --- | --- |
+| Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well, in the hardest of these places | The same without shortcuts | Doubt |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 {placements}
 The chance is Laplace's rule: one more success than we saw, out of two more tries. So eight of eight count for 90 %, and not
 for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next

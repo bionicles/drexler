@@ -58,6 +58,9 @@ impl Purifier {
     }
 }
 
+/// Seconds in a day: how long the mills take for all blocks of a car.
+pub const DAY: f64 = 86_400.0;
+
 /// How many mills there are behind a back wall of this height and width.
 pub fn mills([height, width]: [f64; 2]) -> f64 {
     height * width / MILL_FRONT
@@ -71,6 +74,12 @@ pub fn tool_rate(wall: [f64; 2], mass: f64, seconds: f64) -> f64 {
     let blocks = mass / block / mills(wall) / seconds;
     // One more tile for the gap behind each block.
     blocks * (TILES[0] + 1.0) / TOOLS_AROUND
+}
+
+/// The same for the factory that the film shows, while its mills make a car a day.
+pub fn unhurried() -> f64 {
+    let [_, height, width] = crate::Factory::demo().chamber;
+    tool_rate([height, width], crate::plan::CAR, DAY)
 }
 
 /// Molecules per second that diffuse along a flat duct from a full end to an empty one. They hit its walls more often than
@@ -137,9 +146,20 @@ pub fn error_budget(steps: f64, target: f64) -> f64 {
     -(target.ln() / steps).exp_m1()
 }
 
-/// Stiffness (N/m) a tool needs so that misplacement stays below `error` at room temperature.
+/// Stiffness (N/m) a tool needs so that misplacement stays below `error` at room temperature, if a step still goes well
+/// when the tool is off by `reach` metres.
 pub fn stiffness_for(error: f64, reach: f64) -> f64 {
     2.0 * thermal_energy(T_ROOM) * (1.0 / error).ln() / (reach * reach)
+}
+
+/// Kinds of mistakes that have to share what is allowed: unwanted reactions, tools that heat shakes on to the wrong atom,
+/// tools that do not react, empty pockets, and stray molecules.
+pub const KINDS_OF_MISTAKES: f64 = 5.0;
+
+/// How often each kind of mistake may happen for every pair of carbon atoms, so that half of the blocks with so many `pairs`
+/// are good.
+pub fn mistakes_allowed(pairs: f64) -> f64 {
+    error_budget(pairs, 0.5) / KINDS_OF_MISTAKES
 }
 
 #[cfg(test)]
@@ -161,10 +181,10 @@ mod tests {
 
     #[test]
     fn a_car_a_day_leaves_the_tools_plenty_of_time() {
-        let rate = tool_rate([3.2, 3.9], 1300.0, 86_400.0);
-        assert!((100.0..150.0).contains(&rate), "{rate} times a second");
+        let rate = unhurried();
+        assert!((115.0..125.0).contains(&rate), "{rate} times a second");
         // The other way round: all pairs of the car, shared by all tools that lay them.
-        let pairs = 1300.0 / (2.0 * 12.011 * crate::units::DALTON);
+        let pairs = crate::plan::CAR / (2.0 * 12.011 * crate::units::DALTON);
         let tools = 3.2 * 3.9 / MILL_FRONT * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
         let each = pairs / tools / 86_400.0;
         assert!((each * (TILES[0] + 1.0) / TILES[0] / rate - 1.0).abs() < 0.01, "{each} {rate}");
@@ -173,12 +193,12 @@ mod tests {
 
     #[test]
     fn a_duct_carries_what_a_layer_takes() {
-        // Every section has gas of its own for one tool in each of its rows, at each of the drums that lay carbon.
-        let taken = |rate: f64| PAIRS_PER_TILE * TILES[1] * rate;
+        // Every section has gas of its own, for all the tools around each of its drums, in every row.
+        let taken = |rate: f64| PAIRS_PER_TILE * TILES[1] * TOOLS_AROUND * rate;
         let carried = duct_flow(1.5e5, [4.5e-9, 28e-9, 0.99e-6], 26.0);
-        let enough = carried / taken(tool_rate([3.2, 3.9], 1300.0, 86_400.0));
-        assert!((8.0e4..9.5e4).contains(&enough), "{enough} times");
-        assert!((1.0..1.3).contains(&(carried / taken(1e7))), "at the book's rate, it only just does");
+        let enough = carried / taken(unhurried());
+        assert!((1.2e4..1.3e4).contains(&enough), "{enough} times");
+        assert!((0.1..0.2).contains(&(carried / taken(1e7))), "at the book's rate, it would not do");
     }
 
     #[test]

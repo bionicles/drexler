@@ -153,6 +153,9 @@ impl BuildPlan {
     }
 }
 
+/// Mass of the car that the film shows, kg, to the nearest hundred. A test in `apm-geom` weighs it.
+pub const CAR: f64 = 1300.0;
+
 /// Block sides relative to the longest (x, y, z): one cell of a car-shaped grid.
 pub const BLOCK_PROPORTIONS: [f64; 3] = [1.0, 0.36, 0.44];
 

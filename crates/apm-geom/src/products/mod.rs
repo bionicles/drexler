@@ -130,6 +130,11 @@ fn revolved(ends: [f32; 2], widest: f32, radius: impl Fn(f32) -> f32 + Send + Sy
 mod tests {
     use std::collections::HashSet;
 
+    use apm_core::{
+        Factory,
+        plan::{BuildPlan, CAR, Design},
+        store,
+    };
     use glam::{IVec3, UVec3};
 
     use super::*;
@@ -187,6 +192,22 @@ mod tests {
             let share = counted / (samples as f64 * f64::from(step).powi(3));
             assert!(share > 0.9, "{}: only {share:.2} is material", product.id);
         });
+    }
+
+    /// What the narrator and the list of gaps say about the car, and about the shelves that hold its blocks.
+    #[test]
+    fn the_car_weighs_and_takes_as_much_as_we_say() {
+        let car = Product::catalogue()[0]();
+        let weigh = |samples: f32| {
+            let volumes = volumes(&car.solids, car.length() / samples);
+            let volumes = volumes.into_iter().map(|(material, volume)| (material, volume, None)).collect();
+            BuildPlan::new(&Design { name: car.id.into(), length: car.length().into(), volumes }, Factory::demo())
+        };
+        let [rough, fine] = [130.0, 200.0].map(weigh);
+        assert!((rough.mass / fine.mass - 1.0).abs() < 0.02, "{} or {} kg", rough.mass, fine.mass);
+        assert!((fine.mass / CAR - 1.0).abs() < 0.025, "{} kg", fine.mass);
+        let deep = store::depth(&Factory::demo(), fine.blocks);
+        assert!((0.95..=1.0).contains(&(deep / store::DEPTH)), "{deep} m");
     }
 
     #[test]

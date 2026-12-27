@@ -4,7 +4,10 @@
 
 use std::iter::successors;
 
-use apm_core::{Factory as Model, mill::ENCOUNTERS_PER_SECOND};
+use apm_core::{
+    Factory as Model,
+    mill::{DAY, TOOLS_AROUND, unhurried},
+};
 use apm_geom::mill::{PITCH, SIDES, STEPS};
 use glam::Vec3;
 
@@ -332,6 +335,15 @@ impl FactoryTour {
         (RATIO as f64).powf(-self.zoom(t)) * self.hurries.iter().map(|hurry| hurry.at(t)).product::<f64>()
     }
 
+    /// The same for the mills, which take a day for the blocks of a car: how often a tool acts while we watch for a second,
+    /// compared to how often it really has to.
+    fn slowdown_of_mills(&self, t: f32) -> f64 {
+        const MOMENT: f64 = 1e-6;
+        let now = self.clock.at(t);
+        let pitches = (self.factory.belt(now + MOMENT) - self.factory.belt(now)) / MOMENT * self.clock.rate(t);
+        pitches / TOOLS_AROUND / unhurried()
+    }
+
     /// What the outermost chamber's clock shows at `t`.
     fn cycles_at(&self, t: f32) -> f64 {
         self.clock.at(t)
@@ -652,12 +664,14 @@ impl FactoryTour {
         let in_mill = !recycling && !among_arms && zoom > f64::from(DEEPEST) + 0.6;
         let (place, clock) = match depth {
             _ if recycling => self.recycler.whereabouts(t, arms),
-            _ if in_mill => ("Molecular mill".into(), self.clock.rate(t) * self.model.stage(0).period),
+            _ if in_mill => ("Molecular mill".into(), self.slowdown_of_mills(t)),
             _ if stock.is_some() => (stock.unwrap_or_default(), self.slowdown(t)),
             depth if depth < arms => (format!("Stage {} of {arms}", depth + 1), self.slowdown(t)),
             depth => {
                 let stage = (depth + 1 - arms).min(WORKS_STAGES as u32);
-                (format!("Works, stage {stage} of {WORKS_STAGES}"), self.slowdown(t))
+                // The works take as long as the mills behind them, and not as long as the arms.
+                let unhurried = DAY / self.model.stage(0).period;
+                (format!("Works, stage {stage} of {WORKS_STAGES}"), self.slowdown(t) * unhurried)
             }
         };
         let legend = match key::of_blocks(&self.keys, t) {
@@ -666,11 +680,11 @@ impl FactoryTour {
             None if self.recycler.shows_atoms(t) => key::ATOMS,
             None => &[],
         };
-        let has_arms = !in_mill && !(recycling && depth >= arms);
+        let has_arms = !in_mill && depth < arms && bays.is_none();
         Status {
             view_width: width,
             place,
-            hertz: if in_mill { Some(ENCOUNTERS_PER_SECOND) } else { has_arms.then_some(stage.arm_hz) },
+            hertz: if in_mill { Some(unhurried()) } else { has_arms.then_some(stage.arm_hz) },
             parallel: has_arms.then_some(stage.chambers),
             clock,
             style: (self.electron.0..self.electron.1).contains(&t).then_some("electron"),

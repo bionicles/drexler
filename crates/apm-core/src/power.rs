@@ -2,13 +2,7 @@
 
 use serde::Serialize;
 
-use crate::{
-    Factory,
-    carbon::FromAir,
-    energy::{BONDING_PER_KG, EnergyLedger},
-    mill::Purifier,
-    recycle::Recycler,
-};
+use crate::{Factory, carbon::FromAir, energy::EnergyLedger, recycle::Recycler};
 
 /// Where the blocks of a product come from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -26,11 +20,10 @@ impl Source {
     pub fn electricity(self, mass: f64) -> f64 {
         match self {
             Self::Used => {
-                let factory = Factory::demo();
-                let new = EnergyLedger::from_feedstock(&factory, &Purifier::default());
-                mass * Recycler::default().close(&new, &EnergyLedger::from_blocks(&factory)).energy
+                let used = EnergyLedger::from_blocks(&Factory::demo());
+                mass * Recycler::default().close(&EnergyLedger::demo(), &used).energy
             }
-            Self::New => mass * BONDING_PER_KG,
+            Self::New => mass * EnergyLedger::demo().total(),
             Self::Air => FromAir::of(mass).electricity,
         }
     }
@@ -66,7 +59,7 @@ mod tests {
     use super::*;
     use crate::heat;
 
-    const CAR: f64 = 1300.0;
+    use crate::plan::CAR;
     const DAY: f64 = 86_400.0;
 
     /// What the list of gaps says about a machine that makes a car a day.
@@ -75,12 +68,12 @@ mod tests {
         let day = |source: Source| source.electricity(CAR) / DAY;
         assert!((23e3..26e3).contains(&day(Source::Used)), "{} W", day(Source::Used));
         assert!((0.09e6..0.11e6).contains(&Supply::of(day(Source::Used)).solar));
-        assert!((449e3..453e3).contains(&day(Source::New)));
+        assert!((495e3..515e3).contains(&day(Source::New)));
         assert!(Supply::of(day(Source::New)).turbines < 1.0);
         assert!((2.0e6..2.2e6).contains(&day(Source::Air)), "{} W", day(Source::Air));
         // The narrator says two.
         let turbines = Supply::of(day(Source::Air)).turbines;
-        assert!((1.4..2.0).contains(&turbines), "{turbines}");
+        assert!((1.5..2.0).contains(&turbines), "{turbines}");
         assert!((8.0e6..9.5e6).contains(&Supply::of(day(Source::Air)).solar));
     }
 

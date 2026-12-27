@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use apm_geom::{
-    Aabb, Atom, BlockGrid, Detail, Mesh, Paint, Product, Shape, Solid, latch,
+    Aabb, Atom, BlockGrid, Crystal, Detail, Mesh, Paint, Product, Shape, Solid, latch,
     machines::{self, GRIPPER, STAND, TABLE},
     mill::{self, Molecule},
     shape::layered,
@@ -26,6 +26,7 @@ use crate::factory::latch::KEY;
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
 use crate::layer::{Grown, Hand, Layer};
 use crate::recording::{Footage, Recording};
+use crate::surface::relaxed;
 use crate::wearing::Wearing;
 
 /// Largest product footprint in chamber units.
@@ -198,7 +199,7 @@ pub struct MillKit {
 impl MillKit {
     fn build(assets: &mut Assets) -> Self {
         let near = [mill::rotor(), mill::axle(), mill::drum(), mill::roller()];
-        let groups = parallel((0..near.len()).collect(), |n| carve_all(near[n].clone()));
+        let groups = parallel((0..near.len()).collect(), |n| relaxed(Crystal::carve(&near[n])));
         /// Shapes say where the middles of atoms may be. From afar, it is their outsides that one sees.
         const ATOM: f32 = 0.10;
         let mesh_of = |parts: Vec<(Shape, Paint)>, detail: Detail| {
@@ -774,15 +775,6 @@ fn parallel<T: Send + Sync + Copy, R: Send>(items: Vec<T>, work: impl Fn(T) -> R
     });
     results.sort_by_key(|(index, _)| *index);
     results.into_iter().map(|(_, result)| result).collect()
-}
-
-/// Carves painted solids into one group of atoms. Lengths in nanometres.
-fn carve_all(solids: Vec<(Shape, Paint)>) -> Vec<Atom> {
-    let solids = layered(solids.into_iter().map(|(shape, paint)| shape.painted(paint)).collect());
-    let mut atoms: Vec<Atom> =
-        solids.iter().flat_map(|solid| apm_geom::carve(&solid.shape, solid.paint)).collect();
-    apm_geom::crystal::bake_openness(&mut atoms);
-    atoms
 }
 
 #[cfg(test)]

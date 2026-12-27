@@ -4,15 +4,13 @@
 //! would not wait for the answers, but change the design until it can live with most of them, and count what that costs.
 //! A [`Design`] says how the factory is run and built; [`Design::questions`] works out what it then asks of nature.
 
-use std::f64::consts::LN_2;
-
 use serde::Serialize;
 
 use super::{Belief, Limit, Prior, QUESTIONS, Question};
 use crate::{
     energy::{BONDING_PER_KG, HAND_SPEED},
     factory::{Factory, GARAGE_PERIOD},
-    mill::BLOCK_PAIRS,
+    mill::{BLOCK_PAIRS, mistakes_allowed},
     strategy::latch::BOLT,
     units::{EV, KWH, T_ROOM, thermal_energy},
 };
@@ -39,8 +37,8 @@ pub struct Design {
     pub mills: f64,
     /// How many times longer each tool may take to get ready, on a belt of its own beside the drum.
     pub queue: f64,
-    /// Whether bolts latch the blocks together.
-    pub is_bolted: bool,
+    /// Share of every joint that has bolts.
+    pub bolted: f64,
     /// How far tapered keys pull a part into place, m.
     pub keys: f64,
     /// Share of the way that parts slide in bearings, instead of rolling.
@@ -53,8 +51,6 @@ pub struct Design {
     pub in_step: f64,
     /// Whether tools stand on a wide base.
     pub braced: bool,
-    /// Whether silicon stands in where diamond refuses.
-    pub hedged: bool,
 }
 
 /// One change to a design.
@@ -76,10 +72,13 @@ pub const CHANGES: &[Change] = &[
         name: "Take five minutes, not thirty seconds",
         how: "The mills make one car a day, so a car in thirty seconds helps nobody. At a tenth of the speed, small arms need a fortieth of the force, and friction, steering and motors have ten times as much time.",
         price: "None.",
-        make: |design| {
-            design.period *= 10.0;
-            design.in_step = 1000.0;
-        },
+        make: |design| design.period *= 10.0,
+    },
+    Change {
+        name: "Steer a thousand small arms with one computer",
+        how: "Most of the smallest arms do the same thing at the same time. A thousand of them follow one command.",
+        price: "If one of them stops, the others do not notice. So blocks have to be checked behind every group.",
+        make: |design| design.in_step = 1000.0,
     },
     Change {
         name: "Make the first blocks 27 times smaller",
@@ -91,10 +90,10 @@ pub const CHANGES: &[Change] = &[
         },
     },
     Change {
-        name: "Latch the blocks with bolts",
-        how: "Bolts ten nanometres long reach into the next block, on rails that a key pushes aside. In our simulation, tearing them takes half as much energy again as a hard stop needs. Faces touch only on raised pads, so most dust falls between them.",
-        price: "A tenth of each face, and moving parts in every block.",
-        make: |design| design.is_bolted = true,
+        name: "Put bolts all over every joint",
+        how: "As drawn, one mill in 27 makes slots, so bolts hold a ninth of a joint. With slots in all blocks along a joint, tearing it takes nine times as much energy: by our simulation of single bolts, more than a hard stop has. Faces touch only on raised pads, so most dust falls between them.",
+        price: "Nine times as many mills for slots and rails, and moving parts in every block.",
+        make: |design| design.bolted = 1.0,
     },
     Change {
         name: "Give each tool a queue",
@@ -131,12 +130,6 @@ pub const CHANGES: &[Change] = &[
             design.mills *= 2.0;
         },
     },
-    Change {
-        name: "Try silicon beside diamond",
-        how: "Tools have taken single hydrogens off silicon and put carbon on it. If diamond refuses, silicon parts are weaker and heavier, but they would show whether the rest works.",
-        price: "A second line of experiments, until the gate where one of them goes.",
-        make: |design| design.hedged = true,
-    },
 ];
 
 impl Design {
@@ -149,14 +142,13 @@ impl Design {
             steps: 10.0,
             mills: 1.0,
             queue: 1.0,
-            is_bolted: false,
+            bolted: 1.0 / 9.0,
             keys: 2e-7,
             sliding: 1.0,
             repairs: 52.0 / 12.0,
             waste: 0.02,
             in_step: 1.0,
             braced: false,
-            hedged: false,
         }
     }
 
@@ -177,9 +169,9 @@ impl Design {
         Self { temperature, ..self }
     }
 
-    /// How often one step may go wrong, so that half of the blocks are good.
+    /// How often one step may go wrong in each way, so that half of the blocks are good.
     fn error_per_step(&self) -> f64 {
-        LN_2 / self.pairs / self.steps
+        mistakes_allowed(self.pairs) / self.steps
     }
 
     /// How much force small arms need, as a share of what they need in the drawing: speed counts twice, and gravity does not
@@ -236,7 +228,9 @@ impl Design {
         let pace = |design: &Self| design.period;
         match question.id {
             "side-reactions" => (ratio(&margin), None),
-            "tool-stiffness" => (ratio(&margin), self.braced.then_some(Prior::Decades([7.0, 10.0, 13.0]))),
+            // What counts is the two together: stiffness, times the square of how far a tool may be off. We keep asking for the
+            // same stiffness, and let it aim worse.
+            "tool-stiffness" => (1.0, self.braced.then_some(Prior::Decades([7.0, 10.0, 13.0]))),
             "tolerance" => (ratio(&|design| margin(design).sqrt()), None),
             "steps-per-pair" => (ratio(&|design| design.steps), None),
             "idle-tools" => {
@@ -253,17 +247,15 @@ impl Design {
                 (1.0 + more / 0.90, None)
             }
             "heat-per-kilogram" => (ratio(&|design| design.mills), None),
-            "tough-joints" => (
-                1.0,
-                self.is_bolted.then(|| {
-                    // One bolt was simulated. A crack that runs along a row of them may find it easier.
-                    let simulated = BOLT.work / BOLT.area;
-                    Prior::Decades([0.3 * simulated, 0.8 * simulated, 1.2 * simulated])
-                }),
-            ),
-            // Bolts pull the faces together, whatever their attraction, and most dust falls between the pads.
-            "adhesion" if self.is_bolted => (0.01, None),
-            "dirt" if self.is_bolted => (1000.0, None),
+            "tough-joints" => {
+                // One bolt was simulated. A crack that runs along a row of them may find it easier.
+                let simulated = self.bolted * BOLT.work / BOLT.area;
+                (1.0, Some(Prior::Decades([0.3 * simulated, 0.8 * simulated, 1.2 * simulated])))
+            }
+            // Bolts pull the faces together, whatever their attraction, and most dust falls between the pads. It takes bolts
+            // all over the joint.
+            "adhesion" if self.bolted == 1.0 => (0.01, None),
+            "dirt" if self.bolted == 1.0 => (1000.0, None),
             "seating" => (ratio(&|design| design.keys), None),
             "friction" => (ratio(&pace) / self.sliding.max(0.1), None),
             "wear" => (self.sliding, None),
@@ -271,15 +263,14 @@ impl Design {
             "control" => (ratio(&pace) * self.in_step, None),
             "failures" => (ratio(&|design| 1.0 / design.repairs), None),
             "radiation" => (ratio(&|design| design.waste), None),
-            "hydrogen-off" if self.hedged => (1.0, Some(Prior::Yes(0.95))),
-            "carbon-on" if self.hedged => (1.0, Some(Prior::Yes(0.80))),
             _ => (1.0, None),
         }
     }
 
-    /// Chance that this design can live with every answer, if they have nothing to do with each other.
-    pub fn chance(&self) -> f64 {
-        self.questions().iter().map(|question| Belief::new(question).chance()).product()
+    /// How many of the [`QUESTIONS`] can be expected to have an answer that this design can live with. Whether the answers
+    /// have to do with each other does not matter for that.
+    pub fn answered(&self) -> f64 {
+        self.questions().iter().map(|question| Belief::new(question).chance()).sum()
     }
 
     /// What a car of this `mass` costs to run through the factory, dollars: acetylene, electricity for bonding, and cooling.
@@ -301,23 +292,29 @@ mod tests {
     fn nothing_changes_without_a_change() {
         assert_eq!(Design::with(0), Design::drawn());
         for (ours, theirs) in Design::drawn().questions().iter().zip(QUESTIONS) {
-            assert_eq!((ours.limit, ours.prior), (theirs.limit, theirs.prior), "{}", ours.id);
+            assert_eq!(ours.limit, theirs.limit, "{}", ours.id);
+            // The question is about the best latch, and the drawing has fewer of them.
+            assert!(ours.prior == theirs.prior || ours.id == "tough-joints", "{}", ours.id);
         }
-        assert!((1.0 / Design::drawn().chance()) > 1e7);
     }
 
     /// Every change has to be worth it, and no answer may get worse by more than a little.
     #[test]
     fn every_change_helps() {
         for count in 1..=CHANGES.len() {
-            let [before, after] = [count - 1, count].map(|n| Design::with(n).chance());
-            println!("{:50} 1 in {:.3e}", CHANGES[count - 1].name, 1.0 / after);
-            assert!(after > 1.2 * before, "{}: {before:e} to {after:e}", CHANGES[count - 1].name);
+            let [before, after] = [count - 1, count].map(|n| Design::with(n).answered());
+            println!("{:50} {after:.1}", CHANGES[count - 1].name);
+            assert!(after > before + 0.1, "{}: {before} to {after}", CHANGES[count - 1].name);
         }
         let [drawn, proposed] = [Design::drawn(), Design::proposed()];
         for question in QUESTIONS {
             let [a, b] = [&drawn, &proposed].map(|design| chance(design, question.id));
-            println!("{:20} {a:.2} -> {b:.2}", question.id);
+            println!(
+                "{:20} {a:.2} -> {b:.2}, {:?} -> {:?}",
+                question.id,
+                question.limit,
+                proposed.questions().iter().find(|it| it.id == question.id).unwrap().limit
+            );
             assert!(b > a - 0.02, "{}: {a} to {b}", question.id);
         }
     }
@@ -327,7 +324,7 @@ mod tests {
         let steps: Vec<(f64, f64, f64)> = [300.0, 250.0, 200.0, 150.0, 100.0, 77.0]
             .map(|t| Design::proposed().at(t))
             .iter()
-            .map(|design| (design.temperature, design.chance(), design.running(1352.0)[2]))
+            .map(|design| (design.temperature, design.answered(), design.running(crate::plan::CAR)[2]))
             .collect();
         println!("{steps:?}");
         assert!(steps.windows(2).all(|pair| pair[1].1 > pair[0].1 && pair[1].2 > pair[0].2));

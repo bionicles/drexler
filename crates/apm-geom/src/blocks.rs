@@ -1,6 +1,6 @@
 //! Cutting a product into the blocks that a factory stage delivers.
 
-use apm_core::MaterialId;
+use apm_core::{MaterialId, material::MATERIALS};
 use glam::{UVec3, Vec3};
 
 use crate::{
@@ -87,7 +87,8 @@ impl BlockGrid {
     }
 }
 
-/// Envelope volume of each material in a product, by sampling on a grid of spacing `step`.
+/// Envelope volume of each material in a product, by sampling on a grid of spacing `step`. What is painted in a colour of its
+/// own, for the looks, is made of the same as the frame.
 pub fn volumes(solids: &[Solid], step: f32) -> Vec<(MaterialId, f64)> {
     let per_sample = f64::from(step).powi(3);
     let mut totals = [0u64; Paint::COUNT];
@@ -99,13 +100,14 @@ pub fn volumes(solids: &[Solid], step: f32) -> Vec<(MaterialId, f64)> {
                 for x in 0..n.x {
                     let p = bounds.min + (UVec3::new(x, y, z).as_vec3() + 0.5) * step;
                     if solid.shape.distance(p) < 0.0 {
-                        totals[solid.paint_at(p) as usize] += 1;
+                        let paint = solid.paint_at(p) as usize;
+                        totals[if paint < MATERIALS.len() { paint } else { MaterialId::Frame as usize }] += 1;
                     }
                 }
             }
         }
     }
-    apm_core::material::MATERIALS
+    MATERIALS
         .iter()
         .map(|material| (material.id, totals[material.id as usize] as f64 * per_sample))
         .filter(|(_, volume)| *volume > 0.0)

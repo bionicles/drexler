@@ -61,7 +61,12 @@ pub trait Placement: Sync {
     fn beside_a_row(&self) -> Option<(Tries, Evidence)>;
     /// The start of a new row, where there is no neighbour yet.
     fn first_of_a_row(&self) -> Option<(Tries, Evidence)>;
-    /// The hardest place in which it has been tried.
+    /// The same beside a finished row without the shortcuts that the other trials take: for the pairs that are laid first, and
+    /// for those in the gaps between them.
+    fn without_shortcuts(&self) -> Option<[Tries; 2]> {
+        None
+    }
+    /// The hardest place in which all ideas have been tried in the same way.
     fn hardest(&self) -> Tries {
         let tried = self.beside_a_row().or(self.beside_a_neighbour());
         tried.map_or(Tries { right: 0, all: 0 }, |(tries, _)| tries)
@@ -183,6 +188,9 @@ impl Placement for InTwoRounds {
     fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
         OnBareRidges.first_of_a_row()
     }
+    fn without_shortcuts(&self) -> Option<[Tries; 2]> {
+        Some([tries(5, 5), tries(1, 5)])
+    }
     fn doubt(&self) -> &'static str {
         "Without shortcuts, only 1 of 5 pairs in the gaps ends in its place. It needs the same good vacuum."
     }
@@ -236,7 +244,9 @@ impl Placement for OneByOne {
     }
 }
 
-/// The ideas, best first: by what to expect of the next pair in the hardest place that each has been tried in.
+/// The ideas, best first: by what to expect of the next pair in the hardest place that each has been tried in, with the same
+/// shortcuts for all. That makes them comparable, and says little about how often they would work: see
+/// [`Placement::without_shortcuts`].
 pub fn ranked() -> Vec<&'static dyn Placement> {
     let mut list = PLACEMENTS.to_vec();
     let expected = |it: &dyn Placement| it.hardest().expected();

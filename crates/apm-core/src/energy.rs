@@ -58,6 +58,10 @@ impl EnergyLedger {
     pub fn from_feedstock(factory: &Factory, purifier: &Purifier) -> Self {
         Self { bonding: BONDING_PER_KG, purification: purification(purifier), motion: motion(factory) }
     }
+    /// The same for the factory that the film shows.
+    pub fn demo() -> Self {
+        Self::from_feedstock(&Factory::demo(), &Purifier::default())
+    }
     /// The ledger for product built from blocks already in the stockpile.
     pub fn from_blocks(factory: &Factory) -> Self {
         Self { motion: motion(factory), ..Self::default() }
@@ -89,10 +93,10 @@ fn motion(factory: &Factory) -> f64 {
 }
 
 /// Upper bound for sorting: telling target from impurity to within `leak` takes a binding free-energy
-/// difference of k_BT·ln(1/leak), and we assume none of it is ever recovered. Per 26-Da acetylene.
+/// difference of k_BT·ln(1/leak), and we assume none of it is ever recovered. Per kilogram of the carbon in it.
 fn purification(purifier: &Purifier) -> f64 {
     let per_molecule = thermal_energy(T_ROOM) * (1.0 / purifier.leak).ln();
-    f64::from(purifier.stages_for(1e-15)) * per_molecule / (26.04 * DALTON)
+    f64::from(purifier.stages_for(1e-15)) * per_molecule / (2.0 * 12.011 * DALTON)
 }
 
 #[cfg(test)]
@@ -125,14 +129,14 @@ mod tests {
     /// What the list of gaps says about the price of the car.
     #[test]
     fn c09_the_car_costs_more_than_a_dinner() {
-        let [electricity, acetylene] = price(1352.0);
-        assert!((950.0..1050.0).contains(&electricity), "{electricity}");
-        assert!((1450.0..1550.0).contains(&acetylene), "{acetylene}");
+        let [electricity, acetylene] = price(crate::plan::CAR);
+        assert!((940.0..1040.0).contains(&electricity), "{electricity}");
+        assert!((1390.0..1490.0).contains(&acetylene), "{acetylene}");
     }
 
     #[test]
     fn c42_bonding_dominates_and_motion_is_negligible() {
-        let ledger = EnergyLedger::from_feedstock(&Factory::demo(), &Purifier::default());
+        let ledger = EnergyLedger::demo();
         assert!(ledger.bonding > 0.8 * ledger.total(), "{ledger:?}");
         assert!(ledger.motion < 3e-3 * ledger.total(), "the narrator says hardly any: {ledger:?}");
     }

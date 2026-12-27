@@ -3,12 +3,12 @@
 
 use crate::factory::{Factory, PRODUCT_FILL};
 
-/// How deep the rows are for a whole car's worth of blocks, m, rounded up: a test in `apm-scene` counts them.
-pub const DEPTH: f64 = 0.75;
+/// How deep the rows are for a whole car's worth of blocks, m, rounded up: a test in `apm-geom` counts them.
+pub const DEPTH: f64 = 1.5;
 /// How much room a block takes in its row, in block lengths.
 const ROOM: f64 = 26.0 / 41.0 / PRODUCT_FILL;
 
-/// How deep the rows have to be for so many `blocks`, m.
+/// How deep the rows have to be for so many `blocks`, m, if all of them are equally long.
 pub fn depth(factory: &Factory, blocks: f64) -> f64 {
     let hatches = f64::from(factory.ratio).powi(2 * factory.stages as i32);
     blocks / hatches * ROOM * factory.microblock()

@@ -10,8 +10,9 @@ use glam::{Affine3A, Quat, Vec3};
 use super::{Painter, Place, mills};
 use crate::{ease::ramp, frame::Instance, journey::WORKS};
 
-/// Where the wall begins that all mills end at, how thick it is, and how thick the film is.
-pub(crate) const WALL: [f32; 2] = [-294.0, 0.30];
+/// Where the wall begins that all mills end at, how thick it is, and how thick the film is. It is as close as the mills allow:
+/// heat has to cross whatever is in between.
+pub(crate) const WALL: [f32; 2] = [-56.0, 0.30];
 const FILM: f32 = (20e-6 / (WORKS * 1e-9)) as f32;
 /// The outer wall.
 const OUTER: f32 = 1.2;

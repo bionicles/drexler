@@ -17,6 +17,7 @@ pub mod library;
 pub mod recording;
 pub mod shot;
 pub mod story;
+mod surface;
 pub mod timeline;
 pub mod wearing;
 pub mod workshop;

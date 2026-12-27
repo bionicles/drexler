@@ -1,4 +1,4 @@
-//! The ride along the shelves behind the hatches. They are 75 centimetres deep, and only their two ends are drawn: all
+//! The ride along the shelves behind the hatches. They are more than a metre deep, and only their two ends are drawn: all
 //! that is in between looks alike, and goes by in a blur.
 
 use apm_core::store::DEPTH;

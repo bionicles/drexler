@@ -4,7 +4,7 @@ use apm_core::programme::{
     EXPERIMENTS, Experiment, FINDINGS, LATER, Limit, PRECEDENTS, Plan, Prior, Programme, QUESTIONS, Question,
     Stake, Step,
 };
-use apm_tools::words::{between, dollars, number, one_in, percent};
+use apm_tools::words::{between, dollars, number, percent};
 
 /// The generated page.
 const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ROADMAP.md");
@@ -122,9 +122,9 @@ fn page() -> String {
 
 - **All {count} experiments cost {least} to {most}** and take about {years:.0} years. None of them needs a factory.
 - **Most of the knowledge is cheap.** The table shows what each budget buys.
-- **Expect bad news.** By our own numbers, the chance that this design can live with all {open} answers is about 1 in
-  {all_hold}. So whatever gets built one day won't be what we drew. The money is for finding out early, while it is
-  cheap, what has to change, and whether something can't be changed at all.
+- **Expect bad news.** By our own numbers, this design can live with about {holds:.0} of the {open} answers, and it needs them
+  all. So whatever gets built one day won't be what we drew. The money is for finding out early, while it is cheap, what has
+  to change, and whether something can't be changed at all.
 
 {budgets}
 “Uncertainty cleared up” counts how much less open the questions below will be, on average, weighed by what is at stake.
@@ -178,7 +178,8 @@ Only if all of the above goes well. These prices are little more than guesses.
 4. When a result comes in, Bayes' rule updates the belief, and the plan is made anew. Results go into `FINDINGS` in
    `crates/apm-core/src/programme.rs`.
 
-What this cannot do: it treats questions as independent, though some hang together. It looks one step ahead, not at all
+What this cannot do: it treats questions as independent, though some hang together, so all chances of bad news in the two
+tables above are rough. It looks one step ahead, not at all
 possible orders. It knows nothing about people, laboratories or luck. And it can't rank a question that nobody has thought
 of yet.
 ",
@@ -188,7 +189,7 @@ of yet.
         years = all.months / 12.0,
         budgets = budgets(&programme),
         open = QUESTIONS.len(),
-        all_hold = one_in(all.all_hold),
+        holds = all.chances.iter().sum::<f64>(),
         skipped = skipped(&all),
     )
 }

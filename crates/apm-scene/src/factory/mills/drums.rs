@@ -403,8 +403,7 @@ mod tests {
     #[test]
     fn tools_run_into_neither_their_drum_nor_each_other() {
         let z = apm_geom::mill::rows().nth(3).expect("there are six");
-        let drum = apm_geom::mill::drum();
-        let drum = drum.iter().flat_map(|(shape, paint)| apm_geom::crystal::carve(shape, *paint));
+        let drum = apm_geom::Crystal::carve(&apm_geom::mill::drum()).visible().into_iter();
         let drum = sized(drum.filter(|atom| (atom.position[2] - z).abs() < 1.2));
         for (name, tool, lean) in crate::library::tools_of_drums() {
             let tool = sized(tool);

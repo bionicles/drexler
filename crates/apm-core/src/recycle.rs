@@ -9,12 +9,14 @@ use crate::energy::EnergyLedger;
 pub struct Recycler {
     /// Share of blocks that pass inspection and go straight back to the stockpile.
     pub reuse: f64,
+    /// Share of the carbon in all others that comes out of the oven as clean acetylene.
+    pub recovered: f64,
 }
 
 impl Default for Recycler {
-    /// An assumption, not a measurement: blocks are sealed and unworn, so nearly all pass.
+    /// Assumptions, not measurements: blocks are sealed and unworn, so nearly all pass. And no plant is without losses.
     fn default() -> Self {
-        Self { reuse: 0.98 }
+        Self { reuse: 0.98, recovered: 0.9 }
     }
 }
 
@@ -25,7 +27,7 @@ pub struct Loop {
     pub blocks: f64,
     /// Material broken down to feedstock molecules and rebuilt, kg.
     pub molecules: f64,
-    /// Material lost from the loop, kg. Zero by construction: every atom is accounted for.
+    /// Material lost from the loop, kg. As much acetylene has to come from outside.
     pub lost: f64,
     /// Energy for the round trip, J.
     pub energy: f64,
@@ -37,14 +39,15 @@ impl Recycler {
     /// Balances one kilogram.
     pub fn close(&self, from_feedstock: &EnergyLedger, from_blocks: &EnergyLedger) -> Loop {
         let blocks = self.reuse;
-        let molecules = 1.0 - blocks;
+        let failed = 1.0 - blocks;
+        let molecules = failed * self.recovered;
         Loop {
             blocks,
             molecules,
-            lost: 1.0 - blocks - molecules,
-            // Down through the stages and up again. Rejected blocks also go through the oven, and pay the molecular toll.
+            lost: failed - molecules,
+            // Down through the stages and up again. Rejected blocks also go through the oven, and as many are made anew.
             energy: 2.0 * from_blocks.motion
-                + molecules * (BACK_TO_GAS + from_feedstock.bonding + from_feedstock.purification),
+                + failed * (BACK_TO_GAS + from_feedstock.bonding + from_feedstock.purification),
             virgin_energy: from_feedstock.total(),
         }
     }
@@ -67,7 +70,11 @@ mod tests {
             &EnergyLedger::from_feedstock(&factory, &Purifier::default()),
             &EnergyLedger::from_blocks(&factory),
         );
-        assert!(ledger.lost.abs() < 1e-12);
+        // What the narrator and the list of gaps say: two kilograms in a thousand have to be replaced.
+        assert!(
+            (ledger.lost - 0.002).abs() < 1e-9
+                && (ledger.blocks + ledger.molecules + ledger.lost - 1.0).abs() < 1e-12
+        );
         assert!(ledger.energy < 0.06 * ledger.virgin_energy, "{ledger:?}");
     }
 }

@@ -48,9 +48,9 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How far ahead of the worst unwanted reaction is the wanted one?",
         unit: "eV",
         prior: Plain([0.15, 0.33, 0.60]),
-        limit: AtLeast(0.40),
+        limit: AtLeast(0.444),
         stake: Everything,
-        otherwise: "More than half of the blocks from the mill have a flaw. Working at 80 kelvin would allow 0.11 eV, but costs three to seven watts of cooling for every watt of heat.",
+        otherwise: "More than half of the blocks from the mill have a flaw. Working at 80 kelvin would allow 0.12 eV, but costs three to seven watts of cooling for every watt of heat.",
         basis: "The one complete set of tools on paper asks for 0.40 eV and lists several reactions with less. The closest relative of our own step has 0.33 eV.",
     },
     Question {
@@ -58,9 +58,9 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How stiff is the tip of the tool?",
         unit: "N/m",
         prior: Decades([4.0, 6.0, 10.0]),
-        limit: AtLeast(8.1),
+        limit: AtLeast(9.0),
         stake: Redesign,
-        otherwise: "Heat shakes the tool on to the wrong atom too often. Tools held by two bonds would be stiffer.",
+        otherwise: "Heat shakes the tool on to the wrong atom too often, unless a step still goes well when it is off by more. Tools held by two bonds would be stiffer.",
         basis: "7.3 and 5.9 in our own simulation, for the two tools. Quantum chemistry on a small piece of one gives 9.9 where our force field gives 11.3, so they really are that soft.",
     },
     Question {
@@ -68,17 +68,17 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How far may the tool be off?",
         unit: "Å",
         prior: Plain([0.3, 0.5, 1.0]),
-        limit: AtLeast(0.70),
+        limit: AtLeast(1.26),
         stake: Redesign,
         otherwise: "Even the stiffest tool of this kind misses too often at room temperature. It takes tools with two bonds, guides, or cold.",
-        basis: "Computed for a related tool: 0.5 to 1.0 for a lone pair of atoms, 0.3 between two others.",
+        basis: "What counts is this together with the stiffness: a tool half as stiff has to be allowed to be off by 1.4 times as much. Computed for a related tool: 0.5 to 1.0 for a lone pair of atoms, 0.3 between two others.",
     },
     Question {
         id: "idle-tools",
         ask: "How often is a tool in a state in which it does not react?",
         unit: "per step",
         prior: Decades([1e-12, 1e-7, 8e-4]),
-        limit: AtMost(1.7e-7),
+        limit: AtMost(3.5e-8),
         stake: Slower,
         otherwise: "Tools have to wait at each atom until they have calmed down: ten thousand steps a second instead of ten million.",
         basis: "Up to 0.08 % of these tools are in an excited state at room temperature. Nobody has computed how fast they leave it.",
@@ -88,7 +88,7 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How many steps does it take to add two carbon atoms?",
         unit: "steps",
         prior: Decades([6.0, 14.0, 40.0]),
-        limit: AtMost(9.1),
+        limit: AtMost(10.0),
         stake: Redesign,
         otherwise: "Each step adds its own mistakes, so more than half of the blocks have a flaw, even with the best steps on paper. Smaller blocks from the mill would help.",
         basis: "Our count of published steps gives about fourteen. A rule of thumb says ten for each atom, and half that with pairs. Our own simulated layer takes 4.8 on the surface, but that leaves out everything that makes tools ready again, and no tool has done all of them yet.",
@@ -108,7 +108,7 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How often does a pocket come round empty?",
         unit: "per turn",
         prior: Decades([1e-4, 3e-3, 5e-2]),
-        limit: AtMost(1.2e-2),
+        limit: AtMost(7.0e-3),
         stake: Redesign,
         otherwise: "A missing molecule is a flaw in the block. Even three chances to fill each tool are then too few.",
         basis: "Extrapolated from the best crystal that traps acetylene. Moving pockets have a tenth of a microsecond to fill.",
@@ -118,7 +118,7 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How often does a stray molecule reach an open tool?",
         unit: "per step",
         prior: Decades([1e-14, 1e-7, 1e-3]),
-        limit: AtMost(1.7e-6),
+        limit: AtMost(3.5e-7),
         stake: Redesign,
         otherwise: "Every stray molecule leaves a flaw. The mill needs pumped rooms between the gas and the tools.",
         basis: "Our estimate for the gap beside a roller. Nobody has measured one.",
@@ -629,7 +629,7 @@ mod tests {
         energy::published_steps,
         heat::{Slab, load, power_density},
         joint::{DIAMOND_MODULUS, Faces},
-        mill::{BELT, BLOCK_PAIRS, HALFWAY, stiffness_for},
+        mill::{BELT, BLOCK_PAIRS, HALFWAY, mistakes_allowed, stiffness_for},
         units::{EV, T_ROOM, thermal_energy},
     };
 
@@ -657,13 +657,15 @@ mod tests {
             Limit::Yes => panic!("{id} is a yes or no"),
         };
         let agrees = |id: &str, ours: f64| assert!((ours / limit(id) - 1.0).abs() < 0.05, "{id}: {ours}");
-        // Half of the blocks from the mill have to be good.
-        let per_pair = 2_f64.ln() / BLOCK_PAIRS;
+        // Half of the blocks from the mill have to be good, whatever goes wrong with the others.
+        let per_pair = mistakes_allowed(BLOCK_PAIRS);
         let per_step = per_pair / 10.0;
         agrees("idle-tools", per_step);
         agrees("stray-gas", per_pair);
         agrees("empty-pockets", per_pair.cbrt());
-        agrees("tool-stiffness", stiffness_for(per_step, HALFWAY));
+        // The two belong together: a softer tool has to be allowed to miss by more.
+        agrees("tool-stiffness", stiffness_for(per_step, limit("tolerance") * 1e-10));
+        assert!(limit("tolerance") * 1e-10 <= HALFWAY, "from there on, the next place is closer");
         agrees("side-reactions", thermal_energy(T_ROOM) / EV * per_step.recip().ln());
         agrees("steps-per-pair", per_pair * (limit("side-reactions") * EV / thermal_energy(T_ROOM)).exp());
         // Water comes in at 25 °C and must not boil.
@@ -677,7 +679,7 @@ mod tests {
         assert!((holds(limit("adhesion"), 1e-4) / 1e6 - 1.0).abs() < 0.05);
         // The far end of the mills, at a car a day. They give off heat evenly all the way.
         let [_, height, width] = Factory::demo().stage(0).chamber;
-        let flux = load(1352.0, 86_400.0) / (height * width);
+        let flux = load(crate::plan::CAR, 86_400.0) / (height * width);
         agrees("conduction", flux * BELT / 2.0 / 100.0);
     }
 }

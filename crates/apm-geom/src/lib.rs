@@ -20,7 +20,7 @@ pub mod shape;
 mod simplify;
 
 pub use blocks::BlockGrid;
-pub use crystal::{Atom, carve};
+pub use crystal::{Atom, Crystal};
 pub use mesh::{Detail, Mesh, Vertex};
 pub use palette::Paint;
 pub use products::Product;

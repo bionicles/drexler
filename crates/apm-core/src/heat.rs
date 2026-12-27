@@ -435,7 +435,7 @@ mod tests {
     }
 
     /// Mass of the car in the tour, kg.
-    const CAR: f64 = 1300.0;
+    use crate::plan::CAR;
 
     #[test]
     fn c45_a_day_is_easy_and_thirty_seconds_is_a_power_station() {
