@@ -168,6 +168,7 @@ mod tests {
         material::Element,
         mill,
         plan::{BuildPlan, CAR, Design},
+        schedule::{CREW, Pace, Schedule},
         twin::shelves::NEEDS,
         units::DALTON,
     };
@@ -258,24 +259,39 @@ mod tests {
         assert!((0.93..=1.0).contains(&(deep / store::DEPTH)), "{deep} m");
     }
 
-    /// Each shelf delivers blocks along one line through the car. A chamber cuts its part in three, whatever its size.
+    /// The blocks of one shelf go to places all over the car: in every chamber on their way, a hatch serves three cells in turn,
+    /// often at different heights. So this follows the hatches from chamber to chamber, down to pieces of a centimetre.
     #[test]
     fn some_shelves_need_far_more_blocks_than_others() {
-        const LINES: u32 = 14;
-        const ALONG: u32 = 24;
+        const DEPTH: u32 = 4;
+        let schedule = Schedule::new(3, &CREW, |_| Pace { reach: 0.4, carry: 1.4, back: 1.0 });
+        let served = |hatch: usize, delivery: usize| {
+            let task = schedule.tasks.iter().find(|task| (task.hatch, task.delivery) == (hatch, delivery));
+            let cell = task.expect("three from every hatch").cell as u32;
+            UVec3::new(cell % 3, cell / 3 % 3, cell / 9)
+        };
         let car = Product::catalogue()[0]();
         let is_solid = |p: Vec3| car.solids.iter().any(|solid| solid.shape.distance(p) < 0.0);
-        let line = |y: u32, z: u32| {
-            let at = |x: u32| {
-                let [cell, share] =
-                    [UVec3::new(x / ALONG, y / LINES, z / LINES), UVec3::new(x % ALONG, y % LINES, z % LINES)];
-                let cell = car.grid.cell(cell);
-                let share = (share.as_vec3() + 0.5) / Vec3::new(ALONG as f32, LINES as f32, LINES as f32);
-                cell.min + share * cell.size()
-            };
-            (0..3 * ALONG).filter(|x| is_solid(at(*x))).count() as f64 / f64::from(3 * ALONG)
+        let place = |shelf: usize, block: usize| {
+            let digits = (0..DEPTH).map(|depth| (shelf / 9usize.pow(depth) % 9, block / 3usize.pow(depth) % 3));
+            let last = digits.fold(None, |outer: Option<Aabb>, (hatch, delivery)| {
+                let cell = served(hatch, delivery);
+                Some(outer.map_or_else(
+                    || car.grid.cell(cell),
+                    |outer| {
+                        let size = outer.size() / 3.0;
+                        let min = outer.min + cell.as_vec3() * size;
+                        Aabb { min, max: min + size }
+                    },
+                ))
+            });
+            last.expect("some chambers").center()
         };
-        let mut needs: Vec<f64> = (0..9 * LINES * LINES).map(|n| line(n / (3 * LINES), n % (3 * LINES))).collect();
+        let blocks = 3usize.pow(DEPTH);
+        let share = |shelf: usize| {
+            (0..blocks).filter(|block| is_solid(place(shelf, *block))).count() as f64 / blocks as f64
+        };
+        let mut needs: Vec<f64> = (0..9usize.pow(DEPTH)).map(share).collect();
         needs.sort_by(f64::total_cmp);
         let found: [f64; 21] = std::array::from_fn(|n| needs[n * (needs.len() - 1) / 20]);
         let off = found.iter().zip(NEEDS).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);

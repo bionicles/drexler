@@ -719,10 +719,16 @@ mod tests {
     fn the_first_car_is_built_in_real_time_while_the_narrator_describes_it() {
         let (tour, cues, _) = tour();
         let press = cues.end("press");
-        assert!((tour.cycles_at(press + 15.0) - 0.0).abs() < 0.01, "parts arrive 15 s after the button");
-        assert!((tour.cycles_at(press + 45.0) - 1.0).abs() < 0.01, "the car is done 45 s after the button");
+        assert!((tour.cycles_at(press + 19.0) - 0.0).abs() < 0.01, "the garage begins 19 s after the button");
+        // The narrator says when the first part is lifted, and greets it.
+        let first = tour.model.stage(0).period as f32
+            * Factory::default().schedule().tasks.iter().map(|task| task.pick).fold(f32::INFINITY, f32::min);
+        assert!((first + 19.0 - 21.0).abs() < 0.5, "the first part is lifted {} s after the button", first + 19.0);
+        let greeted = cues.start("arrive") - press;
+        assert!((greeted - 21.0).abs() < 1.5, "greeted {greeted} s after the button");
+        assert!((tour.cycles_at(press + 49.0) - 1.0).abs() < 0.01, "the car is done 49 s after the button");
         // The door opens (phase 0.83–1) while the exit line is spoken.
-        let leaving = press + 15.0 + 0.88 * 30.0;
+        let leaving = press + 19.0 + 0.88 * 30.0;
         assert!((cues.start("exit") - 3.0..cues.end("exit")).contains(&leaving), "{leaving}");
     }
 

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Two takers pull both hydrogens off a caged tool that has taken up acetylene, at the same moment. Fast quantum mechanics.
 
-    uv run --python 3.11 --with tblite --with "numpy<2.3" both_at_once.py ../data/cage_end.txt Ge|Si C|Si|Ge|CH2 OUT.xyz [DEEP LATE]
+    uv run --python 3.11 --with tblite --with "numpy<2.3" both_at_once.py ../data/cage_end.txt Ge|Si C|Si|Ge|CH2|C2 OUT.xyz [DEEP LATE]
 
 The second argument is what holds the pair in the tool, and the third what takes the hydrogens: an atom with an open bond, on
-three carbon atoms that are held. With CH2, it is a carbon with two hydrogens on a single stalk, which is slimmer. Each taker comes along the bond between carbon and hydrogen, 0.1 Å at a time, DEEP steps far,
-and goes away again. The second one is LATE Å behind. Everything gives way but the ends of the tool and of the takers.
+three carbon atoms that are held. With CH2, it is a carbon with two hydrogens on a single stalk, which is slimmer. With C2, it is a
+pair of carbon atoms with a triple bond, upright on a third one: the slimmest, and the greediest. Each taker comes along the bond
+between carbon and hydrogen, 0.1 Å at a time, DEEP steps far, and goes away again. The second one is LATE Å behind. Everything
+gives way but the ends of the tool and of the takers.
 
 Prints for every step how far they have come, Å; the energy, eV; how hard each of them is pushed back, nN; and how far each
 hydrogen is from the carbon that it leaves, and from the atom that takes it. Then what is left of the tool.
@@ -38,10 +40,18 @@ def stalk():
     return names, np.array(places), [False, False, False, True, True, True, True]
 
 
+def needle():
+    """The slimmest taker: two carbon atoms with a triple bond, the lower one with an open bond, upright on a third one."""
+    foot = np.array([0, 0, 1.21 + 1.46])
+    ways = np.arange(3) * 2 * np.pi / 3
+    hydrogens = [foot + 1.09 / 3 * np.array([8**0.5 * np.cos(way), 8**0.5 * np.sin(way), 1]) for way in ways]
+    return ["C", "C", "C", "H", "H", "H"], np.array([np.zeros(3), [0, 0, 1.21], foot, *hydrogens]), [False] * 2 + [True] * 4
+
+
 def taker(element):
     """Its atoms from its tip, whose open bond points down, and which of them are held."""
-    if element == "CH2":
-        return stalk()
+    if element in SLIM:
+        return SLIM[element]()
     names, places, held = [element], [np.zeros(3)], [False]
     for turn in np.arange(3) * 2 * np.pi / 3:
         out = np.array([8**0.5 * np.cos(turn), 8**0.5 * np.sin(turn), 1]) / 3
@@ -53,6 +63,9 @@ def taker(element):
             names.append("H"), held.append(False)
             places.append(carbon + 1.09 / 3 * (out + 8**0.5 * (np.cos(way) * over + np.sin(way) * side)))
     return names, np.array(places), held
+
+
+SLIM = {"CH2": stalk, "C2": needle}
 
 
 def main():
@@ -76,7 +89,7 @@ def main():
     for k in (0, 1):
         way = unit(loaded.x[n + k] - loaded.x[k])
         # Its first arm leans up and outwards, away from the other taker.
-        side = unit(np.array([way[0], 0, 0]) - way[0] ** 2 * way) if hungry == "CH2" else unit(np.cross(way, [0, 1, 0.3]))
+        side = unit(np.array([way[0], 0, 0]) - way[0] ** 2 * way) if hungry in SLIM else unit(np.cross(way, [0, 1, 0.3]))
         more, shape, stiff = taker(hungry)
         start = loaded.x[n + k] + (3.4 + late * k) * way
         tips.append(len(atoms))

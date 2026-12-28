@@ -119,9 +119,9 @@ pub struct Rung {
 }
 
 impl Rung {
-    /// Seconds to make it, if nothing goes wrong.
+    /// Seconds to make it, if nothing goes wrong. A piece is hardly wider than a tool: so only one at a time gets at it.
     pub fn time(&self) -> f64 {
-        self.atoms / (self.tools * self.pace)
+        self.atoms / (self.tools.min(self.pieces) * self.pace)
     }
 
     /// How often an atom may be put in the wrong place, if half of the pieces are to be right.
@@ -156,8 +156,8 @@ pub const RUNGS: &[Rung] = &[
         pace: 1.0,
         makes: "The parts of a first arm",
         atoms: FIRST_ARM,
-        pieces: 100.0,
-        gate: "A hundred pieces of 100,000 atoms each, every one of them checked, fit together and move.",
+        pieces: 1000.0,
+        gate: "A thousand pieces of 10,000 atoms each, every one of them checked, fit together and move.",
     },
     Rung {
         name: "One arm with a belt of tools",
@@ -166,7 +166,16 @@ pub const RUNGS: &[Rung] = &[
         makes: "Another arm like itself",
         atoms: FIRST_ARM,
         pieces: 100.0,
-        gate: "It makes the parts of a second arm before it breaks. From here on, numbers double.",
+        gate: "It makes a second arm before it breaks, and that one works.",
+    },
+    Rung {
+        name: "An arm that was made by an arm",
+        tools: 1.0,
+        pace: 1e3,
+        makes: "A third one",
+        atoms: FIRST_ARM,
+        pieces: 100.0,
+        gate: "The third works as well as the first, and nothing in it comes from a laboratory: all of its atoms came in as gas, those of its tools as well. From here on, numbers double.",
     },
 ];
 

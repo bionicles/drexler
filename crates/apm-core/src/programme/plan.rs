@@ -163,10 +163,22 @@ impl Programme {
             })
     }
 
+    /// The answers that an experiment waits for, each of them once: its own, and those of all that has to come before it.
+    fn conditions(&self, i: usize, conditions: &mut Vec<&'static str>) {
+        if let Some(id) = EXPERIMENTS[i].only_if.filter(|id| !conditions.contains(id)) {
+            conditions.push(id);
+        }
+        for need in EXPERIMENTS[i].needs.iter().map(|id| experiment(id)).filter(|&need| !self.done[need]) {
+            self.conditions(need, conditions);
+        }
+    }
+
     /// Chance that an experiment will be done, once it is paid for: money for what builds on a success is only spent after
     /// that success.
     fn goes_ahead(&self, i: usize) -> f64 {
-        EXPERIMENTS[i].only_if.map_or(1.0, |id| {
+        let mut conditions = Vec::new();
+        self.conditions(i, &mut conditions);
+        let chance = |id: &str| {
             // The answer has to be good, and somebody has to have found out.
             let found = EXPERIMENTS
                 .iter()
@@ -178,7 +190,8 @@ impl Programme {
             });
             let found = found.fold(0.0, f64::max);
             found * self.beliefs[question(id)].chance()
-        })
+        };
+        conditions.into_iter().map(chance).product()
     }
 
     /// An experiment and all that has to come before it and has not been done or planned, first things first.
@@ -253,14 +266,15 @@ impl Programme {
                 ends[i] = begin + experiment.duration();
                 plan.months = plan.months.max(ends[i]);
                 let mut alone = none.clone();
-                alone[i] = experiment.chance;
+                // One experiment answers all of its questions, or none.
+                alone[i] = 1.0;
                 plan.steps.push(Step {
                     experiment: experiment.id,
                     price: experiment.price(),
                     spent: plan.spent,
                     when: [begin, ends[i]],
                     gain: known(&chosen) - before,
-                    bad: any_bad(&alone, &|_| true),
+                    bad: experiment.chance * any_bad(&alone, &|_| true),
                 });
             }
         }
@@ -301,6 +315,16 @@ mod tests {
         let ids = plan.steps.iter().map(|step| &EXPERIMENTS[experiment(step.experiment)]);
         let [least, most] = [0, 1].map(|end| ids.clone().map(|experiment| experiment.cost[end]).sum::<f64>());
         assert!((5.5e6..6.5e6).contains(&least) && (19e6..21e6).contains(&most), "{least} to {most}");
+        assert!((54.0..72.0).contains(&plan.months), "{} months", plan.months);
+    }
+
+    /// Whoever finds out nothing cannot have bad news.
+    #[test]
+    fn no_experiment_has_bad_news_more_often_than_news() {
+        for step in Programme::default().plan(1e9).steps {
+            let chance = EXPERIMENTS[experiment(step.experiment)].chance;
+            assert!(step.bad <= chance, "{}: {} of {chance}", step.experiment, step.bad);
+        }
     }
 
     #[test]

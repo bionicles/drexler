@@ -125,8 +125,9 @@ So it can be built from both ends:
 | --- | --- | --- | --- | --- | --- |
 | One tool, moved by a person | A small block, three layers high | 100 | 8.3 hours | 1 in 100 | 80 of 100 pairs stay where they were put, in two laboratories. |
 | One tool, moved by a program, with tools that are filled again | A bearing that turns | 10,000 | 2.8 hours | 1 in 7,000 | One tool used 100 times. A bearing that turns 1,000 times. |
-| Ten thousand tools on one chip | The parts of a first arm | 10 million | 0.3 hours | 1 in 100,000 | A hundred pieces of 100,000 atoms each, every one of them checked, fit together and move. |
-| One arm with a belt of tools | Another arm like itself | 10 million | 2.8 hours | 1 in 100,000 | It makes the parts of a second arm before it breaks. From here on, numbers double. |
+| Ten thousand tools on one chip | The parts of a first arm | 10 million | 2.8 hours | 1 in 10,000 | A thousand pieces of 10,000 atoms each, every one of them checked, fit together and move. |
+| One arm with a belt of tools | Another arm like itself | 10 million | 2.8 hours | 1 in 100,000 | It makes a second arm before it breaks, and that one works. |
+| An arm that was made by an arm | A third one | 10 million | 2.8 hours | 1 in 100,000 | The third works as well as the first, and nothing in it comes from a laboratory: all of its atoms came in as gas, those of its tools as well. From here on, numbers double. |
 
 The speeds behind the times are what we would ask for. Nobody has reached them. The last step is the one that counts: an
 arm that can make the parts of another arm. It has about 10 million atoms, and at a thousand atoms a second that takes

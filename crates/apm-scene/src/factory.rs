@@ -2447,6 +2447,9 @@ mod tests {
     fn machines_turn_around_while_nothing_moves() {
         let begins = Factory::default().schedule().beginning(apm_core::Factory::demo().stages);
         assert!((-0.02..0.0).contains(&(SWING[0] - begins)), "blocks are on their way from {begins} on");
+        let model = apm_core::Factory::demo();
+        let told = -model.fill_time() / model.stage(0).period;
+        assert!((begins - told).abs() < 1e-3, "they begin at {begins}, not at {told}");
         assert!(SWING[1] > 1.0 + f64::from(AWAY[1]), "a product is on its way");
         for (turn, end) in [(0.0, SWING[0]), (1.0, SWING[1]), (2.0, SWING[0])] {
             assert!((swinging(turn) - end).abs() < 1e-9, "{turn}");
