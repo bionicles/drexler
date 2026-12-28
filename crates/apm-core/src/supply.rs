@@ -82,6 +82,11 @@ pub struct Pipe {
 
 /// One place in so many is a pipe for what the mills need, and another for what their sorting wheels turn away.
 pub const PLACES: usize = 27;
+/// A mill takes up so much of the wall, m. 1.6 nanometres of each side are walls of its own.
+const PLACE: [f64; 2] = [24.8e-9, 30.2e-9];
+/// One that takes the place of a mill, when another one leads back what is turned away.
+pub const PIPE: Pipe =
+    Pipe { inside: [PLACE[0] - 1.6e-9, PLACE[1] - 1.6e-9], long: crate::mill::BELT, serves: PLACES as f64 - 2.0 };
 
 impl Pipe {
     /// Share of its pressure that the gas loses on the way to the far end, if every mill needs so many molecules a second. They
@@ -100,9 +105,6 @@ impl Pipe {
 mod tests {
     use super::*;
 
-    /// A mill takes up so much of the wall, m. 1.6 nanometres of each side are walls of its own.
-    const PLACE: [f64; 2] = [24.8e-9, 30.2e-9];
-
     #[test]
     fn a_car_a_day_takes_sixteen_litres_of_gas_a_second() {
         let litres = molecules(CAR, 86_400.0) * K_B * T_ROOM / PRESSURE * 1000.0;
@@ -119,7 +121,7 @@ mod tests {
     #[test]
     fn one_place_in_27_is_enough_for_a_pipe() {
         let each = flux_a_day() * PLACE[0] * PLACE[1];
-        let pipe = Pipe { inside: PLACE.map(|side| side - 1.6e-9), long: 0.07e-3, serves: PLACES as f64 - 2.0 };
+        let pipe = PIPE;
         assert!((0.25..0.33).contains(&pipe.loss(each)), "{}", pipe.loss(each));
         // Of twice as many places, it would lose twice as much.
         let crowded = Pipe { serves: 2.0 * pipe.serves, ..pipe };
