@@ -8,7 +8,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIALS, mill, programme};
+use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIALS, mill, programme, twin};
 use apm_render::{Quality, Renderer, STYLES, theme, wgpu};
 use apm_scene::{
     Frame, Library,
@@ -303,6 +303,12 @@ pub fn programme(budget: f64, news: &str) -> Result<String, JsError> {
     Ok(serde_json::to_string(&programme.plan(budget))?)
 }
 
+/// What the twin of the line says to a question, both as JSON: see [`twin::Asked`] and [`twin::Answer`].
+#[wasm_bindgen]
+pub fn ask_twin(asked: &str) -> Result<String, JsError> {
+    Ok(serde_json::to_string(&twin::ask(&serde_json::from_str(asked)?))?)
+}
+
 /// How heat at `t` kelvin shakes one of the tools: how far along its softest and its stiffest direction (m), the angle from a
 /// row of atoms to the stiffest one, and the chance that it is off by more than `reach` metres.
 #[wasm_bindgen]
@@ -355,6 +361,7 @@ pub fn facts() -> Result<String, JsError> {
         styles: Vec<Choice>,
         materials: &'static [apm_core::Material],
         gaps: &'static [apm_core::gaps::Gap],
+        changes: &'static [twin::Change],
         questions: &'static [programme::Question],
         experiments: &'static [programme::Experiment],
         timeline: apm_scene::timeline::Timeline,
@@ -375,6 +382,7 @@ pub fn facts() -> Result<String, JsError> {
         styles: STYLES.iter().map(|style| Choice { id: style.id, name: style.name }).collect(),
         materials: &MATERIALS,
         gaps: GAPS,
+        changes: &twin::CHANGES,
         questions: programme::QUESTIONS,
         experiments: programme::EXPERIMENTS,
         keys: key::keys(&timeline.cues()),

@@ -1,7 +1,10 @@
 //! Asks the twin of the line: `twin [wanted=1] [days=365] [seed=1]`. Prints what every station could do, how the line runs day and
 //! night while things break, whether the twin finds out what, and which changes lead to more cars a day.
 
-use apm_core::twin::{CHANGES, Fault, Line, Trouble, diagnose, plan, run, without_old_cars};
+use apm_core::{
+    Factory,
+    twin::{Fault, Line, Planner, Trouble, diagnose, route, run, stock::Dock, works::Works},
+};
 use apm_tools::Args;
 
 fn main() {
@@ -30,10 +33,37 @@ fn main() {
         println!("  {:<8}{:?}", format!("{fault:?}"), diagnose(&line, wanted, &seen));
     }
 
-    for (changes, how) in [(without_old_cars(), "all blocks new"), (CHANGES.to_vec(), "with old cars")] {
-        for goal in [24.0, 240.0, 2880.0] {
+    println!("\nPace of the works if so many pieces fail, with 1, 2, 3 gates");
+    for scrap in [0.0135, 0.02, 0.05] {
+        for waiting in 0..=2 {
+            let share = [1, 2, 3].map(|gates| Works { scrap, gates, waiting }.share(60, seed));
+            println!("  {:.1} %, {waiting} sets waiting: {share:.2?}", 100.0 * scrap);
+        }
+    }
+
+    let (dock, factory) = (Dock::demo(), Factory::demo());
+    let shift = dock.run(&line, 1.0);
+    println!("\nA day at the dock of the last scene, for one of its two machines");
+    println!(
+        "  {:.0} cars, and blocks run out after {:.1?} hours",
+        shift.carbon.new,
+        shift.waited.map(|days| days * 24.0)
+    );
+    println!("  {:.2?}\n  carbon that is missing: {:.1e} cars", shift.carbon, shift.carbon.missing(dock.stock));
+
+    println!(
+        "\nHow long a chamber may stand still before the car is late, s, if 0 or 1 sets of parts wait everywhere"
+    );
+    for stage in [1, 4, 8, 13] {
+        let patience = [0, 1].map(|waiting| route::patience(&factory, stage, waiting));
+        println!("  stage {:<4}{patience:.2?}", stage + 1);
+    }
+
+    let planner = Planner::new(&line);
+    for (has_old_cars, how) in [(false, "all blocks new"), (true, "with old cars")] {
+        for goal in [1.0, 24.0, 240.0, 2880.0] {
             println!("\nThe way to {goal} cars a day, {how}");
-            for step in plan(&line, goal, &changes) {
+            for step in planner.way(goal, has_old_cars) {
                 println!("  {:<10}{:<66}{:>8.1}", format!("{:?}", step.station), step.change.what, step.cars);
             }
         }

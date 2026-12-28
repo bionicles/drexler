@@ -94,6 +94,14 @@ export const SCENES: Record<string, Scene> = {
     `document.querySelector("#open-plan").click()`,
     `document.querySelector("#plan .shares").closest("section").scrollIntoView()`,
   ),
+  control: workshop(`document.querySelector("#workshop [data-twin]").click()`),
+  broken: workshop(
+    `document.querySelector("#workshop [data-twin]").click()`,
+    slide('#twin input[aria-label="Cars a day"]', 1.4),
+    `document.querySelector("#twin .links .solid").click()`,
+    `{ const menu = document.querySelector("#twin select"); menu.value = "Water"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`,
+    `document.querySelector("#twin .breaks").closest("section").scrollIntoView()`,
+  ),
   transcript: async (visit) => {
     await visit.click("#intro [data-transcript]");
     await visit.settle();

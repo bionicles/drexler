@@ -90,6 +90,7 @@
       <p>Choose what to build, look inside at any size, and run it backwards.</p>
       <button class="solid" data-go="workshop">Build something</button>
       <button class="plain" data-roadmap>What would it take?</button>
+      <button class="plain" data-twin>Control room</button>
     </div>
     <div class="transport">
       <button id="play" class="round"><svg><use href="#i-play"/></svg></button>
@@ -130,7 +131,8 @@
     </div>
     <div class="aside-row">
       <button class="plain" data-go="tour">Back to the tour</button>
-      <label class="style">Drawn as <select id="style"></select></label>
+      <button class="plain" data-twin>Control room</button>
+      <label class="style"><span>Drawn as</span> <select id="style"></select></label>
     </div>
   </section>
 </main>
@@ -141,6 +143,10 @@
 </aside>
 <aside id="truth" class="sheet" role="dialog" aria-labelledby="truth-title" inert>
   <header><h2 id="truth-title">What’s real?</h2><button class="icon close" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
+  <div class="page"></div>
+</aside>
+<aside id="twin" class="sheet" role="dialog" aria-labelledby="twin-title" inert>
+  <header><h2 id="twin-title">Control room</h2><button class="icon close" aria-label="Close"><svg><use href="#i-close"/></svg></button></header>
   <div class="page"></div>
 </aside>
 <aside id="roadmap" class="sheet" role="dialog" aria-labelledby="roadmap-title" inert>

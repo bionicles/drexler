@@ -31,6 +31,11 @@ input[type="range"]::-moz-range-thumb { width: 19px; height: 19px; border-radius
 
 .aside-row { justify-content: space-between; margin-top: 4px; font-size: 14px; }
 .style { color: var(--quiet); }
+@media (max-width: 370px) {
+  .style span { display: none; }
+  .aside-row { gap: 6px; font-size: 13px; }
+  .style select { max-width: 78px; }
+}
 .style select { height: 44px; padding: 0 2px; font-weight: 500; color: var(--ink); background: var(--paper); }
 @media (min-aspect-ratio: 1/1) {
   #workshop.foot { grid-template: "products aside aside" auto "bench design magnify" auto / auto auto 1fr; column-gap: 28px; }

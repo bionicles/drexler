@@ -17,7 +17,7 @@ const LAYOUT = ({ width, height, safe }: Screen) => `(() => {
   if (document.documentElement.scrollWidth > ${width}) faults.push("the page is " + document.documentElement.scrollWidth + " wide");
   for (const element of ${TARGETS}) {
     // A scrolling list may run off its own edge; everything else must fit.
-    const box = (element.matches("input[type=radio]") ? element.parentElement : element).getBoundingClientRect();
+    const box = (element.matches("input[type=radio], input[type=checkbox]") ? element.parentElement : element).getBoundingClientRect();
     if (element.closest(".page, #products")) {
       if (box.height < 43.5) faults.push(name(element) + " is only " + box.height + " high");
       continue;
@@ -158,6 +158,10 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
       await visit.click("#ending .solid");
       await visit.settle();
       await inspect("workshop");
+      await visit.click("#workshop [data-twin]");
+      await visit.settle();
+      await inspect("control room");
+      await visit.key("Escape");
       await visit.click("#open-plan");
       await visit.tab.run(`document.querySelector(".mixer details").open = true`);
       await visit.settle();
@@ -367,6 +371,32 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await visit.tab.run(`{ const it = ${experiment}.querySelector(".trial .named input"); it.value = 0.5; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
     const pressed = await said();
     expect(pressed[0] === "0.43 eV" && pressed[2]!.startsWith("Yes"), `pressed: ${pressed.join(", ")}`);
+  });
+
+  await check("the control room forecasts, plans and finds what is broken", { screen: SCREENS.phone }, async (visit) => {
+    await visit.goTo(0);
+    await visit.click("#to-workshop");
+    await visit.click("#workshop [data-twin]");
+    await visit.settle();
+    const text = (selector: string) => visit.tab.run<string>(`document.querySelector("#twin ${selector}").textContent`);
+    const slide = (selector: string, value: number) =>
+      visit.tab.run(`{ const slider = document.querySelector('#twin ${selector}'); slider.value = ${value}; slider.dispatchEvent(new Event("input", { bubbles: true })); }`);
+    expect((await text(".lead")).startsWith("No"), `at a car a day it says "${await text(".lead")}"`);
+    // A bar that nobody can see is no bar.
+    const bars = await visit.tab.run<number[]>(`[...document.querySelectorAll("#twin .level i")].map((bar) => bar.getBoundingClientRect().width * bar.getBoundingClientRect().height)`);
+    expect(bars.length === 4 && bars.every((area) => area > 100), `the bars cover ${bars.join(", ")} px²`);
+    await slide('input[aria-label="Cars a day"]', 1.4);
+    expect((await text(".lead")).startsWith("No"), `at a car an hour it says "${await text(".lead")}"`);
+    await visit.tab.run(`document.querySelector("#twin .links .solid").click()`);
+    expect((await text(".lead")).startsWith("Yes"), `after its own changes it says "${await text(".lead")}"`);
+    const ticked = await visit.tab.run<number>(`document.querySelectorAll("#twin [data-change]:checked").length`);
+    expect(ticked >= 2, `only ${ticked} changes are ticked`);
+    const breaks = (fault: string) =>
+      visit.tab.run(`{ const menu = document.querySelector("#twin select"); menu.value = "${fault}"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`);
+    for (const [fault, words] of [["Water", "water"], ["Mills", "mills"], ["Arms", "arms"]] as const) {
+      await breaks(fault);
+      expect((await text(".gauges + .aside")).includes(words), `with ${fault} broken it says "${await text(".gauges + .aside")}"`);
+    }
   });
 
   await check("the roadmap answers to money and to results", { screen: SCREENS.phone }, async (visit) => {

@@ -1,6 +1,6 @@
 // The simulation, with its JSON answers given types. Everything drawn or calculated happens there.
 
-import init, { App, facts as factsJson, programme as programmeJson, shaken as shakenInEngine } from "../pkg/apm_web.js";
+import init, { App, ask_twin, facts as factsJson, programme as programmeJson, shaken as shakenInEngine } from "../pkg/apm_web.js";
 
 /** Test benches that need a file of their own. */
 type Bench = "joints" | "loading";
@@ -109,6 +109,8 @@ export interface Facts {
   styles: { id: string; name: string }[];
   materials: Material[];
   gaps: Gap[];
+  /** What one could change about the line: what to do, and what has to be shown first. */
+  changes: { what: string; first: string; effort: Effort }[];
   questions: Question[];
   experiments: Experiment[];
   timeline: Timeline;
@@ -228,6 +230,47 @@ export async function loadFacts(): Promise<Facts> {
 }
 
 /** Plans what to find out next with so many dollars, supposing that some experiments have turned out like this. */
+export type Effort = "Drawing" | "Test" | "Research";
+export type Station = "Gas" | "Mills" | "Cooling" | "Arms";
+export type Fault = "Pipes" | "Mills" | "Tools" | "Water" | "Arms";
+
+/** What gauges along the line show (`twin::Reading` in apm-core). */
+export interface Reading {
+  cars: number;
+  blocks: number;
+  scrap: number;
+  tools: number;
+  water: [leaves: number, hottest: number];
+  loss: number;
+  arms: number;
+}
+
+/** What someone in the control room wants to know (`twin::Asked`). */
+export interface Asked {
+  /** Positions in `Facts.changes`. */
+  changes: number[];
+  wanted: number;
+  broken: [Fault, number] | null;
+  seed: number;
+  old_cars: boolean;
+}
+
+/** `twin::Answer`. */
+export interface Answer {
+  limits: [Station, number][];
+  slowest: Station;
+  should: Reading;
+  seen: Reading;
+  diagnosis: { fault: [Fault, number] | null; clearer: number; misfit: number };
+  year: [average: number, badDay: number, shelves: number];
+  way: [change: number, cars: number][];
+}
+
+/** Asks the twin of the line. */
+export function askTwin(asked: Asked): Answer {
+  return JSON.parse(ask_twin(JSON.stringify(asked))) as Answer;
+}
+
 export function programme(budget: number, news: [string, News][]): Programme {
   return JSON.parse(programmeJson(budget, JSON.stringify(news))) as Programme;
 }

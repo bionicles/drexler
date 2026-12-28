@@ -16,6 +16,7 @@ import { Readouts } from "./readouts";
 import { Scrubber } from "./scrubber";
 import { Contents } from "./sheets/contents";
 import { RoadmapSheet } from "./sheets/roadmap";
+import { TwinSheet } from "./sheets/twin";
 import { Sheet } from "./sheets/sheet";
 import { fillTranscript } from "./sheets/transcript";
 import { fillTruth } from "./sheets/truth";
@@ -127,6 +128,14 @@ class Page {
     find("#open-truth").addEventListener("click", () => truth.toggle());
     const roadmap = new Sheet("roadmap");
     new RoadmapSheet(roadmap, this.facts);
+    const twin = new Sheet("twin");
+    const room = new TwinSheet(twin, this.facts);
+    for (const button of document.querySelectorAll("[data-twin]")) {
+      button.addEventListener("click", () => {
+        room.open();
+        twin.show();
+      });
+    }
     const watch = (t: number) => {
       this.go("tour");
       this.clock.seek(t);
