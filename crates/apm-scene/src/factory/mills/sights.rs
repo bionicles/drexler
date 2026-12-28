@@ -1,6 +1,6 @@
 //! Places to look at in a mill.
 
-use apm_geom::mill::{AXES, ROTORS, ROW, ROWS};
+use apm_geom::mill::{AXES, DUCT, ROTORS, ROW, ROWS, TALL};
 use glam::Vec3;
 
 use super::{
@@ -133,7 +133,9 @@ impl Molecule {
         let worth = |molecule: &Self| {
             let at_worst = |at: Vec3| {
                 let post = ((at.x / BAY).rem_euclid(1.0) - 0.5).abs() * BAY;
-                let is_open = (8.0..11.0).contains(&at.y) && post > CLEAR && (at.x - drum(LAYING, 0)).abs() < NEAR;
+                let is_open = (DUCT[0] + DUCT[1] + 0.9..TALL - 0.9).contains(&at.y)
+                    && post > CLEAR
+                    && (at.x - drum(LAYING, 0)).abs() < NEAR;
                 if is_open { at.z } else { at.z - 100.0 }
             };
             [0.0, 0.25, 0.5]

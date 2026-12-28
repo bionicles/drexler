@@ -48,7 +48,7 @@
       { "id": "slots", "text": "And the latches? One floor down, a mill makes them. Where there is to be a slot, the tools come empty, so no atom is laid there. At the bottom the slots are narrow, and further up they are wide.", "pause": 0.8 },
       { "id": "bolts", "text": "The next mill lays the bolts in the same way: head, neck and rail, standing on end. Everything begins with its widest part. So every atom has something below it.", "pause": 0.8 },
       { "id": "fitted", "text": "Then a chain takes the rails down to the blocks that wait for them, and slides them in. From now on they can move, but not fall out.", "pause": 0.8 },
-      { "id": "rate", "text": "Drexler reckons that one tool could do this ten million times a second. Nobody has come close. But there are so many tools here that for one car a day, some twelve hundred times a second would do.", "pause": 0.7 },
+      { "id": "rate", "text": "Drexler reckons that one tool could do this ten million times a second. Nobody has come close. But there are so many tools here that for one car a day, some nine hundred times a second would do.", "pause": 0.7 },
       { "id": "alone", "text": "Even at full speed, one tool alone would need a hundred trillion years for the carbon of one car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.0 }
     ] },
     { "id": "molecules", "title": "Sorting molecules", "lines": [

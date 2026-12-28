@@ -170,16 +170,16 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 ### Handling acetylene
 
-**Assumed.** Acetylene flows over the drums as a gas, as dense as at about 1.5 bar, and comes in mixed with others at about 3. Every section of a mill has gas of its own. By a simple sum, its duct can carry thirteen hundred times what a car a day takes.
+**Assumed.** Acetylene flows over the drums as a gas, as dense as at about 1.5 bar, and comes in mixed with others at about 3. Every section of a mill has gas of its own. By a simple sum, its duct can carry eight hundred times what a car a day takes.
 
-- **Missing:** At the book's rate of ten million steps a second, the duct could carry only a sixth of what the tools take. Pure acetylene can explode above about 2 bar, and mixtures at higher pressure. In channels a few nanometres high, the walls take up heat at once, and crystals with pores that small hold it stably. But nobody has tested such a machine, and the pipes and valves outside are dangerous in any case. And right beside this gas are bare faces of diamond that must not meet it. The drawing keeps them apart by rollers in close walls. How much leaks past them, we do not know.
+- **Missing:** At the book's rate of ten million steps a second, the duct could carry only a fourteenth of what the tools take. Pure acetylene can explode above about 2 bar, and mixtures at higher pressure. In channels a few nanometres high, the walls take up heat at once, and crystals with pores that small hold it stably. But nobody has tested such a machine, and the pipes and valves outside are dangerous in any case. And right beside this gas are bare faces of diamond that must not meet it. The drawing keeps them apart by rollers in close walls. How much leaks past them, we do not know.
 - **Closes with:** Mixing it with another gas in the supply pipes, and a safety test of the whole line.
 
 ### Molecular machine parts
 
 **Assumed.** Wheels, drums and rollers cut out of single crystals of diamond. Where two atoms of the surface would put their hydrogens into the same place, they pair up instead, as on real diamond. Then the outer half nanometre relaxes, in the force field of our simulations. Every carbon atom has four bonds, and no two hydrogens are closer to each other than 0.16 nanometres. A test checks that the sorting wheels turn without touching their axles.
 
-- **Missing:** Walls, floors and belts show the pattern of an ideal crystal, and are not relaxed. A force field only finds the nearest shape that holds, and there may be better ones. Each tool hangs on a stem that bends as the tool swings, so that it stands upright on the block. A test checks that tools stay clear of their drum and of each other, but we draw the stem as a straight rod that gets more than twice as long and short again. No rod does that. What bends it instead is not designed. Drums turn in bearings at both ends, plain holes with a third of a nanometre of room around the shaft. You see only the rear ones: the front ones are cut away, like the wall they stand on. And the drums are too thin: when nine tools of one let go of their pairs at the same moment, and each pulls with some 5 billionths of a newton, it bends by 0.4 nanometres in the middle. With nine tools around it instead of seven, it would bend less than a seventh as far, and if its rows pull one after another, by about 0.01 nanometres. That is not drawn yet.
+- **Missing:** Walls, floors and belts show the pattern of an ideal crystal, and are not relaxed. A force field only finds the nearest shape that holds, and there may be better ones. Each tool hangs on a stem that bends as the tool swings, so that it stands upright on the block. A test checks that tools stay clear of their drum and of each other, but we draw the stem as a straight rod that gets more than twice as long and short again. No rod does that. What bends it instead is not designed. Drums turn in bearings at both ends, plain holes with a third of a nanometre of room around the shaft. You see only the rear ones: the front ones are cut away, like the wall they stand on. When nine tools of a drum let go of their pairs at the same moment, and each pulls with some 5 billionths of a newton, the drum bends by 0.05 nanometres in the middle. That is a third of the way from one atom to the next, and too much. If its rows pulled one after another, it would be about 0.01. We have not drawn that yet.
 - **Closes with:** Checking each part with quantum chemistry, at its corners first. A mechanism that turns the tools without stretching.
 
 ## Bonding
@@ -234,7 +234,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Open.** The book's rate for one tool.
 
-- **Missing:** Nothing in a laboratory comes near this rate, and today single bonds are made one tip at a time. But this factory does not need it. It has so many tools that for a car a day, each has to act about 1,200 times a second, with empty places, bad blocks and waits included. That is still eight thousand times slower.
+- **Missing:** Nothing in a laboratory comes near this rate, and today single bonds are made one tip at a time. But this factory does not need it. It has so many tools that for a car a day, each has to act about 930 times a second, with empty places, bad blocks and waits included. That is still ten thousand times slower.
 - **Closes with:** Stiff, parallel molecular mechanisms in place of single scanning-probe tips.
 
 ### The first step on the way there

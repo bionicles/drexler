@@ -102,7 +102,7 @@ impl Painter<'_> {
         self.drum(mill, drum, tools, CARRIED);
         // The roller turns against the drum below it, pocket on tool: half a beat after another tool met the block.
         let axis = drum.axis + Vec3::Y * ROLLER;
-        let roll = -0.5 * PI + 0.5 * STEP - mill.turned(drum.step, x);
+        let roll = -0.5 * PI + 0.5 * ROLL_STEP - mill.rolled(drum.step, x);
         self.part_of_mill(mill, kit.roller, drum.number() + 8, turned(roll, axis));
         self.bearing(mill, drum, axis);
         for (side, number) in [(-1.0, 0), (1.0, 1)] {
@@ -120,7 +120,7 @@ impl Painter<'_> {
         let left = (0..2).flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)));
         let left = left.filter(|(n, row, _)| mill.has_work(drum.step, loaded_by(tool - n), *row));
         let poses = left.flat_map(|(n, row, z)| {
-            let angle = -0.5 * PI - (since + n as f32) * STEP;
+            let angle = -0.5 * PI - (since + n as f32) * ROLL_STEP;
             let at = axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0) + Vec3::Z * z;
             let number = 2 * gas::seed(tool - n, row as i64, drum.index);
             [(number, at - Vec3::Z * APART), (number + 1, at + Vec3::Z * APART)]
@@ -141,10 +141,10 @@ impl Painter<'_> {
         let meeting = GIVEN * STEP + 0.5 * PI;
         let place = drum.axis.x + GIVEN * PITCH;
         let (tool, since) = mill.meets(drum.step, place);
-        let roll = meeting - mill.turned(drum.step, place);
+        let roll = meeting - mill.rolled(drum.step, place);
         self.part_of_mill(mill, kit.roller, drum.number() + 9, turned(roll, axis));
         self.bearing(mill, drum, axis);
-        let half = DRUM - 0.02;
+        let half = ROLL - 0.02;
         self.housing(mill, axis, [axis.y - half, axis.y + half], 20_000 + drum.index as u32);
 
         let sharp = self.sharpness(mill, axis);
@@ -152,13 +152,13 @@ impl Painter<'_> {
             return;
         }
         // Half a turn brings them well out of the housing.
-        let half = TIPS as i64 / 2;
+        let half = SITES as i64 / 2;
         let poses: Vec<_> = (-1 - half..=-1)
             .flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)))
             // A tool goes round once more before it meets the block.
             .filter(|(n, row, _)| mill.has_work(drum.step, tool - n + TIPS as i64, *row))
             .map(|(n, row, z)| {
-                let angle = meeting - (since + n as f32) * STEP;
+                let angle = meeting - (since + n as f32) * ROLL_STEP;
                 let at = axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0) + Vec3::Z * z;
                 (700_000 + gas::seed(tool - n, row as i64, drum.index), Affine3A::from_translation(at))
             })
@@ -330,8 +330,8 @@ mod tests {
             assert_eq!(step.deed, Deed::Give);
             let drum = Drum::new(0, step).axis.with_x(0.0).with_z(0.0);
             let axis = drum + beside();
-            assert!(axis.y - DRUM > WORK + 0.2, "{} nm above the block", axis.y - DRUM - WORK);
-            let below = DUCT[0] - DUCT[1] - axis.y - DRUM;
+            assert!(axis.y - ROLL > WORK + 0.2, "{} nm above the block", axis.y - ROLL - WORK);
+            let below = DUCT[0] - DUCT[1] - axis.y - ROLL;
             assert!(below > 0.0, "{below} nm below the duct");
             // The tools of the next drum swing out by their own length.
             assert!(axis.x + HOUSING[1] > DRUM + 1.0 - GAP);

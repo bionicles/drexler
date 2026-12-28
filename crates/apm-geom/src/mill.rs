@@ -26,8 +26,10 @@ pub const LAYER: f32 = DIAMOND * 0.353_553_4;
 /// Layers in a finished block.
 pub const LAYERS: usize = 88;
 
-/// Tools around a drum, and pockets around a roller.
-pub const TIPS: usize = 7;
+/// Tools around a drum. With fewer, it would be so thin that it bends when they pull.
+pub const TIPS: usize = 9;
+/// Pockets around a roller. It is smaller than a drum, because both have to fit under the ceiling.
+pub const SITES: usize = 6;
 /// Tools side by side on a drum, and their distance.
 pub const ROWS: usize = 9;
 /// From one row of tools to the next: six pairs of atoms in a row that runs across the belt.
@@ -46,8 +48,10 @@ pub const SIDES: usize = 6;
 pub const LEAN: f32 = TAU / 12.0;
 /// Radius at which the ends of a drum's tools move just as fast as the block.
 pub const DRUM: f32 = TIPS as f32 * PITCH / std::f32::consts::TAU;
+/// Radius at which a roller moves just as fast.
+pub const ROLL: f32 = SITES as f32 * PITCH / std::f32::consts::TAU;
 /// Distance of the centre of a bound molecule from the axis of its roller.
-pub const POCKET: f32 = DRUM - 0.16;
+pub const POCKET: f32 = ROLL - 0.16;
 /// Length of a tool, from where it is held to its outermost atom.
 pub const TOOL: f32 = 1.13;
 
@@ -214,11 +218,11 @@ pub fn tools(z: f32, sides: u32) -> Mesh {
 /// A roller that takes molecules from the duct, axis along z. Its pockets are snug around a molecule lying along the
 /// axis.
 pub fn roller() -> Vec<(Shape, Paint)> {
-    let body = turning(Shape::rod(Vec3::Z, DRUM - 0.02, LONG, 0.12));
+    let body = turning(Shape::rod(Vec3::Z, ROLL - 0.02, LONG, 0.12));
     let pockets = rows().map(|z| {
         let site = Shape::limb(v(POCKET, 0.0, z - 0.17), v(POCKET, 0.0, z + 0.17), 0.37, 0.37);
-        let mouth = Shape::span(v(POCKET, -0.32, z - 0.46), v(DRUM + 0.5, 0.32, z + 0.46), 0.0);
-        Shape::union([site, mouth]).around(Vec3::Z, TIPS)
+        let mouth = Shape::span(v(POCKET, -0.32, z - 0.46), v(ROLL + 0.5, 0.32, z + 0.46), 0.0);
+        Shape::union([site, mouth]).around(Vec3::Z, SITES)
     });
     vec![(body.minus(Shape::union(pockets)), Paint::Ivory)]
 }
@@ -239,7 +243,7 @@ pub fn drum_afar() -> Mesh {
 /// The same for a roller.
 pub fn roller_afar() -> Mesh {
     let mut roller = journals_afar(Paint::Ivory);
-    roller.append(&bar(LONG, DRUM - 0.02, 12, Paint::Ivory));
+    roller.append(&bar(LONG, ROLL - 0.02, 12, Paint::Ivory));
     roller
 }
 
@@ -260,7 +264,7 @@ pub const TALL: f32 = (0.5 * crate::machines::HEIGHT - 0.5 * crate::machines::WA
 pub const ROTORS: [f32; 3] = [13.0, 3.5, -6.0];
 
 /// The floor of the duct for the gas: its middle, and half its thickness.
-pub const DUCT: [f32; 2] = [6.75, 0.4];
+pub const DUCT: [f32; 2] = [8.05, 0.4];
 /// The same for the floor of the sorting chambers. The belt passes below.
 pub const PASSAGE: [f32; 2] = [1.9, 0.2];
 /// How high the axes of the sorting rotors are.
@@ -354,13 +358,13 @@ mod tests {
 
     /// What the list of gaps says about drums that bend when their tools let go.
     #[test]
-    fn thicker_drums_would_bend_less() {
+    fn drums_hardly_bend_when_their_tools_let_go() {
         /// What one tool pulls with, N: an estimate from quantum chemistry.
         const PULL: f64 = 5e-9;
         let all_at_once = |tips: usize| shaft(tips).sags(ROWS as f64 * PULL);
-        assert!((0.36e-9..0.45e-9).contains(&all_at_once(TIPS)), "{} m", all_at_once(TIPS));
-        assert!(all_at_once(TIPS) / all_at_once(9) > 7.0);
-        let one_by_one = PULL / shaft(9).stiffness();
+        assert!((0.04e-9..0.06e-9).contains(&all_at_once(TIPS)), "{} m", all_at_once(TIPS));
+        assert!(all_at_once(7) / all_at_once(TIPS) > 7.0);
+        let one_by_one = PULL / shaft(TIPS).stiffness();
         assert!((0.008e-9..0.015e-9).contains(&one_by_one), "{one_by_one} m");
     }
 
@@ -465,7 +469,7 @@ mod tests {
 
     #[test]
     fn what_is_left_of_parts_from_afar_is_as_large_as_they_are() {
-        for (afar, radius, most) in [(drum_afar(), DRUM, 180), (roller_afar(), DRUM - 0.02, 60)] {
+        for (afar, radius, most) in [(drum_afar(), DRUM, 200), (roller_afar(), ROLL - 0.02, 60)] {
             let reach = |pick: fn(Vec3) -> f32| {
                 afar.vertices.iter().map(|vertex| pick(Vec3::from(vertex.position))).fold(0.0, f32::max)
             };

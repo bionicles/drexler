@@ -18,7 +18,7 @@ use apm_geom::{
     Paint, facet,
     latch::Cut,
     machines::{DEPTH, HEIGHT, TABLE},
-    mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, SIDES, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
+    mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, ROLL, SIDES, SITES, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
 };
 use glam::{Affine3A, Quat, Vec2, Vec3, Vec3A, Vec4};
 
@@ -84,15 +84,16 @@ const HANDED_ON: f32 = EXIT_AT as f32 * BAY;
 
 /// Angle at which a pocket takes a molecule from the duct, and beats from there to the drum below.
 const CAUGHT: f32 = 0.70 * PI;
-const HELD: f32 = (CAUGHT + 0.5 * PI) / STEP;
+const HELD: f32 = (CAUGHT + 0.5 * PI) / ROLL_STEP;
 /// Beats from roller to block: half a turn of the drum.
 const CARRIED: f32 = TIPS as f32 / 2.0;
 /// The number of the tool that gets the load of a pocket, from that of the pocket: these are counted as they meet a tool.
 const fn loaded_by(pocket: i64) -> i64 {
     pocket + TIPS as i64 / 2
 }
-/// Angle from one tool to the next.
+/// Angle from one tool to the next, and from one pocket of a roller to the next.
 const STEP: f32 = TAU / TIPS as f32;
+const ROLL_STEP: f32 = TAU / SITES as f32;
 /// Beats from the block to the roller that takes hydrogen off the tools, or puts it on: 266 degrees round the drum, on its
 /// upstream side.
 const GIVEN: f32 = 266.5 / 360.0 * TIPS as f32;
@@ -221,6 +222,10 @@ impl Mill<'_> {
     /// tool, so it matters which.
     fn turned(&self, step: &Step, x: f32) -> f32 {
         self.met(step, x).rem_euclid(TIPS as f64) as f32 * STEP
+    }
+    /// The same for a roller, which meets a tool of the drum with each of its pockets.
+    fn rolled(&self, step: &Step, x: f32) -> f32 {
+        self.met(step, x).rem_euclid(SITES as f64) as f32 * ROLL_STEP
     }
 }
 

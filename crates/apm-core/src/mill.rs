@@ -22,7 +22,7 @@ pub const PAIRS_PER_TILE: f64 = 36.0;
 /// See [`TILES`].
 pub const LAYERS: f64 = 88.0;
 /// Tools around a drum, of which one after the other meets the block.
-pub const TOOLS_AROUND: f64 = 7.0;
+pub const TOOLS_AROUND: f64 = 9.0;
 /// Pairs of carbon atoms in a block as it leaves a mill: 30.0 by 13.6 by 11.1 nm of diamond.
 pub const BLOCK_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * LAYERS;
 /// How far the belt of a mill runs, m. A test in `apm-scene` compares it with the one that is drawn.
@@ -275,7 +275,7 @@ mod tests {
     #[test]
     fn a_car_a_day_leaves_the_tools_plenty_of_time() {
         let rate = unhurried();
-        assert!((1120.0..1170.0).contains(&rate), "{rate} times a second");
+        assert!((870.0..910.0).contains(&rate), "{rate} times a second");
         // The other way round: all pairs of the car, shared by all tools that lay them, which are empty most of the time.
         let pairs = crate::plan::CAR / (2.0 * 12.011 * crate::units::DALTON);
         let tools = 3.2 * 3.9 / MILL_FRONT * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
@@ -288,10 +288,10 @@ mod tests {
     fn a_duct_carries_what_a_layer_takes() {
         // Every section has gas of its own, for all the tools around each of its drums, in every row.
         let taken = |rate: f64| PAIRS_PER_TILE * TILES[1] * TOOLS_AROUND * rate;
-        let carried = duct_flow(1.5e5, [4.5e-9, 28e-9, 0.99e-6], 26.0);
+        let carried = duct_flow(1.5e5, [3.5e-9, 28e-9, 0.99e-6], 26.0);
         let enough = carried / taken(unhurried());
-        assert!((1.25e3..1.35e3).contains(&enough), "{enough} times");
-        assert!((0.1..0.2).contains(&(carried / taken(1e7))), "at the book's rate, it would not do");
+        assert!((760.0..840.0).contains(&enough), "{enough} times");
+        assert!((0.06..0.08).contains(&(carried / taken(1e7))), "at the book's rate, it would not do");
     }
 
     #[test]

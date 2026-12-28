@@ -52,7 +52,7 @@ const JOINED: f32 = SETTLING + 8.0;
 const FAR: f32 = 55.0;
 /// Where the opening is that it comes from, seen from the axis of the roller, and how far before that axis it leaves for its
 /// pocket.
-const OPENING: Vec2 = Vec2::new(-12.0, 9.6);
+const OPENING: Vec2 = Vec2::new(-12.0, 10.15);
 const ASIDE: f32 = 4.5;
 
 /// Which rotor behind each other feeds a row of tools, if any does: one row of every three.
@@ -123,7 +123,7 @@ impl Painter<'_> {
             }
             // The opening that they come from.
             let mouth = Vec3::new(roller.axis.x + OPENING.x, OPENING.y, -DEEP);
-            let half = Vec3::new(2.4, 1.7, 0.12);
+            let half = Vec3::new(2.4, 1.5, 0.12);
             self.wall(mill, 40_000 + roller.index as u32, Paint::Slate, [mouth - half, mouth + half]);
         }
         self.molecules(mill, self.kits.mill.acetylene, sharp, poses);
@@ -357,7 +357,9 @@ fn roaming(x: f32, ago: f32, seed: u32) -> Vec3 {
     let nearest = ((at - FIRST) / GAP).round().clamp(0.0, (STEPS + SIDES - 1) as f32);
     let open = smoother(((at - drum(nearest as usize)).abs().min(GAP) - 3.0) / 8.0);
     let deep = |least: f32, most: f32| side * (least + (most - least) * noise(seed, 2));
-    let high = 8.4 + (TALL - 9.0) * noise(seed, 3);
+    // Clear of the floor and of the ceiling.
+    let [low, top] = [DUCT[0] + DUCT[1] + 0.9, TALL - 0.6];
+    let high = low + (top - low) * noise(seed, 3);
     let inside = Vec3::new(at, high, deep(8.6, 13.2) * (1.0 - open) + deep(0.4, 13.2) * open);
     // At first, it is behind the wall.
     let behind = Vec3::new(at, OPENING.y + 2.0 * (noise(seed, 7) - 0.5), -DEEP - 1.5);
@@ -370,7 +372,7 @@ pub(super) fn bound(roller: &Roller, row: usize, since: f32, seed: u32, beats: f
     let lying = Quat::from_rotation_y(0.5 * PI);
     // Riding down in its pocket. The roller turns clockwise.
     let riding = |since: f32| {
-        let angle = -0.5 * PI - since * STEP;
+        let angle = -0.5 * PI - since * ROLL_STEP;
         axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0)
     };
     if since > -HELD {
@@ -435,8 +437,8 @@ fn through(x: f32, ago: f32, z: f32, seed: u32, beats: f32) -> Affine3A {
     let t = (within - RIDE) / JOINING;
     let points = [
         pocket(WALLS - 1, 1.0),
-        Vec3::new(PURE + somewhere(50, 2.0, 8.0), somewhere(51, low, high), deep(52)),
-        Vec3::new(START - somewhere(53, 2.0, 8.0), somewhere(54, 9.8, high), deep(55)),
+        Vec3::new(PURE + somewhere(50, 2.0, 8.0), somewhere(51, low + 1.6, high), deep(52)),
+        Vec3::new(START - somewhere(53, 2.0, 8.0), somewhere(54, high - 0.6, high + 0.4), deep(55)),
         roaming(x, JOINED, seed),
     ];
     free(points, t, ramp(0.0, 0.3, t))
@@ -554,6 +556,6 @@ mod tests {
         let middle = places.iter().sum::<Vec3>() / places.len() as f32;
         let spread = (places.iter().map(|at| (*at - middle) * (*at - middle)).sum::<Vec3>() / places.len() as f32)
             .map(f32::sqrt);
-        assert!(spread.min_element() > 0.9, "spread {spread} about {middle}");
+        assert!(spread.min_element() > 0.8, "spread {spread} about {middle}");
     }
 }
