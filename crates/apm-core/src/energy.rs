@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// Chemical energy to turn feedstock into bonded product, per kilogram of carbon-rich solid (C44). This is the book's
-/// figure: a comparison with burning fuel, not a calculation. It lies between [`least_bonding`] and [`published_steps`].
+/// figure: a comparison with burning fuel, not a calculation. It lies between [`least_bonding`] and [`our_steps`].
 pub const BONDING_PER_KG: f64 = 30e6;
 /// Heat of combustion of carbon to CO₂, J/kg (393.5 kJ/mol): the page's yardstick.
 pub const CARBON_COMBUSTION: f64 = 393.5e3 / 12.011e-3;
@@ -23,23 +23,28 @@ const SLIDING: f64 = 0.1e6;
 /// How much surface slides how far in rails and joints, at each stage, for each kilogram of product: m³.
 const SLID: f64 = 0.036;
 
-/// The least that bonding can give off, J/kg: what is left over when acetylene becomes diamond and hydrogen, from their
-/// heats of formation.
+/// What bonding gives off if the drive neither puts work in nor gets any out, J/kg: what is left over when acetylene becomes
+/// diamond and hydrogen, from their heats of formation.
 pub fn least_bonding() -> f64 {
-    const ACETYLENE: f64 = 226.7e3;
-    const DIAMOND: f64 = 1.9e3;
+    const ACETYLENE: f64 = 228.23e3;
+    const DIAMOND: f64 = 1.863e3;
     (ACETYLENE - 2.0 * DIAMOND) / (2.0 * 12.011e-3)
 }
 
-/// What published reaction steps give off, J/kg, if the machine gets back this share of the work of pulling bonds apart, as a
-/// spring would. For each pair of carbon atoms, one tool sets it down and three are made ready again, and each of these four
-/// ends with a bond to germanium that is pulled apart. Then two hydrogens have to leave, and acetylene itself brings some
-/// energy in.
-pub fn published_steps(recovered: f64) -> f64 {
-    const PULLED_APART: f64 = 4.8 * EV;
-    const HYDROGEN_FREED: f64 = 2.5 * EV;
-    const FROM_FEEDSTOCK: f64 = 2.3 * EV;
-    (4.0 * PULLED_APART * (1.0 - recovered) + HYDROGEN_FREED + FROM_FEEDSTOCK) * N_A / (2.0 * 12.011e-3)
+/// What the steps of our own trials give off in the mills, J/kg, if the drive gets back this share of its work, as with a
+/// spring. All of them have only been tried on their own, and not with the same tool.
+pub fn our_steps(recovered: f64) -> f64 {
+    /// Work for each pair of carbon atoms, J: to press acetylene on to a tool, and to pull the tool off again.
+    const PRESSED: f64 = 0.72 * EV;
+    const PULLED_OFF: f64 = 2.55 * EV;
+    /// To take both hydrogens away, and what comes back while what took them leaves.
+    const TAKEN: [f64; 2] = [3.95 * EV, 3.28 * EV];
+    /// Single atoms of hydrogen then free what took them. For each pair of carbon atoms, almost one molecule has to be split
+    /// for that, and this heat is set free where they react.
+    const SPLIT: f64 = 0.953 * 4.52 * EV;
+    let [taken, back] = TAKEN;
+    let drive = (PRESSED + PULLED_OFF) * (1.0 - recovered) + taken - recovered * back;
+    least_bonding() + (drive + SPLIT) * N_A / (2.0 * 12.011e-3)
 }
 
 /// Energy per kilogram of product, by where it is spent. All J/kg.
@@ -109,21 +114,21 @@ mod tests {
         assert!((BONDING_PER_KG / KWH - 8.33).abs() < 0.01);
     }
 
-    /// What the narrator says: up to three times as much as the book reckons with.
+    /// What the narrator says: almost twice as much as the book reckons with.
     #[test]
-    fn c44_the_books_figure_lies_between_chemistry_and_published_steps() {
-        assert!((least_bonding() / 9.3e6 - 1.0).abs() < 0.01, "{}", least_bonding());
-        let none = published_steps(0.0);
-        assert!((none / 96e6 - 1.0).abs() < 0.01, "{none}");
-        assert!((3.0..3.5).contains(&(none / BONDING_PER_KG)));
+    fn c44_the_books_figure_lies_between_chemistry_and_our_steps() {
+        assert!((least_bonding() / 9.35e6 - 1.0).abs() < 0.01, "{}", least_bonding());
+        let none = our_steps(0.0);
+        assert!((none / 56e6 - 1.0).abs() < 0.01, "{none}");
+        assert!((1.8..1.95).contains(&(none / BONDING_PER_KG)));
     }
 
     /// What the list of gaps says about getting work back.
     #[test]
-    fn a_machine_that_recovers_work_needs_a_third() {
-        let [none, most, all] = [0.0, 0.8, 1.0].map(published_steps);
-        assert!(((none - all) / 77e6 - 1.0).abs() < 0.01, "{}", none - all);
+    fn a_machine_that_recovers_work_needs_less() {
+        let [most, all] = [0.8, 1.0].map(our_steps);
         assert!((most / 35e6 - 1.0).abs() < 0.02, "{most}");
+        assert!((all / 29e6 - 1.0).abs() < 0.02, "{all}");
     }
 
     /// What the list of gaps says about the price of the car.

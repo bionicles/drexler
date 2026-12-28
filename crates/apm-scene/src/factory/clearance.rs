@@ -86,6 +86,8 @@ struct Body {
 impl Body {
     fn of(mount: &Mount, wrist: Vec3) -> Self {
         let pose = mount.solve(wrist);
+        let short = wrist.distance(pose.hand.translation.into());
+        assert!(short < 1e-4, "the hand misses {wrist} by {short}");
         let [foot, shoulder, elbow, wrist] =
             [pose.foot, pose.upper, pose.fore, pose.hand].map(|piece| Vec3::from(piece.translation));
         let grip = wrist - Vec3::Y * HAND;

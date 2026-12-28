@@ -91,7 +91,7 @@ impl Line {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::energy::BONDING_PER_KG;
+    use crate::energy::{BONDING_PER_KG, our_steps};
 
     /// A car every thirty seconds.
     const FULL: f64 = 2880.0;
@@ -106,7 +106,7 @@ mod tests {
         assert!((90e-6..96e-6).contains(&sheet()), "{}", sheet());
         let heavy = line().stack(FULL).expect("it fits");
         assert!((0.9..1.4).contains(&heavy.depth) && (1.2e9..1.7e9).contains(&heavy.heat), "{heavy:?}");
-        for heat in [BONDING_PER_KG, 96e6] {
+        for heat in [BONDING_PER_KG, our_steps(0.0)] {
             let light = Line { heat, ..line().lighter() }.stack(FULL).expect("it fits");
             assert!((0.3..1.0).contains(&light.depth), "{light:?}");
         }

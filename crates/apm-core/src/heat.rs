@@ -11,9 +11,9 @@ use crate::{carbon::DIOXIDE, energy::BONDING_PER_KG, mill};
 /// Share of a mill's volume that is solid; the rest is room to move.
 pub(crate) const FILL: f64 = 0.3;
 /// Density of diamond, kg/m³.
-const DIAMOND_DENSITY: f64 = 3510.0;
+pub(crate) const DIAMOND_DENSITY: f64 = 3510.0;
 /// Specific heat of diamond at room temperature, J/(kg·K).
-const DIAMOND_HEAT: f64 = 510.0;
+pub(crate) const DIAMOND_HEAT: f64 = 510.0;
 
 /// Water at about 300 K: heat capacity by volume, J/(m³·K).
 const WATER_HEAT: f64 = 4.17e6;
@@ -51,11 +51,11 @@ pub fn walls_for(seconds: f64) -> f64 {
 }
 
 /// How much warmer the water gets behind the mills that make a car's blocks in a day, K: if bonding gives off as much as the
-/// book reckons, and if it is as much as our sum of published reactions.
+/// book reckons, and if it is as much as in our own steps, with none of the work recovered.
 pub fn warming_a_day() -> [f64; 2] {
     let [_, height, width] = crate::Factory::demo().chamber;
     let warming = Jacket::behind([height, width], crate::plan::CAR, DAY).warming();
-    [1.0, crate::energy::published_steps(0.0) / BONDING_PER_KG].map(|times| times * warming)
+    [1.0, crate::energy::our_steps(0.0) / BONDING_PER_KG].map(|times| times * warming)
 }
 
 /// How often a car can be built out of used blocks, if this share of them has to be replaced and the mills make a car's worth
@@ -470,7 +470,7 @@ mod tests {
     /// What the narrator says.
     #[test]
     fn the_water_gets_nine_or_twenty_eight_degrees_warmer() {
-        assert_eq!(warming_a_day().map(|kelvin| kelvin.round()), [9.0, 28.0]);
+        assert_eq!(warming_a_day().map(|kelvin| kelvin.round()), [9.0, 16.0]);
     }
 
     /// The narrator says that the heat could warm more than two hundred homes, or catch the carbon for the next car.

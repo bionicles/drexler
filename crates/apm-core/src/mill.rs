@@ -61,13 +61,17 @@ impl Purifier {
 /// Seconds in a day: how long the mills take for all blocks of a car.
 pub const DAY: f64 = 86_400.0;
 
+/// Share of the places in a car's blocks that hold carbon, on average. All others stay empty: there, tools come without any,
+/// and take just as long. A test in `apm-geom` works it out from the car.
+pub const FILLED: f64 = 0.106;
+
 /// How many mills there are behind a back wall of this height and width.
 pub fn mills([height, width]: [f64; 2]) -> f64 {
     height * width / MILL_FRONT
 }
 
 /// How often each tool has to act, per second, for all mills behind a back wall of this height and width to make `mass`
-/// kilograms of blocks in so many seconds. Every drum acts once on each tile that passes, so that it does not matter how
+/// kilograms of solid blocks in so many seconds. Every drum acts once on each tile that passes, so that it does not matter how
 /// many steps a layer takes: more steps take more drums, not faster ones.
 pub fn tool_rate(wall: [f64; 2], mass: f64, seconds: f64) -> f64 {
     let block = 2.0 * BLOCK_PAIRS * crate::material::Element::C.weight() * crate::units::DALTON;
@@ -79,7 +83,7 @@ pub fn tool_rate(wall: [f64; 2], mass: f64, seconds: f64) -> f64 {
 /// The same for the factory that the film shows, while its mills make a car a day.
 pub fn unhurried() -> f64 {
     let [_, height, width] = crate::Factory::demo().chamber;
-    tool_rate([height, width], crate::plan::CAR, DAY)
+    tool_rate([height, width], crate::plan::CAR / FILLED, DAY)
 }
 
 /// Seconds from one block of a mill to the next, if its tools act so often per second.
@@ -125,7 +129,7 @@ pub fn parting_energy(side: f64, gap: f64, density: f64) -> f64 {
 
 /// Chance that a reaction with this much driving energy (J) is found undone at equilibrium (C43).
 pub fn reversal_probability(drive: f64, temperature: f64) -> f64 {
-    (-drive / thermal_energy(temperature)).exp()
+    1.0 / (1.0 + (drive / thermal_energy(temperature)).exp())
 }
 
 /// Chance that thermal motion carries a tool tip of `stiffness` N/m past `reach` metres, far enough
@@ -271,11 +275,11 @@ mod tests {
     #[test]
     fn a_car_a_day_leaves_the_tools_plenty_of_time() {
         let rate = unhurried();
-        assert!((115.0..125.0).contains(&rate), "{rate} times a second");
-        // The other way round: all pairs of the car, shared by all tools that lay them.
+        assert!((1120.0..1170.0).contains(&rate), "{rate} times a second");
+        // The other way round: all pairs of the car, shared by all tools that lay them, which are empty most of the time.
         let pairs = crate::plan::CAR / (2.0 * 12.011 * crate::units::DALTON);
         let tools = 3.2 * 3.9 / MILL_FRONT * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
-        let each = pairs / tools / 86_400.0;
+        let each = pairs / tools / 86_400.0 / FILLED;
         assert!((each * (TILES[0] + 1.0) / TILES[0] / rate - 1.0).abs() < 0.01, "{each} {rate}");
         assert!((BLOCK_PAIRS / (0.5 * 176.2 * 29.96 * 13.62 * 11.10) - 1.0).abs() < 0.01);
     }
@@ -286,7 +290,7 @@ mod tests {
         let taken = |rate: f64| PAIRS_PER_TILE * TILES[1] * TOOLS_AROUND * rate;
         let carried = duct_flow(1.5e5, [4.5e-9, 28e-9, 0.99e-6], 26.0);
         let enough = carried / taken(unhurried());
-        assert!((1.2e4..1.3e4).contains(&enough), "{enough} times");
+        assert!((1.25e3..1.35e3).contains(&enough), "{enough} times");
         assert!((0.1..0.2).contains(&(carried / taken(1e7))), "at the book's rate, it would not do");
     }
 

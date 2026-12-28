@@ -121,11 +121,11 @@ impl Line {
         Self {
             car: crate::plan::CAR,
             renewed: 1.0,
-            solid: 1.0,
+            solid: mill::FILLED,
             walls: 1.0,
             tools: 1.25 * mill::unhurried(),
             // An assumption, chosen so that two blocks in a hundred fail.
-            mistakes: 1.1e-8,
+            mistakes: 1.04e-7,
             heat: crate::energy::BONDING_PER_KG,
             // Warm water needs no chillers, only air to cool it again.
             water: [45.0, 75.0],
@@ -396,7 +396,7 @@ mod tests {
         assert!((0.01..0.04).contains(&reading.scrap), "{reading:?}");
     }
 
-    /// Nobody knows how much heat bonding gives off. With our sum of published steps, a car a day is too much for the water.
+    /// Nobody knows how much heat bonding gives off. Three times as much as in the book would be too much for the water at a car a day.
     #[test]
     fn more_heat_means_hotter_water_or_fewer_cars() {
         let book = Line::demo();
@@ -409,12 +409,12 @@ mod tests {
         assert!(faster.bottleneck().1 >= 1.0, "{:?}", faster.limits());
     }
 
-    /// What the list of gaps says about the vacuum: one molecule every two seconds spoils one block in a hundred.
+    /// What the list of gaps says about the vacuum: five molecules a second spoil one block in a hundred.
     #[test]
     fn a_small_leak_spoils_the_blocks() {
         let line = Line { mistakes: 0.0, tools: mill::unhurried(), ..Line::demo() };
-        let [tight, half, open] = [0.0, 0.55, 100.0].map(|leak| Line { leak, ..line }.scrap(50.0));
-        assert!(tight == 0.0 && (half / 0.01 - 1.0).abs() < 0.1 && open > 0.8, "{half}, {open}");
+        let [tight, some, open] = [0.0, 5.3, 1000.0].map(|leak| Line { leak, ..line }.scrap(50.0));
+        assert!(tight == 0.0 && (some / 0.01 - 1.0).abs() < 0.1 && open > 0.8, "{some}, {open}");
         // Faster tools leave them bare for a shorter time.
         assert!(Line { leak: 100.0, tools: 1e4, ..line }.scrap(50.0) < 0.03);
     }

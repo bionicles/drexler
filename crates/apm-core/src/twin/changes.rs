@@ -42,6 +42,10 @@ pub struct Change {
     pub(super) apply: fn(&mut Line),
 }
 
+/// How much of their time mills lay carbon if they only make solid pieces, and presses leave the empty places out. An
+/// assumption: nobody has worked out a timetable for that.
+const SHARED: f64 = 0.5;
+
 /// All that we know of. None is for free, and most have to be tried first.
 pub const CHANGES: [Change; 10] = [
     Change {
@@ -85,15 +89,15 @@ pub const CHANGES: [Change; 10] = [
         },
     },
     Change {
-        what: "Let every tool act a thousand times a second",
-        first: "Error rates of tools at that pace, in simulations and then on a scanning probe.",
-        effort: Effort::Research,
+        what: "Make hollow blocks out of solid pieces, and leave the empty places to the presses",
+        first: "A timetable that shares the pieces of every mill among nine times as many presses. One layout is there: 984 solid pieces, in a grey block that has room for 19,683.",
+        effort: Effort::Drawing,
         needs_old_cars: false,
-        apply: |line| line.tools = line.tools.max(1e3),
+        apply: |line| line.solid = line.solid.max(SHARED),
     },
     Change {
         what: "Let every tool act ten thousand times a second",
-        first: "The same again, and how much heat the bearings give off.",
+        first: "Error rates of tools at that pace, in simulations and then on a scanning probe, and how much heat the bearings give off.",
         effort: Effort::Research,
         needs_old_cars: false,
         apply: |line| line.tools = line.tools.max(1e4),
@@ -103,10 +107,12 @@ pub const CHANGES: [Change; 10] = [
         first: "Hollow blocks from a mill, and a frame that passes simulated crashes.",
         effort: Effort::Research,
         needs_old_cars: false,
-        // Its blocks take up as much room as before, so tools have as much to do.
+        // Its blocks take up as much room as before, so tools have as much to do, unless they leave out what is empty.
         apply: |line| {
             if line.car > 420.0 {
-                line.solid *= 420.0 / line.car;
+                if line.solid < SHARED {
+                    line.solid *= 420.0 / line.car;
+                }
                 line.car = 420.0;
             }
         },

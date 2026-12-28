@@ -57,7 +57,11 @@ impl Supply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{energy::BONDING_PER_KG, heat, plan::CAR};
+    use crate::{
+        energy::{BONDING_PER_KG, our_steps},
+        heat,
+        plan::CAR,
+    };
 
     const DAY: f64 = 86_400.0;
 
@@ -70,10 +74,10 @@ mod tests {
         assert!((495e3..515e3).contains(&day(Source::New)));
         assert!(Supply::of(day(Source::New)).turbines < 1.0);
         assert!((2.15e6..2.25e6).contains(&day(Source::Air)), "{} W", day(Source::Air));
-        // The narrator says two or three: with the heat that the book reckons with, and with that of our sum.
+        // The narrator says two: with the heat that the book reckons with, and with that of our own steps.
         let turbines = Supply::of(day(Source::Air)).turbines;
-        let more = Supply::of(day(Source::Air) + (96e6 - BONDING_PER_KG) * CAR / DAY).turbines;
-        assert!((1.5..2.0).contains(&turbines) && (2.0..3.0).contains(&more), "{turbines}, or {more}");
+        let more = Supply::of(day(Source::Air) + (our_steps(0.0) - BONDING_PER_KG) * CAR / DAY).turbines;
+        assert!((1.5..2.0).contains(&turbines) && (1.5..2.2).contains(&more), "{turbines}, or {more}");
         assert!((8.0e6..9.5e6).contains(&Supply::of(day(Source::Air)).solar));
     }
 

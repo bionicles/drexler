@@ -212,7 +212,7 @@ function energy(plan: Plan): HTMLElement[] {
       ),
       bar,
       list,
-      make("p", {}, "For bonding, this takes the book’s comparison with burning coal. Our own estimate for one way of making diamond is about three times as high. Nobody has measured the whole process."),
+      make("p", {}, "For bonding, this takes the book’s comparison with burning coal. The steps of our own trials add up to almost twice as much, if none of the work is recovered. Nobody has measured the whole process."),
     ),
   ];
 }

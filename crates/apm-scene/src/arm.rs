@@ -167,20 +167,27 @@ impl Mount {
         self.style.pace
     }
 
-    /// Where the foot stands when the wrist is at `x`: on the parabola through the three given positions.
-    fn foot(&self, x: f32) -> Vec3 {
+    /// Where the foot stands for a place of the wrist: on the parabola through the three given positions, or as much closer as it
+    /// takes to reach that place.
+    fn foot(&self, wrist: Vec3) -> Vec3 {
+        /// An arm is never stretched further than this.
+        const STRETCH: f32 = 0.985;
+        let x = wrist.x;
         let [a, b, c] = REACHES;
         let [near_hatch, near_seat, far_seat] = self.style.foot;
         let x = smooth_min(smooth_max(x, a, 0.05), c, 0.05);
         let weight = |at: f32, p: f32, q: f32| (x - p) * (x - q) / ((at - p) * (at - q));
         let along = near_hatch * weight(a, b, c) + near_seat * weight(b, a, c) + far_seat * weight(c, a, b);
         let rail = RAILS[usize::from(self.up < 0.0)];
-        Vec3::new(along, self.up * (WALL - 0.5 * HEIGHT), self.side * rail)
+        let foot = Vec3::new(along, self.up * (WALL - 0.5 * HEIGHT), self.side * rail);
+        let away = (foot + Vec3::Y * (self.up * SHOULDER) - wrist).with_x(0.0);
+        let most = ((STRETCH * (LINKS[0] + LINKS[1])).powi(2) - away.length_squared()).max(1e-4).sqrt();
+        foot.with_x(wrist.x + smooth_min(smooth_max(foot.x - wrist.x, -most, 0.01), most, 0.01))
     }
 
-    /// Joint positions and piece poses that put the wrist at `wrist` (or as near as it can reach).
+    /// Joint positions and piece poses that put the wrist at `wrist`. A test checks that it gets there in all chambers.
     pub fn solve(&self, wrist: Vec3) -> ArmPose {
-        let (foot, up) = (self.foot(wrist.x), Vec3::Y * self.up);
+        let (foot, up) = (self.foot(wrist), Vec3::Y * self.up);
         let shoulder = foot + up * SHOULDER;
         let [a, b] = LINKS;
         let to = wrist - shoulder;

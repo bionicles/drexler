@@ -66,15 +66,15 @@ pub fn rotor() -> Vec<(Shape, Paint)> {
     let disc = Shape::rod(Vec3::Z, ROTOR + 0.05, 0.85, 0.12);
     let pocket = Shape::rod(Vec3::Z, 0.36, 2.0, 0.0).at(Vec3::X * (ROTOR + 0.03)).around(Vec3::Z, POCKETS);
     let hub = Shape::rod(Vec3::Z, 1.05, 0.95, 0.1);
-    let bore = Shape::rod(Vec3::Z, 0.62, 3.0, 0.0);
+    let bore = Shape::rod(Vec3::Z, 0.82, 3.0, 0.0);
     let wheel = disc.melt(hub, 0.1).minus(Shape::union([pocket, bore]));
     vec![(wheel, Paint::Coral)]
 }
 
-/// Fixed shaft that a sorting rotor turns on.
+/// Fixed shaft that a sorting rotor turns on, with a cap that is wider than its bore.
 pub fn axle() -> Vec<(Shape, Paint)> {
-    let shaft = Shape::rod(Vec3::Z, 0.38, 1.7, 0.08);
-    let cap = Shape::rod(Vec3::Z, 0.80, 0.22, 0.08).at(Vec3::Z * 1.35);
+    let shaft = Shape::rod(Vec3::Z, 0.38, 1.75, 0.08);
+    let cap = Shape::rod(Vec3::Z, 1.15, 0.22, 0.08).at(Vec3::Z * 1.59);
     vec![(Shape::union([shaft, cap]), Paint::Mustard)]
 }
 
@@ -371,6 +371,24 @@ mod tests {
             (-160..=160).flat_map(|y| (-50..=50).map(move |z| Vec3::new(0.0, grid(y), grid(z)))).map(room);
         let widest = widest.fold(0.0, f32::max);
         assert!(2.0 * (widest - THICK) < NARROWEST, "a gap {} wide", 2.0 * (widest - THICK));
+    }
+
+    /// While a wheel turns, no hydrogen of it comes near one of its axle, at whatever angle.
+    #[test]
+    fn a_rotor_turns_freely() {
+        /// Closer than this, two hydrogens that are not bonded push each other away hard, nm.
+        const ROOM: f32 = 0.24;
+        let ring = |parts: &[(Shape, Paint)]| -> Vec<Vec2> {
+            let atoms = crate::Crystal::carve(parts).visible();
+            let places = atoms.iter().map(|atom| Vec3::from(atom.position));
+            places.map(|at| Vec2::new(at.truncate().length(), at.z)).filter(|at| at.x < 1.8).collect()
+        };
+        let (wheel, axle) = (ring(&rotor()), ring(&axle()));
+        let nearest = wheel.iter().flat_map(|a| axle.iter().map(|b| a.distance(*b))).fold(f32::MAX, f32::min);
+        assert!(nearest > ROOM, "{nearest} nm");
+        let widest = |ring: &[Vec2]| ring.iter().map(|at| at.x).fold(0.0, f32::max);
+        let bore = wheel.iter().map(|at| at.x).fold(f32::MAX, f32::min);
+        assert!(widest(&axle) > bore + 0.1, "the cap keeps the wheel on its axle");
     }
 
     #[test]

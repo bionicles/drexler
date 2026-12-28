@@ -158,9 +158,12 @@ mod tests {
 
     use apm_core::{
         Factory,
+        material::Element,
+        mill,
         plan::{BuildPlan, CAR, Design},
         store,
         twin::shelves::NEEDS,
+        units::DALTON,
     };
     use glam::{IVec3, UVec3};
 
@@ -231,6 +234,10 @@ mod tests {
         let [rough, fine] = [130.0, 200.0].map(weigh);
         assert!((rough.mass / fine.mass - 1.0).abs() < 0.02, "{} or {} kg", rough.mass, fine.mass);
         assert!((fine.mass / CAR - 1.0).abs() < 0.025, "{} kg", fine.mass);
+        // Every block comes out of 27 cubed pieces from a mill, or would, if it were solid.
+        let piece = 2.0 * mill::BLOCK_PAIRS * Element::C.weight() * DALTON;
+        let filled = fine.mass / (fine.blocks * 27f64.powi(3) * piece);
+        assert!((filled / mill::FILLED - 1.0).abs() < 0.03, "{filled}");
         let deep = store::depth(&Factory::demo(), fine.blocks);
         assert!((0.93..=1.0).contains(&(deep / store::DEPTH)), "{deep} m");
     }

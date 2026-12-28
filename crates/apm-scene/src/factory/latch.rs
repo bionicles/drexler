@@ -30,6 +30,9 @@ pub const KEY: [f32; 2] = [15.0, 21.0];
 /// Length of the outermost chamber, nm.
 const OUTERMOST: f32 = 6.4e9;
 
+/// Room behind the rails into which they move when they are pushed aside, nm.
+const POCKET: f32 = TRAVEL + 0.6;
+
 /// Which side of the joint a part is on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
@@ -93,13 +96,13 @@ impl Painter<'_> {
         match side {
             Side::Below => {
                 self.cover(&face, slots, 0.0, 0);
-                self.rims(&face, [-DEEP, 0.0]);
+                self.rims(&face, [-DEEP, 0.0], 0.0);
             }
             Side::Above => {
                 let pushed = 1.0 - ramp(SLIDES[0], SLIDES[1], placed);
                 self.cover(&face, guides, 0.0, 0);
                 self.cover(&face, rails, -TRAVEL * pushed, 1);
-                self.rims(&face, [0.0, DEEP]);
+                self.rims(&face, [0.0, DEEP], POCKET);
                 let gone = self.factory.withdrawn(cell, part, COMES[0], placed);
                 let left = ramp(LEAVES[0], LEAVES[1], gone.length()).max(1.0 - relief);
                 if left < 1.0 {
@@ -116,7 +119,7 @@ impl Painter<'_> {
 
     /// Covers a face with copies of a mesh, moved by `z`. `layer` keeps their numbers apart.
     fn cover(&mut self, face: &Face, mesh: MeshId, z: f32, layer: u32) {
-        let (count, start) = face.tiles();
+        let (count, start) = tiles(face.size);
         let sunk = face.axes * Affine3A::from_scale(Vec3::new(1.0, face.relief, 1.0));
         for (i, k) in (0..count[0] as u32).flat_map(|i| (0..count[1] as u32).map(move |k| (i, k))) {
             let at = Vec3::new(start + i as f32 * size()[0], 0.0, z - k as f32 * size()[1]);
@@ -129,12 +132,12 @@ impl Painter<'_> {
         }
     }
 
-    /// Closes the rims of a face, where no tile fits any more.
-    fn rims(&mut self, face: &Face, [low, high]: [f32; 2]) {
-        let (count, start) = face.tiles();
+    /// Closes the rims of a face, where no tile fits any more. Behind the tiles, a pocket stays open.
+    fn rims(&mut self, face: &Face, [low, high]: [f32; 2], pocket: f32) {
+        let (count, start) = tiles(face.size);
         let [long, wide] = face.size;
         let [low, high] = [low, high].map(|end| end * face.relief);
-        let back = count[1] * size()[1];
+        let back = count[1] * size()[1] + pocket;
         let v = Vec3::new;
         let bars = [
             [v(0.0, low, -wide), v(start, high, 0.0)],
@@ -149,7 +152,7 @@ impl Painter<'_> {
     /// The key in front of a block that is `tall` nanometres high, so far from where it touches the rails, nm. `left` of it
     /// has faded.
     fn key(&mut self, face: &Face, mesh: MeshId, from: Vec3, (tall, left): (f32, f32)) {
-        let (count, start) = face.tiles();
+        let (count, start) = tiles(face.size);
         for i in 0..count[0] as u32 {
             let at = from + Vec3::X * (start + i as f32 * size()[0]);
             let pose = face.axes * Affine3A::from_translation(at);
@@ -182,18 +185,27 @@ impl Factory {
     }
 }
 
-impl Face {
-    /// How many tiles fit on it along both edges, and how far from the left edge they begin.
-    fn tiles(&self) -> ([f32; 2], f32) {
-        let count = [0, 1].map(|axis| (self.size[axis] / size()[axis]).floor());
-        (count, 0.5 * (self.size[0] - count[0] * size()[0]))
-    }
+/// How many tiles fit on a face of this size along both edges, with a pocket behind them, and how far from its left edge they
+/// begin.
+fn tiles([long, wide]: [f32; 2]) -> ([f32; 2], f32) {
+    let count = [long / size()[0], (wide - POCKET) / size()[1]].map(f32::floor);
+    (count, 0.5 * (long - count[0] * size()[0]))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{factory::Work, library::Cubes};
+
+    /// Rails that are pushed aside end in front of the rim, however long the face is.
+    #[test]
+    fn rails_have_room_to_move() {
+        for wide in (400..4000).map(|n| 0.1 * n as f32) {
+            let (count, _) = tiles([100.0, wide]);
+            let end = count[1] * size()[1] + TRAVEL;
+            assert!(end + 0.5 < count[1] * size()[1] + POCKET && count[1] * size()[1] + POCKET <= wide, "{wide}");
+        }
+    }
 
     /// The key moves on without a jump, and not back into the blocks. By the time that the hand has something else to do, it is
     /// not to be seen any more.

@@ -16,9 +16,9 @@ the budget and try out results.
 
 | Budget | Experiments | Months | Uncertainty cleared up | Chance to find something that has to change | Chance to find something that we know no way round |
 | --- | --- | --- | --- | --- | --- |
-| $30,000 | 3 | 2 | 7 % | 81 % | 30 % |
-| $100,000 | 5 | 5 | 10 % | 93 % | 30 % |
-| $300,000 | 7 | 12 | 19 % | 97 % | 38 % |
+| $30,000 | 3 | 2 | 7 % | 83 % | 30 % |
+| $100,000 | 5 | 5 | 10 % | 94 % | 30 % |
+| $300,000 | 7 | 12 | 19 % | 98 % | 38 % |
 | $1.0 million | 15 | 12 | 30 % | over 99 % | 45 % |
 | $3.0 million | 20 | 26 | 39 % | over 99 % | 72 % |
 | $10 million | 22 | 40 | 48 % | over 99 % | 80 % |
@@ -33,7 +33,7 @@ estimates of ours, not quotes.
 | | Experiment | Price | Months from now | Chance of bad news | Spent by then |
 | --- | --- | --- | --- | --- | --- |
 | 1 | **Compute how joints tear, at every size**. Elastic blocks from 3 nanometres to a metre, with plain faces, ridges, hooks and latches, and with spots that have not bonded. | $5,000 to $40,000 | 0 to 2 | 30 % | $14,000 |
-| 2 | **Compute how acetylene gets on to the tool**. Barriers for every molecule that a tool meets: acetylene, what takes its two hydrogens, and a second molecule that attacks. So far we have followed the first of these steps for the tool of the film, and checked it with the usual accuracy. The others need better methods. | $3,000 to $20,000 | 0 to 2 | 5 % | $22,000 |
+| 2 | **Compute how acetylene gets on to the tool**. Barriers for every molecule that a tool meets: acetylene, what takes its two hydrogens, and a second molecule that attacks. So far we have followed the first of these steps for the tool of the film, and checked it with the usual accuracy. The others need better methods. | $3,000 to $20,000 | 0 to 2 | 14 % | $22,000 |
 | 3 | **Compute how stiff the tool is**. Bend every tool sideways with quantum chemistry, with the drum that it hangs on, and then stiffer ones for hydrogen, held by two bonds or three. So far we have done it for the ridge that lays pairs, and that one is stiff enough. | $2,000 to $12,000 | 0 to 1 | 72 % | $27,000 |
 | 4 | **Design a pocket that fills and a seam that holds**. Molecular dynamics of one pocket and one roller, with acetylene and its usual impurities. | $20,000 to $80,000 | 0 to 5 | 13 % | $67,000 |
 | 5 | **Drop keyed parts into place**. Silicon blocks of a millimetre with matching grooves, placed a thousand times by a fast machine, then stacked ten high. | $30,000 to $110,000 | 0 to 6 | 41 % | $120,000 |
@@ -78,7 +78,7 @@ range that we give. Most limits follow from the model behind the simulation, and
 | How far may the tool be off? | 0.5 Å (from 0.3 to 1). What counts is this together with the stiffness: a tool half as stiff has to be allowed to be off by 1.4 times as much. Computed for a related tool: 0.5 to 1.0 for a lone pair of atoms, 0.3 between two others. | at least 1.26 Å | under 1 % | A redesign. Even the stiffest tool of this kind misses too often at room temperature. It takes tools with two bonds, guides, or cold. |
 | How often is a tool in a state in which it does not react? | 1 × 10⁻⁷ per step (from 1 × 10⁻¹² to 8 × 10⁻⁴). Up to 0.08 % of these tools are in an excited state at room temperature. Nobody has computed how fast they leave it. | at most 3.5 × 10⁻⁸ per step | 45 % | Speed or cost. Tools have to wait at each atom until they have calmed down: ten thousand steps a second instead of ten million. |
 | How many steps does it take to add two carbon atoms? | 14 steps (from 6 to 40). Our count of published steps gives about fourteen. A rule of thumb says ten for each atom, and half that with pairs. Our own simulated layer takes 4.8 on the surface, but that leaves out everything that makes tools ready again, and no tool has done all of them yet. | at most 10 steps | 25 % | A redesign. Each step adds its own mistakes, so more than half of the blocks have a flaw, even with the best steps on paper. Smaller blocks from the mill would help. |
-| How high is the barrier to get acetylene on to a tool? | 0.72 eV (from 0.5 to 0.95). At most 0.72 for our own tool, along the way that we followed in density functional theory, which is often off by 0.1 or 0.2. Pressed on with half a nanonewton, 0.43 is left. For another tool with two germanium atoms, 1.49 has been published. | at most 0.79 eV | 70 % | A redesign. The mill needs another feedstock, or a detour to prepare it. |
+| How high is the barrier to get acetylene on to a tool? | 0.72 eV (from 0.5 to 0.95). At most 0.72 for our own tool, along the way that we followed in density functional theory, which is often off by 0.1 or 0.2. Pressed on with half a nanonewton, 0.43 is left. For another tool with two germanium atoms, 1.49 has been published. | at most 0.74 eV | 55 % | A redesign. The mill needs another feedstock, or a detour to prepare it. |
 | How often does a pocket come round empty? | 0.003 per turn (from 1 × 10⁻⁴ to 0.05). Extrapolated from the best crystal that traps acetylene. Moving pockets have a tenth of a microsecond to fill. | at most 0.007 per turn | 68 % | A redesign. A missing molecule is a flaw in the block. Even three chances to fill each tool are then too few. |
 | How often does a stray molecule reach an open tool? | 1 × 10⁻⁷ per step (from 1 × 10⁻¹⁴ to 0.001). Our estimate for the gap beside a roller. Nobody has measured one. | at most 3.5 × 10⁻⁷ per step | 58 % | A redesign. Every stray molecule leaves a flaw. The mill needs pumped rooms between the gas and the tools. |
 | How much heat does bonding give off? | 70 MJ/kg (from 20 to 160). Chemistry sets a floor of 9. Published steps add up to 96 if no work is recovered. | at most 96 MJ/kg | 73 % | Speed or cost. Water would boil in mills that are packed as closely as we assume. They have to run slower, or be spread out. |
