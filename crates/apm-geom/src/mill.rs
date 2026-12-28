@@ -113,7 +113,9 @@ pub fn needle_afar() -> Mesh {
 /// Half the length of a drum or a roller.
 pub const LONG: f32 = 0.5 * ROWS as f32 * ROW;
 /// How far its journals stick out at either end, and their radius.
-pub const JOURNAL: [f32; 2] = [0.5, 0.80];
+pub const JOURNAL: [f32; 2] = [0.9, 0.80];
+/// Radius of the bore that a journal turns in, half the width of the block around it, and how far that is from the drum.
+pub const BEARING: [f32; 3] = [JOURNAL[1] + 0.35, 1.9, 0.3];
 /// Radius of a drum without what is on it, and of the discs between its rows of tools.
 const CORE: f32 = DRUM - TOOL - 0.30;
 const DISCS: f32 = CORE + 0.80;
@@ -161,6 +163,13 @@ fn room_of_tool() -> Shape {
 /// Journals at both ends of something that turns about z, and as solid as they are: a thin shaft would shake too much.
 fn turning(body: Shape) -> Shape {
     Shape::union([body, Shape::rod(Vec3::Z, JOURNAL[1], LONG + JOURNAL[0], 0.08)])
+}
+
+/// What holds a journal: a block with a bore along z, from 0 to 1. The painter stretches it as far as it has to reach.
+pub fn bearing() -> Vec<(Shape, Paint)> {
+    let [bore, half, _] = BEARING;
+    let block = Shape::span(v(-half, -half, 0.0), v(half, half, 1.0), 0.0);
+    vec![(block.minus(Shape::rod(Vec3::Z, bore, 2.0, 0.0)), Paint::Slate)]
 }
 
 /// A drum without its tools, axis along z: solid, with discs between the rows of tools, and room for each to swing in.
@@ -329,17 +338,36 @@ mod tests {
         }
     }
 
-    /// Heat may not shake a drum any further than its tools can stand: that takes 35 newtons a metre, tools and all.
-    #[test]
-    fn drums_are_stiff_enough() {
+    /// The shaft of a drum with so many tools around it.
+    fn shaft(tips: usize) -> apm_core::beam::Beam {
         use apm_core::{
             beam::{Beam, Held, round},
             joint::DIAMOND_MODULUS,
         };
         // Atoms reach a little further than their centres.
-        let radius = f64::from(CORE + 0.08) * 1e-9;
-        let length = f64::from(2.0 * (LONG + JOURNAL[0])) * 1e-9;
-        let drum = Beam { length, inertia: round(radius), modulus: DIAMOND_MODULUS, held: Held::AtBothEnds };
+        let core = CORE + 0.08 + (tips as f32 - TIPS as f32) * PITCH / TAU;
+        let radius = f64::from(core) * 1e-9;
+        // It is held in the middle of what is inside a bearing.
+        let length = f64::from(2.0 * LONG + BEARING[2] + JOURNAL[0]) * 1e-9;
+        Beam { length, inertia: round(radius), modulus: DIAMOND_MODULUS, held: Held::AtBothEnds }
+    }
+
+    /// What the list of gaps says about drums that bend when their tools let go.
+    #[test]
+    fn thicker_drums_would_bend_less() {
+        /// What one tool pulls with, N: an estimate from quantum chemistry.
+        const PULL: f64 = 5e-9;
+        let all_at_once = |tips: usize| shaft(tips).sags(ROWS as f64 * PULL);
+        assert!((0.36e-9..0.45e-9).contains(&all_at_once(TIPS)), "{} m", all_at_once(TIPS));
+        assert!(all_at_once(TIPS) / all_at_once(9) > 7.0);
+        let one_by_one = PULL / shaft(9).stiffness();
+        assert!((0.008e-9..0.015e-9).contains(&one_by_one), "{one_by_one} m");
+    }
+
+    /// Heat may not shake a drum any further than its tools can stand: that takes 35 newtons a metre, tools and all.
+    #[test]
+    fn drums_are_stiff_enough() {
+        let drum = shaft(TIPS);
         assert!(drum.stiffness() > 55.0, "{} N/m", drum.stiffness());
         assert!(drum.wobble() < 0.01e-9, "{} m", drum.wobble());
     }
@@ -389,6 +417,28 @@ mod tests {
         let widest = |ring: &[Vec2]| ring.iter().map(|at| at.x).fold(0.0, f32::max);
         let bore = wheel.iter().map(|at| at.x).fold(f32::MAX, f32::min);
         assert!(widest(&axle) > bore + 0.1, "the cap keeps the wheel on its axle");
+    }
+
+    /// A journal has room to turn in its bore, on all sides, and there is enough of the block left around it.
+    #[test]
+    fn journals_have_a_bore_to_turn_in() {
+        let [bore, half, _] = BEARING;
+        let block = &bearing()[0].0;
+        for (_, shape) in [("drum", drum()), ("roller", roller())] {
+            let widest = (0..64).map(|n| {
+                let way = Vec3::from((Vec2::from_angle(n as f32 / 64.0 * TAU), 0.0));
+                let is_shaft = |far: f32| {
+                    let at = way * far + Vec3::Z * (LONG + 0.5 * JOURNAL[0]);
+                    shape.iter().any(|(shape, _)| shape.distance(at) < 0.0)
+                };
+                (0..200).map(|step| 0.01 * step as f32).filter(|far| is_shaft(*far)).fold(0.0, f32::max)
+            });
+            let widest = widest.fold(0.0, f32::max);
+            assert!(widest > 0.5 && bore - widest > 0.3, "a shaft of {widest} nm in a bore of {bore}");
+        }
+        assert!(block.distance(v(0.0, 0.0, 0.5)) > 0.9 * bore && half - bore > 0.7);
+        // Those of a drum and of the roller above it stand side by side.
+        assert!(2.0 * half < DRUM + POCKET);
     }
 
     #[test]

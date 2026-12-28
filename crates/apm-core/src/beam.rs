@@ -35,6 +35,11 @@ pub fn flat(width: f64, height: f64) -> f64 {
 }
 
 impl Beam {
+    /// How far it bends in the middle if so much `force` is spread evenly along it, and it is held firmly at both ends, m.
+    pub fn sags(&self, force: f64) -> f64 {
+        0.5 * force / self.stiffness()
+    }
+
     /// Force that bends it by a metre, N/m.
     pub fn stiffness(&self) -> f64 {
         let factor = match self.held {

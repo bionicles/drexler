@@ -204,6 +204,8 @@ pub struct MillKit {
     pub bulkhead: MeshId,
     /// A cube one unit wide, for everything that is just a box.
     pub slab: MeshId,
+    /// What holds the journal of a drum or a roller: see [`mill::bearing`].
+    pub bearing: MeshId,
     pub acetylene: AtomsId,
     pub hydrogen: AtomsId,
     /// Feels whether all atoms are where they belong.
@@ -248,6 +250,7 @@ impl MillKit {
         let tool = assets.plain(mill::tool());
         let meshes = meshes.map(|levels| levels.map(|mesh| assets.plain(mesh)));
         let bulkhead = assets.plain(mesh_of(mill::bulkhead(), Detail { cell: 0.4, tolerance: 0.14 }));
+        let bearing = assets.plain(mesh_of(mill::bearing(), Detail { cell: 0.1, tolerance: 0.01 }));
         let half = Vec3::splat(0.5);
         let mesh = Mesh::cuboid(Aabb::centered(Vec3::ZERO, half), Paint::Ivory, &[]);
         let slab = assets.mesh(MeshAsset { mesh, half, structure: Structure::None });
@@ -286,6 +289,7 @@ impl MillKit {
             tools,
             bulkhead,
             slab,
+            bearing,
             acetylene,
             hydrogen,
             dihydrogen,

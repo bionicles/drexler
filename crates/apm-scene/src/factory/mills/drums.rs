@@ -2,7 +2,7 @@
 
 use apm_geom::{
     crystal::Atom,
-    mill::{DUCT, JOURNAL, LEAN, LONG, ROW, ROWS, leaning, rows},
+    mill::{BEARING, DUCT, LEAN, LONG, ROW, ROWS, leaning, rows},
 };
 
 use super::*;
@@ -180,12 +180,11 @@ impl Painter<'_> {
         if self.sharpness(mill, axis) < ROUGH_BELOW[1] {
             return; // Behind the drum, nobody would see it.
         }
-        const HALF: f32 = JOURNAL[1] + 0.45;
-        let (wall, near) = (0.8 - 0.5 * DEPTH * BAY, axis.z - LONG - 0.5 * JOURNAL[0]);
-        let half = Vec3::new(HALF, HALF, 0.0);
-        let block = crystal(axis.with_z(wall) - half, axis.with_z(near) + half);
+        let (wall, near) = (0.8 - 0.5 * DEPTH * BAY, axis.z - LONG - BEARING[2]);
+        let size = Vec3::new(1.0, 1.0, near - wall);
         let number = 30_000 + drum.number() + if axis == drum.axis { 0 } else { 1 };
-        self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, block);
+        let block = Affine3A::from_scale_rotation_translation(size, Quat::IDENTITY, axis.with_z(wall));
+        self.solid(mill, self.kits.mill.bearing, None, number, block);
     }
 
     /// A drum whose tools look like the first of `tools` until they have met the block, and then like the second for so many

@@ -139,7 +139,7 @@ pub const RUNGS: &[Rung] = &[
         makes: "A small block, three layers high",
         atoms: 100.0,
         pieces: 1.0,
-        gate: "80 of 100 pairs stay where they were put, in two laboratories.",
+        gate: "72 of 100 pairs stay where they were put, in each of two laboratories. If four in five do, both see that 19 times in 20.",
     },
     Rung {
         name: "One tool, moved by a program, with tools that are filled again",
