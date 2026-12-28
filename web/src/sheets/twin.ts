@@ -3,13 +3,17 @@
 import { make, write } from "../dom";
 import { askTwin, type Answer, type Asked, type Facts, type Fault, type Reading, type Station } from "../engine";
 import { percent, rounded } from "../format";
-import { EFFORTS, FAULTS, STATIONS, along, every, verdict } from "../verdict";
+import { EFFORTS, FAULTS, STATIONS, along, every, fullPace, verdict } from "../verdict";
+import { DayCurve } from "./day";
 import type { Sheet } from "./sheet";
 
 /** Cars a day on the slider, as powers of ten. */
 const WANTED = { least: 0, most: 3.5, usual: 0 };
 /** Days until all mills are replaced. */
 const RENEWED = { least: 1, most: 365, usual: 7 };
+
+/** Hours until something is repaired. */
+const REPAIR = { least: 1, most: 16, usual: 6 };
 
 /** What the gauges measure. */
 const GAUGES: [name: string, value: (reading: Reading) => string][] = [
@@ -24,7 +28,7 @@ const GAUGES: [name: string, value: (reading: Reading) => string][] = [
 ];
 
 export class TwinSheet {
-  private readonly asked: Asked = { changes: [], wanted: 10 ** WANTED.usual, broken: null, seed: 1, old_cars: false, care: { spares: 0, renewed: RENEWED.usual } };
+  private readonly asked: Asked = { changes: [], wanted: 10 ** WANTED.usual, broken: null, seed: 1, old_cars: false, care: { spares: 0, renewed: RENEWED.usual }, repair: REPAIR.usual };
   private readonly amount = make("output", {});
   private readonly result = make("p.lead", { "aria-live": "polite" });
   private readonly stations = make("dl.stations", {});
@@ -34,6 +38,10 @@ export class TwinSheet {
   private readonly verdict = make("p.aside", { "aria-live": "polite" });
   private readonly size = make("input", { type: "range", min: "0.05", max: "1", step: "0.05", value: "0.5", "aria-label": "How bad it is" }) as HTMLInputElement;
   private readonly extent = make("output", {});
+  private readonly repair = make("input", { type: "range", min: String(REPAIR.least), max: String(REPAIR.most), step: "1", value: String(REPAIR.usual), "aria-label": "Hours until it is repaired" }) as HTMLInputElement;
+  private readonly lasts = make("output", {});
+  private readonly day = new DayCurve();
+  private readonly full = make("p", {});
   private readonly choices: HTMLInputElement[];
   private readonly days = make("output", {});
   private readonly wear = make("p", { "aria-live": "polite" });
@@ -80,6 +88,10 @@ export class TwinSheet {
     };
     broken.addEventListener("change", damage);
     this.size.addEventListener("input", damage);
+    this.repair.addEventListener("input", () => {
+      this.asked.repair = this.repair.valueAsNumber;
+      this.update();
+    });
 
     const renewed = make("input", { type: "range", min: "0", max: "1", step: "0.02", value: String(Math.log(RENEWED.usual) / Math.log(RENEWED.most)), "aria-label": "How often mills are replaced" }) as HTMLInputElement;
     renewed.addEventListener("input", () => {
@@ -115,7 +127,11 @@ export class TwinSheet {
         make("div.mixer", {}, make("label.breaks", {}, make("span", {}, "What breaks"), broken), make("label", {}, this.size, this.extent)),
         make("table.gauges", {}, make("thead", {}, heading("Gauge", "Should show", "Shows")), this.gauges),
         this.verdict,
+        make("p", {}, "It broke at eight in the morning. How long does the repair take?"),
+        make("div.mixer", {}, make("label", {}, this.repair, this.lasts)),
+        this.day.box,
       ),
+      make("section", {}, make("h3", {}, "A car every thirty seconds"), this.full),
       make(
         "section",
         {},
@@ -161,7 +177,10 @@ export class TwinSheet {
     const { wanted, broken } = this.asked;
     write(this.amount, `${rounded(wanted)} a day`);
     write(this.extent, broken ? percent(broken[1]) : "");
-    this.size.disabled = !broken;
+    this.size.disabled = this.repair.disabled = !broken;
+    write(this.lasts, broken ? `${this.asked.repair} ${this.asked.repair === 1 ? "hour" : "hours"}` : "");
+    this.day.show(answer.day, this.asked.repair);
+    write(this.full, fullPace(answer.full));
     const slowest = answer.limits.find(([station]) => station === answer.slowest)![1];
     write(
       this.result,

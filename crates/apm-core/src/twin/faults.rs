@@ -51,25 +51,41 @@ pub struct Diagnosis {
     pub misfit: f64,
 }
 
-/// Finds out from readings what is wrong with a line that should make so many cars a day: tries every fault in every size on
-/// the twin, and takes the one that comes closest.
-pub fn diagnose(line: &Line, wanted: f64, seen: &Reading) -> Diagnosis {
-    const SIZES: u32 = 60;
-    /// A fault has to explain this much more than chance before we believe in it.
-    const DOUBT: f64 = 16.0;
-    let best = |fault: Fault| {
-        let sizes = (1..=SIZES).map(|n| f64::from(n) / f64::from(SIZES));
-        let tried = sizes.map(|size| (seen.misfit(&line.with(fault, size, wanted)), Some((fault, size))));
-        tried.min_by(|a, b| a.0.total_cmp(&b.0)).expect("sizes")
-    };
-    let healthy = seen.misfit(&line.forecast(wanted));
-    let mut tried = Fault::ALL.map(best);
-    tried.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let [(misfit, fault), (next, _), ..] = tried;
-    if healthy < misfit + DOUBT {
-        return Diagnosis { fault: None, clearer: misfit + DOUBT - healthy, misfit: healthy };
+/// What the gauges of a line would show, healthy and with every fault in every size: worked out once, for many looks at them.
+pub struct Suspects {
+    healthy: Reading,
+    guilty: [Vec<(f64, Reading)>; Fault::ALL.len()],
+}
+
+impl Suspects {
+    /// For a line that is to make so many cars a day.
+    pub fn new(line: &Line, wanted: f64) -> Self {
+        const SIZES: u32 = 60;
+        let sizes = |fault: Fault| {
+            let sizes = (1..=SIZES).map(|n| f64::from(n) / f64::from(SIZES));
+            sizes.map(|size| (size, line.with(fault, size, wanted))).collect()
+        };
+        Self { healthy: line.forecast(wanted), guilty: Fault::ALL.map(sizes) }
     }
-    Diagnosis { fault, clearer: next.min(healthy) - misfit, misfit }
+
+    /// Finds what is wrong by the readings alone.
+    pub fn diagnose(&self, seen: &Reading) -> Diagnosis {
+        /// A fault has to explain this much more than chance before we believe in it.
+        const DOUBT: f64 = 16.0;
+        let mut n = 0;
+        let mut tried = Fault::ALL.map(|fault| {
+            let sizes = self.guilty[n].iter().map(|(size, shown)| (seen.misfit(shown), Some((fault, *size))));
+            n += 1;
+            sizes.min_by(|a, b| a.0.total_cmp(&b.0)).expect("sizes")
+        });
+        let healthy = seen.misfit(&self.healthy);
+        tried.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let [(misfit, fault), (next, _), ..] = tried;
+        if healthy < misfit + DOUBT {
+            return Diagnosis { fault: None, clearer: misfit + DOUBT - healthy, misfit: healthy };
+        }
+        Diagnosis { fault, clearer: next.min(healthy) - misfit, misfit }
+    }
 }
 
 /// How often things break, and how long they stay broken. All of it is assumed: nobody has run such a line.
@@ -170,12 +186,13 @@ mod tests {
     #[test]
     fn the_twin_finds_out_what_is_wrong() {
         let line = Line::demo();
+        let suspects = Suspects::new(&line, 1.0);
         let (mut right, mut wrong) = (0, Vec::new());
         for (n, fault) in Fault::ALL.into_iter().enumerate() {
             for trial in 0..40 {
                 let size = 0.2 + 0.7 * trial as f64 / 39.0;
                 let seen = line.with(fault, size, 1.0).noisy(1000 * n as u64 + trial);
-                let found = diagnose(&line, 1.0, &seen).fault;
+                let found = suspects.diagnose(&seen).fault;
                 if found.is_some_and(|(it, about)| it == fault && (about - size).abs() < 0.15) {
                     right += 1;
                 } else {
@@ -189,8 +206,9 @@ mod tests {
     #[test]
     fn it_does_not_cry_wolf() {
         let line = Line::demo();
+        let suspects = Suspects::new(&line, 1.0);
         let alarms =
-            (0..200).filter(|seed| diagnose(&line, 1.0, &line.forecast(1.0).noisy(*seed)).fault.is_some()).count();
+            (0..200).filter(|seed| suspects.diagnose(&line.forecast(1.0).noisy(*seed)).fault.is_some()).count();
         assert!(alarms <= 4, "{alarms} of 200");
     }
 

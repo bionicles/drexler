@@ -102,6 +102,14 @@ export const SCENES: Record<string, Scene> = {
     `{ const menu = document.querySelector("#twin select"); menu.value = "Water"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`,
     `document.querySelector("#twin .breaks").closest("section").scrollIntoView()`,
   ),
+  day: workshop(
+    `document.querySelector("#workshop [data-twin]").click()`,
+    slide('#twin input[aria-label="Cars a day"]', 1.4),
+    `document.querySelector("#twin .links .solid").click()`,
+    slide('#twin input[aria-label="How bad it is"]', 0.9),
+    `{ const menu = document.querySelector("#twin select"); menu.value = "Mills"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`,
+    `document.querySelector("#twin .gauges + .aside").scrollIntoView()`,
+  ),
   wear: workshop(
     `document.querySelector("#workshop [data-twin]").click()`,
     `[...document.querySelectorAll("#twin h3")].find((it) => it.textContent === "How long it lasts").scrollIntoView()`,

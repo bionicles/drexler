@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { along, every, verdict } from "./verdict";
+import { along, clock, every, fullPace, story, verdict } from "./verdict";
 
 test("bars show powers of ten, and never leave their track", () => {
   expect(along(0)).toBe(0);
@@ -17,4 +17,21 @@ test("the verdict says how sure the twin is", () => {
 
 test("a slider for days speaks English", () => {
   expect([1, 7].map(every)).toEqual(["every day", "every 7 days"]);
+});
+
+test("a day with a fault is told by the clock", () => {
+  const day = { shelves: [], cars: [], found: 8.25, waited: 10.5, missing: 3.2 };
+  expect(clock(8.25)).toBe("8:15");
+  expect(story(day)).toBe("The twin knows by 8:15 what is wrong. The shelves bridge it until 10:30. By midnight, 3.2 cars are missing.");
+  expect(story({ ...day, waited: null, missing: 0 })).toContain("no car is late");
+  expect(story({ ...day, waited: 8, missing: 0.4 })).toContain("at once");
+  expect(story({ ...day, found: null })).toContain("does not notice");
+});
+
+test("a stack that does not fit is said to be too big", () => {
+  const stack = { sheets: 4148, depth: 0.489, left: 0.6, heat: 4.3e8, water: [3.7, 73] as [number, number], scrap: 0.02 };
+  expect(fullPace([null, stack])).toContain("no room");
+  expect(fullPace([null, stack])).toContain("49 cm deep");
+  // A car that is light already is not described twice.
+  expect(fullPace([stack, stack])).not.toContain("420");
 });

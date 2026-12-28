@@ -3,7 +3,7 @@
 
 use apm_core::{
     Factory,
-    twin::{Fault, Line, Planner, Trouble, diagnose, route, run, stock::Dock, works::Works},
+    twin::{Fault, Line, Planner, Suspects, Trouble, route, run, stock::Dock, works::Works},
 };
 use apm_tools::Args;
 
@@ -28,9 +28,10 @@ fn main() {
     println!("  what held it back, share of the time (gas, mills, cooling, arms): {:.2?}", record.held_back);
 
     println!("\nWhat is wrong? Faults of size 0.5, seen through gauges that are a little off");
+    let suspects = Suspects::new(&line, wanted);
     for (seed, fault) in (7..).zip(Fault::ALL) {
         let seen = line.with(fault, 0.5, wanted).noisy(seed);
-        println!("  {:<8}{:?}", format!("{fault:?}"), diagnose(&line, wanted, &seen));
+        println!("  {:<8}{:?}", format!("{fault:?}"), suspects.diagnose(&seen));
     }
 
     println!("\nPace of the works if so many pieces fail, with 1, 2, 3 gates");
@@ -39,6 +40,11 @@ fn main() {
             let share = [1, 2, 3].map(|gates| Works { scrap, gates, waiting }.share(60, seed));
             println!("  {:.1} %, {waiting} sets waiting: {share:.2?}", 100.0 * scrap);
         }
+    }
+
+    println!("\nMills for a car every thirty seconds, for the car as it is and for a light one");
+    for (name, line) in [("as it is", line), ("light", line.lighter())] {
+        println!("  {name:<10}{:.2?}", line.stack(86_400.0 / line.arms));
     }
 
     let (dock, factory) = (Dock::demo(), Factory::demo());

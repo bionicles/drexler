@@ -403,6 +403,11 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
       await breaks(fault);
       expect((await text(".gauges + .aside")).includes(words), `with ${fault} broken it says "${await text(".gauges + .aside")}"`);
     }
+    // The day it happened: a curve that can be read, and a story with a time in it.
+    const curve = await visit.tab.run<number>(`document.querySelector("#twin .plot polyline").getBoundingClientRect().width`);
+    expect(curve > 200, `the curve is ${curve} px wide`);
+    expect(/knows by 8:\d\d/.test(await text(".day .aside")), `the day is told as "${await text(".day .aside")}"`);
+    expect((await text(".day output")).startsWith("12:00"), `the pointer reads "${await text(".day output")}"`);
   });
 
   await check("the roadmap answers to money and to results", { screen: SCREENS.phone }, async (visit) => {

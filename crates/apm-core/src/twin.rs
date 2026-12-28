@@ -6,10 +6,12 @@
 //! we can think of, and finds the easiest way to as many cars as wanted.
 
 mod changes;
+pub mod day;
 mod dice;
 mod faults;
 pub mod route;
 pub mod shelves;
+pub mod stack;
 pub mod stock;
 pub mod wear;
 pub mod works;
@@ -20,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 pub use changes::{CHANGES, Change, Effort, Planner, Step};
 use dice::Dice;
-pub use faults::{Diagnosis, Fault, Record, Trouble, diagnose, run};
+pub use faults::{Diagnosis, Fault, Record, Suspects, Trouble, run};
 
 use crate::{
     Factory,
@@ -305,7 +307,12 @@ pub struct Asked {
     pub old_cars: bool,
     /// How the mills are looked after.
     pub care: wear::Care,
+    /// Hours until what broke at eight in the morning is repaired.
+    pub repair: f64,
 }
+
+/// A car every thirty seconds, day and night: the pace of the arms.
+const FULL_PACE: f64 = DAY / crate::factory::GARAGE_PERIOD;
 
 /// What the twin has to say to that.
 #[derive(Clone, Debug, Serialize)]
@@ -328,6 +335,11 @@ pub struct Answer {
     pub order: shelves::Order,
     /// The way from the line in the film to what is wanted: which of [`CHANGES`], and the cars a day after each.
     pub way: Vec<(usize, f64)>,
+    /// The day on which it broke, if anything is broken.
+    pub day: Option<day::Day>,
+    /// The mills that a car every thirty seconds would take, if there is any way to fit them in: for the car as it is, and for
+    /// a light one.
+    pub full: [Option<stack::Stack>; 2],
 }
 
 /// Asks the twin.
@@ -340,6 +352,13 @@ pub fn ask(asked: &Asked) -> Answer {
     let seen = now.noisy(asked.seed);
     let year = run(&line, wanted, &Trouble::default(), 365, 1);
     static PLANNER: LazyLock<Planner> = LazyLock::new(|| Planner::new(&Line::demo()));
+    let suspects = Suspects::new(&line, wanted);
+    let day = asked.broken.map(|(fault, size)| {
+        let hours = [8.0, 8.0 + asked.repair.clamp(0.0, 16.0)];
+        let incident = day::Incident { fault: (fault, size.clamp(0.0, 1.0)), hours };
+        // It cannot be asked for more than it can do.
+        day::day(&line, wanted.min(line.bottleneck().1), &incident, asked.seed)
+    });
     let number = |step: &Step| {
         CHANGES.iter().position(|change| change.what == step.change.what).expect("it is one of them")
     };
@@ -348,11 +367,13 @@ pub fn ask(asked: &Asked) -> Answer {
         slowest: line.bottleneck().0,
         should,
         seen,
-        diagnosis: diagnose(&line, wanted, &seen),
+        diagnosis: suspects.diagnose(&seen),
         year: [year.average, year.bad_day, year.least],
         silent: [asked.care.worst(), asked.care.lasts(0.01)],
         order: shelves::order(crate::store::DEPTH),
         way: PLANNER.way(wanted, asked.old_cars).iter().map(|step| (number(step), step.cars)).collect(),
+        day,
+        full: [line.stack(FULL_PACE), line.lighter().stack(FULL_PACE)],
     }
 }
 
@@ -402,10 +423,15 @@ mod tests {
     #[test]
     fn the_control_room_keeps_its_promises() {
         let care = wear::Care { spares: 0, renewed: 7.0 };
-        let asked = Asked { changes: vec![], wanted: 24.0, broken: None, seed: 1, old_cars: false, care };
+        let asked =
+            Asked { changes: vec![], wanted: 24.0, broken: None, seed: 1, old_cars: false, care, repair: 6.0 };
         let way = ask(&asked).way;
         let changes = way.iter().map(|(n, _)| *n).collect();
         let answer = ask(&Asked { changes, broken: Some((Fault::Water, 0.5)), ..asked });
+        let day = answer.day.as_ref().expect("something broke");
+        assert!(day.found.is_some_and(|hour| (8.0..9.0).contains(&hour)), "{day:?}");
+        // The car as it is and a light one: see the narrator.
+        assert!(answer.full[1].is_some_and(|stack| stack.depth < 1.0));
         let slowest = answer.limits.iter().map(|limit| limit.1).fold(f64::INFINITY, f64::min);
         assert!((slowest / way.last().expect("steps").1 - 1.0).abs() < 1e-6, "{slowest}: {way:?}");
         assert!((answer.should.cars - 24.0).abs() < 1e-6, "{answer:?}");

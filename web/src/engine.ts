@@ -258,6 +258,31 @@ export interface Asked {
   old_cars: boolean;
   /** Spare mills for every nine, and days until all of them are replaced. */
   care: { spares: number; renewed: number };
+  /** Hours until what broke at eight in the morning is repaired. */
+  repair: number;
+}
+
+/** A day on which something breaks (`twin::day::Day`), read every quarter of an hour. */
+export interface Day {
+  /** Blocks on the shelves, in cars. */
+  shelves: number[];
+  /** Cars that left since midnight. */
+  cars: number[];
+  /** Hours after midnight at which the twin named the fault, and at which a car first had to wait. */
+  found: number | null;
+  waited: number | null;
+  /** Cars that are missing in the evening. */
+  missing: number;
+}
+
+/** Mills behind each other (`twin::stack::Stack`). */
+export interface Stack {
+  sheets: number;
+  depth: number;
+  left: number;
+  heat: number;
+  water: [flow: number, leaves: number];
+  scrap: number;
 }
 
 /** `twin::Answer`. */
@@ -273,6 +298,9 @@ export interface Answer {
   /** One car out of one car's worth of blocks: share of the shelves that run empty, and seconds until the first does. */
   order: { empty: number; first: number | null };
   way: [change: number, cars: number][];
+  day: Day | null;
+  /** Mills for a car every thirty seconds: for the car as it is, and for a light one. */
+  full: [asItIs: Stack | null, light: Stack | null];
 }
 
 /** Asks the twin of the line. */

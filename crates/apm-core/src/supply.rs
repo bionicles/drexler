@@ -24,6 +24,11 @@ pub fn molecules(mass: f64, seconds: f64) -> f64 {
     mass / CARBON / seconds
 }
 
+/// Room that the acetylene for so many kilograms of carbon takes up at a pressure and at so many °C, m³.
+pub fn volume(carbon: f64, pressure: f64, celsius: f64) -> f64 {
+    molecules(carbon, 1.0) * K_B * (celsius + 273.15) / pressure
+}
+
 /// Molecules that a square metre of the wall behind the mills needs in a second, if they make a car's blocks in a day.
 pub fn flux_a_day() -> f64 {
     let [_, height, width] = crate::Factory::demo().chamber;
