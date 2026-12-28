@@ -38,7 +38,7 @@
     ] },
     { "id": "mill", "title": "Atom by atom", "lines": [
       { "id": "belt", "text": "Behind the last hatch, a belt carries blocks that are nearly finished. Follow it back, and we'll see how they are made.", "pause": 1.0 },
-      { "id": "guard", "text": "The last drums of tools close the top. Every carbon atom there still has an open bond, and would react with whatever touches it. So each tool puts a hydrogen on one.", "pause": 0.8 },
+      { "id": "guard", "text": "The last drums, with the white hubs, close the top. Every carbon atom there still has an open bond, and would react with whatever touches it. So each tool puts a hydrogen on one. Drums with red hubs lay carbon.", "pause": 0.8 },
       { "id": "drums", "text": "Before them, the last layer is laid. We travel backwards, so it opens up: first there are gaps, and then only rows of atoms. The same pattern repeats all over the block. Thirty-six drums share it, and each does one small part.", "pause": 1.4 },
       { "id": "bare", "text": "At the first of them, the layer has not begun. Here the block is bare: ridges of carbon, and an open bond on every atom. That makes it ready to grow, and very easy to spoil.", "pause": 1.4 },
       { "id": "place", "text": "Every tool brings two carbon atoms, loosely held by two atoms of germanium. The diamond holds them more firmly. So when the tool goes up again, they stay. This is one of our simplified trials, and one that went well.", "pause": 1.6 },
@@ -65,8 +65,8 @@
     ] },
     { "id": "recycle", "title": "Run it backwards", "lines": [
       { "id": "reverse", "text": "When you're done with the car, bring it back to the same dock. The machine on the other side is the same factory, running backwards. A shuttle pulls the car in, the arms take it apart, and smaller rooms do the same with the pieces, all the way down to microblocks.", "pause": 0.8 },
-      { "id": "joints", "text": "Here, the latches open again. The key pushes all the bolts back over their wide holes, and the block comes off. By our estimate, a whole row of these bolts bears the pull of a hard stop, even with a crack a millimetre long. The hollow blocks beside it would tear first. So a car needs parts that crush, and those are not designed yet.", "pause": 0.8 },
-      { "id": "check", "text": "Every block that comes back is checked. It passes through a gate lined with needles, each as fine as an atom. They run over every face, like the needle of a record player. One atom out of place there, and the needle jumps. Damage deep inside would stay hidden.", "pause": 0.8 },
+      { "id": "joints", "text": "Here, the latches open again. The key pushes all the bolts back over their wide holes, and the block comes off. By our estimate, a whole row of these bolts bears the pull of a hard stop, even with a crack a millimetre long. The hollow blocks beside it would tear first. So a car needs rails at the front that give way first. By our sums, half a metre is enough. This car does not have them yet.", "pause": 0.8 },
+      { "id": "check", "text": "Every block that comes back is checked, with needles like those in the mill. But here, they run over every face. One atom out of place, and a needle jumps. Damage deep inside would stay hidden.", "pause": 0.8 },
       { "id": "shelf", "text": "Good blocks go back on the shelf, in just the order in which the next car needs them, if it is of the same kind. Then this machine runs forwards again. So nobody has to carry blocks back.", "pause": 0.8 },
       { "id": "worn", "text": "We reckon that two in a hundred fail. Radiation has knocked atoms out of place, or something has stuck to them. Nobody can mend a block that small, but its atoms are as good as new. So it is pushed aside, and goes on to the far end.", "pause": 0.8 }
     ] },

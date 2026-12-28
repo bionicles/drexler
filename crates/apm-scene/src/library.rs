@@ -166,6 +166,9 @@ pub struct Tools {
     pub handed: AtomsId,
 }
 
+/// The colour of a drum that brings hydrogen. Those that bring carbon are red, like the carbon.
+pub const CAPS: Paint = Paint::Hydrogen;
+
 /// Parts of the molecular mill. Lengths in nanometres.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[allow(missing_docs)]
@@ -174,6 +177,8 @@ pub struct MillKit {
     pub axle: Part,
     /// Without its tools, except for the rougher solids.
     pub drum: Part,
+    /// The solids of a drum that brings hydrogen. They have its colour ([`CAPS`]).
+    pub capper: [MeshId; 3],
     /// One of its tools, as a solid.
     pub tool: MeshId,
     pub roller: Part,
@@ -184,7 +189,7 @@ pub struct MillKit {
     pub acetylene: AtomsId,
     pub hydrogen: AtomsId,
     /// Feels whether all atoms are where they belong.
-    pub needle: MeshId,
+    pub needle: Part,
     /// Two carbon atoms where one should stand on the other's place. The lower is at the origin.
     pub upright: AtomsId,
     /// What there is in the oven, besides single atoms of hydrogen.
@@ -196,7 +201,7 @@ pub struct MillKit {
 
 impl MillKit {
     fn build(assets: &mut Assets) -> Self {
-        let near = [mill::rotor(), mill::axle(), mill::drum(), mill::roller()];
+        let near = [mill::rotor(), mill::axle(), mill::drum(), mill::roller(), mill::needle()];
         let groups = parallel((0..near.len()).collect(), |n| relaxed(Crystal::carve(&near[n])));
         /// Shapes say where the middles of atoms may be. From afar, it is their outsides that one sees.
         const ATOM: f32 = 0.10;
@@ -218,6 +223,10 @@ impl MillKit {
         // From afar, the sockets are hidden under the tools.
         meshes[DRUM][1] = mesh_of(mill::drum()[..1].to_vec(), levels[1]);
         mill::rows().for_each(|z| meshes[DRUM][1].append(&mill::tools(z, 4)));
+        const NEEDLE: usize = 4;
+        meshes[NEEDLE] = [0; 3].map(|_| mill::needle_afar());
+        let capper =
+            meshes[DRUM].clone().map(|mesh| assets.plain(mesh.recoloured(&[Paint::Coral, Paint::Mustard], CAPS)));
         let tool = assets.plain(mill::tool());
         let meshes = meshes.map(|levels| levels.map(|mesh| assets.plain(mesh)));
         let bulkhead = assets.plain(mesh_of(mill::bulkhead(), Detail { cell: 0.4, tolerance: 0.14 }));
@@ -225,8 +234,8 @@ impl MillKit {
         let mesh = Mesh::cuboid(Aabb::centered(Vec3::ZERO, half), Paint::Ivory, &[]);
         let slab = assets.mesh(MeshAsset { mesh, half, structure: Structure::None });
         let mut groups = groups.into_iter();
-        let [rotor, axle, drum, roller] =
-            meshes.map(|meshes| Part { atoms: assets.atoms(groups.next().expect("four groups")), meshes });
+        let [rotor, axle, drum, roller, needle] = meshes
+            .map(|meshes| Part { atoms: assets.atoms(groups.next().expect("a group for each part")), meshes });
         let mut molecule = |kind: Molecule| assets.atoms(kind.atoms());
         let (acetylene, hydrogen) = (molecule(Molecule::Acetylene), molecule(Molecule::Hydrogen));
         let impurities = [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(&mut molecule);
@@ -247,13 +256,13 @@ impl MillKit {
             turned: assets.atoms(turned_tool().map(|atom| atom.drawn()).collect()),
             handed: assets.atoms(handed()),
         };
-        let needle = assets.plain(mill::needle());
         let pair = [0.0, 0.131].map(|up| Atom::new(Vec3::Y * up, Paint::Block));
         let upright = assets.atoms(pair.to_vec());
         Self {
             rotor,
             axle,
             drum,
+            capper,
             tool,
             roller,
             tools,

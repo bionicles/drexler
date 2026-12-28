@@ -56,8 +56,9 @@ def judge(path):
         if first[: len(names)] == names:
             before = start[: len(names)]
     holders = [i for i, name in enumerate(names) if name == "Ge"]
-    ground = (min(holders) if holders else len(names)) - 2
-    pair = [ground, ground + 1]
+    # The pair comes right before what holds it. If it is whole acetylene, its two hydrogens stand between them.
+    pair = [i for i, name in enumerate(names[: min(holders, default=len(names))]) if name == "C"][-2:]
+    ground = pair[0]
     far = np.linalg.norm(after[pair][:, None] - after[where][None], axis=2)
     seated = min(max(far[0, 0], far[1, 1]), max(far[0, 1], far[1, 0])) < SEATED
     free = not holders or np.linalg.norm(after[pair][:, None] - after[holders][None], axis=2).min() > HELD

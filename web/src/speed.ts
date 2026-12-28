@@ -4,7 +4,7 @@ import { make } from "./dom";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 3];
 /** What it runs at until the viewer chooses. */
-const USUAL = 1.25;
+const USUAL = 1.5;
 const KEPT = "speed";
 
 /** Fills the menu, and tells `chosen` what it is set to, now and after every change. */

@@ -1,6 +1,6 @@
 // The map in the workshop: the chamber around the one in view, and the ones behind it, seen from the window. Tap one to go there.
 
-import { find, make } from "./dom";
+import { find, make, write } from "./dom";
 
 /** Which of the three chambers at the window comes next at every stage, the lowest being 0. */
 export type Way = readonly number[];
@@ -43,15 +43,27 @@ export function named(way: Way): string {
 
 export class BoxMap {
   private readonly picture = find("#boxes");
+  private readonly depth = find("#depth");
+  private readonly hint = find("#hint");
+  private readonly out = find<HTMLButtonElement>("#map-out");
+  private readonly top = find<HTMLButtonElement>("#map-top");
+  private way: Way = [];
   private shown = "";
 
   /** `go` leads to a chamber. */
-  constructor(private readonly go: (way: Way) => void) {}
+  constructor(private readonly go: (way: Way) => void) {
+    this.out.addEventListener("click", () => this.go(this.way.slice(0, -1)));
+    this.top.addEventListener("click", () => this.go([]));
+  }
 
-  /** The view is on the way to the last of these chambers, in a factory with so many stages. */
-  update(way: Way, stages: number): void {
-    const key = `${way.join("")} ${stages}`;
+  /** The view is on the way to the last of these chambers, in a factory with so many stages. It may never have anything to do. */
+  update(way: Way, stages: number, idle: boolean): void {
+    const key = `${way.join("")} ${stages} ${idle}`;
     if (key === this.shown) return;
+    this.way = way;
+    write(this.depth, `Stage ${way.length + 1} of ${stages}`);
+    write(this.hint, idle ? "Nothing to do here: the product is hollow at this place." : "Tap a box to go there, here or twice in the picture.");
+    this.out.disabled = this.top.disabled = way.length === 0;
     const had = this.picture.contains(document.activeElement);
     this.shown = key;
     const here = way.join();

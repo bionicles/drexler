@@ -113,8 +113,9 @@ export class Workshop {
     if (this.fresh) engine.app.restart_workshop();
     this.fresh = false;
     const depth = this.zoom.disabled ? 0 : Math.round(this.zoom.valueAsNumber);
-    this.map.update([...engine.app.way(depth)], this.choices[this.product]!.stages);
-    return engine.workshop(this.product, this.design, this.speed * dt, this.magnification, this.style, now);
+    const status = engine.workshop(this.product, this.design, this.speed * dt, this.magnification, this.style, now);
+    this.map.update([...engine.app.way(depth)], this.choices[this.product]!.stages, status.idle);
+    return status;
   }
 
   toggle(): void {

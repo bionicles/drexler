@@ -218,8 +218,10 @@ pub struct Camera {
     pub rotation: Quat,
     /// Vertical field of view, radians.
     pub fov_y: f32,
-    /// Distance to what the viewer is looking at; sets shadow and clip ranges.
+    /// Distance to what the viewer is looking at; sets how far shadows reach.
     pub focus: f32,
+    /// Whatever is closer than this is cut away.
+    pub near: f32,
 }
 
 /// Towards the light, world space.
@@ -232,10 +234,10 @@ impl Camera {
     pub fn shade(&self) -> Vec3 {
         -SUN.normalize() * SHADOW_REACH * self.focus
     }
-    /// A camera looking along `forward`.
+    /// A camera looking along `forward`. Only what is about to touch the eye is cut away.
     pub fn looking(forward: Vec3, fov_y: f32, focus: f32) -> Self {
         let view = Mat4::look_to_rh(Vec3::ZERO, forward, Vec3::Y);
-        Self { rotation: Quat::from_mat4(&view), fov_y, focus }
+        Self { rotation: Quat::from_mat4(&view), fov_y, focus, near: 0.01 * focus }
     }
 }
 

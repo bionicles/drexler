@@ -15,7 +15,7 @@ use std::f32::consts::{PI, TAU};
 
 use apm_core::{line, schedule::EXIT_AT};
 use apm_geom::{
-    Paint,
+    Paint, facet,
     latch::Cut,
     machines::{DEPTH, HEIGHT, TABLE},
     mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, SIDES, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
@@ -321,6 +321,15 @@ fn span(min: Vec3, max: Vec3) -> Affine3A {
     Affine3A::from_scale_rotation_translation(max - min, Quat::IDENTITY, 0.5 * (min + max))
 }
 
+/// The same for a part that stands free, with its size rounded to whole cells of the crystal. Otherwise its edges would cut
+/// atoms in two. Not for walls: they have to meet.
+fn crystal(min: Vec3, max: Vec3) -> Affine3A {
+    let cells = Vec3::from(facet::periods());
+    let half = 0.5 * ((max - min) / cells).round().max(Vec3::ONE) * cells;
+    let middle = 0.5 * (min + max);
+    span(middle - half, middle + half)
+}
+
 impl<'w> Painter<'w> {
     /// The nine mills behind a chamber of the last stage. `work` says what the chamber makes.
     pub(super) fn mills(
@@ -414,8 +423,8 @@ impl<'w> Painter<'w> {
     fn sections(&mut self, mill: &Mill) {
         let [low, high] = self.in_sight(mill.row);
         let first = ((LAST - high) / SECTION).max(0.0) as usize;
-        // The duct of each goes on beyond its last drum, but no further than to the first of the next.
-        let end = |section: usize| LAST + STATION - SECTION * section as f32;
+        // What belongs to one ends before the first drum of the next.
+        let end = |section: usize| FIRST + SECTION - SECTION * section as f32;
         for section in (first..mill.layers + CROWN).take_while(|section| end(*section) > low) {
             let mill = mill.section(section);
             self.drums(&mill);
@@ -603,10 +612,22 @@ impl<'w> Painter<'w> {
 
     /// Draws a machine part: its atoms from near, and a solid of the same shape from afar.
     fn part_of_mill(&mut self, mill: &Mill, part: Part, number: u32, pose: Affine3A) {
+        self.part_in(mill, part, None, number, pose);
+    }
+
+    /// The same in another paint.
+    fn part_in(&mut self, mill: &Mill, part: Part, paint: Option<Paint>, number: u32, pose: Affine3A) {
         match self.sharpness(mill, pose.translation.into()) {
-            sharp if sharp >= ATOMS_FROM => self.group(mill, part.atoms, [(number, pose)], SOLID),
-            sharp => self.solid(mill, part.meshes[roughness(sharp)], None, number, pose),
+            sharp if sharp >= ATOMS_FROM => self.group_in(mill, part.atoms, paint, number, pose),
+            sharp => self.solid(mill, part.meshes[roughness(sharp)], paint, number, pose),
         }
+    }
+
+    /// The atoms of a part, all but the hydrogen in this paint, if there is one.
+    fn group_in(&mut self, mill: &Mill, atoms: AtomsId, paint: Option<Paint>, number: u32, pose: Affine3A) {
+        self.group_like(mill, atoms, [(number, pose)], SOLID, |atoms| {
+            paint.map_or(atoms, |paint| atoms.paint(paint))
+        });
     }
 }
 

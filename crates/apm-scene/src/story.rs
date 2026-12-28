@@ -28,6 +28,8 @@ pub struct Status {
     pub style: Option<&'static str>,
     /// Coloured labels: paint name and meaning.
     pub legend: Vec<(&'static str, &'static str)>,
+    /// Whether the chamber in view never gets anything to do, because the product is hollow there.
+    pub idle: bool,
 }
 
 /// Plays the story. Every frame is computed from the time alone.

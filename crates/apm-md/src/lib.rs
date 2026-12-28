@@ -43,6 +43,7 @@
 
 pub mod bond_table;
 pub mod build;
+pub mod carve;
 pub mod covalent;
 pub mod element;
 pub mod gradient;

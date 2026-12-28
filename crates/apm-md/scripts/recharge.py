@@ -14,18 +14,14 @@ import sys
 
 import numpy as np
 
-from fast_quantum import Atoms, say
+from fast_quantum import Atoms, say, tool_end
 
-rows = [line.split() for line in open(sys.argv[1]) if not line.startswith("#")]
-rows = [r for r in rows if r[1] != "rest"]
-names = [r[0] for r in rows]
-places = np.array([[float(v) for v in r[2:5]] for r in rows])
-fixed = np.array([r[1] == "cut" for r in rows])
+names, places, fixed = tool_end(sys.argv[1])
 PAIR, GE = [0, 1], [2, 3]
 
 OUT = sys.argv[2]
 open(OUT, "w").close()
-start = lambda atoms, x, unpaired: Atoms(atoms, x, np.append(fixed[2:], [False] * (len(atoms) - len(rows) + 2)), unpaired)
+start = lambda atoms, x, unpaired: Atoms(atoms, x, np.append(fixed[2:], [False] * (len(atoms) - len(names) + 2)), unpaired)
 
 # The molecules alone.
 line = lambda *z: [[0, 0, v] for v in z]

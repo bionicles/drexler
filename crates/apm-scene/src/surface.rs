@@ -78,7 +78,28 @@ fn nearest_hydrogens(atoms: &[Atom]) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use apm_geom::mill;
+    use glam::Vec3Swizzles;
+
     use super::*;
+
+    /// Only then does one find the place where an atom is wrong. And it must not touch the next.
+    #[test]
+    fn a_needle_ends_in_one_carbon_atom_and_has_room() {
+        let atoms = relaxed(Crystal::carve(&mill::needle()));
+        let carbons = || {
+            atoms.iter().filter(|atom| atom.look[0] != Paint::Hydrogen as u8).map(|atom| Vec3::from(atom.position))
+        };
+        let tip = carbons().min_by(|a, b| a.y.total_cmp(&b.y)).expect("carbon");
+        assert!(tip.length() < 0.03, "{tip}");
+        assert_eq!(carbons().filter(|at| at.y < tip.y + 0.05).count(), 1);
+        let wide = atoms.iter().map(|atom| Vec3::from(atom.position).xz().length()).fold(0.0, f32::max);
+        let places: Vec<_> = mill::needles().collect();
+        let nearest =
+            |n: usize| places[..n].iter().map(|other| other.distance(places[n])).fold(f32::MAX, f32::min);
+        let room = (1..places.len()).map(nearest).fold(f32::MAX, f32::min) - 2.0 * wide;
+        assert!(room > 0.2, "{room} nm between their outermost hydrogens, which are {wide} nm from the axis");
+    }
 
     #[test]
     fn a_shaft_settles() {

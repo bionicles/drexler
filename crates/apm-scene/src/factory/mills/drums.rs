@@ -9,7 +9,7 @@ use super::*;
 use crate::{
     ease::{linstep, smoother},
     layer,
-    library::SUNK,
+    library::{CAPS, SUNK},
     recording::{HOLE, PATCH, is_in_patch},
 };
 
@@ -169,7 +169,8 @@ impl Painter<'_> {
     /// What closes off the side of a roller that no tool gets to.
     fn housing(&mut self, mill: &Mill, axis: Vec3, [low, high]: [f32; 2], number: u32) {
         let (wall, front) = (0.8 - 0.5 * DEPTH * BAY, axis.z + LONG + 0.3);
-        let housing = span(Vec3::new(axis.x + HOUSING[1], low, wall), Vec3::new(axis.x + HOUSING[0], high, front));
+        let housing =
+            crystal(Vec3::new(axis.x + HOUSING[1], low, wall), Vec3::new(axis.x + HOUSING[0], high, front));
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, housing);
     }
 
@@ -182,7 +183,7 @@ impl Painter<'_> {
         const HALF: f32 = JOURNAL[1] + 0.45;
         let (wall, near) = (0.8 - 0.5 * DEPTH * BAY, axis.z - LONG - 0.5 * JOURNAL[0]);
         let half = Vec3::new(HALF, HALF, 0.0);
-        let block = span(axis.with_z(wall) - half, axis.with_z(near) + half);
+        let block = crystal(axis.with_z(wall) - half, axis.with_z(near) + half);
         let number = 30_000 + drum.number() + if axis == drum.axis { 0 } else { 1 };
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, block);
     }
@@ -192,20 +193,24 @@ impl Painter<'_> {
     fn drum(&mut self, mill: &Mill, drum: &Drum, tools: [AtomsId; 2], beats: f32) {
         let kit = self.kits.mill;
         let (axis, number) = (drum.axis, drum.number());
+        let (paint, solids) = match drum.step.deed {
+            Deed::Give => (Some(CAPS), kit.capper),
+            Deed::Lay | Deed::Close => (None, kit.drum.meshes),
+        };
         let (met, since) = mill.meets(drum.step, axis.x);
         let turn = -0.5 * PI + mill.turned(drum.step, axis.x);
         let sharp = self.sharpness(mill, axis);
         // The rough ones have their tools.
         let rough = roughness(sharp);
         if rough > 0 {
-            return self.solid(mill, kit.drum.meshes[rough], None, number, turned(turn, axis));
+            return self.solid(mill, solids[rough], None, number, turned(turn, axis));
         }
         // Row by row, solids turn into atoms, and then the drum itself: all at once, it would show.
         let as_atoms = |part: usize| sharp >= ATOMS_FROM * (1.0 + 0.04 * part as f32);
         if as_atoms(ROWS) {
-            self.group(mill, kit.drum.atoms, [(number, turned(turn, axis))], SOLID);
+            self.group_in(mill, kit.drum.atoms, paint, number, turned(turn, axis));
         } else {
-            self.solid(mill, kit.drum.meshes[0], None, number, turned(turn, axis));
+            self.solid(mill, solids[0], None, number, turned(turn, axis));
         }
         let front = ROWS - 1;
         let nearest = axis + Vec3::Z * front as f32 * 0.5 * ROW;

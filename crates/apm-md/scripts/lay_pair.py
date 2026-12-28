@@ -21,6 +21,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
                         have something below them. Neighbours pair up along the row, as on C(001)-(2x1):H, and each has one
                         hydrogen. The tool brings such a pair as whole acetylene
     rim=1, rim=2        an ordinary pair near such a side: on top of its outermost atoms, or next to them in the same layer
+    open=1              with rim=2: that side is not closed yet, as if ordinary rows came first
     tilt                how far the tool leans over the block, degrees
     md=1                run it: down, rest, up. Without it, only relax the start
     sink=step           instead: lower the tool by so many Å at a time without heat, and lift it again. Everything gives way
@@ -146,7 +147,7 @@ rows = [chain + [0, shift, 0] for shift in walls]
 if "slant" in key:
     rows = [row[close(row, within, 0.1).any(1)] for row in rows]
 rows = [row[close(row, body, BOND + 0.1).any(1)] for row in rows]
-if rim == 2:  # the outermost atoms of the same layer
+if rim == 2 and "open" not in key:  # the outermost atoms of the same layer
     there = sites[(layer == 1) & [is_outermost(p) for p in sites]]
     there = there[close(there, body, BOND + 0.1).any(1)]
     rows.append(there[np.argsort(there[:, 0])])

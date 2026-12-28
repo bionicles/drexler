@@ -694,6 +694,7 @@ impl FactoryTour {
             clock,
             style: (self.electron.0..self.electron.1).contains(&t).then_some("electron"),
             legend: legend.to_vec(),
+            idle: false,
         }
     }
 }

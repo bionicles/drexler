@@ -65,7 +65,7 @@ impl Globals {
     pub fn new(frame: &Frame, settings: &Settings) -> Self {
         let camera = &frame.camera;
         let (width, height) = (settings.size.0 as f32, settings.size.1 as f32);
-        let near = 0.01 * camera.focus;
+        let near = camera.near;
         let tan_y = (0.5 * camera.fov_y).tan();
         let view_from_world = Mat4::from_quat(camera.rotation);
         let sun = view_from_world.transform_vector3(SUN).normalize();

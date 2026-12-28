@@ -2,7 +2,11 @@
 
 use glam::{Quat, Vec2, Vec3};
 
-use crate::{ease::smoother, factory::Eye, frame::Camera};
+use crate::{
+    ease::{ramp, smoother},
+    factory::Eye,
+    frame::Camera,
+};
 
 /// The output image.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -121,7 +125,11 @@ impl Shot {
         // Centre the picture in what is left free.
         let look = self.center + orbit.slide * usual - up * ((below - above) * tan.y * distance);
         let eye = look + back * distance;
-        let camera = Camera::looking(-back, fov, distance);
+        let mut camera = Camera::looking(-back, fov, distance);
+        // Chambers are open at the front only. From behind, one would look at the back of a wall. So everything is cut away
+        // that is closer than the scene itself, once the eye has turned to the back.
+        let behind = ramp(0.0, 0.15, -back.z);
+        camera.near = camera.near.max(behind * (distance - extent(back)));
         (eye, camera, Eye::new(&camera, view.aspect, view.height, view.fineness))
     }
 }
@@ -164,6 +172,25 @@ mod tests {
                 let (x, y) = (p.x / -p.z / seen.tan_half.x, p.y / -p.z / seen.tan_half.y);
                 assert!(x.abs() < 1.12, "aspect {aspect}: x {x}");
                 assert!((-0.72..1.12).contains(&y), "aspect {aspect}: y {y}");
+            }
+        }
+    }
+
+    /// From the front and from the sides, nothing is cut away. From behind, everything is that is closer than the scene.
+    #[test]
+    fn from_behind_one_sees_a_section() {
+        let shot = Shot::new(Vec3::ZERO, Vec3::new(0.9, 0.3, 0.3), [25.0, 60.0], [12.0, 18.0]);
+        let view = Viewport { aspect: 1.5, height: 1000.0, covered: [0.0, 0.0], fineness: 1.0 };
+        for degrees in -36..=36 {
+            let yaw = (5.0 * degrees as f32).to_radians();
+            let (eye, camera, _) = shot.frame(&view, &Orbit { yaw: yaw - 25f32.to_radians(), ..Orbit::default() });
+            let is_cut = camera.near > 0.011 * camera.focus;
+            assert_eq!(is_cut, eye.z < -1e-3, "{yaw}: {} of {}", camera.near, camera.focus);
+            for corner in apm_geom::Aabb::centered(shot.center, shot.half).corners() {
+                assert!(
+                    -(camera.rotation * (corner - eye)).z > 0.99 * camera.near,
+                    "{corner} is cut away at {yaw}"
+                );
             }
         }
     }

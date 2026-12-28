@@ -91,8 +91,8 @@ pub const NEEDLE: f32 = 1.5;
 /// Where all needles behind a section stand, seen from the middle of the belt: along it, and across. Side by side, there would
 /// be no room for them, so they stand in ranks.
 pub fn needles() -> impl Iterator<Item = Vec2> {
-    const RANKS: usize = 6;
-    const APART: f32 = 1.05;
+    const RANKS: usize = 8;
+    const APART: f32 = 0.95;
     let file = ROW / NEEDLES as f32;
     let middle = 0.5 * (NEEDLES * ROWS) as f32 - 0.5;
     (0..NEEDLES * ROWS).map(move |n| {
@@ -100,9 +100,14 @@ pub fn needles() -> impl Iterator<Item = Vec2> {
     })
 }
 
-/// One of them. It touches the atoms at the origin.
-pub fn needle() -> Mesh {
-    Mesh::spike([Vec3::Y * (NEEDLE + 0.3), Vec3::ZERO], [0.24, 0.05], 10, Paint::Mustard)
+/// One of them. The last carbon atom of its tip is at the origin.
+pub fn needle() -> Vec<(Shape, Paint)> {
+    vec![(Shape::limb(v(0.0, 0.17, 0.0), v(0.0, NEEDLE + 0.1, 0.0), 0.19, 0.22), Paint::Mustard)]
+}
+
+/// The same for when nobody can see its atoms.
+pub fn needle_afar() -> Mesh {
+    Mesh::spike([Vec3::Y * (NEEDLE + 0.1), Vec3::NEG_Y * 0.16], [0.38, 0.12], 8, Paint::Mustard)
 }
 
 /// Half the length of a drum or a roller.

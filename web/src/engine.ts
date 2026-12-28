@@ -24,6 +24,8 @@ export interface Status {
   style: string | null;
   /** Paint name and meaning. */
   legend: [string, string][];
+  /** Whether the chamber in view never gets anything to do, because the product is hollow there. */
+  idle: boolean;
 }
 
 export type Word = [text: string, start: number, end: number];

@@ -8,6 +8,7 @@
 
 pub mod beam;
 pub mod carbon;
+pub mod crash;
 pub mod energy;
 pub mod factory;
 pub mod gaps;

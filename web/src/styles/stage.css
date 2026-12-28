@@ -64,6 +64,10 @@
 #boxes > * { position: absolute; padding: 0; border: 0.5px solid var(--quiet); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 #boxes [aria-current] { background: var(--coral); border-color: var(--outline); }
 #map p { margin-top: 6px; }
+#map #depth { margin: 0 0 6px; color: var(--ink); font: 500 14px var(--serif); }
+#ways { display: flex; gap: 6px; margin-top: 6px; }
+#ways button { flex: 1; min-height: 44px; border: 1px solid var(--quiet); border-radius: 2px; color: var(--ink); font: 500 14px var(--serif); }
+#ways button:disabled { opacity: 0.4; }
 @media (hover: hover) { #boxes button:not([aria-current]):hover { background: var(--teal); } }
 
 [data-mode="intro"] #label, [data-picture="still"] #label { display: none; }

@@ -40,8 +40,8 @@ const FAULTY_IN: usize = CROWN + 1;
 /// Where a pair stands upright: on which tile, and where on that, in the row at the window.
 const TILE: usize = 7;
 const ATOM: usize = 40;
-/// How far above the middles of the atoms their tips are.
-const TOUCH: f32 = 0.15;
+/// How far above the middles of the atoms the last atoms of their tips are.
+const TOUCH: f32 = 0.32;
 /// Where the needles are: behind the last drum that a section may have, and before the room with the gas for the next.
 const READER: f32 = FIRST + GAP * ((STEPS + SIDES) as f32 - 0.5);
 /// How far a needle jumps, nm: a pair that stands upright sticks out by so much.
@@ -142,6 +142,22 @@ fn spare(x: f32, far: f32) -> Clamps {
     let is_full = way > TRIP + HOLDING;
     let still = if is_full { LOWERED - STILL } else { LOWERED };
     Clamps { at: on_way([still, ENTERS], way.min(home), far).with_y(up), is_full }
+}
+
+/// The pads of a pair of clamps in front of a block and behind it, whose middle is at `at`, and the posts that carry them: low
+/// and high corners. They hang from the ceiling, so that they can pass above the belt.
+fn clamps(at: Vec3) -> [(Paint, [Vec3; 2]); 4] {
+    const PAD: Vec3 = Vec3::new(4.0, 1.5, 0.35);
+    const POST: Vec3 = Vec3::new(0.7, 0.0, 0.5);
+    let pad = |side: f32| {
+        let middle = at + Vec3::Z * side * (HALF.y + 0.1 + PAD.z);
+        (Paint::Mustard, [middle - PAD, middle + PAD])
+    };
+    let post = |side: f32| {
+        let middle = at + Vec3::Z * side * (HALF.y + 0.15 + 2.0 * PAD.z + POST.z);
+        (Paint::Slate, [(middle - POST).with_y(at.y - PAD.y), (middle + POST).with_y(TALL - 0.1)])
+    };
+    [pad(1.0), pad(-1.0), post(1.0), post(-1.0)]
 }
 
 /// How many mills stand behind this one.
@@ -246,8 +262,8 @@ impl<'w> Painter<'w> {
         let (slab, needle) = (self.kits.mill.slab, self.kits.mill.needle);
         // What holds them stands on the back wall. At the front, it is cut away.
         let foot = at + Vec3::Y * NEEDLE;
-        let [back, front] = [Vec3::new(3.4, 0.05, 0.5 * DEPTH * BAY - 0.8), Vec3::new(3.4, 0.55, HALF.y + 0.3)];
-        let bar = span(foot - back, foot + front);
+        let [back, front] = [Vec3::new(3.9, 0.05, 0.5 * DEPTH * BAY - 0.8), Vec3::new(3.9, 0.55, HALF.y + 0.3)];
+        let bar = crystal(foot - back, foot + front);
         self.solid(mill, slab, Some(Paint::Slate), 60_000, bar);
         // Which of the needles jumps.
         let faults: Vec<f32> =
@@ -263,7 +279,7 @@ impl<'w> Painter<'w> {
             let ride = 0.012 * rows.cos() + JUMP * jump;
             let pose = Affine3A::from_translation(place + Vec3::Y * ride);
             let paint = if jump > 0.0 { Paint::Lamp } else { Paint::Mustard };
-            self.solid(mill, needle, Some(paint), 60_001 + number as u32, pose);
+            self.part_in(mill, needle, Some(paint), 60_001 + number as u32, pose);
         }
     }
 
@@ -330,17 +346,10 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// A pair of clamps, in front of a block and behind it. They hang from the ceiling, so that they can pass above the belt.
+    /// A pair of clamps around a block whose middle is at `at`.
     fn clamps(&mut self, mill: &Mill, number: u32, at: Vec3) {
-        let slab = self.kits.mill.slab;
-        let [low, high] = [at.y - 1.5, TALL - 0.1];
-        for (n, side) in [(0, 1.0), (1, -1.0)] {
-            let pad = at + Vec3::Z * side * (HALF.y + 0.45);
-            let half = Vec3::new(4.0, 1.5, 0.35);
-            self.solid(mill, slab, Some(Paint::Mustard), number + n, span(pad - half, pad + half));
-            let (z, half) = (side * (HALF.y + 1.35), Vec2::new(0.7, 0.5));
-            let post = span(Vec3::new(at.x - half.x, low, z - half.y), Vec3::new(at.x + half.x, high, z + half.y));
-            self.solid(mill, slab, Some(Paint::Slate), number + 2 + n, post);
+        for (n, (paint, [low, high])) in (0..).zip(clamps(at)) {
+            self.solid(mill, self.kits.mill.slab, Some(paint), number + n, span(low, high));
         }
     }
 }
@@ -401,6 +410,25 @@ mod tests {
                 // Only the bays of the lanes have a way through the wall.
                 let lane = [LEAVES, ENTERS].into_iter().any(|lane| (at.x - lane).abs() < 0.01);
                 assert!(at.z.abs() < 0.01 || lane, "{at} at {x}");
+            }
+        }
+    }
+
+    /// Wherever they go, pads and posts stay beside the block, and with each other.
+    #[test]
+    fn a_block_is_held_from_both_sides_all_the_way() {
+        let (tall, level) = (LAYERS as f32 * LAYER + RIM, FLOOR - DIP);
+        for x in round() {
+            for Clamps { at, .. } in [scrap(x, FAR), spare(x, FAR)] {
+                let middle = at + Vec3::Y * (level + 0.5 * tall);
+                let parts = clamps(middle).map(|(_, corners)| corners.map(|corner| corner.z - at.z));
+                for [low, high] in parts {
+                    assert!(low > HALF.y || high < -HALF.y, "in the block at {at}");
+                }
+                for (pad, post) in [(parts[0], parts[2]), (parts[1], parts[3])] {
+                    let apart = (post[0] - pad[1]).max(pad[0] - post[1]);
+                    assert!((0.0..0.1).contains(&apart), "a pad and its post are {apart} apart at {at}");
+                }
             }
         }
     }
@@ -504,6 +532,13 @@ mod tests {
             // Soon after one has been felt, another is lifted.
             assert!((4.0..16.0).contains(&(lifting(before(block)) - when)), "{}", lifting(before(block)) - when);
         }
+    }
+
+    /// Or else they would vanish together with it when only they are in view.
+    #[test]
+    fn needles_stand_within_their_section() {
+        let last = needles().map(|needle| READER + needle.x).fold(f32::MIN, f32::max);
+        assert!(last + 1.0 < FIRST + SECTION, "{last}");
     }
 
     #[test]

@@ -42,8 +42,10 @@
       <button id="open-map" class="tag">Map</button>
       <button id="recentre" class="tag" hidden>Recentre</button>
       <nav id="map" class="tag" aria-label="Boxes in boxes" hidden>
+        <p id="depth"></p>
         <div id="boxes"></div>
-        <p>Tap a box to go there, here or twice in the picture.</p>
+        <div id="ways"><button id="map-out" type="button" aria-label="One box out">Out</button><button id="map-top" type="button" aria-label="To the outermost box">Top</button></div>
+        <p id="hint"></p>
       </nav>
     </div>
     <div id="notice" role="status"></div>

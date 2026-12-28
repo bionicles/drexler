@@ -292,13 +292,17 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await visit.tapTwice(420, 330);
     await visit.settle();
     expect((await depth()) >= 1 && (await marked()) !== "Stage 2, below", `a double tap leads to ${await marked()}`);
+    // From wherever that is, one tap leads back to the first chamber.
+    await visit.click("#map-top");
+    await visit.settle();
+    expect((await depth()) === 0 && (await marked()) === "Stage 1", `the button leads to ${await marked()}`);
   });
 
   await check("the tour runs as fast as the viewer likes, and the page remembers", { screen: SCREENS.phone }, async (visit) => {
     const set = (speed: number) =>
       visit.tab.run(`{ const menu = document.querySelector("#speed"); menu.value = "${speed}"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`);
     const rate = () => visit.tab.run<number>(`document.querySelector("#voice").playbackRate`);
-    expect((await rate()) === 1.25, `it begins at ${await rate()}`);
+    expect((await rate()) === 1.5, `it begins at ${await rate()}`);
     await set(3);
     const said = await visit.tab.run<string>(`document.querySelector("#ready").textContent`);
     expect(said === `${minutes(timeline.duration / 3)}, with sound`, `at three times the speed it says "${said}"`);
@@ -432,7 +436,7 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
 
   await check("the tour is as long as the start page says", { screen: SCREENS.phone }, async (visit) => {
     const said = await visit.tab.run<string>(`document.querySelector("#ready").textContent`);
-    expect(said === `${minutes(timeline.duration / 1.25)}, with sound`, `it says "${said}"`);
+    expect(said === `${minutes(timeline.duration / 1.5)}, with sound`, `it says "${said}"`);
   });
 
   await check("nothing is drawn while nothing moves", { screen: SCREENS.phone, before: COUNT_PICTURES }, async (visit) => {

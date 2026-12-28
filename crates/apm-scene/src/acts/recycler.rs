@@ -139,8 +139,10 @@ impl Recycler {
                 // The arm swings through between us and the block, so we step back first.
                 (cues.start("check") + 1.5, when(0.0045)),
                 // Not earlier, or everything would rush to get the next block there in time.
-                (within("check", 0.38), check::passing(first, 0.0)),
-                (within("check", 0.85), check::passing(first, 0.95)),
+                (within("check", 0.39), check::passing(first, 0.0)),
+                // Its needle jumps when we say so.
+                (within("check", 0.67), check::passing(first, 0.39)),
+                (within("check", 0.93), check::passing(first, 0.95)),
                 (within("shelf", 0.10), check::passing(first - 1, 0.0)),
                 (within("shelf", 0.35), check::passing(first - 1, 1.0)),
                 (within("shelf", 0.60), check::passing(first - 2, 0.0)),

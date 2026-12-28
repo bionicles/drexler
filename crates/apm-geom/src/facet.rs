@@ -51,7 +51,7 @@ fn axes() -> [Vec3; 3] {
 }
 
 /// How far one has to go along each axis until the lattice repeats, nm.
-fn periods() -> [f32; 3] {
+pub fn periods() -> [f32; 3] {
     [1.0, 0.5f32.sqrt(), 0.5f32.sqrt()].map(|period| period * DIAMOND)
 }
 

@@ -141,12 +141,13 @@ fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
 
   var normal = normalize(v.normal);
   var albedo = worked;
-  if (front == (v.mirrored == 1u)) {
+  let is_cut = front == (v.mirrored == 1u);
+  if (is_cut) {
     // Seen from inside: shade as if the solid were cut here.
     normal = normalize(-v.view);
     albedo = 0.72 * G.palette[v.paint].rgb;
   }
-  if (G.grain.x > 0.0) {
+  if (G.grain.x > 0.0 && !is_cut) {
     var m = axes(i);
     m = mat3x3f(normalize(m[0]), normalize(m[1]), normalize(m[2]));
     let world = unturned(v.view);

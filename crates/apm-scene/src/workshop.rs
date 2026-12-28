@@ -263,6 +263,7 @@ impl Workshop {
 
         let stage = model.stage(zoom.round() as u32);
         let width = 2.0 * (0.5 * camera.fov_y).tan() * view.aspect * camera.focus;
+        let is_barren = methods.len() == 1 && self.barren == Some(here);
         let place = match methods {
             [_] if self.veil > 0.0 => "Skipping an idle spell".into(),
             [_] => format!("Stage {} of {}", stage.index + 1, model.stages),
@@ -271,11 +272,12 @@ impl Workshop {
         Status {
             view_width: f64::from(width) * model.chamber[0] * slowdown,
             place,
-            hertz: (methods.len() == 1).then_some(stage.arm_hz),
+            hertz: (methods.len() == 1 && !is_barren).then_some(stage.arm_hz),
             parallel: Some(stage.chambers),
             clock: seconds.signum() * pace,
             style: None,
             legend: Vec::new(),
+            idle: is_barren,
         }
     }
 }
