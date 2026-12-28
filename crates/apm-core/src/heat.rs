@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::{carbon::DIOXIDE, energy::BONDING_PER_KG, mill};
 
 /// Share of a mill's volume that is solid; the rest is room to move.
-const FILL: f64 = 0.3;
+pub(crate) const FILL: f64 = 0.3;
 /// Density of diamond, kg/m³.
 const DIAMOND_DENSITY: f64 = 3510.0;
 /// Specific heat of diamond at room temperature, J/(kg·K).

@@ -91,7 +91,7 @@ pub const GAPS: &[Gap] = &[
         chapter: "Factory",
         evidence: Evidence::Assumed,
         shown: "Every chamber works, all the time. Each hatch is fed by one chamber alone.",
-        missing: "Among trillions of chambers, some are always broken. One dead chamber leaves the same hole in every product. Background radiation alone may break up to 3 % of the smallest ones each year. A real factory needs spare chambers at every stage, and a way to swap them. We have drawn neither.",
+        missing: "Among trillions of chambers, some are always broken. One dead chamber leaves the same hole in every product. Background radiation alone may break up to 3 % of the smallest ones each year. A real factory needs spare chambers at every stage, and a way to swap them. We have drawn neither. For the mills, that seems within reach: all of them together weigh less than a kilogram. Without any spares, one shelf in a hundred would get no more blocks after some ten days, so they would have to be replaced every week. With a tenth mill beside every nine, it would take more than a year.",
         closes_with: "Ageing tests that say how often small parts fail, then a design with spares: about one chamber in nine.",
     },
     Gap {
@@ -147,7 +147,7 @@ pub const GAPS: &[Gap] = &[
         chapter: "Microblocks",
         evidence: Evidence::Assumed,
         shown: "Behind every hatch runs a shelf one and a half metres deep. Together, the shelves hold a whole car's worth of blocks, in the order in which the arms will need them. We ride along one of them, from the hatch to the works that make its blocks.",
-        missing: "That depth is an average. A hatch that only serves solid parts of the car would need four metres of blocks, and one that serves the cabin none. How they share is not designed. Only the two ends of the shelf are drawn block by block. What is in between looks alike, so it goes by in a blur. The order on the shelves is that of one kind of car. For any other product, the blocks have to be sorted anew, and we have no machine for that. The few blocks of other kinds that stand beside the row are for show.",
+        missing: "That depth is an average. A hatch that only serves solid parts of the car needs four metres of blocks, and one that serves the cabin none. We counted that on the car's shape: if all shelves were equally deep, the first would run empty after 11 seconds, and four in ten before the car is done. So they have to be cut to measure, and we draw them all alike. Only the two ends of the shelf are drawn block by block. What is in between looks alike, so it goes by in a blur. The order on the shelves is that of one kind of car. For any other product, the blocks have to be sorted anew, and we have no machine for that. The few blocks of other kinds that stand beside the row are for show.",
         closes_with: "A sorting yard for blocks, and a simulation of a day in which orders change.",
     },
     Gap {
@@ -299,7 +299,7 @@ pub const GAPS: &[Gap] = &[
         chapter: "Energy",
         evidence: Evidence::Assumed,
         shown: "In the control room, a twin of the line says how many cars it can make and what holds it back. It finds out from its gauges what is broken, and which changes lead to more cars. It simulates a mill that waits for a spare, a chamber that is late, and a day at the dock, with every bit of carbon accounted for. Tests check all of that.",
-        missing: "There is no real line to compare it with. These are assumptions: how often a tool goes wrong, and by how much more often if it is warmer; that the gas may lose 40 % of its pressure; that something breaks every few months and is repaired within hours. A mill that breaks for good would leave its shelf without blocks: that is not in it. Nor are sorting, the hatches of single shelves, or two faults at once.",
+        missing: "There is no real line to compare it with. These are assumptions: how often a tool goes wrong, and by how much more often if it is warmer; that the gas may lose 40 % of its pressure; that something breaks every few months and is repaired within hours. Sorting, and two faults at once, are not in it.",
         closes_with: "The first three experiments, which replace guesses by measured numbers. Then a small line with gauges, and a forecast of what it will do before it is switched on.",
     },
     Gap {

@@ -1,13 +1,16 @@
 // The control room: a twin of the line. What it could do, what holds it back, what is wrong with it, and what to change.
 
 import { make, write } from "../dom";
-import { askTwin, type Asked, type Facts, type Fault, type Reading, type Station } from "../engine";
+import { askTwin, type Answer, type Asked, type Facts, type Fault, type Reading, type Station } from "../engine";
 import { percent, rounded } from "../format";
-import { EFFORTS, FAULTS, STATIONS, along, verdict } from "../verdict";
+import { EFFORTS, FAULTS, STATIONS, along, every, verdict } from "../verdict";
 import type { Sheet } from "./sheet";
 
 /** Cars a day on the slider, as powers of ten. */
 const WANTED = { least: 0, most: 3.5, usual: 0 };
+/** Days until all mills are replaced. */
+const RENEWED = { least: 1, most: 365, usual: 7 };
+
 /** What the gauges measure. */
 const GAUGES: [name: string, value: (reading: Reading) => string][] = [
   ["Cars a day", (it) => rounded(it.cars, 3)],
@@ -20,7 +23,7 @@ const GAUGES: [name: string, value: (reading: Reading) => string][] = [
 ];
 
 export class TwinSheet {
-  private readonly asked: Asked = { changes: [], wanted: 10 ** WANTED.usual, broken: null, seed: 1, old_cars: false };
+  private readonly asked: Asked = { changes: [], wanted: 10 ** WANTED.usual, broken: null, seed: 1, old_cars: false, care: { spares: 0, renewed: RENEWED.usual } };
   private readonly amount = make("output", {});
   private readonly result = make("p.lead", { "aria-live": "polite" });
   private readonly stations = make("dl.stations", {});
@@ -31,6 +34,9 @@ export class TwinSheet {
   private readonly size = make("input", { type: "range", min: "0.05", max: "1", step: "0.05", value: "0.5", "aria-label": "How bad it is" }) as HTMLInputElement;
   private readonly extent = make("output", {});
   private readonly choices: HTMLInputElement[];
+  private readonly days = make("output", {});
+  private readonly wear = make("p", { "aria-live": "polite" });
+  private readonly shelves = make("p", {});
   /** The way that the button leads. */
   private found: number[] = [];
   private isFresh = true;
@@ -74,6 +80,18 @@ export class TwinSheet {
     broken.addEventListener("change", damage);
     this.size.addEventListener("input", damage);
 
+    const renewed = make("input", { type: "range", min: "0", max: "1", step: "0.02", value: String(Math.log(RENEWED.usual) / Math.log(RENEWED.most)), "aria-label": "How often mills are replaced" }) as HTMLInputElement;
+    renewed.addEventListener("input", () => {
+      this.asked.care.renewed = Math.round(RENEWED.most ** renewed.valueAsNumber);
+      renewed.setAttribute("aria-valuetext", every(this.asked.care.renewed));
+      this.update();
+    });
+    const spares = make("input", { type: "checkbox" }) as HTMLInputElement;
+    spares.addEventListener("change", () => {
+      this.asked.care.spares = Number(spares.checked);
+      this.update();
+    });
+
     const heading = (...names: string[]) => make("tr", {}, ...names.map((name) => make("th", { scope: "col" }, name)));
     sheet.page.append(
       make("p", {}, "This is a twin of the line in the film. Try things here before anyone changes a real one. How many cars do you want in a day?"),
@@ -100,6 +118,16 @@ export class TwinSheet {
       make(
         "section",
         {},
+        make("h3", {}, "How long it lasts"),
+        make("p", {}, `There are so many mills that natural radiation breaks billions of them every day, and for good. The shelf in front of a broken one gets no more blocks, and every car after that has the same holes. But all mills together weigh only ${rounded(facts.mills, 1)} kilograms. So the factory can replace them again and again. How that is done still has to be designed.`),
+        make("div.mixer", {}, make("label", {}, renewed, this.days)),
+        make("label.choice", {}, spares, make("span", {}, "A spare mill beside every nine")),
+        this.wear,
+      ),
+      make("section", {}, make("h3", {}, "One car of blocks for one car"), this.shelves),
+      make(
+        "section",
+        {},
         make("h3", {}, "Changes to try"),
         ...facts.changes.map(({ what, first }, index) => make("label.choice", {}, this.choices[index]!, make("span", {}, what, make("small", {}, `First: ${first}`)))),
       ),
@@ -109,7 +137,7 @@ export class TwinSheet {
         make(
           "p",
           {},
-          "Heat, water, gas flow and the pace of the tools are calculated. How many blocks fail, how often things break, how much pressure the gas may lose, and how much more often hot tools make mistakes are assumptions, because nobody has run such a line. Mills that wait for spares, and for each other, are simulated. Sorting, single shelves and two faults at once are not in it yet.",
+          "Heat, water, gas flow and the pace of the tools are calculated. How many blocks fail, how often things break, how much pressure the gas may lose, and how much more often hot tools make mistakes are assumptions, because nobody has run such a line. Mills break as often as an old estimate for radiation says, and wear could be worse. Mills that wait for spares, and for each other, are simulated. Sorting, and two faults at once, are not in it yet.",
         ),
       ),
     );
@@ -155,7 +183,21 @@ export class TwinSheet {
     this.gauges.replaceChildren(
       ...GAUGES.map(([name, value]) => make("tr", {}, make("th", { scope: "row" }, name), make("td.amount", {}, value(answer.should)), make("td.amount", {}, value(answer.seen)))),
     );
+    this.tell(answer);
     write(this.verdict, verdict(answer.diagnosis, !!broken));
+  }
+
+  /** What becomes of the shelves: with mills that break, and with no more blocks than for one car. */
+  private tell({ silent: [worst, days], order }: Answer): void {
+    write(this.days, every(this.asked.care.renewed));
+    write(
+      this.wear,
+      `Before they are replaced, ${percent(worst)} of the shelves get no more blocks. ${worst > 0.01 ? "That is more" : "That is no more"} than the one in a hundred that we would accept. That many are without after ${days > 730 ? `${rounded(days / 365, 1)} years` : `${rounded(days, 2)} days`}.`,
+    );
+    write(
+      this.shelves,
+      `If all shelves are equally deep and hold a car's worth together, the first runs empty after ${rounded(order.first ?? 0, 2)} seconds, and in the end ${percent(order.empty)} of them. For some serve the cabin, and others the solid floor. So they have to be cut to measure, from nothing to four metres.`,
+    );
   }
 
   private bar(station: Station, cars: number, isSlowest: boolean): HTMLElement {

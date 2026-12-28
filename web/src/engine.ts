@@ -111,6 +111,8 @@ export interface Facts {
   gaps: Gap[];
   /** What one could change about the line: what to do, and what has to be shown first. */
   changes: { what: string; first: string; effort: Effort }[];
+  /** What all mills of the factory weigh, kg. */
+  mills: number;
   questions: Question[];
   experiments: Experiment[];
   timeline: Timeline;
@@ -253,6 +255,8 @@ export interface Asked {
   broken: [Fault, number] | null;
   seed: number;
   old_cars: boolean;
+  /** Spare mills for every nine, and days until all of them are replaced. */
+  care: { spares: number; renewed: number };
 }
 
 /** `twin::Answer`. */
@@ -263,6 +267,10 @@ export interface Answer {
   seen: Reading;
   diagnosis: { fault: [Fault, number] | null; clearer: number; misfit: number };
   year: [average: number, badDay: number, shelves: number];
+  /** Share of the shelves without supply before the mills are renewed, and days until it is one in a hundred. */
+  silent: [worst: number, days: number];
+  /** One car out of one car's worth of blocks: share of the shelves that run empty, and seconds until the first does. */
+  order: { empty: number; first: number | null };
   way: [change: number, cars: number][];
 }
 

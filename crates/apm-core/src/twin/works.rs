@@ -6,10 +6,10 @@ use std::sync::OnceLock;
 use super::dice::Dice;
 
 /// A press takes in so many rows, of so many pieces each.
-const ROWS: usize = 9;
+pub(super) const ROWS: usize = 9;
 const PIECES: usize = 3;
 /// Stages of presses between the mills and the shelf.
-const STAGES: u32 = 3;
+pub(super) const STAGES: u32 = 3;
 /// Mills that work for one shelf.
 pub const MILLS: usize = ROWS.pow(STAGES);
 /// While a mill makes so many pieces, a pair of clamps takes a bad one away, and another one fetches the next spare.
@@ -39,6 +39,8 @@ struct Node {
     began: Vec<f64>,
     /// When each gate of a mill has a spare again.
     spares: Vec<f64>,
+    /// How long it stands still before it makes the next thing.
+    pause: f64,
 }
 
 impl Node {
@@ -50,13 +52,14 @@ impl Node {
             ready: 0.0,
             began: vec![],
             spares: vec![0.0; if stages == 0 { gates } else { 0 }],
+            pause: 0.0,
         }
     }
 
     /// When the next thing is ready, if there is room for it from `room` on. A mill takes 1 for a piece, and a press as long
     /// as it takes its feeders to make its next set.
     fn make(&mut self, room: f64, works: &Works, dice: &mut Dice) -> f64 {
-        let free = self.ready.max(room);
+        let free = self.ready.max(room) + std::mem::take(&mut self.pause);
         self.next += 1;
         if self.feeders.is_empty() {
             self.ready = free + 1.0;
@@ -121,6 +124,32 @@ mod tests {
     #[test]
     fn works_without_scrap_never_wait() {
         assert!((Works { scrap: 0.0, gates: 1, waiting: 0 }.share(20, 1) - 1.0).abs() < 1e-9);
+    }
+
+    /// One of the smallest machines stands still for a while. All that wait for it are late by what is not lying ready, as
+    /// [`crate::twin::route`] says, and the others go on.
+    #[test]
+    fn a_machine_that_is_late_holds_up_those_that_wait_for_it() {
+        let after = |stopped: f64, waiting: usize| {
+            let (mut top, mut dice) = (Node::new(STAGES, 1), Dice(1));
+            let works = Works { scrap: 0.0, gates: 1, waiting };
+            // At first, the last press waits until everything has filled up: later, nobody ever gets ahead.
+            top.pause = 1000.0;
+            (0..3).for_each(|_| _ = top.make(0.0, &works, &mut dice));
+            top.feeders[0].feeders[0].feeders[0].pause = stopped;
+            let ready = top.make(0.0, &works, &mut dice);
+            let [beside, above] = [1, 0].map(|n| top.feeders[n].ready);
+            [ready, above, beside]
+        };
+        for stopped in [2.0, 20.0, 100.0] {
+            for waiting in [0, 1] {
+                let [top, above, beside] = [0, 1, 2].map(|n| after(stopped, waiting)[n] - after(0.0, waiting)[n]);
+                // In front of the presses on the way up lie sets for 3, 9 and 27 pieces.
+                let rule = |sets: f64| (stopped - waiting as f64 * sets).max(0.0);
+                assert_eq!([top, above], [rule(39.0), rule(12.0)], "{stopped} with {waiting} waiting");
+                assert!(beside <= top, "{beside} beside it");
+            }
+        }
     }
 
     /// A second bad piece in a row uses up a real spare, or stops the line until the next one has come.

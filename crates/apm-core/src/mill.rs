@@ -28,7 +28,7 @@ pub const BLOCK_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * LAYERS;
 /// How far the belt of a mill runs, m. A test in `apm-scene` compares it with the one that is drawn.
 pub const BELT: f64 = 70e-6;
 /// How much of the back wall belongs to one mill, m².
-const MILL_FRONT: f64 = 24.78e-9 * 30.2e-9;
+pub(crate) const MILL_FRONT: f64 = 24.78e-9 * 30.2e-9;
 /// Hamaker constant of diamond across vacuum, J (typical literature value ≈ 3 × 10⁻¹⁹).
 pub const HAMAKER_DIAMOND: f64 = 3.0e-19;
 

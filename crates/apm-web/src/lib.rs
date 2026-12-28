@@ -362,6 +362,8 @@ pub fn facts() -> Result<String, JsError> {
         materials: &'static [apm_core::Material],
         gaps: &'static [apm_core::gaps::Gap],
         changes: &'static [twin::Change],
+        /// What all mills weigh, kg.
+        mills: f64,
         questions: &'static [programme::Question],
         experiments: &'static [programme::Experiment],
         timeline: apm_scene::timeline::Timeline,
@@ -383,6 +385,7 @@ pub fn facts() -> Result<String, JsError> {
         materials: &MATERIALS,
         gaps: GAPS,
         changes: &twin::CHANGES,
+        mills: twin::wear::weight(),
         questions: programme::QUESTIONS,
         experiments: programme::EXPERIMENTS,
         keys: key::keys(&timeline.cues()),

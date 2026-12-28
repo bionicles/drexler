@@ -41,3 +41,8 @@ export function verdict({ fault, clearer }: Answer["diagnosis"], isBroken: boole
   const sure = clearer > 10 ? "No other fault that it knows fits." : "But another fault would fit almost as well.";
   return `The twin says: ${FAULTS[what].toLowerCase()}, about ${percent(size)} of the worst. ${sure}`;
 }
+
+/** "Every 7 days", for a slider. */
+export function every(days: number): string {
+  return days === 1 ? "every day" : `every ${days} days`;
+}

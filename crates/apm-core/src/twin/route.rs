@@ -4,6 +4,8 @@ use crate::Factory;
 
 /// How late each chamber on the way up is, s, the garage last, if one in `stage` (0 is the garage) stands still for so many
 /// `seconds`. In front of each, `waiting` sets of parts lie ready besides the one that comes just in time. A set lasts one cycle.
+/// They only pile up while the car is not begun yet, or if chambers are a little faster than they have to be: a test in
+/// [`super::works`] lets a machine stand still, and finds the same.
 pub fn late(factory: &Factory, stage: u32, seconds: f64, waiting: usize) -> Vec<f64> {
     let parents = (0..stage).rev().scan(seconds, |late, parent| {
         *late = (*late - waiting as f64 * factory.stage(parent).period).max(0.0);

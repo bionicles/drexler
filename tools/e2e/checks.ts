@@ -391,6 +391,12 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await text(".lead")).startsWith("Yes"), `after its own changes it says "${await text(".lead")}"`);
     const ticked = await visit.tab.run<number>(`document.querySelectorAll("#twin [data-change]:checked").length`);
     expect(ticked >= 2, `only ${ticked} changes are ticked`);
+    // Without spares, mills must be replaced every week, and with them, once a year will do.
+    await slide('input[aria-label="How often mills are replaced"]', 1);
+    const wear = () => text('.choice:has(input:not([data-change])) + p');
+    expect((await wear()).includes("That is more"), `after a year without spares it says "${await wear()}"`);
+    await visit.tab.run(`[...document.querySelectorAll("#twin .choice")].find((it) => it.textContent.includes("spare mill")).click()`);
+    expect((await wear()).includes("no more than"), `with spares it says "${await wear()}"`);
     const breaks = (fault: string) =>
       visit.tab.run(`{ const menu = document.querySelector("#twin select"); menu.value = "${fault}"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`);
     for (const [fault, words] of [["Water", "water"], ["Mills", "mills"], ["Arms", "arms"]] as const) {

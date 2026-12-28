@@ -102,6 +102,10 @@ export const SCENES: Record<string, Scene> = {
     `{ const menu = document.querySelector("#twin select"); menu.value = "Water"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`,
     `document.querySelector("#twin .breaks").closest("section").scrollIntoView()`,
   ),
+  wear: workshop(
+    `document.querySelector("#workshop [data-twin]").click()`,
+    `[...document.querySelectorAll("#twin h3")].find((it) => it.textContent === "How long it lasts").scrollIntoView()`,
+  ),
   transcript: async (visit) => {
     await visit.click("#intro [data-transcript]");
     await visit.settle();

@@ -142,6 +142,7 @@ mod tests {
         Factory,
         plan::{BuildPlan, CAR, Design},
         store,
+        twin::shelves::NEEDS,
     };
     use glam::{IVec3, UVec3};
 
@@ -214,6 +215,30 @@ mod tests {
         assert!((fine.mass / CAR - 1.0).abs() < 0.025, "{} kg", fine.mass);
         let deep = store::depth(&Factory::demo(), fine.blocks);
         assert!((0.95..=1.0).contains(&(deep / store::DEPTH)), "{deep} m");
+    }
+
+    /// Each shelf delivers blocks along one line through the car. A chamber cuts its part in three, whatever its size.
+    #[test]
+    fn some_shelves_need_far_more_blocks_than_others() {
+        const LINES: u32 = 14;
+        const ALONG: u32 = 24;
+        let car = Product::catalogue()[0]();
+        let is_solid = |p: Vec3| car.solids.iter().any(|solid| solid.shape.distance(p) < 0.0);
+        let line = |y: u32, z: u32| {
+            let at = |x: u32| {
+                let [cell, share] =
+                    [UVec3::new(x / ALONG, y / LINES, z / LINES), UVec3::new(x % ALONG, y % LINES, z % LINES)];
+                let cell = car.grid.cell(cell);
+                let share = (share.as_vec3() + 0.5) / Vec3::new(ALONG as f32, LINES as f32, LINES as f32);
+                cell.min + share * cell.size()
+            };
+            (0..3 * ALONG).filter(|x| is_solid(at(*x))).count() as f64 / f64::from(3 * ALONG)
+        };
+        let mut needs: Vec<f64> = (0..9 * LINES * LINES).map(|n| line(n / (3 * LINES), n % (3 * LINES))).collect();
+        needs.sort_by(f64::total_cmp);
+        let found: [f64; 21] = std::array::from_fn(|n| needs[n * (needs.len() - 1) / 20]);
+        let off = found.iter().zip(NEEDS).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        assert!(off < 0.03, "{found:.3?}");
     }
 
     #[test]

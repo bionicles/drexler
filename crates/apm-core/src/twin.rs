@@ -9,7 +9,9 @@ mod changes;
 mod dice;
 mod faults;
 pub mod route;
+pub mod shelves;
 pub mod stock;
+pub mod wear;
 pub mod works;
 
 use std::sync::LazyLock;
@@ -291,6 +293,8 @@ pub struct Asked {
     pub seed: u64,
     /// Whether blocks of old cars may be used.
     pub old_cars: bool,
+    /// How the mills are looked after.
+    pub care: wear::Care,
 }
 
 /// What the twin has to say to that.
@@ -308,6 +312,10 @@ pub struct Answer {
     pub diagnosis: Diagnosis,
     /// A year in which things break: cars a day on average and on a bad day, and the fewest cars' worth of blocks on the shelves.
     pub year: [f64; 3],
+    /// Share of the shelves that get no more blocks just before the mills are renewed, and days until it is one in a hundred.
+    pub silent: [f64; 2],
+    /// One car out of one car's worth of blocks, if all shelves are equally deep.
+    pub order: shelves::Order,
     /// The way from the line in the film to what is wanted: which of [`CHANGES`], and the cars a day after each.
     pub way: Vec<(usize, f64)>,
 }
@@ -332,6 +340,8 @@ pub fn ask(asked: &Asked) -> Answer {
         seen,
         diagnosis: diagnose(&line, wanted, &seen),
         year: [year.average, year.bad_day, year.least],
+        silent: [asked.care.worst(), asked.care.lasts(0.01)],
+        order: shelves::order(crate::store::DEPTH),
         way: PLANNER.way(wanted, asked.old_cars).iter().map(|step| (number(step), step.cars)).collect(),
     }
 }
@@ -371,7 +381,8 @@ mod tests {
     /// Making the changes that the twin has proposed leads to what it has promised.
     #[test]
     fn the_control_room_keeps_its_promises() {
-        let asked = Asked { changes: vec![], wanted: 24.0, broken: None, seed: 1, old_cars: false };
+        let care = wear::Care { spares: 0, renewed: 7.0 };
+        let asked = Asked { changes: vec![], wanted: 24.0, broken: None, seed: 1, old_cars: false, care };
         let way = ask(&asked).way;
         let changes = way.iter().map(|(n, _)| *n).collect();
         let answer = ask(&Asked { changes, broken: Some((Fault::Water, 0.5)), ..asked });
