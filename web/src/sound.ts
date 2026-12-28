@@ -1,22 +1,18 @@
-// The pace of the machines, very quietly: one tick for each cycle that the label on the picture counts. As we shrink, the
-// ticks run together into a purr, then a tone, then rise out of hearing. They stand for the rate, not for single contacts.
+// The pace of the large machines, very quietly: one tick for each cycle that the label on the picture counts. As we shrink, the
+// ticks come faster and fade away, before they run together into a buzz. They stand for the rate, not for single contacts.
 
 import { clamp } from "./ease";
 
 /** Loudest the layer may be. The voice peaks near 1. */
 const LOUDNESS = 0.05;
-/** Ticks blend into a tone between these rates, Hz. */
-const BLEND = [14, 40] as const;
-/** The tone fades between these pitches, well before it could annoy, Hz. */
-const FADE = [900, 9000] as const;
+/** Ticks fade away between these rates, Hz. From some 20 on, one would hear a tone, and that would only annoy. */
+const FADE = [5, 15] as const;
 /** Ticks are booked this far ahead, s, so that a slow frame does not disturb the rhythm. */
 const AHEAD = 0.12;
 
 export class Sound {
   private context: AudioContext | undefined;
   private master!: GainNode;
-  private tone!: OscillatorNode;
-  private toneGain!: GainNode;
   private tick!: AudioBuffer;
   private next = 0;
   muted = false;
@@ -30,11 +26,6 @@ export class Sound {
     const context = (this.context = new AudioContext());
     this.master = new GainNode(context, { gain: 0 });
     this.master.connect(context.destination);
-    this.toneGain = new GainNode(context, { gain: 0 });
-    this.toneGain.connect(this.master);
-    this.tone = new OscillatorNode(context, { periodicWave: purr(context) });
-    this.tone.connect(this.toneGain);
-    this.tone.start();
     this.tick = tock(context);
   }
 
@@ -43,16 +34,9 @@ export class Sound {
     const { context } = this;
     if (!context) return;
     const now = context.currentTime;
-    const audible = playing && !this.muted && hertz !== null;
-    this.master.gain.setTargetAtTime(audible ? LOUDNESS : 0, now, 0.15);
-    if (!audible) {
-      this.next = 0;
-      return;
-    }
-    const blend = between(hertz, BLEND);
-    this.tone.frequency.setTargetAtTime(Math.min(hertz, 20_000), now, 0.12);
-    this.toneGain.gain.setTargetAtTime(0.5 * blend * (1 - between(hertz, FADE)), now, 0.12);
-    if (blend < 1) this.book(context, hertz, 1 - blend);
+    const loud = playing && !this.muted && hertz !== null ? loudness(hertz) : 0;
+    this.master.gain.setTargetAtTime(loud > 0 ? LOUDNESS : 0, now, 0.15);
+    if (loud > 0) this.book(context, hertz!, loud);
     else this.next = 0;
   }
 
@@ -69,9 +53,10 @@ export class Sound {
   }
 }
 
-/** How far `value` has gone from one frequency to another, by ear: 0 to 1. */
-function between(value: number, [low, high]: readonly [number, number]): number {
-  return clamp(Math.log(value / low) / Math.log(high / low), 0, 1);
+/** How loud the ticks are at so many a second, 0 to 1. By ear: every doubling counts the same. */
+export function loudness(hertz: number): number {
+  const [low, high] = FADE;
+  return 1 - clamp(Math.log(hertz / low) / Math.log(high / low), 0, 1);
 }
 
 /** A soft wooden tock: two short, falling partials. */
@@ -85,10 +70,4 @@ function tock(context: AudioContext): AudioBuffer {
     samples[i] = Math.min(1, t / 0.001) * (0.7 * partial(620, 0.014) + 0.3 * partial(1480, 0.006));
   }
   return buffer;
-}
-
-/** A wave with gently falling harmonics, so that even a slow purr can be heard on a phone. */
-function purr(context: AudioContext): PeriodicWave {
-  const cosines = Float32Array.from({ length: 24 }, (_, n) => (n ? Math.exp(-n / 6) : 0));
-  return context.createPeriodicWave(cosines, new Float32Array(cosines.length));
 }
