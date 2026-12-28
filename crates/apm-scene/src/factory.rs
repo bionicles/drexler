@@ -12,6 +12,7 @@ use apm_core::{
     factory::PRODUCT_FILL,
     line as flow,
     schedule::{CREW, EXIT, EXIT_AT},
+    store,
 };
 use apm_geom::{
     Paint,
@@ -135,7 +136,7 @@ pub const WORKS_STAGES: i32 = 3;
 /// speed, and join the row at its end just as it moves up.
 const QUEUED: f64 = 49.69;
 /// When the row moves up. Until then, the arms have fetched the block that was handed on before.
-const MOVES_UP: [f32; 2] = [0.75, 1.0];
+const MOVES_UP: [f32; 2] = [1.0 - store::MOVING as f32, 1.0];
 /// Blocks in reserve next to a row. They leave room at the end where the works put new blocks down.
 const RESERVES: usize = 6;
 /// How many bays to the left of the eye the stockroom begins to fade into haze, and how many away it is lost, for its end is not

@@ -25,8 +25,8 @@ const PLATES_FROM: f32 = 3.2;
 /// How far behind the blocks the belt runs back.
 const BACK: f32 = 11.0;
 /// Behind the last drum, blocks come down to one level while their middles go from here to here. It is a little lower than
-/// the table as long as they are below the loft, and rises again between the other two.
-pub(super) const LEVEL: [f32; 2] = [LAST + HALF.x + 2.0, scrap::LIFTED - 26.0];
+/// the table as long as they are below the lofts, and rises again between the other two.
+pub(super) const LEVEL: [f32; 2] = [LAST + HALF.x + 2.0, scrap::Gate::FIRST.at() + scrap::LIFTED - 26.0];
 const RISING: [f32; 2] = [scrap::PASSED, END - HALF.x - 2.0];
 /// Between two sections, the belt sinks from here to here, measured from the first drum of the later one.
 const SINKING: [f32; 2] = [GAP - STATION, -GAP];
@@ -37,8 +37,8 @@ pub(in super::super) struct OnBelt {
     pub(super) x: f32,
     pub(super) paint: Paint,
     pub(super) number: u32,
-    /// Whether something went wrong on it.
-    pub(super) is_faulty: bool,
+    /// If something went wrong on it: the gate that will take it out.
+    pub(super) gate: Option<scrap::Gate>,
     /// How far each of its tiles has come, from the rear to the front, and the place in front of it.
     pub(super) tiles: [Progress; TILES + 1],
     /// Where the middle of its bottom is on the belt, and how it lies there.
@@ -146,9 +146,9 @@ impl<'w> Painter<'w> {
             let (height, slope) = level(mill.layers, x);
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0));
             let number = latches::numbered(block);
-            let is_faulty = self.is_faulty(mill, block);
-            let on_belt = OnBelt { x, paint, number, is_faulty, tiles, pose };
-            if is_faulty && (scrap::LIFTED..scrap::LOWERED).contains(&x) {
+            let gate = self.gate(mill, block);
+            let on_belt = OnBelt { x, paint, number, gate, tiles, pose };
+            if gate.is_some_and(|gate| gate.has_taken(x)) {
                 // It is in the loft, and so is the one that takes its place.
                 self.on_belt.push(on_belt);
                 continue;
@@ -332,7 +332,7 @@ impl OnBelt {
 
     /// Where a pair stands upright on it, if one does.
     pub(super) fn fault(&self) -> Option<f32> {
-        self.is_faulty.then(|| scrap::fault_at(self.x))
+        self.gate.map(|_| scrap::fault_at(self.x))
     }
 
     /// How high its uppermost carbon atoms are above the belt, once it has so many layers.

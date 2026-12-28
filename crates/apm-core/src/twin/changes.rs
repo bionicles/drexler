@@ -43,14 +43,7 @@ pub struct Change {
 }
 
 /// All that we know of. None is for free, and most have to be tried first.
-pub const CHANGES: [Change; 11] = [
-    Change {
-        what: "Put a second gate with a spare behind every mill",
-        first: "Nothing new: it is the same gate again.",
-        effort: Effort::Drawing,
-        needs_old_cars: false,
-        apply: |line| line.gates = line.gates.max(2),
-    },
+pub const CHANGES: [Change; 10] = [
     Change {
         what: "Let one set of pieces wait in front of every press",
         first: "A drawing: a press needs a bay for them, and something that brings them in.",
@@ -225,7 +218,7 @@ mod tests {
 
     #[test]
     fn what_can_be_done_with_easy_things_is_done_with_them() {
-        let steps = Planner::new(&Line::demo()).way(1.0, true);
+        let steps = Planner::new(&Line { gates: 1, ..Line::demo() }).way(1.0, true);
         assert!(!steps.is_empty() && steps.iter().all(|step| step.change.effort == Effort::Drawing), "{steps:#?}");
     }
 }

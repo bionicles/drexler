@@ -120,7 +120,7 @@ impl Recycler {
 
         // The part above the seam comes off while the narrator speaks of it. Then blocks pass the gate one by one, and the
         // last that we see is one that fails.
-        let arrival = cues.start("joints") + 2.0;
+        let arrival = cues.start("joints") + 1.2;
         let cycle = factory.hero_cycles(wanted, last).floor();
         let when = |lift: f32| factory.handed_on(cycle + f64::from(factory.parted(&seam, lift)));
         let within = |line: &str, share: f32| cues.start(line) + share * (cues.end(line) - cues.start(line));
@@ -130,11 +130,11 @@ impl Recycler {
             keys: vec![
                 (arrival, when(0.0) + 0.06),
                 // The key comes, pushes the rails, and the block is lifted.
-                (within("joints", 0.42).max(arrival + 0.5), when(0.0) + 0.0062),
-                (within("joints", 0.52), when(0.0) + 0.0023),
-                (within("joints", 0.61), when(0.0) + 0.0001),
-                (within("joints", 0.76), when(0.0008)),
-                (within("joints", 0.95), when(0.0032)),
+                (within("joints", 0.10).max(arrival + 0.5), when(0.0) + 0.0062),
+                (within("joints", 0.16), when(0.0) + 0.0023),
+                (within("joints", 0.19), when(0.0) + 0.0001),
+                (within("joints", 0.235), when(0.0008)),
+                (within("joints", 0.36), when(0.0032)),
                 (cues.end("joints") + 1.0, when(0.0036)),
                 // The arm swings through between us and the block, so we step back first.
                 (cues.start("check") + 1.5, when(0.0045)),
@@ -320,7 +320,7 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
     Journey::default()
         .at(inside[0], Look::at_stage(0.0, &reflected(UNDONE), stages))
         .at(cues.end("reverse") + 0.5, arms(&bench))
-        .at(cues.start("joints") + 3.5, joint(0.0056))
+        .at(cues.start("joints") + 2.6, joint(0.0056))
         .at(cues.end("joints") + 0.3, joint(0.0068))
         .along(cues.start("check") + 0.9, joint(0.045))
         // Around the post in front of the hatch, and not through it.

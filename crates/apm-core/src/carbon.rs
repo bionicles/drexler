@@ -1,7 +1,7 @@
 //! Carbon for the factory from the air, instead of from natural gas.
 //!
 //! Filters catch carbon dioxide, and let go of it when they are warmed to about 100 °C. That takes about as much heat as the
-//! factory has to get rid of anyway ([`crate::heat::Uses`]). Turning it into acetylene takes electricity, and far more of it.
+//! factory has to get rid of anyway ([`crate::heat::Uses`]), but its water is not that hot: a heat pump has to help. Turning it into acetylene takes electricity, and far more of it.
 
 use serde::Serialize;
 
@@ -14,6 +14,17 @@ pub const DIOXIDE: f64 = 44.01 / 12.011;
 /// take less.
 const BURNING: f64 = 1.2996e6 / 0.024_022;
 
+/// Heat that filters take to let go of a kilogram of carbon dioxide, J: in the middle between good ones and common ones.
+const LETTING_GO: f64 = 5e6;
+/// How hot they have to get, and how cool the factory's water has to be when it comes back to the mills, °C.
+const FILTERS: [f64; 2] = [45.0, 100.0];
+
+/// Electricity for a heat pump that delivers so much `heat` at the second of these temperatures, and takes what it can from
+/// something at the first, both in °C, J. Good machines get about half of what nature allows.
+pub fn pumped(heat: f64, [cool, hot]: [f64; 2]) -> f64 {
+    heat * (hot - cool) / (hot + 273.15) / 0.5
+}
+
 /// What it takes to build something out of carbon from the air.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct FromAir {
@@ -21,7 +32,7 @@ pub struct FromAir {
     pub held: f64,
     /// The least energy for its acetylene, J.
     pub least: f64,
-    /// Electricity for all of it, J, with that for sorting, bonding and moving.
+    /// Electricity for all of it, J, with that for sorting, bonding and moving, and for the heat pump.
     pub electricity: f64,
 }
 
@@ -36,7 +47,9 @@ impl FromAir {
         Self {
             held: DIOXIDE * mass,
             least,
-            electricity: least / Self::EFFICIENCY + EnergyLedger::demo().total() * mass,
+            electricity: least / Self::EFFICIENCY
+                + EnergyLedger::demo().total() * mass
+                + pumped(LETTING_GO * DIOXIDE * mass, FILTERS),
         }
     }
 
@@ -69,12 +82,16 @@ mod tests {
         assert!((4.7e3..4.8e3).contains(&car.held), "{} kg", car.held);
         assert!((69e9..71e9).contains(&car.least), "{} J", car.least);
         let hours = car.electricity / 3.6e9;
-        assert!((50.0..52.5).contains(&hours), "{hours} MWh");
+        assert!((52.5..53.5).contains(&hours), "{hours} MWh");
+        // The heat pump takes less than a twentieth of that, and there is more than enough heat for it.
+        let pump = pumped(LETTING_GO * car.held, FILTERS);
+        assert!((0.03..0.05).contains(&(pump / car.electricity)), "{} MWh", pump / 3.6e9);
+        assert!(LETTING_GO * car.held - pump < crate::heat::load(crate::plan::CAR, 1.0));
         // Twenty fans of 1.24 metres blow it through at a moderate pace.
         let each = draught(car.held) / (20.0 * std::f64::consts::PI * 0.62 * 0.62);
         assert!((4.0..6.0).contains(&each), "{each} m/s");
         // Wind and sun cause some 10 to 50 grams, and gas about 400.
-        assert!((90.0..100.0).contains(&car.cleanest_needed()), "{} g/kWh", car.cleanest_needed());
+        assert!((88.0..92.0).contains(&car.cleanest_needed()), "{} g/kWh", car.cleanest_needed());
     }
 
     #[test]

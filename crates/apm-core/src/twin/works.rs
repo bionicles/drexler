@@ -15,6 +15,9 @@ pub const MILLS: usize = ROWS.pow(STAGES);
 /// While a mill makes so many pieces, a pair of clamps takes a bad one away, and another one fetches the next spare.
 pub const FETCHING: f64 = 14.0;
 
+/// Gates behind every mill, as the film shows them.
+pub const GATES: usize = 3;
+
 /// How the works are laid out, and how often a piece is bad.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Works {
@@ -131,13 +134,15 @@ mod tests {
         assert_eq!(ready(2), [1.0, 2.0]);
     }
 
-    /// What the film shows, one gate and nothing that waits, is not enough. Twice that is.
+    /// One gate is not enough. A second one and a set that waits are, or the three gates that the film shows.
     #[test]
     fn a_second_gate_and_a_set_that_waits_nearly_double_the_pace() {
-        let [shown, better] =
+        let [one, better] =
             [(1, 0), (2, 1)].map(|(gates, waiting)| Works { scrap: 0.02, gates, waiting }.share(60, 7));
-        assert!((0.42..0.52).contains(&shown), "{shown}");
+        assert!((0.42..0.52).contains(&one), "{one}");
         assert!((0.95..0.99).contains(&better), "{better}");
-        assert!((share(0.02, 1, 0) / shown - 1.0).abs() < 0.05, "the table says {}", share(0.02, 1, 0));
+        let film = Works { scrap: 1.0 / 74.0, gates: GATES, waiting: 0 }.share(60, 7);
+        assert!((0.95..1.0).contains(&film), "{film}");
+        assert!((share(0.02, 1, 0) / one - 1.0).abs() < 0.05, "the table says {}", share(0.02, 1, 0));
     }
 }

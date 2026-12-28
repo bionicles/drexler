@@ -57,9 +57,8 @@ impl Supply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::heat;
+    use crate::{energy::BONDING_PER_KG, heat, plan::CAR};
 
-    use crate::plan::CAR;
     const DAY: f64 = 86_400.0;
 
     /// What the list of gaps says about a machine that makes a car a day.
@@ -70,10 +69,11 @@ mod tests {
         assert!((0.09e6..0.11e6).contains(&Supply::of(day(Source::Used)).solar));
         assert!((495e3..515e3).contains(&day(Source::New)));
         assert!(Supply::of(day(Source::New)).turbines < 1.0);
-        assert!((2.0e6..2.2e6).contains(&day(Source::Air)), "{} W", day(Source::Air));
-        // The narrator says two.
+        assert!((2.15e6..2.25e6).contains(&day(Source::Air)), "{} W", day(Source::Air));
+        // The narrator says two or three: with the heat that the book reckons with, and with that of our sum.
         let turbines = Supply::of(day(Source::Air)).turbines;
-        assert!((1.5..2.0).contains(&turbines), "{turbines}");
+        let more = Supply::of(day(Source::Air) + (96e6 - BONDING_PER_KG) * CAR / DAY).turbines;
+        assert!((1.5..2.0).contains(&turbines) && (2.0..3.0).contains(&more), "{turbines}, or {more}");
         assert!((8.0e6..9.5e6).contains(&Supply::of(day(Source::Air)).solar));
     }
 

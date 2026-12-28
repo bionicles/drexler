@@ -154,14 +154,9 @@ pub fn run(line: &Line, wanted: f64, trouble: &Trouble, days: usize, seed: u64) 
 mod tests {
     use super::*;
 
-    /// A line that makes a car a day with something to spare.
-    fn steady() -> Line {
-        Line { gates: 2, waiting: 1, ..Line::demo() }
-    }
-
     #[test]
     fn stations_only_get_worse_when_something_breaks() {
-        let line = steady();
+        let line = Line::demo();
         for fault in Fault::ALL {
             let cars = [0.0, 0.3, 0.6, 1.0].map(|size| fault.on(&line, size).bottleneck().1);
             assert!(cars.windows(2).all(|pair| pair[1] <= pair[0] * 1.0001), "{fault:?}: {cars:?}");
@@ -171,7 +166,7 @@ mod tests {
     /// With gauges that are a little off, and a fault of any size that matters.
     #[test]
     fn the_twin_finds_out_what_is_wrong() {
-        let line = steady();
+        let line = Line::demo();
         let (mut right, mut wrong) = (0, Vec::new());
         for (n, fault) in Fault::ALL.into_iter().enumerate() {
             for trial in 0..40 {
@@ -190,7 +185,7 @@ mod tests {
 
     #[test]
     fn it_does_not_cry_wolf() {
-        let line = steady();
+        let line = Line::demo();
         let alarms =
             (0..200).filter(|seed| diagnose(&line, 1.0, &line.forecast(1.0).noisy(*seed)).fault.is_some()).count();
         assert!(alarms <= 4, "{alarms} of 200");
@@ -199,9 +194,9 @@ mod tests {
     #[test]
     fn nothing_is_lost_while_it_runs() {
         let calm = Trouble { every: 1e12, ..Trouble::default() };
-        let record = run(&steady(), 1.0, &calm, 30, 1);
+        let record = run(&Line::demo(), 1.0, &calm, 30, 1);
         assert!((record.average - 1.0).abs() < 1e-6 && record.least > 1.4, "{record:?}");
-        let rough = run(&steady(), 1.0, &Trouble::default(), 365, 1);
+        let rough = run(&Line::demo(), 1.0, &Trouble::default(), 365, 1);
         assert!((0.9..1.0).contains(&rough.average), "{}", rough.average);
         assert!(rough.bad_day <= rough.average);
         assert!((0.005..0.2).contains(&rough.held_back.iter().sum::<f64>()), "{:?}", rough.held_back);

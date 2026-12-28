@@ -381,7 +381,7 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     const text = (selector: string) => visit.tab.run<string>(`document.querySelector("#twin ${selector}").textContent`);
     const slide = (selector: string, value: number) =>
       visit.tab.run(`{ const slider = document.querySelector('#twin ${selector}'); slider.value = ${value}; slider.dispatchEvent(new Event("input", { bubbles: true })); }`);
-    expect((await text(".lead")).startsWith("No"), `at a car a day it says "${await text(".lead")}"`);
+    expect((await text(".lead")).startsWith("Yes"), `at a car a day it says "${await text(".lead")}"`);
     // A bar that nobody can see is no bar.
     const bars = await visit.tab.run<number[]>(`[...document.querySelectorAll("#twin .level i")].map((bar) => bar.getBoundingClientRect().width * bar.getBoundingClientRect().height)`);
     expect(bars.length === 4 && bars.every((area) => area > 100), `the bars cover ${bars.join(", ")} px²`);

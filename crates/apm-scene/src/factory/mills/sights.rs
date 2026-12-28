@@ -51,13 +51,13 @@ impl Spot {
     }
 }
 
-/// A needle that jumps, and the loft for scrap.
+/// A needle that jumps, and the first two lofts for scrap.
 pub fn needle() -> Vec3 {
     scrap::needle()
 }
 /// See [`needle`].
-pub fn loft() -> Vec3 {
-    scrap::loft()
+pub fn lofts() -> [Vec3; 2] {
+    scrap::lofts()
 }
 
 /// Where the last layer is laid on what a mill makes for latches, so many floors below: slots on the first, and rails on the
@@ -80,15 +80,18 @@ pub struct Fault {
     /// What happens to the block that failed before it: when it begins to be lifted, when a spare is in its place, when it is in
     /// the hatch on its way out, and when the next spare hangs ready.
     pub lifted: [f64; 4],
+    /// The same for the first two of these, for one that failed soon after that, at the next gate.
+    pub next: [f64; 2],
 }
 
 impl Fault {
     /// On the next block that gets to the needles when the belt has moved so many pitches.
     pub fn next(pitches: f64) -> Self {
         let (block, felt) = scrap::reading(pitches);
-        let lifted = scrap::lifting(scrap::before(block));
+        let [lifted, next] = scrap::lifting(scrap::before(block));
         let ways = [0.0, scrap::LOWERED - scrap::LIFTED, scrap::IN_HATCH, scrap::READY];
-        Self { block, felt, lifted: ways.map(|way| lifted + f64::from(way / PITCH)) }
+        let [lifted, next] = [lifted, next].map(|start| ways.map(|way| start + f64::from(way / PITCH)));
+        Self { block, felt, lifted, next: [next[0], next[1]] }
     }
 }
 

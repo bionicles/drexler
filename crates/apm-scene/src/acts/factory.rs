@@ -256,18 +256,19 @@ impl FactoryTour {
         let clock = self.run(press, duration, told(&keyed, |pitches| factory.belt_inverse(pitches)));
         let start = cues.start("flaw") + 1.0;
         let begin = factory.belt(clock.at(start));
-        let sights::Fault { block, felt, lifted } = sights::Fault::next(begin + 3.0);
+        let sights::Fault { block, felt, lifted, next } = sights::Fault::next(begin + 3.0);
         self.faulty = block;
         keyed.push(Beats {
             keys: vec![
                 (start, begin),
-                (within("flaw", 0.265), felt - 0.25),
-                (within("flaw", 0.30), felt + 0.25),
-                (within("flaw", 0.35), felt + 3.2),
-                (within("flaw", 0.415), lifted[0]),
-                (within("flaw", 0.535), lifted[1]),
-                (within("flaw", 0.615), lifted[2]),
-                (within("flaw", 0.85), lifted[3]),
+                (within("flaw", 0.19), felt - 0.25),
+                (within("flaw", 0.22), felt + 0.25),
+                (within("flaw", 0.265), felt + 3.2),
+                (within("flaw", 0.335), lifted[0]),
+                (within("flaw", 0.42), lifted[1]),
+                (within("flaw", 0.48), lifted[2]),
+                (within("flaw", 0.71), next[0]),
+                (within("flaw", 0.79), next[1]),
                 (cues.end("flaw") + 0.8, lifted[3] + 9.0),
             ],
         });
@@ -505,11 +506,14 @@ fn journey(
         .at(cues.end("sides") + 0.6, mill(side[1], tool * 1.25, [32.0, 38.0], [22.0, 14.0]))
         // On to the needles behind that drum, and then to the end of the belt.
         .at(cues.start("flaw") + 3.0, mill(sights::needle(), v(1.9, 1.15, 1.0), [24.0, 28.0], [14.0, 12.0]))
-        .at(within("flaw", 0.335), mill(sights::needle(), v(2.6, 1.55, 1.0), [28.0, 32.0], [15.0, 12.0]))
+        .at(within("flaw", 0.26), mill(sights::needle(), v(2.6, 1.55, 1.0), [28.0, 32.0], [15.0, 12.0]))
         // First out of the mill, and then along it.
-        .at(within("flaw", 0.37), line(CLOSING.section, CLOSING.step, 20.0))
-        .along(within("flaw", 0.42), mill(sights::loft(), v(84.0, 21.0, 12.0), [14.0, 20.0], [6.0, 8.0]))
-        .at(cues.end("flaw") + 0.6, mill(sights::loft(), v(80.0, 20.0, 12.0), [17.0, 23.0], [7.0, 9.0]))
+        .at(within("flaw", 0.285), line(CLOSING.section, CLOSING.step, 20.0))
+        .along(within("flaw", 0.325), mill(sights::lofts()[0], v(84.0, 21.0, 12.0), [14.0, 20.0], [6.0, 8.0]))
+        .at(within("flaw", 0.58), mill(sights::lofts()[0], v(80.0, 20.0, 12.0), [16.0, 22.0], [6.0, 8.0]))
+        // The next gate, for the second one.
+        .along(within("flaw", 0.69), mill(sights::lofts()[1], v(84.0, 21.0, 12.0), [17.0, 23.0], [7.0, 9.0]))
+        .at(cues.end("flaw") + 0.6, mill(sights::lofts()[1], v(80.0, 20.0, 12.0), [17.0, 23.0], [7.0, 9.0]))
         // Down floor by floor: a mill for slots, one for rails, and where both come together.
         .along(
             cues.start("slots") + 3.4,

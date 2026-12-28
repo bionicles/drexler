@@ -4,14 +4,17 @@
 //! over the layer that has just been laid, for the next one would hide what is wrong with it. Where a pair stands
 //! upright, its needle jumps, and that puts up a flag beside the block. The flag is all that the mill needs to remember.
 //!
-//! Between the last drum and the table there is a loft above the belt, four bays long. Blocks whose flag is up are lifted into
-//! it by a pair of clamps, and a spare that has been waiting there comes down into the empty place, so that the presses never
+//! Between the last drum and the table there are three gates, one behind the other. Each has a loft above the belt, four bays
+//! long. Blocks whose flag is up are lifted into it by a pair of clamps, and a spare that has been waiting there comes down into the empty place, so that the presses never
 //! miss a beat. In the order in which the belt passes below, the bays are
 //!
 //! 1. where scrap leaves, through a hatch in the back wall,
 //! 2. where it is lifted,
 //! 3. where the next spare waits, and comes down,
 //! 4. where spares come in, through a hatch of their own.
+//!
+//! It takes a while until the next spare hangs ready. If another block fails before that, it goes on to the next gate. With one gate
+//! alone, hundreds of mills that wait for each other would run at half their pace: see `apm_core::twin::works`.
 //!
 //! Mills stand one behind the other. What leaves one of them passes through the lofts of those behind it, on its way to the
 //! ovens, and spares come through them from mills that make nothing else. So nothing ever rests in the first bay or the last.
@@ -35,6 +38,8 @@ use crate::{
 /// One block in so many has a fault. We choose that: nobody knows how many there would be. With this number, one gets to the
 /// loft just when another has passed the needles that we watch.
 const FAULTY: i64 = 74;
+/// So many blocks after it, another one has the same fault, too soon for the gate that takes the first.
+const SECOND: i64 = 5;
 /// In which section it happens: that of the last layer but one.
 const FAULTY_IN: usize = CROWN + 1;
 /// Where a pair stands upright: on which tile, and where on that, in the row at the window.
@@ -54,8 +59,34 @@ const FLAG: f32 = 3.6;
 pub(super) const DIP: f32 = 0.42;
 /// How high blocks are lifted above it.
 const UP: f32 = LAYERS as f32 * LAYER + RIM + 0.16;
-/// The bays of the loft, counted from the hatch where the mill hands on its blocks.
+/// The bays of the last loft, counted from the hatch where the mill hands on its blocks.
 const LOFT: RangeInclusive<i32> = 2..=5;
+/// The gate that takes the second one.
+const SECOND_GATE: Gate = Gate(Gate::FIRST.0 - 1);
+/// Bays from one loft to the next.
+const LONG: i32 = *LOFT.end() - *LOFT.start() + 1;
+
+/// One of the gates, counted from the last one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Gate(i32);
+
+impl Gate {
+    /// The one to which blocks come first.
+    pub const FIRST: Self = Self(apm_core::twin::works::GATES as i32 - 1);
+    /// All of them, in the order in which blocks pass them.
+    fn all() -> impl Iterator<Item = Self> {
+        (0..=Self::FIRST.0).rev().map(Self)
+    }
+    /// Where it is on the belt. All other places here are those at the last one, and have to be moved by so much.
+    pub const fn at(self) -> f32 {
+        -BAY * (LONG * self.0) as f32
+    }
+    /// Whether it has lifted a block with a fault that would be at `x` on the belt, and not yet put a spare there.
+    pub fn has_taken(self, x: f32) -> bool {
+        (LIFTED..LOWERED).contains(&(x - self.at()))
+    }
+}
+
 /// Where the lanes for scrap and for spares are: in the middles of the outer ones.
 const LEAVES: f32 = -BAY * *LOFT.end() as f32;
 const ENTERS: f32 = -BAY * *LOFT.start() as f32;
@@ -145,13 +176,13 @@ fn spare(x: f32, far: f32) -> Clamps {
 }
 
 /// The pads of a pair of clamps in front of a block and behind it, whose middle is at `at`, and the posts that carry them: low
-/// and high corners. They hang from the ceiling, so that they can pass above the belt.
-fn clamps(at: Vec3) -> [(Paint, [Vec3; 2]); 4] {
+/// and high corners. They hang from the ceiling, so that they can pass above the belt. The pads have the colour of their hatch.
+fn clamps(at: Vec3, paint: Paint) -> [(Paint, [Vec3; 2]); 4] {
     const PAD: Vec3 = Vec3::new(4.0, 1.5, 0.35);
     const POST: Vec3 = Vec3::new(0.7, 0.0, 0.5);
     let pad = |side: f32| {
         let middle = at + Vec3::Z * side * (HALF.y + 0.1 + PAD.z);
-        (Paint::Mustard, [middle - PAD, middle + PAD])
+        (paint, [middle - PAD, middle + PAD])
     };
     let post = |side: f32| {
         let middle = at + Vec3::Z * side * (HALF.y + 0.15 + 2.0 * PAD.z + POST.z);
@@ -174,11 +205,15 @@ fn far(row: &Row) -> f32 {
 pub(super) fn room(depth: i32, row: &Row) -> Option<Shell> {
     let hatch =
         |paint| Hatch { half: HALF.x + 1.2, sill: FLOOR - DIP + UP - 0.9, paint, is_dark: behind(row) == 0 };
+    let gate = (depth - LOFT.start()).div_euclid(LONG);
+    if !(0..=Gate::FIRST.0).contains(&gate) {
+        return None;
+    }
+    let depth = depth - LONG * gate;
     let hatch = match depth {
         _ if depth == *LOFT.end() => Some(hatch(Paint::Coral)),
         _ if depth == *LOFT.start() => Some(hatch(Paint::Mustard)),
-        _ if LOFT.contains(&depth) => None,
-        _ => return None,
+        _ => None,
     };
     // Between the outer bays and those next to them, there is no beam below the ceiling.
     let is_way = |left: i32| left == *LOFT.end() || left == LOFT.start() + 1;
@@ -187,10 +222,10 @@ pub(super) fn room(depth: i32, row: &Row) -> Option<Shell> {
     Some(Shell { floor: true, ceiling: true, front, across, hatch })
 }
 
-/// How far the flag of a block is up: a quarter of a turn, 0–1. The block's middle is at `x`.
-fn flagged(x: f32) -> f32 {
+/// How far the flag of a block is up: a quarter of a turn, 0–1. The block's middle is at `x`, and `gate` will take it.
+fn flagged(x: f32, gate: Gate) -> f32 {
     // The clamps push it down again.
-    let is_up = 1.0 - ramp(LIFTED + 0.5 * LIFTING, LIFTED + LIFTING + STOPPING, x);
+    let is_up = 1.0 - ramp(LIFTED + 0.5 * LIFTING, LIFTED + LIFTING + STOPPING, x - gate.at());
     ramp(JUMPS, JUMPS + FLAG, fault_at(x) - needle().x) * is_up
 }
 
@@ -204,15 +239,18 @@ fn fault_across() -> f32 {
     fault().z + (ROWS - 1) as f32 * ROW - HALF.y
 }
 
-/// Where the needle is that feels the fault, and the loft.
+/// Where the needle is that feels the fault, and the first two lofts, each for one of the blocks that fail.
 pub(super) fn needle() -> Vec3 {
     let off = |needle: &Vec2| (needle.y - fault_across()).abs();
     let place = needles().min_by(|a, b| off(a).total_cmp(&off(b))).expect("there are needles");
     Vec3::new(READER + place.x - SECTION * FAULTY_IN as f32, SURFACE + LAYER, fault_across())
 }
 /// See [`needle`].
-pub(super) fn loft() -> Vec3 {
-    Vec3::new(0.5 * (LIFTED + LOWERED), 0.5 * LAYERS as f32 * LAYER + FLOOR + 0.5 * UP, HALF.y)
+pub(super) fn lofts() -> [Vec3; 2] {
+    [Gate::FIRST, SECOND_GATE].map(loft)
+}
+fn loft(gate: Gate) -> Vec3 {
+    Vec3::new(gate.at() + 0.5 * (LIFTED + LOWERED), 0.5 * LAYERS as f32 * LAYER + FLOOR + 0.5 * UP, HALF.y)
 }
 
 /// The next block, when the belt has moved so many pitches, that a fault on it would be felt of, and when that will be.
@@ -220,9 +258,9 @@ pub(super) fn reading(pitches: f64) -> (i64, f64) {
     next_at(needle().x - fault_at(0.0), pitches)
 }
 
-/// When a block with this number would begin to be lifted.
-pub(super) fn lifting(block: i64) -> f64 {
-    when_at(LIFTED, block)
+/// When a block with this number would begin to be lifted, and the one that fails soon after it.
+pub(super) fn lifting(block: i64) -> [f64; 2] {
+    [(Gate::FIRST, block), (SECOND_GATE, block + SECOND)].map(|(gate, block)| when_at(gate.at() + LIFTED, block))
 }
 
 /// The faulty block before this one.
@@ -242,9 +280,13 @@ fn next_at(x: f32, pitches: f64) -> (i64, f64) {
 }
 
 impl<'w> Painter<'w> {
-    /// Whether something is wrong with the block that has this number in a mill.
-    pub(super) fn is_faulty(&self, mill: &Mill, block: i64) -> bool {
-        (block - self.first_faulty(mill)).rem_euclid(FAULTY) == 0
+    /// The gate that will take out the block that has this number in a mill, if something is wrong with it.
+    pub(super) fn gate(&self, mill: &Mill, block: i64) -> Option<Gate> {
+        match (block - self.first_faulty(mill)).rem_euclid(FAULTY) {
+            0 => Some(Gate::FIRST),
+            SECOND => Some(SECOND_GATE),
+            _ => None,
+        }
     }
 
     /// The one that we watch, if we do. Mills next to each other do not all go wrong at the same time.
@@ -287,7 +329,7 @@ impl<'w> Painter<'w> {
     pub(super) fn faults(&mut self, mill: &Mill) {
         let blocks = std::mem::take(&mut self.on_belt);
         for block in &blocks {
-            let Some(x) = block.fault() else { continue };
+            let (Some(x), Some(gate)) = (block.fault(), block.gate) else { continue };
             if !mill.is_front || self.sharpness(mill, Vec3::new(x, SURFACE, HALF.y)) < ROUGH_BELOW[1] {
                 continue;
             }
@@ -308,7 +350,7 @@ impl<'w> Painter<'w> {
             const SEEN: f32 = 0.45;
             let hinge = Vec3::new(-12.0, 0.4, HALF.y + 0.55);
             let high = block.top(mill.layers + CROWN - FAULTY_IN) + SEEN - hinge.y;
-            let turn = (high / LONG).clamp(0.0, 1.0).asin() * flagged(block.x);
+            let turn = (high / LONG).clamp(0.0, 1.0).asin() * flagged(block.x, gate);
             let flag =
                 block.pose * turned(turn, hinge) * span(Vec3::new(0.0, -0.35, -0.2), Vec3::new(LONG, 0.35, 0.2));
             let paint = if turn > 0.0 { Paint::Coral } else { Paint::Slate };
@@ -317,21 +359,30 @@ impl<'w> Painter<'w> {
         self.on_belt = blocks;
     }
 
-    /// The loft: clamps, what they hold, and what they move. `made`: how many blocks have been handed on.
-    pub(super) fn loft(&mut self, mill: &Mill, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
-        let [low, high] = self.in_sight(mill.row);
+    /// The lofts: clamps, what they hold, and what they move. `made`: how many blocks have been handed on.
+    pub(super) fn lofts(&mut self, mill: &Mill, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        for gate in Gate::all() {
+            self.loft(mill, gate, made, work);
+        }
+    }
+
+    fn loft(&mut self, mill: &Mill, gate: Gate, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        let [low, high] = self.in_sight(mill.row).map(|end| end - gate.at());
         if high < LEAVES - 2.0 * HALF.x || low > ENTERS + 2.0 * HALF.x {
             return;
         }
-        // The faulty block that is nearest to it, and where that is, or would be.
-        let near = (made - line::phase_at(f64::from(0.5 * (LIFTED + LOWERED) / BAY))).round() as i64;
-        let first = self.first_faulty(mill);
+        // The faulty block for it that is nearest, and where that is, or would be. The last gate has nothing to do.
+        let near = (made - line::phase_at(f64::from(loft(gate).x / BAY))).round() as i64;
+        let first = self.first_faulty(mill) + if gate == SECOND_GATE { SECOND } else { 0 };
         let block = first + FAULTY * (near - first + FAULTY / 2).div_euclid(FAULTY);
-        let x = mill.along(block);
+        let has_work = gate == Gate::FIRST || gate == SECOND_GATE;
+        let x = if has_work { mill.along(block) - gate.at() } else { LEAVES };
         let Work::Cube { half, paint, .. } = work(block) else { return };
-        let (floor, tall, far) = (level(mill.layers, LIFTED).0, tall(half), far(mill.row));
-        for (n, Clamps { at, is_full }) in [(0, scrap(x, far)), (1, spare(x, far))] {
-            let at = at + Vec3::Y * floor;
+        let (floor, tall, far) = (level(mill.layers, gate.at() + LIFTED).0, tall(half), far(mill.row));
+        for (n, pads, Clamps { at, is_full }) in
+            [(0, Paint::Coral, scrap(x, far)), (1, Paint::Mustard, spare(x, far))]
+        {
+            let at = at + Vec3::new(gate.at(), floor, 0.0);
             // Behind the last wall, nobody sees it any more.
             if at.z <= -far {
                 continue;
@@ -340,15 +391,15 @@ impl<'w> Painter<'w> {
                 let solid = span(Vec3::new(-HALF.x, 0.0, -HALF.y), Vec3::new(HALF.x, tall, HALF.y));
                 let look = |solid: Instance| solid.paint(paint).surface(LAYERS, false);
                 let pose = Affine3A::from_translation(at) * solid;
-                self.solid_like(mill, self.kits.mill.slab, 95_000 + n, pose, look);
+                self.solid_like(mill, self.kits.mill.slab, 95_000 + 100 * gate.0 as u32 + n, pose, look);
             }
-            self.clamps(mill, 95_010 + 10 * n, at + Vec3::Y * 0.5 * tall);
+            self.clamps(mill, 95_010 + 100 * gate.0 as u32 + 10 * n, at + Vec3::Y * 0.5 * tall, pads);
         }
     }
 
     /// A pair of clamps around a block whose middle is at `at`.
-    fn clamps(&mut self, mill: &Mill, number: u32, at: Vec3) {
-        for (n, (paint, [low, high])) in (0..).zip(clamps(at)) {
+    fn clamps(&mut self, mill: &Mill, number: u32, at: Vec3, pads: Paint) {
+        for (n, (paint, [low, high])) in (0..).zip(clamps(at, pads)) {
             self.solid(mill, self.kits.mill.slab, Some(paint), number + n, span(low, high));
         }
     }
@@ -421,7 +472,7 @@ mod tests {
         for x in round() {
             for Clamps { at, .. } in [scrap(x, FAR), spare(x, FAR)] {
                 let middle = at + Vec3::Y * (level + 0.5 * tall);
-                let parts = clamps(middle).map(|(_, corners)| corners.map(|corner| corner.z - at.z));
+                let parts = clamps(middle, Paint::Coral).map(|(_, corners)| corners.map(|corner| corner.z - at.z));
                 for [low, high] in parts {
                     assert!(low > HALF.y || high < -HALF.y, "in the block at {at}");
                 }
@@ -530,8 +581,28 @@ mod tests {
             assert!((0.0..=TIPS_PER_BLOCK as f64).contains(&(when - pitches)));
             assert!((when_at(needle().x - fault_at(0.0), block) - when).abs() < 1e-6);
             // Soon after one has been felt, another is lifted.
-            assert!((4.0..16.0).contains(&(lifting(before(block)) - when)), "{}", lifting(before(block)) - when);
+            assert!(
+                (4.0..16.0).contains(&(lifting(before(block))[0] - when)),
+                "{}",
+                lifting(before(block))[0] - when
+            );
         }
+    }
+
+    /// The first gate has no spare for the second one, but the next gate has.
+    #[test]
+    fn the_second_of_two_blocks_that_fail_finds_a_spare_at_the_next_gate() {
+        let later = SECOND as f32 * APART;
+        assert!(later < READY && later > LOWERED - LIFTED, "{later}");
+        let [first, second] = lifting(0);
+        assert!(second > first && SECOND_GATE.at() > Gate::FIRST.at() + (LOWERED - LIFTED));
+        assert!(Gate::all().count() == apm_core::twin::works::GATES && Gate::all().last() == Some(Gate(0)));
+    }
+
+    #[test]
+    fn every_gate_has_a_hatch_for_scrap_and_one_for_spares() {
+        let hatches = (0..40).filter_map(|depth| super::room(depth, &front())?.hatch).map(|hatch| hatch.paint);
+        assert_eq!(hatches.collect::<Vec<_>>(), [Paint::Mustard, Paint::Coral].repeat(Gate::all().count()));
     }
 
     /// Or else they would vanish together with it when only they are in view.
@@ -553,7 +624,7 @@ mod tests {
     /// The fault is on the block, and the flag is up before the block leaves the section.
     #[test]
     fn a_flag_goes_up_where_the_needles_are() {
-        assert!(TILE < super::super::blocks::TILES && flagged(needle().x - fault_at(0.0)) == 0.0);
-        assert!(flagged(needle().x - fault_at(0.0) + JUMPS + FLAG) > 0.999);
+        assert!(TILE < super::super::blocks::TILES && flagged(needle().x - fault_at(0.0), Gate::FIRST) == 0.0);
+        assert!(flagged(needle().x - fault_at(0.0) + JUMPS + FLAG, Gate::FIRST) > 0.999);
     }
 }

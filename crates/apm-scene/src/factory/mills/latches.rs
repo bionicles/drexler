@@ -232,7 +232,7 @@ impl<'w> Painter<'w> {
             let grown = Affine3A::from_scale(Vec3::new(1.0, 1.0 + fitting(mill.layers, half, x), 1.0));
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0)) * grown;
             let number = numbered(block);
-            let on_belt = OnBelt { x, paint, number, is_faulty: false, tiles, pose };
+            let on_belt = OnBelt { x, paint, number, gate: None, tiles, pose };
             // From afar, slots are too fine to be seen, or lost in haze: then something fills them.
             let slotted = self.slotted(mill.point(Vec3::new(x, SURFACE, HALF.y)), PITCH_OF_SLOTS * mill.scale())
                 * (1.0 - faded(mill.row, x));

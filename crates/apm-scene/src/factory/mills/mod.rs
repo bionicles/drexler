@@ -47,9 +47,9 @@ use crate::{
 
 /// From one drum to the next: three stand in every bay.
 const GAP: f32 = BAY / 3.0;
-/// Where the last drum is, in the middle of a bay. Behind it, there is room for the loft, and the belt comes down to the
+/// Where the last drum is, in the middle of a bay. Behind it, there is room for the lofts, and the belt comes down to the
 /// table.
-const LAST: f32 = -7.0 * BAY;
+const LAST: f32 = scrap::Gate::FIRST.at() - 7.0 * BAY;
 /// Where the first drum of the last section is.
 const FIRST: f32 = LAST - GAP * (STEPS - 1) as f32;
 /// The beginning of every section has no drums: there the gas comes in.
@@ -385,7 +385,7 @@ impl<'w> Painter<'w> {
         }
         self.tiles(&mill);
         self.faults(&mill);
-        self.loft(&mill, made, work);
+        self.lofts(&mill, made, work);
     }
 
     /// All mills behind a chamber of the works that is too small for anyone to look into it. The feeders of each chamber

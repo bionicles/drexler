@@ -14,6 +14,11 @@ pub fn depth(factory: &Factory, blocks: f64) -> f64 {
     blocks / hatches * ROOM * factory.microblock()
 }
 
+/// Share of the time in which a row of blocks moves. The rest of the time, it stands still.
+pub const MOVING: f64 = 0.25;
+/// How much faster it gets than it is on average while it moves: it starts and stops without a jerk.
+const FASTEST: f64 = 15.0 / 8.0;
+
 /// Atoms on each square metre of a diamond face, more or less.
 const ATOMS_PER_AREA: f64 = 1.8e19;
 /// Distance between the tracks of two needles, m: that between two atoms.
@@ -37,8 +42,7 @@ impl Gate {
         let steps_per_second = f64::from(factory.parts()) / hatches / last.period;
         // The parts of a product, in its lengths: as those of the car.
         let block = [1.0, 0.369, 0.448].map(|side| side * long);
-        // The row moves during four tenths of the time, and up to twice as fast as on average.
-        Self { block, speed: 2.0 * long * ROOM * steps_per_second / 0.4 }
+        Self { block, speed: FASTEST * long * ROOM * steps_per_second / MOVING }
     }
 
     /// Needles all around the block.
@@ -79,8 +83,8 @@ mod tests {
         // A needle as stiff as the mill's tools, 10 N/m, whose tip weighs as much as 10,000 atoms of carbon.
         let ringing = (10.0f64 / (1e4 * 12.0 * 1.66e-27)).sqrt() / std::f64::consts::TAU;
         // What the list of gaps says.
-        assert!((gate.atoms_per_second() / 2.7e9 - 1.0).abs() < 0.02, "{:e} atoms/s", gate.atoms_per_second());
-        assert!(ringing > 10.0 * gate.atoms_per_second(), "{ringing:e} Hz");
+        assert!((gate.atoms_per_second() / 4.1e9 - 1.0).abs() < 0.02, "{:e} atoms/s", gate.atoms_per_second());
+        assert!(ringing > 8.5 * gate.atoms_per_second(), "{ringing:e} Hz");
     }
 
     /// Why it takes needles, and pressing a block against a perfect face does not do: hardly less of it would hold.

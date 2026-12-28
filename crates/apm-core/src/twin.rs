@@ -126,7 +126,7 @@ impl Line {
             pipes: 1.0,
             arms: crate::factory::GARAGE_PERIOD,
             shelves: 1.5,
-            gates: 1,
+            gates: works::GATES,
             waiting: 0,
         }
     }
@@ -341,18 +341,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_line_in_the_film_needs_better_gates_for_a_car_a_day() {
-        let shown = Line::demo().bottleneck();
-        assert!(shown.0 == Station::Mills && (0.5..0.7).contains(&shown.1), "{shown:?}");
-        let line = Line { gates: 2, waiting: 1, ..Line::demo() };
+    fn the_line_in_the_film_makes_a_car_a_day_because_it_has_three_gates() {
+        let line = Line::demo();
         let (station, cars) = line.bottleneck();
-        assert!((1.0..1.6).contains(&cars), "{cars} cars a day, because of {station:?}: {:?}", line.limits());
+        assert!((1.0..1.3).contains(&cars), "{cars} cars a day, because of {station:?}: {:?}", line.limits());
+        let (station, cars) = Line { gates: 1, ..line }.bottleneck();
+        assert!(station == Station::Mills && cars < 0.7, "{cars} with one gate, because of {station:?}");
         let reading = line.forecast(1.0);
         assert!((reading.cars - 1.0).abs() < 1e-9);
         // The same as the narrator says.
         assert!((reading.water[0] - line.water[0] - crate::heat::warming_a_day()[0]).abs() < 1.0, "{reading:?}");
         assert!((reading.tools / mill::unhurried() - 1.0).abs() < 0.1, "{reading:?}");
         assert!((0.01..0.04).contains(&reading.scrap), "{reading:?}");
+    }
+
+    /// Nobody knows how much heat bonding gives off. With our sum of published steps, a car a day is too much for the water.
+    #[test]
+    fn more_heat_means_hotter_water_or_fewer_cars() {
+        let book = Line::demo();
+        let more = Line { heat: 96e6, ..book };
+        let [cool, hot] = [book, more].map(|line| line.forecast(0.8).water[0]);
+        assert!(hot > cool + 10.0 && hot < 80.0, "{cool} and {hot} °C");
+        let (station, cars) = more.bottleneck();
+        assert!(station == Station::Cooling && (0.7..1.0).contains(&cars), "{cars} because of {station:?}");
+        let faster = Line { film: [0.01, 1.0], ..more };
+        assert!(faster.bottleneck().1 >= 1.0, "{:?}", faster.limits());
     }
 
     /// Making the changes that the twin has proposed leads to what it has promised.
