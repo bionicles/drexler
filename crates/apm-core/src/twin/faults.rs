@@ -150,12 +150,13 @@ pub fn run(line: &Line, wanted: f64, trouble: &Trouble, days: usize, seed: u64) 
                 limits = broken.iter().fold(*line, |line, (fault, size, _)| fault.on(&line, *size)).limits();
             }
             let made = limits[..3].iter().map(|limit| limit.1).fold(f64::INFINITY, f64::min);
-            // Mills that are ahead stop when the shelves are full.
-            let made = made.min(wanted + (line.shelves - shelf) / step);
             let built = wanted.min(limits[3].1).min(made + shelf / step);
+            // Mills that are ahead stop when the shelves are full, also if it is the arms that are late.
+            let made = made.min(built + (line.shelves - shelf) / step);
             shelf += (made - built) * step;
             left += built * step;
             least = least.min(shelf);
+            debug_assert!(shelf <= line.shelves + 1e-9, "blocks without a place");
             let slowest = (0..4).min_by(|a, b| limits[*a].1.total_cmp(&limits[*b].1)).expect("stations");
             if limits[slowest].1 < wanted {
                 held_back[slowest] += step / days as f64;

@@ -466,6 +466,23 @@ mod tests {
         }
     }
 
+    /// What the list of gaps says about a crack a millimetre wide, in the middle of a joint and at its edge.
+    #[test]
+    fn a_crack_at_an_edge_is_worse() {
+        let frame = MaterialId::Frame.get();
+        let modulus = frame.lattice(frame.fill).modulus();
+        let faces = Bolts.shut(1e-3);
+        let [middle, edge] =
+            [faces.strength_with_flaw(FLAW, modulus), faces.strength_with_edge_flaw(FLAW, modulus)]
+                .map(|it| it / NEEDED);
+        assert!((1.15..1.25).contains(&middle) && (0.72..0.82).contains(&edge), "{middle} {edge}");
+        // The frame has no more diamond to give than latches on six faces of a small block take up.
+        let per_face = 2.0 * Bolts.depth() * 0.595;
+        let block = 0.815e-6;
+        let share = per_face / block * (1.0 + 815.0 / 294.0 + 815.0 / 359.0);
+        assert!((0.9..1.3).contains(&(share / frame.fill)), "{share} of a block");
+    }
+
     /// What it takes to make the ideas work that come close.
     #[test]
     fn what_would_be_enough() {

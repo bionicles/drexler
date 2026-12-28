@@ -106,7 +106,7 @@ pub const MATERIALS: [Material; 11] = {
         diamond(MaterialId::Frame, "Frame", "stiff open lattice that carries load", 0.05),
         diamond(MaterialId::Skin, "Skin", "smooth outer panels; colour from surface structure", 0.10),
         Material {
-            basis: "bulk diamond, as clear as glass; it reflects more, unless its surface is structured",
+            basis: "bulk diamond, as clear as glass; it reflects more, unless its surface is structured, and every joint between blocks dims it",
             ..diamond(MaterialId::Window, "Window", "transparent panels", 0.25)
         },
         Material {
@@ -129,7 +129,7 @@ pub const MATERIALS: [Material; 11] = {
             modulus: 300e9,
             strength: 4e9,
             fill: 0.80,
-            basis: "ropes of carbon nanotubes; up to 2.1 MJ/kg measured in 2024 (doi:10.1038/s41565-024-01645-x)",
+            basis: "twisted ropes of nanotubes with a coat of carbon; 1.35 MJ/kg measured in 2024, and 2.1 with plastic in them (doi:10.1038/s41565-024-01645-x)",
         },
         Material {
             id: MaterialId::Motor,
@@ -176,7 +176,7 @@ pub const MATERIALS: [Material; 11] = {
             basis: "hydrocarbon polymer foam-like lattice",
         },
         Material {
-            basis: "assumed diamond diodes; those of today need traces of other elements",
+            basis: "assumed strip of carbon that glows, behind diamond; diodes of diamond only shine in ultraviolet",
             ..diamond(MaterialId::Lamp, "Lamp", "emits light", 0.30)
         },
         Material {
@@ -188,7 +188,7 @@ pub const MATERIALS: [Material; 11] = {
             modulus: 130e9,
             strength: 1e9,
             fill: 0.60,
-            basis: "nanotubes and fullerenes; early cells made of them turned 1.3 % of light into power (arXiv:1206.5042)",
+            basis: "nanotubes and fullerenes; an early cell turned 1.3 % of light into power, with contacts of metal (arXiv:1206.5042)",
         },
     ]
 };

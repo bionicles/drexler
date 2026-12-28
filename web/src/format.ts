@@ -48,9 +48,11 @@ export function scaleBar(metresPerPixel: number, room: number): { pixels: number
 /** How fast the clock runs, given real seconds per second of watching. Negative runs backwards. */
 export function pace(clock: number): string {
   const speed = Math.abs(clock);
+  // A third digit is for speeds that the viewer has chosen. Beyond them it would flicker: no machine keeps its pace that well.
+  const digits = speed < 2 ? 3 : 2;
   const words =
     speed > 1.05
-      ? `${rounded(speed, 3)} times real time`
+      ? `${rounded(speed, digits)} times real time`
       : speed > 0.95
         ? "real time"
         : `slowed ${count(Number((1 / speed).toPrecision(2)))} times`;

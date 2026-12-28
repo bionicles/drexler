@@ -45,7 +45,8 @@ def places(path):
 
 
 def judge(path):
-    """Whether both carbons sit in their places, whether the tool has let go, and the bonds that the ground lost."""
+    """Whether both carbons sit in their places and still hold each other, whether the tool has let go, and the bonds that the
+    ground lost."""
     where = places(path)
     if not where:
         return None
@@ -61,6 +62,8 @@ def judge(path):
     ground = pair[0]
     far = np.linalg.norm(after[pair][:, None] - after[where][None], axis=2)
     seated = min(max(far[0, 0], far[1, 1]), max(far[0, 1], far[1, 0])) < SEATED
+    # A pair that has come apart is no pair, even if each half has found a place.
+    seated &= np.linalg.norm(after[pair[0]] - after[pair[1]]) < SOUND
     free = not holders or np.linalg.norm(after[pair][:, None] - after[holders][None], axis=2).min() > HELD
     kept = bonds(names, after)
     lost = [k for k, length in bonds(names, before).items() if k[1] < ground and length < SOUND and k not in kept]
@@ -74,8 +77,10 @@ def main():
     for name, (seated, free, lost) in judged.items():
         word = "beside" if not seated else "HARMED" if lost else "right"
         print(f"{word:7}{name}{'' if free else ' (on the tool)'}{': lost ' + ', '.join(lost) if lost else ''}")
-    seated = [lost for is_seated, _, lost in judged.values() if is_seated]
-    print(f"{len(judged)} trials, {len(seated)} with the pair in its place, {sum(not lost for lost in seated)} of these without harm")
+    seated = [(free, lost) for is_seated, free, lost in judged.values() if is_seated]
+    right = [free for free, lost in seated if not lost]
+    print(f"{len(judged)} trials, {len(seated)} with the pair in its place, {len(right)} of these without harm,", end=" ")
+    print(f"and {sum(right)} of those with the tool gone")
 
 
 if __name__ == "__main__":

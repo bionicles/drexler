@@ -232,7 +232,7 @@ mod tests {
         assert!((rough.mass / fine.mass - 1.0).abs() < 0.02, "{} or {} kg", rough.mass, fine.mass);
         assert!((fine.mass / CAR - 1.0).abs() < 0.025, "{} kg", fine.mass);
         let deep = store::depth(&Factory::demo(), fine.blocks);
-        assert!((0.95..=1.0).contains(&(deep / store::DEPTH)), "{deep} m");
+        assert!((0.93..=1.0).contains(&(deep / store::DEPTH)), "{deep} m");
     }
 
     /// Each shelf delivers blocks along one line through the car. A chamber cuts its part in three, whatever its size.

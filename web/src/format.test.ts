@@ -36,6 +36,7 @@ test("the clock is described from the viewer's side", () => {
   expect(pace(1)).toBe("real time");
   expect(pace(1.5)).toBe("1.5 times real time");
   expect(pace(1.25)).toBe("1.25 times real time");
+  expect(pace(7.49)).toBe(pace(7.5));
   expect(pace(1 / 27)).toBe("slowed 27 times");
   expect(pace(1 / 1594323)).toBe("slowed 1.6 million times");
   expect(pace(-1 / 27)).toBe("backwards, slowed 27 times");

@@ -46,9 +46,9 @@ pub fn day(line: &Line, wanted: f64, incident: &Incident, seed: u64) -> Day {
         let is_broken = (incident.hours[0]..incident.hours[1]).contains(&hour);
         let limits = if is_broken { limits } else { healthy };
         let mills = limits[..3].iter().map(|limit| limit.1).fold(f64::INFINITY, f64::min);
+        let built = wanted.min(limits[3].1).min(mills + shelf / step);
         // Mills only make up for what is missing on the shelves.
-        let made = mills.min(wanted + (line.shelves - shelf) / step);
-        let built = wanted.min(limits[3].1).min(made + shelf / step);
+        let made = mills.min(built + (line.shelves - shelf) / step);
         if built < wanted * (1.0 - 1e-9) {
             day.waited = day.waited.or(Some(hour));
         }
@@ -90,6 +90,16 @@ mod tests {
         assert!(day.missing > 1.0 && day.missing < 6.0, "{}", day.missing);
         // Nothing is lost: what left has been made, or was on the shelves.
         assert!(day.shelves.iter().all(|shelf| *shelf >= -1e-9));
+    }
+
+    /// Arms that hardly move for an hour leave no more blocks behind than there is room for.
+    #[test]
+    fn shelves_do_not_overflow() {
+        let incident = Incident { fault: (Fault::Arms, 1.0), hours: [8.0, 20.0] };
+        let line = Line { renewed: 0.02, arms: 2000.0, ..Line::demo() };
+        let day = day(&line, 40.0, &incident, 1);
+        assert!(day.shelves.iter().all(|shelf| *shelf <= line.shelves + 1e-9), "{:?}", day.shelves);
+        assert!(day.missing > 1.0, "{}", day.missing);
     }
 
     #[test]

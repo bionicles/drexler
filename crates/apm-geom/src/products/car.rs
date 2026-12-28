@@ -62,7 +62,7 @@ fn axles(radius: f32, [from, to]: [f32; 2]) -> Shape {
 
 fn solids() -> Vec<Solid> {
     let body = body();
-    let wells = both_axles(|x| Shape::rod(Vec3::Z, WHEEL + 0.06, 0.16, 0.03).at(v(x, WHEEL, TRACK + 0.04)));
+    let wells = wells();
     let cabin = cabin(&body);
     let hull = body.clone().minus(wells.clone());
     let shell = hull.clone().minus(body.clone().inflated(-PANEL));
@@ -77,8 +77,8 @@ fn solids() -> Vec<Solid> {
             .decal(lamp_zone(), Paint::Lamp)
             .decal(cameras(), Paint::Computer),
         battery().minus(wells).painted(Paint::Battery),
-        cables().painted(Paint::Conductor),
-        both_axles(|x| Shape::rod(Vec3::Z, 0.15, 0.17, 0.03).at(v(x, WHEEL, 0.19))).painted(Paint::Motor),
+        Shape::union(cables()).painted(Paint::Conductor),
+        both_axles(motor).painted(Paint::Motor),
         axles(AXLE, ACROSS).painted(Paint::Slate),
         Shape::span(v(0.78, 0.50, -0.27), v(1.02, 0.64, 0.27), 0.03).painted(Paint::Computer),
         seats().painted(Paint::Cushion),
@@ -150,22 +150,50 @@ fn hubs() -> Shape {
     both_axles(|x| Shape::rod(Vec3::Z, 0.06, 0.2, 0.0).at(v(x, WHEEL, TRACK)))
 }
 
+/// Room for the wheels. Those in front need more, because they steer: turned about its middle, a wheel sweeps out a ball.
+fn wells() -> Shape {
+    /// As far in as a wheel gets, and just outside the next block: that one has to stay whole, or arms could not hold it.
+    const INSIDE: f32 = TRACK - 0.24;
+    let straight = both_axles(|x| Shape::rod(Vec3::Z, WHEEL + 0.06, 0.16, 0.03).at(v(x, WHEEL, TRACK + 0.04)));
+    let front = v(AXLES[1], WHEEL, TRACK);
+    let far = Vec3::splat(1.0);
+    let turning =
+        Shape::ball(0.34).at(front).clipped(Aabb { min: (front - far).with_z(INSIDE), max: front + far });
+    Shape::union([straight, turning.mirrored(Vec3::Z)])
+}
+
 fn battery() -> Shape {
-    Shape::union((0..6).map(|i| {
-        let x = -0.86 + 0.30 * i as f32;
-        Shape::span(v(x, 0.215, -0.62), v(x + 0.275, 0.365, 0.62), 0.02)
+    Shape::union((0..CELLS).map(|n| {
+        let [from, to] = cell(n);
+        Shape::span(from, to, 0.02)
     }))
 }
 
-fn cables() -> Shape {
-    let run = |a: Vec3, b: Vec3| Shape::limb(a, b, 0.024, 0.024);
-    Shape::union([
-        run(v(0.90, 0.33, 0.12), v(1.16, 0.36, 0.12)),
-        run(v(-0.84, 0.33, 0.12), v(-1.16, 0.36, 0.12)),
-        run(v(0.90, 0.40, -0.10), v(0.90, 0.52, -0.10)),
-        run(v(0.90, 0.40, -0.10), v(0.60, 0.33, -0.10)),
-    ])
-    .mirrored(Vec3::Z)
+/// Energy cells under the floor, from back to front.
+const CELLS: usize = 6;
+
+/// Two opposite corners of one.
+fn cell(n: usize) -> [Vec3; 2] {
+    let x = -0.86 + 0.30 * n as f32;
+    [v(x, 0.215, -0.62), v(x + 0.275, 0.365, 0.62)]
+}
+
+/// Two separate lines, one there and one back. Both run along all energy cells, to both motors of each axle, and up to the
+/// computer.
+fn cables() -> [Shape; 2] {
+    const HIGH: f32 = 0.36;
+    let run = |a: Vec3, b: Vec3| Shape::limb(a, b, 0.014, 0.014);
+    // One line crosses over to the other side at the far ends of the motors, and one at the near ends, above the first.
+    let line = |side: f32, ends: [f32; 2], over: f32| {
+        let z = 0.12 * side;
+        let along = run(v(ends[0], HIGH, z), v(ends[1], HIGH, z));
+        let up = run(v(0.90, HIGH, z), v(0.90, 0.52, z));
+        let rise = ends.map(|x| run(v(x, HIGH, z), v(x, over, z)));
+        let across = ends.map(|x| run(v(x, over, z), v(x, over, -1.6 * z)));
+        Shape::union([along, up].into_iter().chain(rise).chain(across))
+    };
+    let [back, front] = AXLES;
+    [line(1.0, [back - 0.08, front + 0.08], HIGH), line(-1.0, [back + 0.07, front - 0.07], HIGH + 0.07)]
 }
 
 /// Two seats on a cross-member, low enough to belong to the lower two layers of parts.
@@ -199,6 +227,11 @@ fn rim() -> Shape {
     disc.minus(Shape::union([slot.around(Vec3::Z, 7), dish])).melt(hub, 0.01)
 }
 
+/// The one that drives the wheel on the +z side.
+fn motor(x: f32) -> Shape {
+    Shape::rod(Vec3::Z, 0.15, 0.17, 0.03).at(v(x, WHEEL, 0.19))
+}
+
 /// One copy per wheel: `part(x)` is the version on the +z side at axle position `x`.
 fn both_axles(part: impl Fn(f32) -> Shape) -> Shape {
     Shape::union(AXLES.map(part)).mirrored(Vec3::Z)
@@ -226,6 +259,51 @@ mod tests {
                 assert!(!is_solid(around(WHEEL + 0.03, 0.115 * (out / 6.0 - 1.0))), "the wheel rubs at {turn}");
                 let radius = BEARING + (WHEEL + 0.03 - BEARING) * out / 12.0;
                 assert!(!is_solid(around(radius, -side * 0.115)), "the wheel rubs inside at {turn}, {radius}");
+            }
+        }
+    }
+
+    /// Points of a box, a centimetre apart, that lie in a shape.
+    fn inside(shape: &Shape) -> Vec<Vec3> {
+        let Aabb { min, max } = shape.bounds();
+        let steps = |from: f32, to: f32| (0..=((to - from) * 100.0) as i32).map(move |n| from + 0.01 * n as f32);
+        steps(min.x, max.x)
+            .flat_map(|x| steps(min.y, max.y).flat_map(move |y| steps(min.z, max.z).map(move |z| v(x, y, z))))
+            .filter(|p| shape.distance(*p) < 0.0)
+            .collect()
+    }
+
+    #[test]
+    fn power_goes_there_and_back_to_every_cell_and_motor() {
+        let lines = cables();
+        let points = lines.each_ref().map(inside);
+        assert!(points[0].iter().all(|p| lines[1].distance(*p) > 0.02), "a short circuit");
+        for line in &points {
+            for [from, to] in (0..CELLS).map(cell) {
+                let touches = line.iter().any(|p| p.cmpgt(from).all() && p.cmplt(to).all());
+                assert!(touches, "no cable to the cell at {from}");
+            }
+            for (x, side) in AXLES.into_iter().flat_map(|x| [(x, 1.0), (x, -1.0)]) {
+                let motor = motor(x);
+                let touches = line.iter().any(|p| motor.distance(p.with_z(p.z * side)) < 0.0);
+                assert!(touches, "no cable to the motor at {x}, side {side}");
+            }
+        }
+    }
+
+    /// As far as it takes to turn within a circle of eleven metres.
+    #[test]
+    fn front_wheels_can_steer() {
+        let (body, wells, [.., front]) = (body(), wells(), AXLES);
+        let others = [motor(front), Shape::union(cables())];
+        for degrees in (-28..=28).step_by(4) {
+            let (sin, cos) = (degrees as f32).to_radians().sin_cos();
+            for (turn, out) in (0..72).flat_map(|turn| (-5..=5).map(move |out| (turn, out as f32 / 5.0))) {
+                let (up, along) = (turn as f32 * 5f32.to_radians()).sin_cos();
+                let (along, out) = (WHEEL * along, 0.105 * out);
+                let p = v(front + along * cos + out * sin, WHEEL * (1.0 + up), TRACK - along * sin + out * cos);
+                assert!(body.distance(p) > 0.0 || wells.distance(p) < 0.0, "it rubs at {degrees} degrees, {p}");
+                assert!(others.iter().all(|other| other.distance(p) > 0.02), "{degrees} degrees, {p}");
             }
         }
     }

@@ -60,7 +60,7 @@ pub const CHANGES: [Change; 10] = [
     },
     Change {
         what: "Pump the water twice as fast",
-        first: "The same plate, at four times the pressure loss.",
+        first: "The same plate, at twice the pressure, which takes four times as much pumping.",
         effort: Effort::Test,
         needs_old_cars: false,
         apply: |line| line.film[1] = line.film[1].max(1.0),

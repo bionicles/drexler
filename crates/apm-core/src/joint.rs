@@ -55,6 +55,13 @@ impl Faces {
         (modulus * self.energy / (PI * 0.5 * width)).sqrt().min(self.strength)
     }
 
+    /// The same if the spot lies at an edge. A crack there opens more easily than one in the middle that is as wide: it is like
+    /// half of one that is twice as wide, and has nothing to hold it on one side.
+    pub fn strength_with_edge_flaw(&self, width: f64, modulus: f64) -> f64 {
+        const EDGE: f64 = 1.12;
+        (modulus * self.energy / (PI * width)).sqrt().min(EDGE * self.strength) / EDGE
+    }
+
     /// Resistance to cracks, Pa·√m. Window glass has about 0.7 million, structural steel 50 million or more.
     pub fn toughness(&self, modulus: f64) -> f64 {
         (modulus * self.energy).sqrt()

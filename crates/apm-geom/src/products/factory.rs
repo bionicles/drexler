@@ -145,29 +145,51 @@ fn next_stage() -> impl Iterator<Item = Vec3> {
     (-4..=4).map(move |row| v(FEEDER_END - 0.5 * size, row as f32 * size * HEIGHT, HALF.z))
 }
 
+/// How far the smallest chambers that show are open to the front: all the way to their back walls.
+const NOOK: f32 = DEPTH / (RATIO * RATIO) - 0.014;
+
 fn nooks() -> Shape {
-    Shape::union(next_stage().map(|middle| Shape::block(v(0.046, 0.019, 0.035), 0.0).at(middle)))
+    Shape::union(next_stage().map(|middle| Shape::block(v(0.046, 0.021, NOOK), 0.0).at(middle)))
 }
 
-/// What stands in the feeder chambers: a table, a block being built on it, and an arm above. Even
-/// smaller chambers show only the block.
+/// One copy per chamber of the stage after the feeders of a shape laid out in that chamber's own units.
+fn each_nook(shape: Shape) -> Shape {
+    let size = 1.0 / (RATIO * RATIO);
+    let shape = shape.scaled(size);
+    Shape::union(next_stage().map(|middle| shape.clone().at(middle - Vec3::Z * (0.5 * size * DEPTH))))
+}
+
+/// The block that every smaller chamber is building: two opposite corners.
+const BLOCK: [Vec3; 2] = [v(0.02, TABLE, -0.12), v(0.29, TABLE + 0.16, 0.12)];
+
+/// The arms of a smaller chamber, in its own units: one stands behind the window, and one hangs from the ceiling. Both reach
+/// for the block.
+fn crew() -> [Arm; 2] {
+    let top = BLOCK[1].y + HAND;
+    let standing = Arm::new(v(-0.17, 0.026 - HALF.y, 0.20), 1.0, v(0.07, top, 0.075), 1.0);
+    let hanging = Arm::new(v(-0.06, HALF.y - 0.026, -0.05), -1.0, v(0.22, top, -0.04), 1.0);
+    [standing, hanging]
+}
+
+/// What stands in the smaller chambers: a table, a block being built on it, and arms. Thin parts are thicker than they ought
+/// to be, or else they could not be cut out of blocks of this size.
 fn feeder_contents() -> Vec<Solid> {
     let table = Shape::span(v(-0.5, -HALF.y, -0.17), v(0.5, TABLE, 0.17), 0.0);
-    let block = Shape::span(v(0.02, TABLE, -0.12), v(0.29, TABLE + 0.16, 0.12), 0.0);
-    let hanging = Arm::new(v(-0.02, HALF.y - 0.026, 0.0), -1.0, v(0.155, TABLE + 0.16 + HAND, 0.0), 1.0);
-    let hanging = Shape::union(hanging.solids().into_iter().map(|solid| solid.shape)).inflated(0.004);
-    let specks =
-        next_stage().map(|middle| Shape::block(v(0.013, 0.012, 0.016), 0.0).at(middle - v(0.0, 0.007, 0.018)));
-    vec![
-        each_feeder(table).painted(Paint::Ivory),
-        each_feeder(hanging).painted(Paint::Ivory),
-        Shape::union(specks.chain([each_feeder(block)])).painted(Paint::Skin),
-    ]
+    let block = Shape::span(BLOCK[0], BLOCK[1], 0.0);
+    let everywhere = |shape: Shape| Shape::union([each_feeder(shape.clone()), each_nook(shape)]);
+    let mut solids = vec![everywhere(table).painted(Paint::Ivory)];
+    for arm in crew() {
+        solids.extend(placed(arm.solids(), |shape| each_feeder(shape.inflated(0.004))));
+    }
+    let [standing, _] = crew();
+    solids.extend(placed(standing.solids(), |shape| each_nook(shape.inflated(0.026))));
+    solids.push(everywhere(block).painted(Paint::Skin));
+    solids
 }
 
 /// The mills that make the smallest blocks: motors behind every row of chambers.
 fn mills() -> Solid {
-    let bank = |y: f32| Shape::span(v(-0.940, y - 0.072, -0.285), v(-0.880, y + 0.072, 0.255), 0.006);
+    let bank = |y: f32| Shape::span(v(-0.940, y - 0.072, -0.285), v(-0.880, y + 0.072, 0.235), 0.006);
     Shape::union(rows().map(bank)).painted(Paint::Motor)
 }
 

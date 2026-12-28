@@ -18,9 +18,6 @@ const ROWS: f64 = 0.25;
 const FLOWS: [f64; 2] = [5.0, 25.0];
 /// Heat to warm a cubic metre of water by 1 K, J.
 const WATER_HEAT: f64 = 4.17e6;
-/// A film of water, and the skins that keep it apart from mills and gas, m.
-const FILM: f64 = 20e-6;
-const SKINS: f64 = 5e-6;
 /// How much hotter than the water the mills are, K.
 const HOTTER: f64 = 2.0;
 
@@ -41,16 +38,19 @@ pub struct Stack {
     pub scrap: f64,
 }
 
-/// Thickness of a sheet, m.
+/// Thickness of a sheet, m: a belt, and behind it the film of water with a wall on either side. The ribs that bring the gas run
+/// through all three.
 pub fn sheet() -> f64 {
-    BELT + RIBS.long + FILM + SKINS
+    BELT + RIBS.long
 }
 
 impl Line {
     /// The shallowest stack for so many `cars` a day, if there is any through which its water and its gas fit.
     pub fn stack(&self, cars: f64) -> Option<Stack> {
         let warm = (1..=100).map(|n| self.water[0] + 0.5 * f64::from(n));
-        let stacks = warm.filter(|celsius| *celsius <= 95.0).filter_map(|celsius| self.stack_at(cars, celsius));
+        // The mills may not get hotter than on the wall of now.
+        let warm = warm.filter(|celsius| *celsius + HOTTER <= self.water[1]);
+        let stacks = warm.filter_map(|celsius| self.stack_at(cars, celsius));
         stacks.min_by(|a, b| a.depth.total_cmp(&b.depth))
     }
 
@@ -103,9 +103,9 @@ mod tests {
     /// What the narrator and the list of gaps say.
     #[test]
     fn at_full_speed_the_mills_for_a_light_car_are_less_than_a_metre_deep() {
-        assert!((110e-6..125e-6).contains(&sheet()), "{}", sheet());
+        assert!((90e-6..96e-6).contains(&sheet()), "{}", sheet());
         let heavy = line().stack(FULL).expect("it fits");
-        assert!((1.2..2.2).contains(&heavy.depth) && (1.2e9..1.7e9).contains(&heavy.heat), "{heavy:?}");
+        assert!((0.9..1.4).contains(&heavy.depth) && (1.2e9..1.7e9).contains(&heavy.heat), "{heavy:?}");
         for heat in [BONDING_PER_KG, 96e6] {
             let light = Line { heat, ..line().lighter() }.stack(FULL).expect("it fits");
             assert!((0.3..1.0).contains(&light.depth), "{light:?}");
