@@ -27,7 +27,7 @@ use crate::{
     cut::{Fill, Layers},
     ease::{linstep, ramp},
     frame::{ALL_CELLS, AtomsId, Camera, Form, Frame, Instance, MeshId},
-    library::{BlockKit, Cubes, Kits, ProductKit, within_reach},
+    library::{BlockKit, Cubes, Kits, ProductKit, WheelKit, within_reach},
 };
 
 /// Shrink ratio between stages.
@@ -233,7 +233,10 @@ mod slot {
     pub const AFAR: u32 = 77;
     /// Posts behind a chamber.
     pub const POSTS: u32 = 78;
-    pub const COUNT: u32 = 79;
+    /// What holds parts up, and their loose pieces together: the latter one for each cell.
+    pub const STANDS: u32 = 79;
+    pub const LOCKS: u32 = 80;
+    pub const COUNT: u32 = 107;
 }
 
 /// Which way the bars of a framework run.
@@ -586,11 +589,18 @@ struct Part {
     grip: Vec3,
     /// How far from the middle its feeder made it, in units of this chamber. See [`Work::stance`].
     aside: Vec3,
+    /// What turns in it, and how far that has rolled.
+    wheel: Option<(WheelKit, f32)>,
 }
 
 impl Part {
     /// Draws it with the pose and the look of `instance`.
     fn draw(&self, out: &mut Frame, instance: Instance) {
+        if let Some((wheel, rolled)) = self.wheel {
+            let axle = Affine3A::from_translation(wheel.axle);
+            let turned = axle * Affine3A::from_rotation_z(-rolled / wheel.radius) * axle.inverse();
+            out.draw(wheel.mesh, instance.moved(turned));
+        }
         let Some(layers) = self.layers else {
             let instance = self.paint.map_or(instance, |paint| instance.paint(paint));
             return out.draw(self.mesh, instance.cells(self.cells));
@@ -602,6 +612,14 @@ impl Part {
 }
 
 impl Part {
+    /// The same after it has moved by so much on its wheels.
+    fn rolled(mut self, shift: Vec3) -> Self {
+        // In a mirrored chamber, it goes the other way.
+        let forwards = self.home.matrix3.x_axis.x.signum() * shift.x;
+        self.wheel = self.wheel.map(|(wheel, _)| (wheel, forwards));
+        self
+    }
+
     /// The same seen from the other end.
     fn reflected(mut self) -> Self {
         self.center *= MIRROR;
@@ -647,7 +665,18 @@ impl<'a> Work<'a> {
             _ => return None,
         };
         let home = Affine3A::from_scale_rotation_translation(2.0 * half, glam::Quat::IDENTITY, center);
-        Some(Part { mesh, home, cells: ALL_CELLS, paint, layers, center, half, grip, aside: Vec3::ZERO })
+        Some(Part {
+            mesh,
+            home,
+            cells: ALL_CELLS,
+            paint,
+            layers,
+            center,
+            half,
+            grip,
+            aside: Vec3::ZERO,
+            wheel: None,
+        })
     }
 
     /// The whole product where it is made, if it is a full block.
@@ -728,6 +757,7 @@ impl<'a> Work<'a> {
                 half: kit.half,
                 grip: kit.grip,
                 aside: made.stance(mirrored) * 2.0 * kit.half / RATIO as f32,
+                wheel: kit.wheel.map(|wheel| (wheel, 0.0)),
             })
         };
         let half = match self {
@@ -746,6 +776,16 @@ impl<'a> Work<'a> {
         let center = 2.0 * place * half + Vec3::Y * RATIO as f32 * half.y;
         let aside = made.stance(mirrored) * 2.0 * half / RATIO as f32;
         Some(upright(Part { aside, ..made.block(half, center, grip, cubes)? }))
+    }
+
+    /// The part for the place `cell` with all that is known about it, if it is one of a kind.
+    fn kit(self, cell: usize, mirrored: bool) -> Option<&'a BlockKit> {
+        let cell = self.cell_at(cell, mirrored)?;
+        match self {
+            Self::Product(kit) => kit.blocks[cell].as_ref(),
+            Self::Block(kit) => kit.parts[cell].as_ref(),
+            _ => None,
+        }
     }
 
     /// The part for the place `cell` as it looks in the finished product, if that is different: the smooth surface of a
@@ -768,6 +808,7 @@ impl<'a> Work<'a> {
             half,
             grip: still,
             aside: still,
+            wheel: None,
         };
         Some(if mirrored { part.reflected() } else { part })
     }
@@ -1095,6 +1136,8 @@ struct Handling {
     glow: f32,
     /// How far its joints have disappeared.
     bonded: f32,
+    /// How far the bolts are out that hold its loose pieces together.
+    locked: f32,
 }
 
 struct Painter<'a> {
@@ -1663,9 +1706,11 @@ impl<'w> Painter<'w> {
         let (cycle, phase) = split_cycles(cycles);
         let now = work(cycle);
         self.parts(stage, &place, now, phase, width, haze);
+        self.posts(stage, &place, now, phase, width, haze);
         // Parts for the next product can already be waiting at the hatches.
         if width > self.eye.least.joints {
             self.parts(stage, &place, work(cycle + 1), phase - 1.0, width, haze);
+            self.posts(stage, &place, work(cycle + 1), phase - 1.0, width, haze);
             let last = work(cycle - 1);
             if let Some((gone, up)) = shuttle(is_real(now), is_real(last), phase) {
                 // Until the next cycle begins, it is behind the product that it has taken out.
@@ -2029,9 +2074,10 @@ impl<'w> Painter<'w> {
         if stands && fade < 1.0 {
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], place.mirrored) else { continue };
-                let at = ProductKit::STAND + Vec3::X * slide(0) + car;
-                let pose = Affine3A::from_translation(at) * part.home;
-                part.draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0).fade(fade));
+                let gone = Vec3::X * slide(0) + car;
+                let pose = Affine3A::from_translation(ProductKit::STAND + gone) * part.home;
+                part.rolled(gone)
+                    .draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0).fade(fade));
             }
         }
     }
@@ -2052,6 +2098,7 @@ impl<'w> Painter<'w> {
             }
             let placed = phase - task.place;
             let Some(part) = work.part(task.cell, cubes, place.mirrored) else { continue };
+            let part = if placed >= 0.0 { part.rolled(gone) } else { part };
             let (shift, tipped, size) = if placed >= 0.0 {
                 (gone, 0.0, 1.0)
             } else if let Some(carried) = factory.work(task, Some(&part), phase).part {
@@ -2072,7 +2119,7 @@ impl<'w> Painter<'w> {
             // Bonds light up as the surfaces meet, but not when they part.
             let bonding = if place.mirrored { 0.0 } else { 1.0 };
             let glow = bonding * linstep(-0.004, 0.0, placed) * (1.0 - linstep(0.0, GLOW, placed));
-            let handling = Handling { shift, tipped, size, waited, placed, glow, bonded };
+            let handling = Handling { shift, tipped, size, waited, placed, glow, bonded, locked: locked(phase) };
             self.part(stage, place, work, (task.cell, part), handling, width, haze);
         }
     }
@@ -2085,7 +2132,7 @@ impl<'w> Painter<'w> {
         place: &Place,
         work: Work<'_>,
         (cell, part): (usize, Part),
-        Handling { shift, tipped, size, waited, placed, glow, bonded }: Handling,
+        Handling { shift, tipped, size, waited, placed, glow, bonded, locked }: Handling,
         width: f32,
         haze: f32,
     ) {
@@ -2127,6 +2174,9 @@ impl<'w> Painter<'w> {
         }
         if flat > 0.0 {
             show(&part, flat.max(1e-3));
+        }
+        if let Some(kit) = work.kit(cell, place.mirrored).filter(|_| locked > 0.0) {
+            self.locks(place, cell, kit, carried * trimmed * part.home, locked, haze);
         }
     }
 
@@ -2199,8 +2249,10 @@ mod line;
 pub mod mills;
 pub mod oven;
 mod route;
+mod stands;
 
 pub use route::Route;
+use stands::locked;
 
 #[cfg(test)]
 mod tests {

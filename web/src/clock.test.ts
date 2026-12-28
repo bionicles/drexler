@@ -67,6 +67,24 @@ test("at three times the speed, the story still follows the voice, also when it 
   expect(Math.abs(clock.time - voice.currentTime)).toBeLessThan(0.05);
 });
 
+test("after a jump, the picture is with the voice at once, and later it never jerks", () => {
+  const { voice, clock, run } = story();
+  voice.arrive();
+  clock.speed = 1.5;
+  clock.play();
+  run(3);
+  clock.seek(50);
+  // The voice starts a little ahead.
+  voice.currentTime += 0.2;
+  run(2 * FRAME);
+  expect(Math.abs(clock.time - voice.currentTime)).toBeLessThan(0.06);
+  run(3);
+  voice.currentTime += 0.2;
+  const before = clock.time;
+  run(FRAME);
+  expect(clock.time - before).toBeLessThan(0.05);
+});
+
 test("a voice that arrives late is never heard beside the wrong picture", () => {
   const { voice, clock, run } = story();
   clock.play();

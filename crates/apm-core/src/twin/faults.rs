@@ -17,11 +17,13 @@ pub enum Fault {
     Water,
     /// Arms take longer, or some are out of use.
     Arms,
+    /// Gas gets past the seals of the mills: up to four hundred times as much.
+    Seals,
 }
 
 impl Fault {
     /// All of them.
-    pub const ALL: [Self; 5] = [Self::Pipes, Self::Mills, Self::Tools, Self::Water, Self::Arms];
+    pub const ALL: [Self; 6] = [Self::Pipes, Self::Mills, Self::Tools, Self::Water, Self::Arms, Self::Seals];
 
     /// The line as it is with this fault.
     pub(super) fn on(self, line: &Line, size: f64) -> Line {
@@ -32,6 +34,7 @@ impl Fault {
             Self::Tools => line.mistakes *= 1.0 + 29.0 * size,
             Self::Water => line.film[1] *= left,
             Self::Arms => line.arms /= left,
+            Self::Seals => line.leak *= 1.0 + 399.0 * size,
         }
         line
     }
@@ -44,7 +47,7 @@ pub struct Diagnosis {
     pub fault: Option<(Fault, f64)>,
     /// By how much better it fits than the next one: above 10, that one can be ruled out.
     pub clearer: f64,
-    /// How badly the readings fit even so. Far more than the number of gauges, 8, means a fault that the twin does not know.
+    /// How badly the readings fit even so. Far more than the number of gauges, 9, means a fault that the twin does not know.
     pub misfit: f64,
 }
 
@@ -180,7 +183,7 @@ mod tests {
                 }
             }
         }
-        assert!(right >= 190, "{right} of 200: {wrong:?}");
+        assert!(right >= 228, "{right} of 240: {wrong:?}");
     }
 
     #[test]

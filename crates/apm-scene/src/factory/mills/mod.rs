@@ -317,7 +317,7 @@ fn turned(angle: f32, spot: Vec3) -> Affine3A {
 }
 
 /// A box from `min` to `max`, as a pose for the unit cube.
-fn span(min: Vec3, max: Vec3) -> Affine3A {
+pub(super) fn span(min: Vec3, max: Vec3) -> Affine3A {
     Affine3A::from_scale_rotation_translation(max - min, Quat::IDENTITY, 0.5 * (min + max))
 }
 

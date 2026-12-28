@@ -234,7 +234,7 @@ export async function loadFacts(): Promise<Facts> {
 /** Plans what to find out next with so many dollars, supposing that some experiments have turned out like this. */
 export type Effort = "Drawing" | "Test" | "Research";
 export type Station = "Gas" | "Mills" | "Cooling" | "Arms";
-export type Fault = "Pipes" | "Mills" | "Tools" | "Water" | "Arms";
+export type Fault = "Pipes" | "Mills" | "Tools" | "Water" | "Arms" | "Seals";
 
 /** What gauges along the line show (`twin::Reading` in apm-core). */
 export interface Reading {
@@ -245,6 +245,7 @@ export interface Reading {
   water: [leaves: number, hottest: number];
   loss: number;
   arms: number;
+  stray: number;
 }
 
 /** What someone in the control room wants to know (`twin::Asked`). */

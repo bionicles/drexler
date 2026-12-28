@@ -20,6 +20,7 @@ const GAUGES: [name: string, value: (reading: Reading) => string][] = [
   ["Hottest place in the mills", (it) => `${rounded(it.water[1], 3)} °C`],
   ["Gas pressure lost on the way", (it) => percent(it.loss)],
   ["Time for a car", (it) => `${rounded(it.arms, 3)} s`],
+  ["Stray molecules in a mill, a second", (it) => rounded(it.stray, 2)],
 ];
 
 export class TwinSheet {
@@ -137,7 +138,7 @@ export class TwinSheet {
         make(
           "p",
           {},
-          "Heat, water, gas flow and the pace of the tools are calculated. How many blocks fail, how often things break, how much pressure the gas may lose, and how much more often hot tools make mistakes are assumptions, because nobody has run such a line. Mills break as often as an old estimate for radiation says, and wear could be worse. Mills that wait for spares, and for each other, are simulated. Sorting, and two faults at once, are not in it yet.",
+          "Heat, water, gas flow and the pace of the tools are calculated. How many blocks fail, how often things break, how much pressure the gas may lose, how tight the seals of the mills are, and how much more often hot tools make mistakes are assumptions, because nobody has run such a line. Mills break as often as an old estimate for radiation says, and wear could be worse. Mills that wait for spares, and for each other, are simulated. Sorting, and two faults at once, are not in it yet.",
         ),
       ),
     );

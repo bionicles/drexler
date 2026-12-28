@@ -4,6 +4,8 @@ import { clamp, settle } from "./ease";
 
 /** Further apart than this, we jump to the voice instead of drifting towards it, s at normal speed. */
 const JUMP = 0.3;
+/** The same just after a start or a jump, when nobody has got used to the pace yet, and for how long that is, s. */
+const FRESH = { jump: 0.04, lasts: 1 };
 /** How quickly small differences are smoothed away, s. */
 const DRIFT = 0.5;
 /** How long we wait for a voice that does not arrive before going on without it, s. */
@@ -24,6 +26,8 @@ export class StoryClock {
   private held = false;
   private state: Voice = "leads";
   private waited = 0;
+  /** How long the voice has led since the last start or jump, s. */
+  private led = 0;
   private rate = 1;
 
   constructor(
@@ -80,6 +84,7 @@ export class StoryClock {
   /** Goes to a moment. */
   seek(time: number): void {
     this.time = clamp(time, 0, this.duration);
+    this.led = 0;
     if (!this.held) this.voice.currentTime = this.time;
   }
 
@@ -106,7 +111,9 @@ export class StoryClock {
       if (this.state === "late") this.meet();
     } else if (voice.readyState >= READY && !voice.paused) {
       const drift = voice.currentTime - (this.time + dt);
-      this.time += dt + (Math.abs(drift) > JUMP * rate ? drift : drift * settle(passed, DRIFT));
+      const far = this.led < FRESH.lasts ? FRESH.jump : JUMP;
+      this.time += dt + (Math.abs(drift) > far * rate ? drift : drift * settle(passed, DRIFT));
+      this.led += passed;
       this.waited = 0;
     } else if ((this.waited += passed) > PATIENCE) {
       // From here on, only we may start it. Otherwise it would begin to speak whenever it arrives.
@@ -135,6 +142,7 @@ export class StoryClock {
 
   private speak(): void {
     if (this.state !== "leads" || this.voice.ended) return;
+    this.led = 0;
     this.voice.play().catch((reason: unknown) => {
       // Being interrupted by a pause is normal. Anything else means there will be no voice.
       if (!(reason instanceof DOMException && reason.name === "AbortError")) this.state = "gone";

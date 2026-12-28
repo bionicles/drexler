@@ -2,7 +2,7 @@
 
 use glam::{Mat3, Vec3};
 
-use super::{Product, curve, v};
+use super::{Product, Wheel, curve, v};
 use crate::{
     Paint,
     shape::{Aabb, Shape, Solid, smooth_max},
@@ -14,6 +14,11 @@ const NOSE: f32 = 1.95;
 const AXLES: [f32; 2] = [-1.24, 1.22];
 const WHEEL: f32 = 0.31;
 const TRACK: f32 = 0.735;
+/// Axles, and the holes that they turn in: radii, and from where to where they go across the car, m. They begin in the motors
+/// and end in the rims.
+const AXLE: f32 = 0.040;
+const BEARING: f32 = 0.052;
+const ACROSS: [f32; 2] = [0.34, 0.67];
 /// Thickness of the outer panels, m.
 const PANEL: f32 = 0.045;
 
@@ -37,7 +42,22 @@ const TAPER: &[(f32, f32)] = &[(0.0, 0.95), (0.30, 1.0), (0.66, 1.0), (0.80, 0.9
 
 /// The car.
 pub fn car() -> Product {
-    Product::new("car", "Car", solids(), [&[-0.72, 0.56], &[0.635, 0.96], &[-0.29, 0.29]])
+    Product::new("car", "Car", solids(), [&[-0.72, 0.56], &[0.635, 0.96], &[-0.29, 0.29]]).on(wheels())
+}
+
+fn wheels() -> Vec<Wheel> {
+    let sides = [-TRACK, TRACK];
+    let wheel = |x: f32, z: f32| Wheel {
+        room: Shape::rod(Vec3::Z, WHEEL + 0.03, 0.115, 0.0).at(v(x, WHEEL, z)),
+        axle: v(x, WHEEL, z),
+        radius: WHEEL,
+    };
+    AXLES.into_iter().flat_map(|x| sides.map(|z| wheel(x, z))).collect()
+}
+
+/// Rods with this radius where the axles are.
+fn axles(radius: f32, [from, to]: [f32; 2]) -> Shape {
+    both_axles(|x| Shape::rod(Vec3::Z, radius, 0.5 * (to - from), 0.0).at(v(x, WHEEL, 0.5 * (from + to))))
 }
 
 fn solids() -> Vec<Solid> {
@@ -47,7 +67,7 @@ fn solids() -> Vec<Solid> {
     let hull = body.clone().minus(wells.clone());
     let shell = hull.clone().minus(body.clone().inflated(-PANEL));
 
-    let core = hull.and(body.inflated(-PANEL)).minus(cabin);
+    let core = hull.and(body.inflated(-PANEL)).minus(cabin).minus(axles(BEARING, [0.36, 0.7]));
 
     vec![
         core.painted(Paint::Frame),
@@ -56,9 +76,10 @@ fn solids() -> Vec<Solid> {
             .decal(glazing(), Paint::Window)
             .decal(lamp_zone(), Paint::Lamp)
             .decal(cameras(), Paint::Computer),
-        battery().painted(Paint::Battery),
+        battery().minus(wells).painted(Paint::Battery),
         cables().painted(Paint::Conductor),
         both_axles(|x| Shape::rod(Vec3::Z, 0.15, 0.17, 0.03).at(v(x, WHEEL, 0.19))).painted(Paint::Motor),
+        axles(AXLE, ACROSS).painted(Paint::Slate),
         Shape::span(v(0.78, 0.50, -0.27), v(1.02, 0.64, 0.27), 0.03).painted(Paint::Computer),
         seats().painted(Paint::Cushion),
         dashboard().painted(Paint::Slate),
@@ -186,6 +207,28 @@ fn both_axles(part: impl Fn(f32) -> Shape) -> Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Between a wheel and the car there is only an axle, and that turns in a hole.
+    #[test]
+    fn wheels_are_held_by_axles_and_by_nothing_else() {
+        let car = car();
+        let is_solid = |p: Vec3| car.solids.iter().any(|solid| solid.shape.distance(p) < 0.0);
+        for wheel in &car.wheels {
+            let side = wheel.axle.z.signum();
+            // From the motor to the hub.
+            let along = (0..=60).map(|n| wheel.axle.with_z(side * (0.30 + 0.0075 * n as f32)));
+            assert!(along.into_iter().all(is_solid), "a gap in the axle at {}", wheel.axle);
+            // All around the room of the wheel, nothing touches it but that.
+            for (turn, out) in (0..90).flat_map(|turn| (0..12).map(move |out| (turn as f32 * 0.0698, out as f32)))
+            {
+                let (sin, cos) = turn.sin_cos();
+                let around = |radius: f32, z: f32| wheel.axle + v(radius * cos, radius * sin, z);
+                assert!(!is_solid(around(WHEEL + 0.03, 0.115 * (out / 6.0 - 1.0))), "the wheel rubs at {turn}");
+                let radius = BEARING + (WHEEL + 0.03 - BEARING) * out / 12.0;
+                assert!(!is_solid(around(radius, -side * 0.115)), "the wheel rubs inside at {turn}, {radius}");
+            }
+        }
+    }
 
     #[test]
     fn fits_the_garage() {

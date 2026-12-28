@@ -121,6 +121,13 @@ impl Instance {
     pub fn of_atoms(pose: Affine3A, rms: f32, number: u32) -> Self {
         Self { cells: rms.to_bits(), ..Self::new(pose) }.tag(number)
     }
+    /// The same after `change`, which is measured in its own units.
+    pub fn moved(mut self, change: Affine3A) -> Self {
+        let [x, y, z] = self.rows.map(glam::Vec4::from);
+        let own = Affine3A::from_mat4(glam::Mat4::from_cols(x, y, z, glam::Vec4::W).transpose());
+        self.rows = Self::new(own * change).rows;
+        self
+    }
     /// Where its own origin is.
     pub fn at(&self) -> Vec3 {
         Vec3::from(self.rows.map(|row| row[3]))

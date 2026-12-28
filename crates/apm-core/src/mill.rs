@@ -82,6 +82,11 @@ pub fn unhurried() -> f64 {
     tool_rate([height, width], crate::plan::CAR, DAY)
 }
 
+/// Seconds from one block of a mill to the next, if its tools act so often per second.
+pub fn seconds_per_block(tool_rate: f64) -> f64 {
+    (TILES[0] + 1.0) / TOOLS_AROUND / tool_rate
+}
+
 /// Molecules per second that diffuse along a flat duct from a full end to an empty one. They hit its walls more often than
 /// each other. `pressure` in Pa, lengths in m, `mass` of a molecule in Da.
 pub fn duct_flow(pressure: f64, [height, width, length]: [f64; 3], mass: f64) -> f64 {

@@ -399,7 +399,7 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await wear()).includes("no more than"), `with spares it says "${await wear()}"`);
     const breaks = (fault: string) =>
       visit.tab.run(`{ const menu = document.querySelector("#twin select"); menu.value = "${fault}"; menu.dispatchEvent(new Event("change", { bubbles: true })); }`);
-    for (const [fault, words] of [["Water", "water"], ["Mills", "mills"], ["Arms", "arms"]] as const) {
+    for (const [fault, words] of [["Water", "water"], ["Mills", "mills"], ["Arms", "arms"], ["Seals", "leaks"]] as const) {
       await breaks(fault);
       expect((await text(".gauges + .aside")).includes(words), `with ${fault} broken it says "${await text(".gauges + .aside")}"`);
     }

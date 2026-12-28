@@ -26,6 +26,7 @@ export const FAULTS: Record<Fault, string> = {
   Tools: "Worn tools make more mistakes",
   Water: "Too little water flows",
   Arms: "Arms are slow",
+  Seals: "Gas leaks into the mills",
 };
 
 /** How far along a bar so many cars a day are, 0 to 1. */

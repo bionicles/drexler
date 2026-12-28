@@ -63,6 +63,8 @@ pub struct Line {
     pub gates: usize,
     /// Sets of pieces that can wait in front of every press.
     pub waiting: usize,
+    /// Stray molecules that get into each mill in a second. Each one spoils a block.
+    pub leak: f64,
 }
 
 /// Where the line can get stuck.
@@ -107,6 +109,8 @@ pub struct Reading {
     pub loss: f64,
     /// Seconds between two cars, while the arms are at work.
     pub arms: f64,
+    /// Stray molecules that get into a mill in a second.
+    pub stray: f64,
 }
 
 impl Line {
@@ -130,6 +134,8 @@ impl Line {
             shelves: 1.5,
             gates: works::GATES,
             waiting: 0,
+            // An assumption: nobody has built such a seal.
+            leak: 0.05,
         }
     }
 
@@ -148,7 +154,9 @@ impl Line {
     fn scrap(&self, celsius: f64) -> f64 {
         let hotter = 1.0 / T_ROOM - 1.0 / (celsius + ZERO);
         let mistakes = self.mistakes * (MARGIN / K_B * hotter).exp();
-        1.0 - mill::yield_after(BLOCK_PAIRS * self.solid, mistakes.min(0.5))
+        // Mills run at their full pace, or rest with empty belts. So the faster tools are, the shorter blocks are bare.
+        let stray = self.leak * mill::seconds_per_block(self.tools);
+        1.0 - mill::yield_after(BLOCK_PAIRS * self.solid, mistakes.min(0.5)) * (-stray).exp()
     }
 
     /// By how much the water and the hottest mills get warmer than the water that comes, K, at so many kilograms a day.
@@ -232,6 +240,7 @@ impl Line {
             water: [self.water[0] + self.warmer(kilograms)[0], hot],
             loss: self.loss(kilograms),
             arms: self.arms,
+            stray: self.leak,
         }
     }
 
@@ -243,7 +252,7 @@ impl Line {
 
 impl Reading {
     /// How exact each gauge is: a share of what it shows, and what it is off by at least.
-    const GAUGES: [(f64, f64); 8] = [
+    const GAUGES: [(f64, f64); 9] = [
         (0.02, 0.01),
         (0.02, 0.01),
         (0.05, 0.002),
@@ -252,11 +261,12 @@ impl Reading {
         (0.0, 0.5),
         (0.03, 0.005),
         (0.02, 0.1),
+        (0.1, 0.01),
     ];
 
-    fn all(&self) -> [f64; 8] {
+    fn all(&self) -> [f64; 9] {
         let [leaves, hottest] = self.water;
-        [self.cars, self.blocks, self.scrap, self.tools, leaves, hottest, self.loss, self.arms]
+        [self.cars, self.blocks, self.scrap, self.tools, leaves, hottest, self.loss, self.arms, self.stray]
     }
 
     /// As real gauges would show it: a little off, differently for every `seed`.
@@ -267,10 +277,10 @@ impl Reading {
         };
         let shown: Vec<f64> =
             self.all().into_iter().zip(Self::GAUGES).map(|gauge| off(gauge, dice.normal())).collect();
-        let [cars, blocks, scrap, tools, leaves, hottest, loss, arms] = shown[..] else {
-            unreachable!("eight gauges")
+        let [cars, blocks, scrap, tools, leaves, hottest, loss, arms, stray] = shown[..] else {
+            unreachable!("nine gauges")
         };
-        Self { cars, blocks, scrap, tools, water: [leaves, hottest], loss, arms }
+        Self { cars, blocks, scrap, tools, water: [leaves, hottest], loss, arms, stray }
     }
 
     /// How badly another reading fits this one: the sum of squares, each in units of what the gauge may be off by.
@@ -376,6 +386,16 @@ mod tests {
         assert!(station == Station::Cooling && (0.7..1.0).contains(&cars), "{cars} because of {station:?}");
         let faster = Line { film: [0.01, 1.0], ..more };
         assert!(faster.bottleneck().1 >= 1.0, "{:?}", faster.limits());
+    }
+
+    /// What the list of gaps says about the vacuum: one molecule every two seconds spoils one block in a hundred.
+    #[test]
+    fn a_small_leak_spoils_the_blocks() {
+        let line = Line { mistakes: 0.0, tools: mill::unhurried(), ..Line::demo() };
+        let [tight, half, open] = [0.0, 0.55, 100.0].map(|leak| Line { leak, ..line }.scrap(50.0));
+        assert!(tight == 0.0 && (half / 0.01 - 1.0).abs() < 0.1 && open > 0.8, "{half}, {open}");
+        // Faster tools leave them bare for a shorter time.
+        assert!(Line { leak: 100.0, tools: 1e4, ..line }.scrap(50.0) < 0.03);
     }
 
     /// Making the changes that the twin has proposed leads to what it has promised.

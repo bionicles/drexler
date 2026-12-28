@@ -3,12 +3,13 @@
 //! Building takes a while, so a native tool does it ([`Library::build`]) and the app loads the result
 //! ([`Library::from_bytes`]).
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use apm_geom::{
     Aabb, Atom, BlockGrid, Crystal, Detail, Mesh, Paint, Product, Shape, Solid, latch,
     machines::{self, GRIPPER, STAND, TABLE},
     mill::{self, Molecule},
+    products::Wheel,
     shape::layered,
 };
 use apm_md::{
@@ -18,7 +19,7 @@ use apm_md::{
     },
     element::Element,
 };
-use glam::{DVec3, Quat, UVec3, Vec3};
+use glam::{DVec3, IVec3, Quat, UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::cut::{Fill, Layers};
@@ -121,6 +122,23 @@ pub struct BlockKit {
     pub span: [[u8; 2]; 3],
     /// For a block of the outermost product: its own 27 parts, in units of the feeder chamber.
     pub parts: Vec<Option<BlockKit>>,
+    /// Its lowest point, relative to `center`: there a post holds it up if nothing else does.
+    pub foot: Vec3,
+    /// If it consists of loose pieces: from where to where bolts hold them together while it is on its way.
+    pub locks: Vec<[Vec3; 2]>,
+    /// What turns in it. That is not part of `mesh`.
+    pub wheel: Option<WheelKit>,
+}
+
+/// A wheel in a block.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct WheelKit {
+    /// Its surface, relative to the centre of the block.
+    pub mesh: MeshId,
+    /// A point on its axis, relative to that too.
+    pub axle: Vec3,
+    /// How far that is above the ground.
+    pub radius: f32,
 }
 
 /// A product ready to be built.
@@ -562,7 +580,13 @@ impl ProductKit {
         let size = product.bounds.size();
         let (solids, grid, scale) = fitted(product);
         let length = size.max_element() * scale;
-        let cutter = Cutter { solids: &solids, gap: GAP * length };
+        let foot = product.bounds.center().with_y(product.bounds.min.y);
+        let wheels = product.wheels.iter().map(|wheel| Wheel {
+            room: wheel.room.clone().at(-foot).scaled(scale),
+            axle: (wheel.axle - foot) * scale,
+            radius: wheel.radius * scale,
+        });
+        let cutter = Cutter { solids: &solids, gap: GAP * length, wheels: wheels.collect() };
 
         let whole = |at: UVec3| cutter.cut(&grid, at, Detail::light(BLOCK_DETAIL * length), false);
         let blocks: Vec<_> = parallel(grid.cells().collect(), |at| {
@@ -627,6 +651,7 @@ fn fitted(product: &Product) -> (Vec<Solid>, BlockGrid, f32) {
 struct Cutter<'a> {
     solids: &'a [Solid],
     gap: f32,
+    wheels: Vec<Wheel>,
 }
 
 /// One cut piece, not yet registered as an asset.
@@ -636,6 +661,9 @@ struct Piece {
     grip: Vec3,
     cells: Vec<Option<Paint>>,
     cuts: Vec<(u8, Layers)>,
+    foot: Vec3,
+    locks: Vec<[Vec3; 2]>,
+    wheel: Option<(Mesh, Wheel)>,
 }
 
 /// The first and the last slice of cells along each axis in which any of the 27 cells is `occupied`.
@@ -666,10 +694,106 @@ impl BlockKit {
 impl Cutter<'_> {
     /// Cuts out one cell of `grid`. With `layers`, finds out how the surface runs through its own cells.
     fn cut(&self, grid: &BlockGrid, at: UVec3, detail: Detail, layers: bool) -> Option<Piece> {
-        let block = grid.block(self.solids, at, detail, self.gap)?;
-        let grip = self.grip(block.cell);
-        let (cells, cuts) = self.contents(block.cell, layers);
-        Some(Piece { mesh: block.mesh, cell: block.cell, grip, cells, cuts })
+        let cell = grid.cell(at);
+        // Only whole blocks of the product have wheels that turn. Smaller parts are put together before that.
+        let wheel = self.wheels.iter().find(|wheel| !layers && cell.distance(wheel.axle) <= 0.0);
+        let mesh = |solids: &[Solid]| Some(grid.block(solids, at, detail, self.gap)?.mesh);
+        let (mesh, wheel) = match wheel {
+            None => (mesh(self.solids)?, None),
+            Some(wheel) => {
+                let only = |cut: &dyn Fn(Shape) -> Shape| -> Vec<Solid> {
+                    let cut = |solid: &Solid| Solid { shape: cut(solid.shape.clone()), ..solid.clone() };
+                    self.solids.iter().map(cut).collect()
+                };
+                let turns = mesh(&only(&|shape| shape.and(wheel.room.clone())))?;
+                (mesh(&only(&|shape| shape.minus(wheel.room.clone())))?, Some((turns, wheel.clone())))
+            }
+        };
+        let (cells, cuts) = self.contents(cell, layers);
+        let (grip, foot, mut locks) = (self.grip(cell), self.foot(cell), self.locks(cell));
+        // Made of blocks, it has nothing where a cell is almost empty: no bolt is needed there.
+        locks.retain(|ends| ends.iter().all(|end| has(&cells, &cuts, *end / cell.size())));
+        Some(Piece { mesh, cell, grip, cells, cuts, foot, locks, wheel })
+    }
+
+    fn is_solid(&self, p: Vec3) -> bool {
+        self.solids.iter().any(|solid| solid.shape.bounds().distance(p) < 0.0 && solid.shape.distance(p) < 0.0)
+    }
+
+    /// The lowest point of the piece, and of several, the one nearest to its middle.
+    fn foot(&self, cell: Aabb) -> Vec3 {
+        const N: u32 = 15;
+        let (center, step) = (cell.center(), cell.size() / N as f32);
+        let height = |p: Vec3| ((p.y - cell.min.y) / step.y).floor();
+        let across = |p: Vec3| (p - center).with_y(0.0).length();
+        let lowest = samples(cell, N)
+            .filter(|&p| self.is_solid(p))
+            .min_by(|a, b| height(*a).total_cmp(&height(*b)).then(across(*a).total_cmp(&across(*b))));
+        lowest.map_or(Vec3::NEG_Y * 0.5 * cell.size().y, |p| {
+            let down = (1..=16).map(|n| p - Vec3::Y * step.y * n as f32 / 16.0);
+            let last = down.take_while(|&p| self.is_solid(p) && p.y > cell.min.y).last();
+            last.unwrap_or(p) - center
+        })
+    }
+
+    /// Bolts between the loose pieces of what is in a cell, each across the narrowest gap: two for every piece, if it is not tiny.
+    fn locks(&self, cell: Aabb) -> Vec<[Vec3; 2]> {
+        const N: i32 = 18;
+        let step = cell.size() / N as f32;
+        let place = |i: IVec3| cell.min + (i.as_vec3() + 0.5) * step;
+        // What nearly touches does touch.
+        let near = 0.3 * step.max_element();
+        let here: Vec<&Solid> =
+            self.solids.iter().filter(|solid| !solid.shape.bounds().intersect(cell).is_empty()).collect();
+        let is_solid = |p: Vec3| {
+            here.iter().any(|solid| solid.shape.bounds().distance(p) < near && solid.shape.distance(p) < near)
+        };
+        let all = (0..N.pow(3)).map(|i| IVec3::new(i % N, i / N % N, i / (N * N)));
+        let solid: HashSet<IVec3> = all.filter(|&i| is_solid(place(i))).collect();
+        let around =
+            |i: IVec3| [IVec3::X, IVec3::Y, IVec3::Z].into_iter().flat_map(move |step| [i + step, i - step]);
+        let mut open = solid.clone();
+        let mut pieces: Vec<Vec<IVec3>> = Vec::new();
+        while let Some(&seed) = open.iter().min_by_key(|i| i.to_array()) {
+            open.remove(&seed);
+            let (mut stack, mut piece) = (vec![seed], Vec::new());
+            while let Some(i) = stack.pop() {
+                // What is inside is of no interest.
+                if around(i).any(|n| !solid.contains(&n)) {
+                    piece.push(i);
+                }
+                stack.extend(around(i).filter(|n| open.remove(n)));
+            }
+            pieces.push(piece);
+        }
+        pieces.sort_by_key(|piece| std::cmp::Reverse(piece.len()));
+        let mut pieces = pieces.into_iter();
+        let mut held = pieces.next().unwrap_or_default();
+        let mut rest: Vec<_> = pieces.collect();
+        let mut locks = Vec::new();
+        let apart = |a: IVec3, b: IVec3| place(a).distance(place(b));
+        while !rest.is_empty() {
+            // The piece that is nearest to those that hold together already.
+            let gap = |piece: &[IVec3], far_from: Option<Vec3>| {
+                let pairs = piece.iter().flat_map(|a| held.iter().map(move |b| (*a, *b)));
+                let far =
+                    |a: IVec3| far_from.is_none_or(|p| p.distance(place(a)) > 0.3 * cell.size().min_element());
+                pairs.filter(|(a, _)| far(*a)).min_by(|a, b| apart(a.0, a.1).total_cmp(&apart(b.0, b.1)))
+            };
+            let next = (0..rest.len()).filter_map(|n| Some((n, gap(&rest[n], None)?)));
+            let Some((n, first)) = next.min_by(|a, b| apart(a.1.0, a.1.1).total_cmp(&apart(b.1.0, b.1.1))) else {
+                break;
+            };
+            let second = gap(&rest[n], Some(place(first.0)));
+            for (a, b) in std::iter::once(first).chain(second) {
+                let [a, b] = [place(b), place(a)];
+                // It reaches a little way into both.
+                let into = (b - a).normalize_or_zero() * 1.2 * step.max_element();
+                locks.push([a - into - cell.center(), b + into - cell.center()]);
+            }
+            held.extend(rest.swap_remove(n));
+        }
+        locks
     }
 
     /// Finds a good place to hold the piece: high up, near the middle.
@@ -723,6 +847,13 @@ impl Cutter<'_> {
     }
 }
 
+/// Whether anything is in that one of 27 cells in which this point lies. It is measured from the middle, in sizes of them all.
+fn has(cells: &[Option<Paint>], cuts: &[(u8, Layers)], at: Vec3) -> bool {
+    let at = ((at + 0.5) * 3.0).clamp(Vec3::ZERO, Vec3::splat(2.9)).as_uvec3();
+    let cell = (at.x + 3 * (at.y + 3 * at.z)) as usize;
+    cells[cell].is_some() || cuts.iter().any(|(number, _)| usize::from(*number) == cell)
+}
+
 /// Centres of `n`³ equal sub-cells.
 fn samples(cell: Aabb, n: u32) -> impl Iterator<Item = Vec3> {
     (0..n.pow(3)).map(move |i| {
@@ -739,8 +870,18 @@ impl Piece {
         for vertex in &mut mesh.vertices {
             vertex.position = vertex.position.map(|x| x * zoom);
         }
+        let structure = Structure::Blocks { bevelled: false };
+        let middle = self.cell.center();
+        let wheel = self.wheel.map(|(mesh, wheel)| WheelKit {
+            mesh: assets.mesh(MeshAsset { mesh, half, structure }),
+            axle: wheel.axle - middle,
+            radius: wheel.radius,
+        });
         BlockKit {
-            mesh: assets.mesh(MeshAsset { mesh, half, structure: Structure::Blocks { bevelled: false } }),
+            foot: self.foot * zoom,
+            locks: self.locks.iter().map(|lock| lock.map(|end| end * zoom)).collect(),
+            wheel,
+            mesh: assets.mesh(MeshAsset { mesh, half, structure }),
             center: (self.cell.center() - origin) * zoom,
             half,
             grip: within_reach(self.grip * zoom, half),
@@ -788,11 +929,16 @@ fn parallel<T: Send + Sync + Copy, R: Send>(items: Vec<T>, work: impl Fn(T) -> R
 pub(crate) mod tests {
     use super::*;
 
-    /// The car's kit with everything but the meshes, quick enough for tests.
+    /// The car's kit with everything but the meshes, quick enough for tests, which all share it.
     pub(crate) fn outline_of_car() -> ProductKit {
+        static CAR: std::sync::LazyLock<ProductKit> = std::sync::LazyLock::new(cut_car);
+        CAR.clone()
+    }
+
+    fn cut_car() -> ProductKit {
         let car = Product::catalogue()[0]();
         let (solids, grid, scale) = fitted(&car);
-        let cutter = Cutter { solids: &solids, gap: 0.0 };
+        let cutter = Cutter { solids: &solids, gap: 0.0, wheels: vec![] };
         let kit = |cell: Aabb, origin: Vec3, zoom: f32| {
             let half = 0.5 * cell.size() * zoom;
             let (cells, cuts) = cutter.contents(cell, zoom > 1.0);
@@ -806,6 +952,9 @@ pub(crate) mod tests {
                     cuts,
                     span: Default::default(),
                     parts: vec![],
+                    foot: cutter.foot(cell) * zoom,
+                    locks: cutter.locks(cell).iter().map(|lock| lock.map(|end| end * zoom)).collect(),
+                    wheel: None,
                 }
                 .spanned()
             })

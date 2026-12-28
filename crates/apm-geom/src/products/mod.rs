@@ -31,6 +31,19 @@ pub struct Product {
     pub bounds: Aabb,
     /// How the last stage's parts divide it.
     pub grid: BlockGrid,
+    /// What turns when it drives.
+    pub wheels: Vec<Wheel>,
+}
+
+/// A wheel. It turns about an axis across the direction in which the product drives.
+#[derive(Clone)]
+pub struct Wheel {
+    /// All that turns lies in here, and nothing else.
+    pub room: Shape,
+    /// A point on its axis, m.
+    pub axle: Vec3,
+    /// How far that is above the ground, m.
+    pub radius: f32,
 }
 
 impl Product {
@@ -39,7 +52,12 @@ impl Product {
         let solids = layered(solids);
         let bounds = solids.iter().fold(Aabb::EMPTY, |all, solid| all.union(solid.shape.bounds()));
         let grid = BlockGrid::new(std::array::from_fn(|a| [&[bounds.min[a]], cuts[a], &[bounds.max[a]]].concat()));
-        Self { id, name, solids, bounds, grid }
+        Self { id, name, solids, bounds, grid, wheels: Vec::new() }
+    }
+
+    /// The same on wheels.
+    fn on(self, wheels: Vec<Wheel>) -> Self {
+        Self { wheels, ..self }
     }
 
     /// Every product, the book's car first.
