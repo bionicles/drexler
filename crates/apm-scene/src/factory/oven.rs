@@ -88,6 +88,11 @@ pub fn wheels() -> DVec3 {
     PORT + SORTER + DVec3::Z * f64::from(ROTORS[0]) / WORKS
 }
 
+/// Where the clean gas meets the first tools behind them.
+pub fn tools() -> DVec3 {
+    wheels() + DVec3::X * f64::from(mills::sights::roller().x - mills::sights::rotors().x) / WORKS
+}
+
 /// What is in the oven.
 #[derive(Clone, Copy, Debug)]
 pub struct Batch {
@@ -129,7 +134,7 @@ impl Factory {
             painter.corner(&place, &block, batch.worn, &|part| part.heat(red));
             painter.gas(&from);
         }
-        painter.sorter(&from, self.belt(moment.cycles));
+        painter.sorter(&from, self.hero_cycles(moment.cycles, self.deepest() + 1), &batch);
         painter.finish();
     }
 }
@@ -332,17 +337,17 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// Rotors that sort the cooled gas, just like those in front of the mills.
-    fn sorter(&mut self, from: &Eyepoint, beats: f64) {
+    /// Mills that take in the cooled gas. Their rotors sort it, and what comes out goes on to their tools: they make blocks of
+    /// the same kind as those that went into the oven.
+    fn sorter(&mut self, from: &Eyepoint, made: f64, batch: &Batch) {
         // The rotors stand where they do in a mill, so the mill's first bay is far to the right of them.
         let shift = DVec3::X * f64::from(mills::sights::rotors().x) / WORKS;
-        // They come out of the haze as we get nearer.
-        const SEEN: [f32; 3] = [6.0, 30.0, 90.0];
+        /// From how many pixels on they are drawn.
+        const SEEN: f32 = 6.0;
         let size = self.eye.pixels(MIRROR * from.sees(wheels()), from.size(2.0 * f64::from(TALL) / WORKS));
-        if size < SEEN[0] {
+        if size < SEEN {
             return;
         }
-        let near = 1.0 - ramp(SEEN[1], SEEN[2], size);
         // One above the other, as in the mills.
         for level in -4i32..=4 {
             let up = DVec3::Y * f64::from(level as f32 * HEIGHT * BAY) / WORKS;
@@ -350,10 +355,11 @@ impl<'w> Painter<'w> {
             let bay = Place { number, ..around(from, PORT + SORTER + up - shift, f64::from(BAY) / WORKS) };
             let middle = MIRROR * from.sees(wheels() + up);
             if self.eye.sees_box(middle, Vec3::new(3.0, 0.5 * HEIGHT, 0.5 * DEPTH) * bay.scale) {
-                self.sort(
-                    &Row { hatch: 0, bay, near, feeders: f32::INFINITY, mist: 1.0 },
-                    beats + 0.37 * f64::from(level),
-                );
+                let feeders = self.eye.pixels(middle, bay.scale);
+                let row = Row { hatch: 0, bay, near: self.eye.least.dissolution(feeders), feeders };
+                self.mill(&row, None, made + 0.37 * f64::from(level), &|_| {
+                    apart::block(batch.half, batch.paint, Vec3::ZERO).work
+                });
             }
         }
     }

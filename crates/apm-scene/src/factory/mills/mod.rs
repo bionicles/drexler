@@ -333,7 +333,7 @@ impl<'w> Painter<'w> {
         let factory = self.factory;
         for hatch in 0..super::RATIO * super::RATIO {
             let bay = place.feeder(hatch).flattened(stretch);
-            let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders, mist: MIST };
+            let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders };
             let made = factory.feeder(hatch, cycles);
             // One works for the next lane.
             let wanted = hatch + usize::from(self.latches.lends(bay.number));
@@ -341,36 +341,41 @@ impl<'w> Painter<'w> {
             let cut = self.cut(&bay);
             // Those that work together keep in step.
             let made = if cut.is_some() { factory.feeder(super::HERO, cycles) } else { made };
-            let make = Make::of(&work(made.floor() as i64));
-            let make = cut.map_or(make, |cut| make.for_latches(cut));
-            self.halls(&row, Some(make));
-            if row.near >= 1.0 || !self.sees_mill(&row) {
-                continue;
-            }
-            let is_front = !bay.is_behind;
-            let beats = made * TIPS_PER_BLOCK as f64;
-            let (number, layers, section, origin) = (bay.number, make.layers, 0, 0.0);
-            let mill = Mill { row: &row, beats, number, is_front, layers, cut, section, origin };
-            match cut {
-                Some(cut) => self.cut_blocks(&mill, cut, made, &work),
-                None => self.finished(&mill, made, &work),
-            }
-            self.belt(&mill);
-            self.sections(&mill);
-            if cut == Some(Cut::Rails) {
-                self.lent(&mill, made, &work);
-            } else {
-                self.ends(&mill);
-            }
-            if let Some(cut) = cut {
-                self.cut_tiles(&mill, cut);
-                self.chain(&mill, cut, made);
-                continue;
-            }
-            self.tiles(&mill);
-            self.faults(&mill);
-            self.loft(&mill, made, &work);
+            self.mill(&row, cut, made, &work);
         }
+    }
+
+    /// One mill, which has made so many blocks; `work` says which. With a `cut`, it makes slots in them, or rails for that.
+    pub(super) fn mill(&mut self, row: &Row, cut: Option<Cut>, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
+        let make = Make::of(&work(made.floor() as i64));
+        let make = cut.map_or(make, |cut| make.for_latches(cut));
+        self.halls(row, Some(make));
+        if row.near >= 1.0 || !self.sees_mill(row) {
+            return;
+        }
+        let is_front = !row.bay.is_behind;
+        let beats = made * TIPS_PER_BLOCK as f64;
+        let (number, layers, section, origin) = (row.bay.number, make.layers, 0, 0.0);
+        let mill = Mill { row, beats, number, is_front, layers, cut, section, origin };
+        match cut {
+            Some(cut) => self.cut_blocks(&mill, cut, made, work),
+            None => self.finished(&mill, made, work),
+        }
+        self.belt(&mill);
+        self.sections(&mill);
+        if cut == Some(Cut::Rails) {
+            self.lent(&mill, made, work);
+        } else {
+            self.ends(&mill);
+        }
+        if let Some(cut) = cut {
+            self.cut_tiles(&mill, cut);
+            self.chain(&mill, cut, made);
+            return;
+        }
+        self.tiles(&mill);
+        self.faults(&mill);
+        self.loft(&mill, made, work);
     }
 
     /// All mills behind a chamber of the works that is too small for anyone to look into it. The feeders of each chamber
@@ -396,21 +401,12 @@ impl<'w> Painter<'w> {
             let inner = factory.feeder(hatch, cycles);
             let work = |cycle| factory.feeder_work(hatch, work, cycle, place.mirrored);
             if last {
-                let row = Row { hatch, bay: feeder, near: 1.0, feeders: bays, mist: MIST };
+                let row = Row { hatch, bay: feeder, near: 1.0, feeders: bays };
                 self.afar(&row, 1.0, Make::of(&work(inner.floor() as i64)));
             } else {
                 self.mills_afar(stage + 1, feeder, inner, &work);
             }
         }
-    }
-
-    /// The rooms with the sorting rotors alone, when so many beats have passed.
-    pub(super) fn sort(&mut self, row: &Row, beats: f64) {
-        self.halls(row, None);
-        let (number, is_front, layers, section, origin) = (row.bay.number, true, LAYERS, 0, 0.0);
-        let mill = Mill { row, beats, number, is_front, layers, cut: None, section, origin };
-        // Those that [`sights::rotors`] looks at.
-        self.sorting(&mill.section(sights::LAYING));
     }
 
     /// The sections of a mill that can be seen.
@@ -443,7 +439,7 @@ impl<'w> Painter<'w> {
         let bay = row.bay(-x / BAY);
         let small = self.eye.least.dissolution(self.eye.pixels(bay.at, bay.scale));
         let (far, inside) = (small.max(faded(row, x)), ramp(0.0, 1.0, -x / BAY));
-        let haze = row.near + (row.mist * far - row.near) * inside;
+        let haze = row.near + (MIST * far - row.near) * inside;
         (haze < 1.0 && far * inside < 1.0).then_some(haze)
     }
 

@@ -1,0 +1,61 @@
+//! Goes through the tour once before anyone else sees it: `rehearse [step=0.25]`. Needs no graphics.
+//!
+//! Draws every moment on a phone and on a wide screen, as filmed and as a viewer may have turned it. One that fails would end
+//! the tour for good. Then it looks whether the recordings are shown while the narrator speaks of them: drawn atoms would do in
+//! their place, and nobody would notice.
+
+use apm_scene::{
+    Frame, Instance,
+    frame::AtomsId,
+    shot::{Orbit, Viewport},
+    story::Director,
+};
+use apm_tools::{Args, load_library};
+
+const PHONE: ((u32, u32), f32) = ((1170, 2532), 3.0);
+const SCREEN: ((u32, u32), f32) = ((1920, 1080), 1.0);
+
+fn main() {
+    let step = Args::read().number("step", 0.25);
+    let library = load_library();
+    let director = &Director::new(library.kits.clone());
+    let turned = Orbit { yaw: 0.7, pitch: -0.2, distance: 1.8, ..Orbit::default() };
+    std::thread::scope(|scope| {
+        for screen in [PHONE, SCREEN] {
+            for orbit in [Orbit::default(), turned] {
+                scope.spawn(move || play(director, screen, &orbit, step));
+            }
+        }
+    });
+
+    let laying = library.kits.laying.as_ref().expect("there is a recording of a pair being laid");
+    for (line, atoms) in [("place", &laying.atoms[..]), ("etch", &[library.kits.corner.atoms])] {
+        assert!(is_shown(director, line, atoms), "the tour never shows its recording during the line {line}");
+    }
+    println!("every moment of the tour can be drawn");
+}
+
+/// Draws all of it, every `step` seconds. Everything in it has to be somewhere.
+fn play(director: &Director, (size, density): ((u32, u32), f32), orbit: &Orbit, step: f32) {
+    let view = Viewport::new(size, density, [0.0, 0.0], 1.0);
+    let is_somewhere = |thing: &Instance| thing.rows.as_flattened().iter().all(|x| x.is_finite());
+    let mut frame = Frame::default();
+    for t in (0..=(director.timeline().duration / step) as usize).map(|n| n as f32 * step) {
+        director.compose(t, &view, orbit, &mut frame);
+        let mut things = frame.meshes.iter().flatten().chain(&frame.atom_instances);
+        assert!(things.all(is_somewhere), "something is nowhere at {t} s on a screen of {size:?}");
+    }
+}
+
+/// Whether any of these recorded atoms move while the narrator says this line.
+fn is_shown(director: &Director, line: &str, atoms: &[AtomsId]) -> bool {
+    let cues = director.timeline().cues();
+    let (size, density) = SCREEN;
+    let view = Viewport::new(size, density, [0.0, 0.0], 1.0);
+    let mut frame = Frame::default();
+    (0..=40).any(|tick| {
+        let t = cues.start(line) + (cues.end(line) - cues.start(line)) * tick as f32 / 40.0;
+        director.compose(t, &view, &Orbit::default(), &mut frame);
+        frame.atom_updates.iter().any(|(updated, _)| atoms.contains(updated))
+    })
+}

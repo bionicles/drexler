@@ -246,7 +246,8 @@ impl Recycler {
             return ("Oven".into(), clock);
         }
         if within(self.wheels) {
-            return ("Sorting wheels".into(), clock);
+            let name = if t < self.wheels[0] + 5.5 { "Sorting wheels" } else { "Molecular mill" };
+            return (name.into(), clock);
         }
         let stage = (look.zoom.round() as u32 + 1).min(stages);
         (format!("Recycler, stage {stage} of {stages}"), clock)
@@ -339,7 +340,9 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
         .at(cues.end("etch") + 0.6, Look::in_works(&oven::BLOCK, stages).centered(oven::middle(half)))
         .at(cues.start("pure") + 1.8, whole)
         .at(cues.start("pure") + 4.6, Look::in_works(&oven::WHEELS, stages).centered(oven::wheels()))
-        .at(cues.end("pure"), Look::in_works(&oven::WHEELS, stages).centered(oven::wheels()))
+        .at(cues.start("pure") + 6.2, Look::in_works(&oven::WHEELS, stages).centered(oven::wheels()))
+        .at(cues.start("pure") + 9.4, Look::in_works(&oven::WHEELS, stages).centered(oven::tools()))
+        .at(cues.end("pure"), Look::in_works(&oven::WHEELS, stages).centered(oven::tools()))
         .at(inside[1], Look::at_stage(0.0, &reflected(BOTH), stages))
 }
 

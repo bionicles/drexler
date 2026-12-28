@@ -1034,8 +1034,6 @@ struct Row {
     near: f32,
     /// How wide a bay next to the hatches is, more or less, pixels.
     feeders: f32,
-    /// How far things dissolve into haze with distance.
-    mist: f32,
 }
 
 impl Row {
@@ -1716,7 +1714,7 @@ impl<'w> Painter<'w> {
         let factory = self.factory;
         for hatch in 0..RATIO * RATIO {
             let bay = place.feeder(hatch).flattened(stretch);
-            let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders, mist: 1.0 };
+            let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders };
             self.shutter(&row);
             self.bays(&row);
             let made = factory.feeder(hatch, cycles);

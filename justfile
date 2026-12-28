@@ -16,6 +16,10 @@ setup:
 bake:
     cargo run -q --release -p apm-tools --bin bake
 
+# Draw every moment of the tour once. Fails if one cannot be drawn, or if a recording is never shown.
+rehearse:
+    cargo run -q --release -p apm-tools --bin rehearse
+
 # Simulate the chemistry again. Takes about an hour and a half on a fast machine.
 md:
     cargo run --release -p apm-md --bin bake-md -- --out web/assets/md
@@ -53,7 +57,7 @@ web:
     cd web && bun run build
 
 # Everything the site needs, from scratch.
-build: bake wasm web
+build: bake rehearse wasm web
 
 # Serve the built site.
 serve port="8080":
