@@ -77,8 +77,9 @@ pub struct Fault {
     pub block: i64,
     /// When a needle feels it.
     pub felt: f64,
-    /// When the block that failed before it begins to be lifted, and when the spare is in its place.
-    pub lifted: [f64; 2],
+    /// What happens to the block that failed before it: when it begins to be lifted, when a spare is in its place, when it is in
+    /// the hatch on its way out, and when the next spare hangs ready.
+    pub lifted: [f64; 4],
 }
 
 impl Fault {
@@ -86,8 +87,8 @@ impl Fault {
     pub fn next(pitches: f64) -> Self {
         let (block, felt) = scrap::reading(pitches);
         let lifted = scrap::lifting(scrap::before(block));
-        let ways = f64::from((scrap::LOWERED - scrap::LIFTED) / PITCH);
-        Self { block, felt, lifted: [lifted, lifted + ways] }
+        let ways = [0.0, scrap::LOWERED - scrap::LIFTED, scrap::IN_HATCH, scrap::READY];
+        Self { block, felt, lifted: ways.map(|way| lifted + f64::from(way / PITCH)) }
     }
 }
 

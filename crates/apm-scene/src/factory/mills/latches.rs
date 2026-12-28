@@ -6,13 +6,13 @@ use std::ops::Range;
 
 use apm_geom::{
     latch::{ACROSS, ALONG, BAR, DEEP, FITTED, FORWARD, LONG, PITCH as PITCHES},
-    machines::{BEAM, WALL},
     mill::{ROW, ROWS},
 };
 
 use super::{
     super::{HERO, RATIO, Work, feeder_number, fitted::OUT},
     blocks::{BARE, HALF, OnBelt, TILES, TILES_FROM, corner, fitting, kind, level},
+    rooms::Shell,
     *,
 };
 use crate::{
@@ -106,6 +106,13 @@ pub(super) fn belt_ends(cut: Option<Cut>) -> Option<f32> {
 /// Whether there is no floor in a room, or no ceiling, because rails come down through it.
 pub(super) fn is_shaft(cut: Cut, depth: i32) -> bool {
     cut != Cut::Slots && SHAFT.contains(&depth)
+}
+
+/// What a room looks like that rails come down through: it has no floor, or no ceiling.
+pub(super) fn shaft_room(cut: Cut, depth: i32) -> Shell {
+    let is_above = cut == Cut::Rails;
+    let across = [*SHAFT.end(), *SHAFT.start()].map(|last| [depth == last; 2]);
+    Shell { floor: !is_above, ceiling: is_above, front: true, across, hatch: None }
 }
 
 /// Which way round the layer is that comes on top of so many, in a block that gets `tall` layers. They are counted from the top.
@@ -371,39 +378,6 @@ impl<'w> Painter<'w> {
             }
         }
     }
-
-    /// A room without a floor, or without a ceiling.
-    pub(super) fn shaft(&mut self, bay: &Place, cut: Cut, depth: i32, haze: f32, warmth: f32) {
-        let (tall, deep) = (0.5 * HEIGHT, 0.5 * DEPTH);
-        let v = Vec3::new;
-        let mut number = slot::SHELL;
-        let mut wall = |low: Vec3, high: Vec3, paint: Paint| {
-            number += 100;
-            let slab = bay.instance(number, span(low, high)).paint(paint).haze(haze).heat(warmth);
-            self.out.draw(self.kits.mill.slab, slab);
-        };
-        wall(v(-0.5, -tall, -deep), v(0.5, tall, WALL - deep), Paint::Wall);
-        match cut {
-            Cut::Rails => wall(v(-0.5, tall - WALL, -deep), v(0.5, tall, deep - 0.002), Paint::Slate),
-            _ => wall(v(-0.5, -tall, -deep), v(0.5, WALL - tall, deep - 0.002), Paint::Floor),
-        }
-        // Posts at both ends, and a beam along the front. Beams across only where the shaft ends. All beams end at the posts:
-        // where two bars filled the same corner, their faces would flicker.
-        let [within, behind] = [0.5 - BEAM, deep - BEAM];
-        wall(v(-within, tall - BEAM, behind), v(within, tall, deep), Paint::Ivory);
-        for (end, is_last) in [(-1.0, depth == *SHAFT.end()), (1.0, depth == *SHAFT.start())] {
-            let x = [0.5 * end, within * end];
-            let (from, to) = (x[0].min(x[1]), x[0].max(x[1]));
-            for z in [-deep, behind] {
-                wall(v(from, -tall, z), v(to, tall, z + BEAM), Paint::Ivory);
-            }
-            if is_last {
-                for y in [-tall, tall - BEAM] {
-                    wall(v(from, y, -behind), v(to, y + BEAM, behind), Paint::Ivory);
-                }
-            }
-        }
-    }
 }
 
 /// The number of a block that is not the same as that of any other in view.
@@ -413,6 +387,8 @@ pub(super) fn numbered(block: i64) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use apm_geom::machines::{BEAM, WALL};
+
     use super::*;
 
     /// Layers in the blocks that we see being made, and in the tallest.

@@ -27,7 +27,7 @@ const BACK: f32 = 11.0;
 /// Behind the last drum, blocks come down to one level while their middles go from here to here. It is a little lower than
 /// the table as long as they are below the loft, and rises again between the other two.
 pub(super) const LEVEL: [f32; 2] = [LAST + HALF.x + 2.0, scrap::LIFTED - 26.0];
-const RISING: [f32; 2] = [scrap::LOWERED + 12.0, END - HALF.x - 2.0];
+const RISING: [f32; 2] = [scrap::PASSED, END - HALF.x - 2.0];
 /// Between two sections, the belt sinks from here to here, measured from the first drum of the later one.
 const SINKING: [f32; 2] = [GAP - STATION, -GAP];
 

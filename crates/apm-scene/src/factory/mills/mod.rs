@@ -28,6 +28,7 @@ mod drums;
 mod gas;
 mod lane;
 mod latches;
+mod rooms;
 mod scrap;
 pub mod sights;
 
@@ -48,7 +49,7 @@ use crate::{
 const GAP: f32 = BAY / 3.0;
 /// Where the last drum is, in the middle of a bay. Behind it, there is room for the loft, and the belt comes down to the
 /// table.
-const LAST: f32 = -6.0 * BAY;
+const LAST: f32 = -7.0 * BAY;
 /// Where the first drum of the last section is.
 const FIRST: f32 = LAST - GAP * (STEPS - 1) as f32;
 /// The beginning of every section has no drums: there the gas comes in.
@@ -349,7 +350,7 @@ impl<'w> Painter<'w> {
     pub(super) fn mill(&mut self, row: &Row, cut: Option<Cut>, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let make = Make::of(&work(made.floor() as i64));
         let make = cut.map_or(make, |cut| make.for_latches(cut));
-        self.halls(row, Some(make));
+        self.halls(row, make);
         if row.near >= 1.0 || !self.sees_mill(row) {
             return;
         }
@@ -477,7 +478,7 @@ impl<'w> Painter<'w> {
     }
 
     /// The rooms that a mill stands in.
-    fn halls(&mut self, row: &Row, make: Option<Make>) {
+    fn halls(&mut self, row: &Row, make: Make) {
         self.shutter(row);
         let fixtures = &self.kits.fixtures;
         let warmth = self.warmth();
@@ -492,12 +493,16 @@ impl<'w> Painter<'w> {
                 None => return true,
             };
             let bay = Place { number: row.bay.number.wrapping_add(977 * depth as u32), ..row.bay(depth as f32) };
-            if let Some(cut) = make.and_then(|make| make.cut).filter(|cut| latches::is_shaft(*cut, depth)) {
-                self.shaft(&bay, cut, depth, haze, warmth);
+            let special = match make.cut {
+                Some(cut) => latches::is_shaft(cut, depth).then(|| latches::shaft_room(cut, depth)),
+                None => scrap::room(depth, row),
+            };
+            if let Some(shell) = special {
+                self.shell(&bay, shell, haze, warmth);
                 return false;
             }
             self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }).heat(warmth));
-            if depth == 0 && make.is_some_and(|make| make.cut == Some(Cut::Rails)) {
+            if depth == 0 && make.cut == Some(Cut::Rails) {
                 self.passage(&bay, haze, warmth);
                 return false;
             }
@@ -507,10 +512,7 @@ impl<'w> Painter<'w> {
         // What comes next: rooms that are lost in haze, or what is behind the inlet for the gas. The haze does not go from room
         // to room, but moves with the eye.
         if let Some(depth) = lost.or((!row.bay.mirrored).then_some(last + 1)).map(|depth| depth as f32) {
-            match make {
-                Some(make) => self.afar(row, (FADE[1] - away(row)).clamp((depth - 1.0).max(0.0), depth), make),
-                None => self.rest(&row.bay, depth),
-            }
+            self.afar(row, (FADE[1] - away(row)).clamp((depth - 1.0).max(0.0), depth), make);
         }
         if row.near < 1.0 {
             let table = Affine3A::from_translation(Vec3::ZERO);

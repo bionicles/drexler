@@ -4,14 +4,27 @@
 //! over the layer that has just been laid, for the next one would hide what is wrong with it. Where a pair stands
 //! upright, its needle jumps, and that puts up a flag beside the block. The flag is all that the mill needs to remember.
 //!
-//! Between the last drum and the table there is a loft. Blocks whose flag is up are lifted into it by a pair of clamps,
-//! and a spare comes down into the empty place, so that the presses never miss a beat. While they rest, the mill goes on:
-//! it fills up the spares, and lets the scrap out, in blocks of its own. We do not watch that.
+//! Between the last drum and the table there is a loft above the belt, four bays long. Blocks whose flag is up are lifted into
+//! it by a pair of clamps, and a spare that has been waiting there comes down into the empty place, so that the presses never
+//! miss a beat. In the order in which the belt passes below, the bays are
+//!
+//! 1. where scrap leaves, through a hatch in the back wall,
+//! 2. where it is lifted,
+//! 3. where the next spare waits, and comes down,
+//! 4. where spares come in, through a hatch of their own.
+//!
+//! Mills stand one behind the other. What leaves one of them passes through the lofts of those behind it, on its way to the
+//! ovens, and spares come through them from mills that make nothing else. So nothing ever rests in the first bay or the last.
+//! Each is a lane that goes one way: scrap and spares cannot be mixed up, and scrap always has somewhere to go.
+
+use std::ops::RangeInclusive;
 
 use apm_geom::mill::{NEEDLE, ROW, ROWS, TALL, needles};
 
 use super::{
+    super::RATIO,
     blocks::{HALF, corner, level},
+    rooms::{Hatch, Shell},
     *,
 };
 use crate::{
@@ -41,12 +54,31 @@ const FLAG: f32 = 3.6;
 pub(super) const DIP: f32 = 0.42;
 /// How high blocks are lifted above it.
 const UP: f32 = LAYERS as f32 * LAYER + RIM + 0.16;
+/// The bays of the loft, counted from the hatch where the mill hands on its blocks.
+const LOFT: RangeInclusive<i32> = 2..=5;
+/// Where the lanes for scrap and for spares are: in the middles of the outer ones.
+const LEAVES: f32 = -BAY * *LOFT.end() as f32;
+const ENTERS: f32 = -BAY * *LOFT.start() as f32;
 /// Where the middle of a block is when the clamps lift it, and where that of a spare is when it stands on the belt.
-pub(super) const LIFTED: f32 = -164.0;
-pub(super) const LOWERED: f32 = -84.0;
+pub(super) const LIFTED: f32 = LEAVES + BAY - 15.3;
+pub(super) const LOWERED: f32 = ENTERS - BAY + 15.1;
+/// Where the middle of a block is when all of it has passed below the lane for spares.
+pub(super) const PASSED: f32 = ENTERS + 2.0 * HALF.x + 1.0;
 /// The belt moves on by so much while a block is lifted or lowered, and by so much more while it is stopped or set going.
 const LIFTING: f32 = 16.0;
 const STOPPING: f32 = 8.0;
+/// How far a lifted block is from where it was lifted when it hangs still.
+const STILL: f32 = LIFTING + 0.5 * STOPPING;
+/// The belt moves on by so much while clamps go from there to their lane, while they go along that, and while they let go of
+/// what they carry, or take hold of it.
+const ASIDE: f32 = 42.0;
+const ALONG: f32 = 130.0;
+const HOLDING: f32 = 5.0;
+const TRIP: f32 = ASIDE + ALONG;
+/// From when a block begins to be lifted, the belt moves on by so much until it is in the hatch, and until the next spare hangs
+/// ready.
+pub(super) const IN_HATCH: f32 = LIFTING + STOPPING + ASIDE + 0.4 * ALONG;
+pub(super) const READY: f32 = LOWERED - LIFTED + LIFTING + 2.0 * TRIP + HOLDING;
 
 /// Where that pair belongs on its tile.
 fn fault() -> Vec3 {
@@ -65,6 +97,78 @@ fn lifted(x: f32) -> (f32, f32) {
 fn lowered(x: f32) -> (f32, f32) {
     let (along, up) = lifted(LIFTED + LOWERED - x);
     (LIFTED + LOWERED - along, up)
+}
+
+/// Clamps, or what they hold: where the middle of the block is or would be, how high that is above the belt, and how far it is
+/// in front of the middle of the belt.
+#[derive(Clone, Copy, Debug)]
+struct Clamps {
+    at: Vec3,
+    is_full: bool,
+}
+
+/// Where clamps are that have gone so much of the `way` from where they hang still to the `far` end of a lane.
+fn on_way([still, lane]: [f32; 2], way: f32, far: f32) -> Vec3 {
+    let aside = smoother(linstep(0.0, ASIDE, way));
+    Vec3::new(still + (lane - still) * aside, UP, -far * smoother(linstep(ASIDE, TRIP, way)))
+}
+
+/// The clamps for scrap, when a block with a fault would be at `x` on the belt. They take it `far` away.
+fn scrap(x: f32, far: f32) -> Clamps {
+    if x < LIFTED {
+        return Clamps { at: Vec3::X * LIFTED, is_full: false };
+    }
+    let way = x - LIFTED - LIFTING - STOPPING;
+    if way < 0.0 {
+        let (along, up) = lifted(x);
+        return Clamps { at: Vec3::new(along, up, 0.0), is_full: true };
+    }
+    let (still, home) = (LIFTED + STILL, 2.0 * TRIP + HOLDING - way);
+    let at = on_way([still, LEAVES], way.min(home.max(0.0)), far);
+    // Back again, they come down beside the belt for the next.
+    let down = smoother(linstep(0.0, 2.0 * LIFTING, -home));
+    Clamps { at: at - Vec3::new(STILL, UP, 0.0) * down, is_full: way < TRIP }
+}
+
+/// The clamps for spares, at the same moment. As soon as they have set one down, they fetch the next from `far` away.
+fn spare(x: f32, far: f32) -> Clamps {
+    if x < LOWERED {
+        let (along, up) = lowered(x);
+        return Clamps { at: Vec3::new(along, up, 0.0), is_full: true };
+    }
+    let up = UP * smoother(linstep(0.0, LIFTING, x - LOWERED));
+    let way = (x - LOWERED - LIFTING).max(0.0);
+    let home = (2.0 * TRIP + HOLDING - way).max(0.0);
+    let is_full = way > TRIP + HOLDING;
+    let still = if is_full { LOWERED - STILL } else { LOWERED };
+    Clamps { at: on_way([still, ENTERS], way.min(home), far).with_y(up), is_full }
+}
+
+/// How many mills stand behind this one.
+fn behind(row: &Row) -> usize {
+    row.hatch % RATIO
+}
+
+/// From a mill to where nobody can see any more what its clamps carry: behind the back wall of the last one.
+fn far(row: &Row) -> f32 {
+    (behind(row) as f32 + 0.5) * DEPTH * BAY + HALF.y + 3.0
+}
+
+/// What a room looks like that belongs to the loft. No beams run where blocks are carried through.
+pub(super) fn room(depth: i32, row: &Row) -> Option<Shell> {
+    let hatch =
+        |paint| Hatch { half: HALF.x + 1.2, sill: FLOOR - DIP + UP - 0.9, paint, is_dark: behind(row) == 0 };
+    let hatch = match depth {
+        _ if depth == *LOFT.end() => Some(hatch(Paint::Coral)),
+        _ if depth == *LOFT.start() => Some(hatch(Paint::Mustard)),
+        _ if LOFT.contains(&depth) => None,
+        _ => return None,
+    };
+    // Between the outer bays and those next to them, there is no beam below the ceiling.
+    let is_way = |left: i32| left == *LOFT.end() || left == LOFT.start() + 1;
+    let across = [depth + 1, depth].map(|left| [true, !is_way(left)]);
+    let front = hatch.is_none() || !row.bay.is_behind;
+    Some(Shell { floor: true, ceiling: true, front, across, hatch })
 }
 
 /// How far the flag of a block is up: a quarter of a turn, 0–1. The block's middle is at `x`.
@@ -200,7 +304,7 @@ impl<'w> Painter<'w> {
     /// The loft: clamps, what they hold, and what they move. `made`: how many blocks have been handed on.
     pub(super) fn loft(&mut self, mill: &Mill, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let [low, high] = self.in_sight(mill.row);
-        if high < LIFTED - 2.0 * HALF.x || low > LOWERED + 2.0 * HALF.x {
+        if high < LEAVES - 2.0 * HALF.x || low > ENTERS + 2.0 * HALF.x {
             return;
         }
         // The faulty block that is nearest to it, and where that is, or would be.
@@ -209,26 +313,27 @@ impl<'w> Painter<'w> {
         let block = first + FAULTY * (near - first + FAULTY / 2).div_euclid(FAULTY);
         let x = mill.along(block);
         let Work::Cube { half, paint, .. } = work(block) else { return };
-        let level = level(mill.layers, LIFTED).0;
-        // The clamps for scrap come empty, and stay with what they have lifted. Those for spares are left empty.
-        let scrap = if x < LIFTED { (LIFTED, 0.0) } else { lifted(x) };
-        let spare = if x > LOWERED { (LOWERED, 0.0) } else { lowered(x) };
-        for (n, (at, up), is_full) in [(0, scrap, x >= LIFTED), (1, spare, x < LOWERED)] {
-            if is_full {
-                let thick = tall(half);
-                let solid = span(Vec3::new(-HALF.x, 0.0, -HALF.y), Vec3::new(HALF.x, thick, HALF.y));
-                let pose = Affine3A::from_translation(Vec3::new(at, level + up, 0.0));
-                let look = |solid: Instance| solid.paint(paint).surface(LAYERS, false);
-                self.solid_like(mill, self.kits.mill.slab, 95_000 + n, pose * solid, look);
+        let (floor, tall, far) = (level(mill.layers, LIFTED).0, tall(half), far(mill.row));
+        for (n, Clamps { at, is_full }) in [(0, scrap(x, far)), (1, spare(x, far))] {
+            let at = at + Vec3::Y * floor;
+            // Behind the last wall, nobody sees it any more.
+            if at.z <= -far {
+                continue;
             }
-            self.clamps(mill, 95_010 + 10 * n, Vec3::new(at, level + up + 0.5 * tall(half), 0.0));
+            if is_full {
+                let solid = span(Vec3::new(-HALF.x, 0.0, -HALF.y), Vec3::new(HALF.x, tall, HALF.y));
+                let look = |solid: Instance| solid.paint(paint).surface(LAYERS, false);
+                let pose = Affine3A::from_translation(at) * solid;
+                self.solid_like(mill, self.kits.mill.slab, 95_000 + n, pose, look);
+            }
+            self.clamps(mill, 95_010 + 10 * n, at + Vec3::Y * 0.5 * tall);
         }
     }
 
-    /// A pair of clamps, in front of a block and behind it, on posts that move along with it.
+    /// A pair of clamps, in front of a block and behind it. They hang from the ceiling, so that they can pass above the belt.
     fn clamps(&mut self, mill: &Mill, number: u32, at: Vec3) {
         let slab = self.kits.mill.slab;
-        let [low, high] = [FLOOR - 0.9, TALL - 0.1];
+        let [low, high] = [at.y - 1.5, TALL - 0.1];
         for (n, side) in [(0, 1.0), (1, -1.0)] {
             let pad = at + Vec3::Z * side * (HALF.y + 0.45);
             let half = Vec3::new(4.0, 1.5, 0.35);
@@ -243,25 +348,107 @@ impl<'w> Painter<'w> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::factory::HERO;
 
-    /// How the lifted block, the spare and those on the belt stand, when the faulty one would be at `x`.
-    fn moving(x: f32) -> Vec<(f32, f32)> {
-        let mut all: Vec<(f32, f32)> =
-            [-3, -2, -1, 1, 2, 3].map(|n| (x + n as f32 * TIPS_PER_BLOCK as f32 * PITCH, 0.0)).into();
-        all.push(if x < LIFTED { (x, 0.0) } else { lifted(x) });
-        all.push(if x > LOWERED { (x, 0.0) } else { lowered(x) });
+    /// From one block to the next along the belt.
+    const APART: f32 = TIPS_PER_BLOCK as f32 * PITCH;
+    /// From a mill to the one behind it.
+    const DEEP: f32 = DEPTH * BAY;
+    /// Where the clamps of a mill with two others behind it take their scrap.
+    const FAR: f32 = 2.5 * DEEP + 10.0;
+
+    /// Where the middles of blocks are when the faulty one would be at `x`: on the belt, in the clamps for scrap, and in those for
+    /// spares.
+    fn moving(x: f32) -> Vec<Vec3> {
+        let on_belt = (-6..=6).filter(|n| *n != 0 || !(LIFTED..LOWERED).contains(&x));
+        let mut all: Vec<Vec3> = on_belt.map(|n| Vec3::X * (x + n as f32 * APART)).collect();
+        all.extend([scrap(x, FAR), spare(x, FAR)].iter().filter(|clamps| clamps.is_full).map(|clamps| clamps.at));
+        // At the moment when it changes hands, it is in the same place twice.
+        all.dedup_by(|a, b| a.distance(*b) < 1e-3);
         all
     }
 
+    /// All moments from one fault to the next.
+    fn round() -> impl Iterator<Item = f32> {
+        let half = 0.5 * FAULTY as f32 * APART;
+        (0..=(20.0 * half) as usize).map(move |step| 0.5 * (LIFTED + LOWERED) - half + 0.1 * step as f32)
+    }
+
     #[test]
-    fn no_block_runs_into_another_on_its_way_to_the_loft() {
-        let tall = LAYERS as f32 * LAYER + RIM;
-        for step in 0..=1500 {
-            let blocks = moving(-250.0 + 0.2 * step as f32);
+    fn no_block_runs_into_another_on_its_way_through_the_loft() {
+        let size = Vec3::new(2.0 * HALF.x, LAYERS as f32 * LAYER + RIM, 2.0 * HALF.y);
+        for x in round() {
+            let blocks = moving(x);
             for (n, a) in blocks.iter().enumerate() {
                 for b in &blocks[n + 1..] {
-                    let apart = Vec2::new((a.0 - b.0).abs() - 2.0 * HALF.x, (a.1 - b.1).abs() - tall);
-                    assert!(apart.max_element() > 0.1, "{a:?} and {b:?}");
+                    assert!(((a - b).abs() - size).max_element() > 0.1, "{a} and {b} at {x}");
+                }
+            }
+        }
+    }
+
+    /// The pads and posts of the clamps are in front of blocks and behind them. Seen from above, they are a cross.
+    #[test]
+    fn clamps_run_into_nothing() {
+        let across = HALF.y + 1.9;
+        for x in round() {
+            let [a, b] = [scrap(x, FAR), spare(x, FAR)];
+            let apart = (a.at - b.at).abs() - Vec3::new(2.0 * HALF.x, f32::MAX, 2.0 * across);
+            assert!(apart.x.max(apart.z) > 0.5, "{a:?} and {b:?} at {x}");
+            for Clamps { at, .. } in [a, b] {
+                // Above the belt, or beside a block that stands on it.
+                assert!(at.y > UP - 0.01 || at.z == 0.0, "{at} at {x}");
+                // Only the bays of the lanes have a way through the wall.
+                let lane = [LEAVES, ENTERS].into_iter().any(|lane| (at.x - lane).abs() < 0.01);
+                assert!(at.z.abs() < 0.01 || lane, "{at} at {x}");
+            }
+        }
+    }
+
+    #[test]
+    fn clamps_move_without_a_jump_and_begin_again_where_they_end() {
+        for of in [scrap, spare] {
+            let ways: Vec<Vec3> = round().map(|x| of(x, FAR).at).collect();
+            // No more than two and a half times as fast as the belt.
+            assert!(ways.windows(2).all(|pair| pair[0].distance(pair[1]) < 0.25));
+            assert!(ways[0].distance(ways[ways.len() - 1]) < 1e-3);
+        }
+    }
+
+    #[test]
+    fn a_spare_waits_whenever_a_block_is_lifted_and_the_clamps_are_empty() {
+        for x in round().take_while(|x| *x < LIFTED) {
+            assert!(spare(x, FAR).is_full && !scrap(x, FAR).is_full, "{x}");
+        }
+        // They are ready again after some twelve blocks: much earlier than they have to be.
+        assert!(READY < 15.0 * APART && spare(LIFTED + READY, FAR).at.x == LOWERED - STILL);
+        // And by then the scrap is in the hatch, which is as deep as half a block.
+        let hatch = 0.5 * DEEP;
+        assert!((scrap(LIFTED + IN_HATCH, FAR).at.z + hatch).abs() < 2.0 * HALF.y);
+    }
+
+    /// Three mills stand one behind the other, and have their faults at different times. What one of them sends away or fetches
+    /// passes through the lofts behind it.
+    #[test]
+    fn mills_behind_each_other_never_use_a_lane_at_the_same_time() {
+        let turn = |hatch: i64| (31 * (hatch - HERO as i64)).rem_euclid(FAULTY) as f32 * APART;
+        let period = FAULTY as f32 * APART;
+        for row in 0..RATIO as i64 {
+            for x in round() {
+                let at = |of: fn(f32, f32) -> Clamps, column: i64| {
+                    let start = 0.5 * (LIFTED + LOWERED - period);
+                    let x = (x - turn(3 * row + column) - start).rem_euclid(period) + start;
+                    let behind = column as f32;
+                    of(x, (behind + 0.5) * DEEP + 10.0).at + Vec3::Z * behind * DEEP
+                };
+                for of in [scrap as fn(f32, f32) -> Clamps, spare] {
+                    for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+                        let apart = (at(of, a) - at(of, b)).abs();
+                        assert!(
+                            apart.x > 2.0 * HALF.x || apart.z > 2.0 * HALF.y + 3.8,
+                            "{a} and {b} at {x}: {apart}"
+                        );
+                    }
                 }
             }
         }
@@ -269,18 +456,34 @@ mod tests {
 
     #[test]
     fn the_loft_is_below_the_ceiling_and_between_the_beams() {
-        let level = FLOOR - DIP;
-        assert!(level + UP + LAYERS as f32 * LAYER + RIM < TALL);
-        // Only where there is no beam between two bays does a block get as high as that.
+        let (level, tall) = (FLOOR - DIP, LAYERS as f32 * LAYER + RIM);
+        assert!(level + UP + tall < TALL);
+        // Two blocks high only where no beam is, or where one hangs no lower than the ceiling.
         let beam = (0.5 * HEIGHT - apm_geom::machines::BEAM) * BAY;
-        for step in 0..=1500 {
-            for (x, up) in moving(-250.0 + 0.2 * step as f32) {
-                if level + up + LAYERS as f32 * LAYER + RIM > beam {
-                    let bay = |x: f32| (x / BAY).round();
-                    assert_eq!(bay(x - HALF.x - 0.2), bay(x + HALF.x + 0.2), "{x}");
-                }
+        for x in round() {
+            for at in moving(x) {
+                let [left, right] = [-HALF.x - 0.2, HALF.x + 0.2].map(|end| ((at.x + end) / BAY).round() as i32);
+                let row = |bay: i32| {
+                    super::room(-bay, &front()).map_or([true; 2], |shell| shell.across.map(|end| end[1]))
+                };
+                let is_free = left == right || !(row(left)[1] || row(right)[0]);
+                assert!(level + at.y + tall < beam || is_free, "{at}");
             }
         }
+    }
+
+    /// The mill at the window, in the middle.
+    fn front() -> Row {
+        let bay = Place {
+            at: Vec3::ZERO,
+            scale: 1.0,
+            mirrored: false,
+            stretch: 1.0,
+            number: 0,
+            is_behind: false,
+            floor: 0,
+        };
+        Row { hatch: HERO, bay, near: 0.0, feeders: 100.0 }
     }
 
     #[test]

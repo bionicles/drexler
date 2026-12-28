@@ -261,12 +261,14 @@ impl FactoryTour {
         keyed.push(Beats {
             keys: vec![
                 (start, begin),
-                (within("flaw", 0.33), felt - 0.25),
-                (within("flaw", 0.42), felt + 0.25),
-                (within("flaw", 0.52), felt + 3.2),
-                (within("flaw", 0.67), lifted[0]),
-                (within("flaw", 0.84), lifted[1]),
-                (cues.end("flaw") + 0.8, lifted[1] + 9.0),
+                (within("flaw", 0.265), felt - 0.25),
+                (within("flaw", 0.30), felt + 0.25),
+                (within("flaw", 0.35), felt + 3.2),
+                (within("flaw", 0.415), lifted[0]),
+                (within("flaw", 0.535), lifted[1]),
+                (within("flaw", 0.615), lifted[2]),
+                (within("flaw", 0.85), lifted[3]),
+                (cues.end("flaw") + 0.8, lifted[3] + 9.0),
             ],
         });
         // Rails go down at a pace that one can follow.
@@ -503,11 +505,11 @@ fn journey(
         .at(cues.end("sides") + 0.6, mill(side[1], tool * 1.25, [32.0, 38.0], [22.0, 14.0]))
         // On to the needles behind that drum, and then to the end of the belt.
         .at(cues.start("flaw") + 3.0, mill(sights::needle(), v(1.9, 1.15, 1.0), [24.0, 28.0], [14.0, 12.0]))
-        .at(within("flaw", 0.51), mill(sights::needle(), v(2.6, 1.55, 1.0), [28.0, 32.0], [15.0, 12.0]))
+        .at(within("flaw", 0.335), mill(sights::needle(), v(2.6, 1.55, 1.0), [28.0, 32.0], [15.0, 12.0]))
         // First out of the mill, and then along it.
-        .at(within("flaw", 0.56), line(CLOSING.section, CLOSING.step, 20.0))
-        .along(within("flaw", 0.67), mill(sights::loft(), v(66.0, 17.0, 12.0), [16.0, 24.0], [6.0, 8.0]))
-        .at(cues.end("flaw") + 0.6, mill(sights::loft(), v(60.0, 16.0, 12.0), [20.0, 28.0], [7.0, 9.0]))
+        .at(within("flaw", 0.37), line(CLOSING.section, CLOSING.step, 20.0))
+        .along(within("flaw", 0.42), mill(sights::loft(), v(84.0, 21.0, 12.0), [14.0, 20.0], [6.0, 8.0]))
+        .at(cues.end("flaw") + 0.6, mill(sights::loft(), v(80.0, 20.0, 12.0), [17.0, 23.0], [7.0, 9.0]))
         // Down floor by floor: a mill for slots, one for rails, and where both come together.
         .along(
             cues.start("slots") + 3.4,
