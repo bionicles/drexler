@@ -15,10 +15,9 @@ use crate::{
     frame::{Instance, MeshId},
 };
 
-/// Smallest distance between two rails at which latches are drawn, pixels.
-const DRAWN: f32 = 0.25;
-/// Between these distances, they come out of the haze, pixels. In between, they would only flicker.
-const CLEAR: [f32; 2] = [1.5, 4.0];
+/// How many pixels apart two rails are where a face is still flat, and where its slots are as deep as they should be. In
+/// between, they get deeper: so a face keeps its colour on the way, and does not flicker.
+const SUNK: [f32; 2] = [1.5, 4.0];
 /// When the rails slide, in cycles since the part was put down, and when the key is on its way.
 const SLIDES: [f32; 2] = [0.0002, 0.0020];
 const COMES: [f32; 2] = [0.0024, 0.0060];
@@ -57,8 +56,8 @@ struct Face {
     /// Length and width, nm.
     size: [f32; 2],
     haze: f32,
-    /// The same for what is in the slots.
-    veil: f32,
+    /// How deep the slots are drawn, as a share of how deep they are: see [`SUNK`].
+    relief: f32,
 }
 
 impl Painter<'_> {
@@ -81,15 +80,15 @@ impl Painter<'_> {
         let corner = part.center + part.half * Vec3::new(-1.0, up, 1.0);
         let near = place.point(carried.transform_point3(corner));
         let apart = self.eye.pixels(near, PITCH[0] * nm * place.scale);
-        if apart < DRAWN {
+        let relief = ramp(SUNK[0], SUNK[1], apart);
+        if relief <= 0.0 {
             return Affine3A::IDENTITY;
         }
-        let veil = 1.0 - ramp(CLEAR[0], CLEAR[1], apart);
 
         let axes = carried * Affine3A::from_scale_rotation_translation(Vec3::splat(nm), Quat::IDENTITY, corner);
         let [long, tall, wide] = (2.0 * part.half / nm).to_array();
         let number = place.number.wrapping_add(10 * (60 + cell as u32));
-        let face = Face { place: Place { number, ..*place }, axes, size: [long, wide], haze, veil };
+        let face = Face { place: Place { number, ..*place }, axes, size: [long, wide], haze, relief };
         let [slots, guides, rails, key] = self.kits.fixtures.latch;
         match side {
             Side::Below => {
@@ -102,7 +101,7 @@ impl Painter<'_> {
                 self.cover(&face, rails, -TRAVEL * pushed, 1);
                 self.rims(&face, [0.0, DEEP]);
                 let gone = self.factory.withdrawn(cell, part, COMES[0], placed);
-                let left = ramp(LEAVES[0], LEAVES[1], gone.length()).max(veil);
+                let left = ramp(LEAVES[0], LEAVES[1], gone.length()).max(1.0 - relief);
                 if left < 1.0 {
                     let forth = Vec3::Z * (AWAY * ramp(COMES[0], COMES[1], placed) - TRAVEL * pushed);
                     self.key(&face, key, gone / nm + forth, (tall, left));
@@ -111,23 +110,21 @@ impl Painter<'_> {
         }
         // What is left of the part, squeezed towards its other end.
         let end = part.center - Vec3::Y * up * part.half.y;
-        let scale = Vec3::new(1.0, 1.0 - DEEP / tall, 1.0);
+        let scale = Vec3::new(1.0, 1.0 - relief * DEEP / tall, 1.0);
         Affine3A::from_translation(end) * Affine3A::from_scale(scale) * Affine3A::from_translation(-end)
     }
 
     /// Covers a face with copies of a mesh, moved by `z`. `layer` keeps their numbers apart.
     fn cover(&mut self, face: &Face, mesh: MeshId, z: f32, layer: u32) {
         let (count, start) = face.tiles();
+        let sunk = face.axes * Affine3A::from_scale(Vec3::new(1.0, face.relief, 1.0));
         for (i, k) in (0..count[0] as u32).flat_map(|i| (0..count[1] as u32).map(move |k| (i, k))) {
             let at = Vec3::new(start + i as f32 * size()[0], 0.0, z - k as f32 * size()[1]);
             let middle = at + 0.5 * Vec3::new(size()[0], 0.0, -size()[1]);
             let radius = 0.6 * size()[0] * face.axes.matrix3.x_axis.length() * face.place.scale;
             if self.eye.sees(face.place.point(face.axes.transform_point3(middle)), radius) {
-                let pose = face.axes * Affine3A::from_translation(at);
-                self.out.draw(
-                    mesh,
-                    face.place.instance(1000 * (1 + layer) + 40 * i + k, pose).haze(face.haze.max(face.veil)),
-                );
+                let pose = sunk * Affine3A::from_translation(at);
+                self.out.draw(mesh, face.place.instance(1000 * (1 + layer) + 40 * i + k, pose).haze(face.haze));
             }
         }
     }
@@ -136,6 +133,7 @@ impl Painter<'_> {
     fn rims(&mut self, face: &Face, [low, high]: [f32; 2]) {
         let (count, start) = face.tiles();
         let [long, wide] = face.size;
+        let [low, high] = [low, high].map(|end| end * face.relief);
         let back = count[1] * size()[1];
         let v = Vec3::new;
         let bars = [

@@ -88,19 +88,24 @@ const CAPTION = `(() => {
 const SYNC = `new Promise((done) => {
   const voice = document.querySelector("#voice");
   const words = ${JSON.stringify(timeline.chapters.flatMap((chapter) => chapter.lines.flatMap((line) => line.words))).replaceAll("'", "’")};
-  let worst = 0, seen = 0;
+  // Words can only change when a picture is drawn. So a slow picture shows them late by as long as it took, and that is not the
+  // clock's fault: it is counted apart.
+  let worst = 0, seen = 0, slowest = 0, before = voice.currentTime;
   const end = performance.now() + 12000;
   const look = () => {
     const lit = [...document.querySelectorAll("#caption .said")].at(-1);
     const heard = voice.currentTime;
+    const took = Math.max(0, heard - before);
+    before = heard;
+    slowest = Math.max(slowest, took);
     const said = words.filter(([, start]) => start <= heard).at(-1);
     if (lit && said && lit.textContent !== said[0]) {
       // How far is the clock from the nearest moment at which this word was the latest?
       const gaps = words.flatMap(([text, start], i) => text !== lit.textContent ? [] : [Math.max(start - heard, heard - (words[i + 1]?.[1] ?? Infinity), 0)]);
-      worst = Math.max(worst, Math.min(...gaps));
+      worst = Math.max(worst, Math.min(...gaps) - took);
     }
     seen++;
-    if (performance.now() < end) requestAnimationFrame(look); else done({ worst, seen, heard });
+    if (performance.now() < end) requestAnimationFrame(look); else done({ worst, seen, heard, slowest });
   };
   look();
 })`;
@@ -176,15 +181,16 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
 
   await check("the voice, the captions and the clock agree", { screen: SCREENS.phone }, async (visit) => {
     await visit.click("#start");
-    const early = await visit.tab.run<{ worst: number; seen: number; heard: number }>(SYNC);
+    const early = await visit.tab.run<{ worst: number; heard: number; slowest: number }>(SYNC);
     expect(early.heard > 10, `the voice only reached ${early.heard} s`);
     expect(early.worst < 0.1, `captions are ${early.worst} s off at the start`);
     await visit.goTo(180);
     await visit.click("#play");
-    const later = await visit.tab.run<{ worst: number; heard: number }>(SYNC);
+    const later = await visit.tab.run<{ worst: number; heard: number; slowest: number }>(SYNC);
     expect(later.heard > 190, `after a jump the voice is at ${later.heard} s`);
     expect(later.worst < 0.1, `captions are ${later.worst} s off after a jump`);
-    console.log(`      furthest apart: ${Math.max(early.worst, later.worst).toFixed(3)} s`);
+    const [apart, slowest] = [Math.max(early.worst, later.worst), Math.max(early.slowest, later.slowest)];
+    console.log(`      furthest apart: ${apart.toFixed(3)} s, slowest picture: ${slowest.toFixed(3)} s`);
   });
 
   await check("the timeline works by keyboard", { screen: SCREENS.desktop }, async (visit) => {

@@ -19,7 +19,7 @@ use apm_scene::{
     shot::{Orbit, Viewport},
     story::Director,
 };
-use apm_tools::{Args, load_library, names::names};
+use apm_tools::{Args, load_library, names::names, shows};
 use glam::{Affine3A, Mat3A, Vec3, Vec3A};
 
 /// Points on the surface of each mesh.
@@ -64,11 +64,7 @@ impl Solid {
 
     /// Whether that part of it is there.
     fn shows(&self, p: Vec3, cells: u32) -> bool {
-        self.block.is_none_or(|half| {
-            let [i, j, k] =
-                ((p / half + 1.0) * 1.5).clamp(Vec3::ZERO, Vec3::splat(2.0)).to_array().map(|x| x as u32);
-            cells >> (i + 3 * j + 9 * k) & 1 == 1
-        })
+        self.block.is_none_or(|half| shows(half, cells, p))
     }
 
     /// How deep a point is inside, if it is, measured where the axes are as long as `scale`.

@@ -387,17 +387,19 @@ impl<'w> Painter<'w> {
             Cut::Rails => wall(v(-0.5, tall - WALL, -deep), v(0.5, tall, deep - 0.002), Paint::Slate),
             _ => wall(v(-0.5, -tall, -deep), v(0.5, WALL - tall, deep - 0.002), Paint::Floor),
         }
-        // Beams along the front, and posts at both ends. Beams across only where the shaft ends.
-        wall(v(-0.5, tall - BEAM, deep - BEAM), v(0.5, tall, deep), Paint::Ivory);
+        // Posts at both ends, and a beam along the front. Beams across only where the shaft ends. All beams end at the posts:
+        // where two bars filled the same corner, their faces would flicker.
+        let [within, behind] = [0.5 - BEAM, deep - BEAM];
+        wall(v(-within, tall - BEAM, behind), v(within, tall, deep), Paint::Ivory);
         for (end, is_last) in [(-1.0, depth == *SHAFT.end()), (1.0, depth == *SHAFT.start())] {
-            let x = [0.5 * end, end * (0.5 - BEAM)];
+            let x = [0.5 * end, within * end];
             let (from, to) = (x[0].min(x[1]), x[0].max(x[1]));
-            for z in [-deep, deep - BEAM] {
+            for z in [-deep, behind] {
                 wall(v(from, -tall, z), v(to, tall, z + BEAM), Paint::Ivory);
             }
             if is_last {
                 for y in [-tall, tall - BEAM] {
-                    wall(v(from, y, -deep), v(to, y + BEAM, deep), Paint::Ivory);
+                    wall(v(from, y, -behind), v(to, y + BEAM, behind), Paint::Ivory);
                 }
             }
         }

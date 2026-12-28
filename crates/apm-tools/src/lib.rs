@@ -9,7 +9,8 @@ use std::{
 };
 
 use apm_render::{Quality, Renderer, wgpu};
-use apm_scene::{Assets, Frame};
+use apm_scene::{Assets, Frame, shot::Orbit};
+use glam::Vec3;
 
 pub mod leaps;
 pub mod names;
@@ -224,12 +225,27 @@ impl Args {
         self.get(key)
             .map_or(default, |n| n.parse().unwrap_or_else(|_| panic!("{key} should be a number, not {n}")))
     }
+    /// How the viewer has turned the picture, `yaw= pitch= distance=`, and slid it, `x= y= z=`.
+    pub fn orbit(&self) -> Orbit {
+        Orbit {
+            yaw: self.number("yaw", 0.0),
+            pitch: self.number("pitch", 0.0),
+            distance: self.number("distance", 1.0),
+            slide: ["x", "y", "z"].map(|axis| self.number(axis, 0.0)).into(),
+        }
+    }
     /// The picture size, `size=WxH`.
     pub fn size(&self, default: &str) -> (u32, u32) {
         let size = self.get("size").unwrap_or(default);
         let sides = size.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
         sides.unwrap_or_else(|| panic!("size should be like 1280x720, not {size}"))
     }
+}
+
+/// Whether a block that reaches `half` from its middle shows the part of it that `p` is in, if it only draws these `cells`.
+pub fn shows(half: Vec3, cells: u32, p: Vec3) -> bool {
+    let [i, j, k] = ((p / half + 1.0) * 1.5).clamp(Vec3::ZERO, Vec3::splat(2.0)).to_array().map(|x| x as u32);
+    cells >> (i + 3 * j + 9 * k) & 1 == 1
 }
 
 /// Leaves part of the graphics card's time to others, by resting after every picture.

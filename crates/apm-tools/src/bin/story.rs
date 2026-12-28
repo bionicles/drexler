@@ -4,13 +4,8 @@
 use std::{path::Path, time::Instant};
 
 use apm_render::{Quality, STYLES};
-use apm_scene::{
-    Frame,
-    shot::{Orbit, Viewport},
-    story::Director,
-};
+use apm_scene::{Frame, shot::Viewport, story::Director};
 use apm_tools::{Args, Picture, Studio, load_library};
-use glam::Vec3;
 
 fn main() {
     let args = Args::read();
@@ -21,12 +16,7 @@ fn main() {
         [args.number("above", 0.0), args.number("below", 0.0)],
         args.number("effort", 1.0),
     );
-    let orbit = Orbit {
-        yaw: args.number("yaw", 0.0),
-        pitch: args.number("pitch", 0.0),
-        distance: args.number("distance", 1.0),
-        slide: Vec3::from(["x", "y", "z"].map(|axis| args.number(axis, 0.0))),
-    };
+    let orbit = args.orbit();
 
     let library = load_library();
     let mut studio =
