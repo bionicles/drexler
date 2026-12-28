@@ -199,6 +199,14 @@ pub const GAPS: &[Gap] = &[
         closes_with: "Computed binding energies for real pocket designs. Zeolite and membrane separations are today's analogue.",
     },
     Gap {
+        title: "Gas for every mill",
+        chapter: "Molecules",
+        evidence: Evidence::Calculated,
+        shown: "All mills end at a wall, and behind that flows the water that cools them. The acetylene comes through the same wall. The film of water needs ribs that hold its two sides apart, and these are hollow: 2 micrometres wide inside, one every 20. They take up less than a hundredth of the wall, and for a car a day, the gas goes through them at less than 0.2 metres a second.",
+        missing: "From there on, the gas has to get 0.07 millimetres along the mills, and that is not drawn. In spaces so narrow, molecules hit the walls more often than each other, and do not flow, but wander. By our calculation, a pipe that takes the place of one mill in 27 can supply the others. On its way it loses a third of its pressure at 1 bar, and a tenth at 3. A second pipe has to take away what the sorting wheels turn back, or it would pile up in front of them. So 2 places in 27 make no blocks, and our other figures leave that out. How the gas spreads from the ribs to these pipes is not designed either.",
+        closes_with: "A drawing of the pipes between the mills. Measured flow of acetylene through channels 20 nanometres wide, which can be etched today.",
+    },
+    Gap {
         title: "Handling acetylene",
         chapter: "Molecules",
         evidence: Evidence::Assumed,

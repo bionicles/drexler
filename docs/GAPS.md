@@ -6,7 +6,7 @@ Everything the simulation shows, how well supported it is, and what would settle
 list under “What's real?”. C-numbers refer to the [claims table](source/radical-abundance-ch10-paraphrase.md#claims-table).
 
 - **Demonstrated** (1): done in a laboratory or in industry.
-- **Calculated** (5): follows from established physics, and a test in this repository reproduces it.
+- **Calculated** (6): follows from established physics, and a test in this repository reproduces it.
 - **Simulated** (2): simulated here with a published model that has known limits.
 - **Assumed** (18): a design choice of ours: plausible, but nobody has built it.
 - **Open** (11): unknown: it needs research before anyone could build it.
@@ -160,6 +160,13 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 - **Missing:** The rotors that do the sorting are drawn, not designed. Their selectivity (1 in 1,000) is assumed. Even after five of them, some 300 billion wrong molecules would get in for every car, and we have not worked out how many of them would spoil a block. Each one you see stands for about forty, and we show far more impurities than would get through. Each rotor is solid, and a test checks that no molecule fits between it and its wall. But pockets can stay empty, and gas can leak past a roller. Either would leave a flaw in the block, and we found no measured number for it.
 - **Closes with:** Computed binding energies for real pocket designs. Zeolite and membrane separations are today's analogue.
+
+### Gas for every mill
+
+**Calculated.** All mills end at a wall, and behind that flows the water that cools them. The acetylene comes through the same wall. The film of water needs ribs that hold its two sides apart, and these are hollow: 2 micrometres wide inside, one every 20. They take up less than a hundredth of the wall, and for a car a day, the gas goes through them at less than 0.2 metres a second.
+
+- **Missing:** From there on, the gas has to get 0.07 millimetres along the mills, and that is not drawn. In spaces so narrow, molecules hit the walls more often than each other, and do not flow, but wander. By our calculation, a pipe that takes the place of one mill in 27 can supply the others. On its way it loses a third of its pressure at 1 bar, and a tenth at 3. A second pipe has to take away what the sorting wheels turn back, or it would pile up in front of them. So 2 places in 27 make no blocks, and our other figures leave that out. How the gas spreads from the ribs to these pipes is not designed either.
+- **Closes with:** A drawing of the pipes between the mills. Measured flow of acetylene through channels 20 nanometres wide, which can be etched today.
 
 ### Handling acetylene
 

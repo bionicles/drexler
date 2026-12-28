@@ -24,6 +24,7 @@ pub mod recycle;
 pub mod schedule;
 pub mod store;
 pub mod strategy;
+pub mod supply;
 pub mod units;
 
 pub use factory::{Factory, Method, Stage};

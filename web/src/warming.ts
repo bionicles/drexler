@@ -7,12 +7,11 @@ import { line } from "./prices";
 
 /** The line that compares them. */
 const LINE = "water";
-/** Shares of that line: when the card appears, and when the narrator comes to each estimate. */
-const APPEARS = 0.46;
-const TOLD: [from: number, to: number][] = [
-  [0.5, 0.71],
-  [0.71, 1],
-];
+/** Words in it with which the narrator comes to each estimate, and to something else after the last. */
+const WORDS = ["drexler", "ours", "acetylene"];
+/** How long before its first word an estimate is marked, and how long before that the card appears, s. */
+const EARLY = 0.3;
+const APPEARS = 0.8;
 
 /** One estimate, and when it is talked about. */
 export interface Estimate {
@@ -29,17 +28,21 @@ export interface Warming {
 }
 
 export function warming({ warming, timeline }: Pick<Facts, "warming" | "timeline">): Warming {
-  const { start, end } = line(timeline, LINE);
-  const at = (share: number) => start + share * (end - start);
+  const { words } = line(timeline, LINE);
+  const marks = WORDS.map((wanted) => {
+    const found = words.find(([text]) => text.toLowerCase().startsWith(wanted));
+    if (!found) throw new Error(`the narrator does not say "${wanted}" in the line "${LINE}", which a card goes by`);
+    return found[1] - EARLY;
+  });
   const names = ["Drexler\u2019s estimate", "Our estimate"];
   return {
     title: "How much warmer the water gets",
     estimates: warming.map((kelvin, index) => ({
       name: names[index]!,
       warmer: `+${Math.round(kelvin)} \u00b0C`,
-      told: [at(TOLD[index]![0]), at(TOLD[index]![1])],
+      told: [marks[index]!, marks[index + 1]!],
     })),
-    shown: [at(APPEARS), end + 0.3],
+    shown: [marks[0]! - APPEARS, marks.at(-1)! + EARLY],
   };
 }
 

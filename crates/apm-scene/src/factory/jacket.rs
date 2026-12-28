@@ -1,9 +1,12 @@
-//! The film of water behind the works that carries their heat away.
+//! The film of water behind the works that carries their heat away, and the ribs in it that let acetylene through to them.
 //!
 //! Every row of blocks in the factory is as long as the next, so all mills end at one plane: the back of the factory.
 //! Lengths are those of the first chamber of the works, 1.3 micrometres, unless they say otherwise.
 
-use apm_core::heat::Jacket;
+use apm_core::{
+    heat::Jacket,
+    supply::{self, RIBS},
+};
 use apm_geom::{Paint, machines::DEPTH};
 use glam::{Affine3A, Quat, Vec3};
 
@@ -13,9 +16,15 @@ use crate::{ease::ramp, frame::Instance, journey::WORKS};
 /// Where the wall begins that all mills end at, how thick it is, and how thick the film is. It is as close as the mills allow:
 /// heat has to cross whatever is in between.
 pub(crate) const WALL: [f32; 2] = [-56.0, 0.30];
-const FILM: f32 = (20e-6 / (WORKS * 1e-9)) as f32;
+const FILM: f32 = length(20e-6);
 /// The outer wall.
 const OUTER: f32 = 1.2;
+/// The radius of a rib inside, how thick its wall is, and from one to the next.
+const RIB: [f32; 3] = [0.5 * length(RIBS.wide), 0.16, length(RIBS.apart)];
+/// Where the middle of one of them is: where it does not hide the middle of the picture.
+const RIB_AT: f32 = -2.9;
+/// How many specks of gas there are in each stretch of one.
+const GAS: u32 = 90;
 /// Stripes of water, each as warm as the simulation says.
 const STRIPES: usize = 96;
 /// Specks that drift with the water: so many in each stretch of this length. It must not depend on the view. The water has
@@ -28,6 +37,11 @@ const SPECKS_FROM: [f32; 2] = [60.0, 140.0];
 const THINNEST: [f32; 2] = [5.0, 16.0];
 /// It is left out if its near edge is further to the side than this, compared to how far away it is.
 const ASIDE: [f32; 2] = [3.0, 4.0];
+
+/// Metres in the lengths used here.
+const fn length(metres: f64) -> f32 {
+    (metres / (WORKS * 1e-9)) as f32
+}
 
 impl Painter<'_> {
     /// Draws the film behind the works, whose first chamber is, or would be, at `works`.
@@ -68,7 +82,7 @@ impl Painter<'_> {
         }
         // Real time, as the clock of a factory for cars tells it.
         let seconds = cycles * apm_core::Factory::demo().stage(0).period;
-        let speed = 0.5 / (WORKS * 1e-9);
+        let speed = f64::from(length(0.5));
         let faint = fade.max(1.0 - ramp(SPECKS_FROM[0], SPECKS_FROM[1], width));
         let specks = if faint < 1.0 { 0..SPECKS } else { 0..0 };
         for speck in specks {
@@ -83,6 +97,32 @@ impl Painter<'_> {
             for (number, y) in in_sight(gone, sheet.0) {
                 let look = tag(100 + speck + SPECKS * number, Paint::Hydrogen);
                 draw(x, x - size[0], [y, y + size[1]], z, &|i| look(i).fade(faint));
+            }
+        }
+        // Ribs are cut open as well: we see into them, a hair in front of everything else.
+        let front = |layer: f32| [0.5 * DEPTH, 0.5 * DEPTH + 0.004 * layer];
+        let ends = [WALL[0], hot - FILM - OUTER];
+        let ribs =
+            ((sheet.0[0] - RIB_AT) / RIB[2]).ceil() as i32..=((sheet.0[1] - RIB_AT) / RIB[2]).floor() as i32;
+        for (number, rib) in (0..).zip(ribs) {
+            let middle = RIB_AT + RIB[2] * rib as f32;
+            let tag = |part: u32, paint: Paint| tag(1_000_000 + 10_000 * number + part, paint);
+            draw(ends[0], ends[1], [middle - RIB[0], middle + RIB[0]], front(1.0), &tag(0, Paint::Frame));
+            for (part, side) in [(1, -1.0), (2, 1.0)] {
+                let y = [middle + side * RIB[0], middle + side * (RIB[0] + RIB[1])];
+                let y = [y[0].min(y[1]), y[0].max(y[1])];
+                draw(ends[0], ends[1], y, front(2.0), &tag(part, Paint::Ivory));
+            }
+            for speck in if faint < 1.0 { 0..GAS } else { 0..0 } {
+                let random = |stream: u32| mills::noise(10_000 + speck + GAS * number, stream);
+                let off = 1.8 * random(1) - 0.9;
+                // Fastest in the middle, and not at all at the wall.
+                let gone = seconds * f64::from(length(supply::speed_a_day())) * f64::from(2.0 * (1.0 - off * off));
+                let y = middle + RIB[0] * off;
+                for (number, x) in in_sight(gone + f64::from(random(2)) * STRETCH, [ends[1], ends[0] - 0.1]) {
+                    let look = tag(10 + speck + GAS * (number % 256), Paint::Carbon);
+                    draw(x + 0.12, x, [y - 0.03, y + 0.03], front(3.0), &|i| look(i).fade(faint));
+                }
             }
         }
     }
