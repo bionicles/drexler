@@ -183,16 +183,16 @@ fn furniture() -> impl Iterator<Item = Thing> {
     all.into_iter().map(|thing| ("table or rail", Owner::Nobody, thing))
 }
 
-/// The box around what is really there of a part, relative to its centre. Parts seldom fill their cells.
-fn filled(kit: Option<&BlockKit>, half: Vec3, mirrored: bool) -> Aabb {
-    let whole = Aabb { min: -half, max: half };
-    let Some(kit) = kit else { return whole };
-    let occupied = (0..kit.cells.len()).filter(|&cell| kit.cells[cell].is_some()).map(|cell| {
+/// The cells of a part that hold anything, as boxes relative to its centre. Parts seldom fill all of them.
+fn occupied(kit: Option<&BlockKit>, half: Vec3, mirrored: bool) -> Vec<Aabb> {
+    let Some(kit) = kit else { return vec![Aabb { min: -half, max: half }] };
+    let holds = (0..kit.cells.len()).filter(|&cell| kit.cells[cell].is_some());
+    let boxed = holds.map(|cell| {
         let at =
             Vec3::from(split(cell).map(|index| index as f32 - 1.0)) * if mirrored { MIRROR } else { Vec3::ONE };
         Aabb::centered(at * half * (2.0 / 3.0), half / 3.0)
     });
-    occupied.reduce(Aabb::union).unwrap_or(whole)
+    boxed.collect()
 }
 
 /// What came close to what.
@@ -211,6 +211,7 @@ fn note(gaps: &mut Gaps, kind: Kind, gap: f32, phase: f32, turn: usize) {
 fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
     let factory = Factory::default();
     let tasks = &factory.schedule.tasks;
+    let mut cells: Vec<Vec<Aabb>> = vec![vec![]; RATIO.pow(3)];
     let parts: Vec<Option<(Part, Aabb)>> = (0..RATIO.pow(3))
         .map(|cell| {
             let part = part_of(work, cell, mirrored)?;
@@ -220,7 +221,8 @@ fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
                 Work::Block(kit) => kit.parts[source].as_ref(),
                 _ => None,
             };
-            let filled = filled(kit, part.half, mirrored);
+            cells[cell] = occupied(kit, part.half, mirrored);
+            let filled = cells[cell].iter().copied().reduce(Aabb::union)?;
             Some((part, filled))
         })
         .collect();
@@ -280,11 +282,21 @@ fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
                 let mut note = |a, b, gap| note(&mut gaps, [a, b], gap, phase, *turn);
                 note("arm", "wall", body.gap_to_walls());
                 for (name, owner, thing) in &things {
-                    let gap = match *owner {
+                    let mut gap = match *owner {
                         Owner::Turn(whose) if whose == *turn => body.gap_to_own_part(thing, full),
                         Owner::Nobody => body.gap_above_turret(thing),
                         _ => body.gap_to_box(thing),
                     };
+                    // The box around a part of a roof is mostly empty. So where it is touched, look at what is in it.
+                    if let (&"placed part", &Owner::Turn(whose), true) = (name, owner, gap < 0.0) {
+                        let cell = tasks[whose].cell;
+                        let there = parts[cell].as_ref().map_or(Vec3::ZERO, |(part, _)| home(part));
+                        let near = |thing: &Aabb| match whose == *turn {
+                            true => body.gap_to_own_part(&moved(thing, there), full),
+                            false => body.gap_to_box(&moved(thing, there)),
+                        };
+                        gap = cells[cell].iter().map(near).fold(f32::INFINITY, f32::min);
+                    }
                     note("arm", name, gap);
                 }
                 for (_, other, load) in others() {
@@ -368,7 +380,7 @@ fn nothing_touches_in_the_feeders_of_the_car() {
 
 /// Half the sizes of parts farther in. There, every part fills its cell, and is as big as the block of the car it will end up in.
 pub(super) const PLAIN: [Vec3; 3] =
-    [Vec3::new(0.1086, 0.0496, 0.0453), Vec3::new(0.1, 0.0254, 0.0445), Vec3::new(0.0961, 0.0281, 0.0453)];
+    [Vec3::new(0.1016, 0.0492, 0.0453), Vec3::new(0.1016, 0.0231, 0.0445), Vec3::new(0.1016, 0.0309, 0.0453)];
 
 #[test]
 fn nothing_touches_in_the_chambers_behind_them() {

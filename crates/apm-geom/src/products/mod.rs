@@ -8,6 +8,7 @@ mod factory;
 mod house;
 mod rocket;
 
+use apm_core::store;
 use glam::Vec3;
 
 use crate::{
@@ -17,6 +18,11 @@ use crate::{
 
 /// Length, height and width of the space that a chamber has for its product, relative to the length of the chamber.
 pub const ENVELOPE: Vec3 = Vec3::new(3.9 / 6.4, 0.30, 0.34);
+/// The longest that one of its 27 parts may be, in the same units. Feeders cut each part in three again and again, so all smaller
+/// blocks are as long for their rows as this one.
+const PART: f32 = (store::PITCH as f32 - PUSHED) / 3.0;
+/// Room that each block leaves in its row for the plate that pushes it, and for the feet of that.
+const PUSHED: f32 = 0.020;
 
 /// A design the factory can make.
 #[derive(Clone)]
@@ -72,7 +78,8 @@ impl Product {
 
     /// How much it is shrunk to fit the chamber that makes it, in lengths of the chamber for each metre.
     pub fn scale(&self) -> f32 {
-        (ENVELOPE / self.bounds.size()).min_element()
+        let longest = self.grid.cells().map(|at| self.grid.cell(at).size().x).fold(0.0, f32::max);
+        (ENVELOPE / self.bounds.size()).min_element().min(PART / longest)
     }
 }
 
@@ -161,7 +168,6 @@ mod tests {
         material::Element,
         mill,
         plan::{BuildPlan, CAR, Design},
-        store,
         twin::shelves::NEEDS,
         units::DALTON,
     };
@@ -197,8 +203,18 @@ mod tests {
             for at in product.grid.cells() {
                 let share = scale * product.grid.cell(at).size() / ENVELOPE;
                 assert!(share.max_element() < FEEDER_ENVELOPE, "{} part {at} takes {share}", product.id);
+                assert!(
+                    3.0 * share.x * ENVELOPE.x < store::PITCH as f32 - 0.99 * PUSHED,
+                    "{} part {at} is too long",
+                    product.id
+                );
             }
         });
+    }
+
+    #[test]
+    fn the_car_is_as_long_as_its_chamber_allows() {
+        assert!((Product::catalogue()[0]().scale() * 6.4 - 1.0).abs() < 1e-5);
     }
 
     #[test]

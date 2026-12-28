@@ -11,7 +11,7 @@ use crate::{
 /// Half-length, m.
 const NOSE: f32 = 1.95;
 /// Axle positions along the car, wheel radius, and lateral wheel position, m.
-const AXLES: [f32; 2] = [-1.24, 1.22];
+const AXLES: [f32; 2] = [-1.30, 1.30];
 const WHEEL: f32 = 0.31;
 const TRACK: f32 = 0.735;
 /// Axles, and the holes that they turn in: radii, and from where to where they go across the car, m. They begin in the motors
@@ -29,7 +29,7 @@ const ROOF: &[(f32, f32)] = &[
     (-1.1, 1.17),
     (-0.35, 1.30),
     (0.12, 1.25),
-    (0.62, 1.03),
+    (0.62, 1.06),
     (1.05, 0.83),
     (1.6, 0.69),
     (1.95, 0.50),
@@ -42,7 +42,7 @@ const TAPER: &[(f32, f32)] = &[(0.0, 0.95), (0.30, 1.0), (0.66, 1.0), (0.80, 0.9
 
 /// The car.
 pub fn car() -> Product {
-    Product::new("car", "Car", solids(), [&[-0.72, 0.56], &[0.635, 0.96], &[-0.29, 0.29]]).on(wheels())
+    Product::new("car", "Car", solids(), [&[-0.65, 0.65], &[0.63, 0.935], &[-0.29, 0.29]]).on(wheels())
 }
 
 fn wheels() -> Vec<Wheel> {
@@ -76,6 +76,7 @@ fn solids() -> Vec<Solid> {
             .decal(glazing(), Paint::Window)
             .decal(lamp_zone(), Paint::Lamp)
             .decal(cameras(), Paint::Computer),
+        handles().painted(Paint::Computer),
         battery().minus(wells).painted(Paint::Battery),
         Shape::union(cables()).painted(Paint::Conductor),
         both_axles(motor).painted(Paint::Motor),
@@ -145,6 +146,12 @@ fn cameras() -> Shape {
     Shape::span(v(-0.44, 0.83, 0.5), v(-0.36, 0.93, 0.9), 0.0).mirrored(Vec3::Z)
 }
 
+/// Handles of the doors, with a computer in each that knows who may open them. They are as wide as the car, and fill whole cells of
+/// its blocks: on its way through the recycler, the film follows one of these.
+fn handles() -> Shape {
+    Shape::span(v(-0.08, 0.756, 0.74), v(0.08, 0.80, 0.86), 0.0).mirrored(Vec3::Z)
+}
+
 /// What feels how fast the wheels turn.
 fn hubs() -> Shape {
     both_axles(|x| Shape::rod(Vec3::Z, 0.06, 0.2, 0.0).at(v(x, WHEEL, TRACK)))
@@ -200,7 +207,7 @@ fn cables() -> [Shape; 2] {
 fn seats() -> Shape {
     let squab = Shape::span(v(-0.50, 0.42, -0.23), v(0.04, 0.55, 0.23), 0.05);
     let back =
-        Shape::block(v(0.07, 0.25, 0.22), 0.055).turned(Mat3::from_rotation_z(0.34)).at(v(-0.55, 0.70, 0.0));
+        Shape::block(v(0.07, 0.215, 0.22), 0.055).turned(Mat3::from_rotation_z(0.34)).at(v(-0.55, 0.665, 0.0));
     let beam = Shape::span(v(-0.70, 0.64, -0.36), v(-0.60, 0.74, 0.50), 0.02);
     squab.melt(back, 0.06).melt(beam, 0.02).at(v(0.12, 0.0, 0.33)).mirrored(Vec3::Z)
 }

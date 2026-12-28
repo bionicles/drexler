@@ -140,7 +140,7 @@ fn runway() -> [Shape; 3] {
 /// hatches.
 fn rails() -> [Shape; 4] {
     let beam = |from: f32, y: f32, z: f32| {
-        Shape::span(v(from, y - 0.007, z - 0.012), v(0.475, y + 0.007, z + 0.012), 0.0)
+        Shape::span(v(from, y - 0.007, z - 0.012), v(0.480, y + 0.007, z + 0.012), 0.0)
     };
     let [floor, ceiling] = RAILS;
     let pair = |from: f32, y: f32, z: f32| [beam(from, y, z), beam(from, y, -z)];

@@ -8,8 +8,8 @@ use crate::{Factory, factory::GARAGE_PERIOD, store};
 /// Share of the length of the car in which a shelf has to deliver blocks: the least, and then what so many twentieths of all
 /// shelves do not exceed. Counted on the car's shape by a test in `apm-geom`.
 pub const NEEDS: [f64; 21] = [
-    0.000, 0.000, 0.000, 0.000, 0.097, 0.153, 0.181, 0.208, 0.236, 0.250, 0.264, 0.306, 0.375, 0.431, 0.486,
-    0.514, 0.542, 0.653, 0.750, 0.875, 0.972,
+    0.000, 0.000, 0.000, 0.000, 0.125, 0.153, 0.194, 0.222, 0.236, 0.264, 0.292, 0.333, 0.417, 0.472, 0.514,
+    0.542, 0.556, 0.667, 0.778, 0.903, 0.958,
 ];
 
 /// What happens to an order.

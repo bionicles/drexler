@@ -7,7 +7,7 @@ import numpy as np
 from tblite.interface import Calculator
 
 HARTREE, BOHR = 27.211386, 0.529177
-NUMBER = {"H": 1, "C": 6, "Ge": 32}
+NUMBER = {"H": 1, "C": 6, "Si": 14, "Ge": 32}
 
 
 class Atoms:

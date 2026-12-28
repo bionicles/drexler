@@ -22,7 +22,7 @@
 
 use std::ops::RangeInclusive;
 
-use apm_geom::mill::{NEEDLE, ROW, ROWS, TALL, needles};
+use apm_geom::mill::{NEEDLE, ROW, ROWS, needles};
 
 use super::{
     super::RATIO,
@@ -59,6 +59,8 @@ const FLAG: f32 = 3.6;
 pub(super) const DIP: f32 = 0.42;
 /// How high blocks are lifted above it.
 const UP: f32 = LAYERS as f32 * LAYER + RIM + 0.16;
+/// How high it is there: up to the floor of the next storey.
+const ROOF: f32 = 0.5 * HEIGHT * BAY;
 /// The bays of the last loft, counted from the hatch where the mill hands on its blocks.
 const LOFT: RangeInclusive<i32> = 2..=5;
 /// The gate that takes the second one.
@@ -186,7 +188,7 @@ fn clamps(at: Vec3, paint: Paint) -> [(Paint, [Vec3; 2]); 4] {
     };
     let post = |side: f32| {
         let middle = at + Vec3::Z * side * (HALF.y + 0.15 + 2.0 * PAD.z + POST.z);
-        (Paint::Slate, [(middle - POST).with_y(at.y - PAD.y), (middle + POST).with_y(TALL - 0.1)])
+        (Paint::Slate, [(middle - POST).with_y(at.y - PAD.y), (middle + POST).with_y(ROOF)])
     };
     [pad(1.0), pad(-1.0), post(1.0), post(-1.0)]
 }
@@ -219,7 +221,8 @@ pub(super) fn room(depth: i32, row: &Row) -> Option<Shell> {
     let is_way = |left: i32| left == *LOFT.end() || left == LOFT.start() + 1;
     let across = [depth + 1, depth].map(|left| [true, !is_way(left)]);
     let front = hatch.is_none() || !row.bay.is_behind;
-    Some(Shell { floor: true, ceiling: true, front, across, hatch })
+    // It has no ceiling of its own: lifted blocks need the room up to the floor of the next storey.
+    Some(Shell { floor: true, ceiling: false, front, across, hatch })
 }
 
 /// How far the flag of a block is up: a quarter of a turn, 0–1. The block's middle is at `x`, and `gate` will take it.
@@ -536,7 +539,7 @@ mod tests {
     #[test]
     fn the_loft_is_below_the_ceiling_and_between_the_beams() {
         let (level, tall) = (FLOOR - DIP, LAYERS as f32 * LAYER + RIM);
-        assert!(level + UP + tall < TALL);
+        assert!(level + UP + tall + 0.3 < ROOF, "{} nm are left", ROOF - level - UP - tall);
         // Two blocks high only where no beam is, or where one hangs no lower than the ceiling.
         let beam = (0.5 * HEIGHT - apm_geom::machines::BEAM) * BAY;
         for x in round() {

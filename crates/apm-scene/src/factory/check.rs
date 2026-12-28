@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn nothing_at_the_gate_cuts_into_a_block() {
         /// Half a block, as large as they get.
-        const HALF: Vec3 = Vec3::new(0.2883, 0.1489, 0.1336);
+        const HALF: Vec3 = Vec3::new(0.3047, 0.1489, 0.1360);
         /// Needles may press a little.
         const PRESS: f32 = 0.07 * NEEDLE;
         for step in 0..500 {

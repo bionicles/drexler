@@ -53,7 +53,8 @@ from tblite.interface import Calculator
 HARTREE, BOHR = 27.211386, 0.529177
 A = 3.567
 STEP, RISE, BOND = A / 2**0.5, A / 8**0.5, A * 3**0.5 / 4
-NUMBER = {"H": 1, "C": 6, "Ge": 32}
+NUMBER = {"H": 1, "C": 6, "Si": 14, "Ge": 32}
+HOLDERS = ("Ge", "Si")  # what can hold a pair in a tool
 CAP = {"C": 1.09, "Ge": 1.54}
 ACCEL = 9648.533  # Å/ps² for 1 eV/Å on 1 u
 
@@ -61,7 +62,7 @@ tip_file, out = sys.argv[1:3]
 key = dict(a.split("=") for a in sys.argv[3:])
 num = lambda k, d: float(key.get(k, d))
 # Heavy hydrogens allow a longer step and leave what is favoured unchanged, but they are slower to change places.
-MASS = {"H": 1.008 if num("light", 0) else 4.0, "C": 12.011, "Ge": 72.63}
+MASS = {"H": 1.008 if num("light", 0) else 4.0, "C": 12.011, "Si": 28.086, "Ge": 72.63}
 
 
 def lattice(reach):
@@ -250,7 +251,7 @@ pair = [surface, surface + 1]
 brought = surface + (4 if side else 3 if "cap" in key else 2)
 germanium = []
 for name, place, part in from_ridge(text) if "FRAME" in text else ready_made(text):
-    if name == "Ge":
+    if name in HOLDERS:
         germanium.append(len(atoms))
     atoms.append(name), x.append(lift + spin @ place), role.append(part)
 
@@ -268,7 +269,7 @@ if "from" in key:
 numbers = np.array([NUMBER[a] for a in atoms])
 mass = np.array([MASS[a] for a in atoms])[:, None]
 odd = int(numbers.sum() % 2)
-print(len(atoms), "atoms", {s: atoms.count(s) for s in ("H", "C", "Ge")}, "tool", len(atoms) - surface, "odd" if odd else "even", flush=True)
+print(len(atoms), "atoms", {s: atoms.count(s) for s in ("H", "C", *HOLDERS) if s in atoms}, "tool", len(atoms) - surface, "odd" if odd else "even", flush=True)
 
 
 method = Calculator("GFN2-xTB", numbers, x / BOHR, uhf=int(num("spin", odd)))
@@ -315,8 +316,8 @@ def relax(x, free, steps, small=0.08):
 
 def neighbours(x, i):
     d = np.linalg.norm(x - x[i], axis=1)
-    reach = [1.3 if "H" in (a, atoms[i]) else 2.35 if "Ge" in (a, atoms[i]) else 1.8 for a in atoms]
-    name = lambda k: "Ge" if atoms[k] == "Ge" else "pair" if k in pair else atoms[k] + ("s" if k < len(body) else "l" if k < surface else "t")
+    reach = [1.3 if "H" in (a, atoms[i]) else 2.35 if a in HOLDERS or atoms[i] in HOLDERS else 1.8 for a in atoms]
+    name = lambda k: atoms[k] if atoms[k] in HOLDERS else "pair" if k in pair else atoms[k] + ("s" if k < len(body) else "l" if k < surface else "t")
     return [f"{name(k)}{k}:{d[k]:.2f}" for k in np.argsort(d)[1:] if d[k] < reach[k]]
 
 

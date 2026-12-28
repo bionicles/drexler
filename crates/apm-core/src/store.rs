@@ -5,8 +5,10 @@ use crate::factory::{Factory, PRODUCT_FILL};
 
 /// How deep the rows are for a whole car's worth of blocks, m, rounded up: a test in `apm-geom` counts them.
 pub const DEPTH: f64 = 1.5;
+/// From one block in a row to the next, in lengths of the chamber that makes them.
+pub const PITCH: f64 = 26.0 / 41.0;
 /// How much room a block takes in its row, in block lengths.
-const ROOM: f64 = 26.0 / 41.0 / PRODUCT_FILL;
+const ROOM: f64 = PITCH / PRODUCT_FILL;
 
 /// How deep the rows have to be for so many `blocks`, m, if all of them are equally long.
 pub fn depth(factory: &Factory, blocks: f64) -> f64 {

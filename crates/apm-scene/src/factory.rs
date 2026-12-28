@@ -123,7 +123,7 @@ impl Least {
 /// but from the middle, neither end can be seen, and all of it looks alike: every 26 bays, blocks and bays are in step.
 pub const STOCK_BAYS: usize = 32;
 /// From one microblock in a row to the next.
-const QUEUE: f32 = 26.0 / 41.0;
+const QUEUE: f32 = store::PITCH as f32;
 /// Behind the first bay there are two lanes this far from the middle: at the back the moving row, and next to the
 /// window the reserves.
 const LANE: f32 = 0.14;
@@ -2396,14 +2396,12 @@ mod tests {
             if let Some((gone, up)) = shuttle(true, true, phase) {
                 assert!(up == 1.0 || inside(STAND - half + SLIDE * gone), "the shuttle sinks outside at {phase}");
             }
-            // As long as blocks get, and as those of a car.
-            for half in [half, 0.2883] {
-                let rear = in_row(0.0, phase) - half;
-                let (at, up) = let_go(rear);
-                assert!(at <= rear && (up == 1.0 || inside(at)), "a pusher sinks outside at {phase}");
-                let next = in_row(1.0, phase) + half;
-                assert!(up == 0.0 || next < at - PUSHER.x, "a pusher is in the way of the next block at {phase}");
-            }
+            // The blocks of a car are as long as blocks get.
+            let rear = in_row(0.0, phase) - half;
+            let (at, up) = let_go(rear);
+            assert!(at <= rear && (up == 1.0 || inside(at)), "a pusher sinks outside at {phase}");
+            let next = in_row(1.0, phase) + half;
+            assert!(up == 0.0 || next < at - PUSHER.x, "a pusher is in the way of the next block at {phase}");
         }
     }
 
