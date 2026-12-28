@@ -31,6 +31,14 @@ async function publish(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<{ 
 const packed = async (name: string, path: string) =>
   publish(`${name}.bin`, Bun.gzipSync(await read(path), { level: 9 }));
 
+/** What the page calls itself: its number, and the commit that it was built from, with a plus if files have changed since. */
+async function version(): Promise<string> {
+  const { version } = await Bun.file(`${here}/package.json`).json();
+  const git = async (...words: string[]) => (await Bun.$`git ${words}`.cwd(here).nothrow().quiet().text()).trim();
+  const changed = await git("status", "--porcelain", "--untracked-files=no");
+  return `v${version} ${await git("rev-parse", "--short", "HEAD")}${changed ? "+" : ""}`;
+}
+
 async function styles(): Promise<string> {
   const sheets = await Promise.all(STYLES.map((name) => Bun.file(`${here}/src/styles/${name}.css`).text()));
   return sheets
@@ -60,7 +68,7 @@ const bundle = await Bun.build({
   entrypoints: [`${here}/src/main.ts`],
   target: "browser",
   minify: true,
-  define: { ASSETS: JSON.stringify(assets) },
+  define: { ASSETS: JSON.stringify(assets), VERSION: JSON.stringify(await version()) },
 });
 if (!bundle.success || !bundle.outputs[0]) throw new AggregateError(bundle.logs, "the script did not build");
 const script = await publish("page.js", new Uint8Array(await bundle.outputs[0].arrayBuffer()));
@@ -72,6 +80,8 @@ const html = (await Bun.file(`${here}/src/index.html`).text())
   .replace("poster-light.webp", posters.light.url)
   .replace("poster-dark.webp", posters.dark.url);
 await Bun.write(`${dist}/index.html`, html);
+// Other pages look for these under names that stay.
+for (const name of ["preview.jpg", "preview.mp4"]) await Bun.write(`${dist}/${name}`, Bun.file(`${here}/public/${name}`));
 // GitHub Pages would otherwise run the site through Jekyll.
 await Bun.write(`${dist}/.nojekyll`, "");
 

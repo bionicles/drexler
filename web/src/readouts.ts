@@ -2,7 +2,11 @@
 
 import { find, make, write } from "./dom";
 import type { Facts, Status } from "./engine";
-import { capital, count, pace, rate, scaleBar } from "./format";
+import type { View } from "./gestures";
+import { capital, count, pace, rate, scaleBar, settings } from "./format";
+
+/** Number and commit, filled in by the build. */
+declare const VERSION: string;
 
 /** Longest the scale bar may be, CSS px. */
 const BAR = 80;
@@ -14,6 +18,7 @@ export class Readouts {
   private readonly rate = find("#rate");
   private readonly parallel = find("#parallel");
   private readonly pace = find("#pace");
+  private readonly trace = find("#trace");
   private readonly legend = find("#legend");
   private legendShown = "";
 
@@ -29,6 +34,14 @@ export class Readouts {
     write(this.parallel, chambers(status.parallel));
     write(this.pace, capital(pace(status.clock * speed)));
     this.explain(status.legend);
+  }
+
+  /** Which page this is, where in it, and from where one looks, as the `story` tool takes it: so that a screenshot is enough to
+   * draw the same picture again. */
+  locate(where: Record<string, number | string>, view: View): void {
+    const [x, y, z] = view.slide;
+    const { yaw, pitch, distance } = view;
+    write(this.trace, `${VERSION} ${settings({ ...where, yaw, pitch, distance, x, y, z })} size=${window.innerWidth}x${window.innerHeight}`);
   }
 
   private explain(legend: Status["legend"]): void {

@@ -120,3 +120,13 @@ export function capital(text: string): string {
 function plural(amount: number, unit: string): string {
   return `${amount} ${unit}${amount === 1 ? "" : "s"}`;
 }
+
+/** Settings as the tools take them, `name=value`, rounded, without those that have no effect. */
+export function settings(all: Record<string, number | string>): string {
+  const usual: Record<string, number> = { yaw: 0, pitch: 0, distance: 1, x: 0, y: 0, z: 0 };
+  return Object.entries(all)
+    .map(([name, value]) => [name, typeof value === "number" ? Number(value.toFixed(2)) : value] as const)
+    .filter(([name, value]) => value !== usual[name])
+    .map(([name, value]) => `${name}=${value}`)
+    .join(" ");
+}

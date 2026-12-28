@@ -6,7 +6,7 @@ import { clamp, settle } from "./ease";
 /** Where to look instead of at the middle of the scene: a direction in it, times the usual distance of the eye. */
 export type Slide = [x: number, y: number, z: number];
 
-interface View {
+export interface View {
   /** Extra turn and tilt, radians. */
   yaw: number;
   pitch: number;

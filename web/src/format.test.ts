@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { count, duration, length, mass, minutes, pace, percent, rate, scaleBar, spokenTime, timecode } from "./format";
+import { count, duration, length, mass, minutes, pace, percent, rate, scaleBar, settings, spokenTime, timecode } from "./format";
 
 test("amounts read as words once they are large", () => {
   expect(count(1)).toBe("1");
@@ -61,4 +61,9 @@ test("the length of the tour is told to half a minute", () => {
   expect(minutes(88)).toBe("1½ minutes");
   expect(minutes(480)).toBe("8 minutes");
   expect(minutes(750.8)).toBe("12½ minutes");
+});
+
+test("settings say only what differs from the usual view", () => {
+  expect(settings({ t: 389.4, yaw: 0.2549, pitch: 0, distance: 1, x: -0.001, y: 0.17, z: 0 })).toBe("t=389.4 yaw=0.25 y=0.17");
+  expect(settings({ play: "car", way: "201", zoom: 3, yaw: 0, pitch: 0, distance: 0.4 })).toBe("play=car way=201 zoom=3 distance=0.4");
 });

@@ -48,6 +48,8 @@
 #scale { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; margin: 5px 0 4px; white-space: nowrap; }
 #bar { flex: none; height: 7px; border: solid var(--ink); border-width: 0 1.5px 1.5px; }
 #rate, #parallel, #pace { color: var(--quiet); }
+/* For screenshots. */
+#trace { margin-top: 4px; color: var(--quiet); font: 10px/1.3 ui-monospace, monospace; overflow-wrap: anywhere; }
 
 #corner { flex: none; position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 #corner > * { pointer-events: auto; }

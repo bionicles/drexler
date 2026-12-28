@@ -118,6 +118,13 @@ export class Workshop {
     return status;
   }
 
+  /** What is shown, for whoever wants to see the same. */
+  get whereabouts(): Record<string, string | number> {
+    const depth = this.zoom.disabled ? 0 : Math.round(this.zoom.valueAsNumber);
+    const way = [...(this.engine?.app.way(depth) ?? [])].join("");
+    return { play: this.choices[this.product]!.id, design: this.design, way: way || "top", zoom: this.magnification };
+  }
+
   toggle(): void {
     this.running = !this.running;
     this.showRunning();
