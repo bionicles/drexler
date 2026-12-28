@@ -554,7 +554,8 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await visit.click("#start");
     await Bun.sleep(4000);
     const time = await visit.time();
-    expect(time >= 2 && time <= 5, `after four seconds the tour is at ${time} s`);
+    // It runs at one and a half times the speed, and takes a moment to begin.
+    expect(time >= 2 && time <= 7, `after four seconds the tour is at ${time} s`);
     visit.tab.errors.splice(0);
   });
 
