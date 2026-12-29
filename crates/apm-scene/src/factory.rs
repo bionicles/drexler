@@ -1357,6 +1357,16 @@ impl Factory {
     }
 }
 
+/// How much of a room has to be drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sight {
+    /// All of it: it may be in the picture, or so large that one would miss the shadow of any single thing in it.
+    Seen,
+    /// Its walls, which throw a shadow into the picture.
+    Shades,
+    Nothing,
+}
+
 /// Copies of groups of atoms, those that are drawn as balls apart from the others.
 #[derive(Default)]
 struct Gathered(Vec<(AtomsId, [Vec<Instance>; 2])>);
@@ -1740,14 +1750,15 @@ impl<'w> Painter<'w> {
         width: f32,
         veil: impl Fn(Instance) -> Instance,
     ) {
-        if up <= 0.0 {
+        let grown = self.eye.least.emergence(width);
+        if up <= 0.0 || grown <= 0.0 {
             return;
         }
         // Deep enough for nobody to see it through a gap.
         const DEEP: f32 = 0.03;
         let sunk = Vec3::NEG_Y * (PUSHER.y + DEEP) * (1.0 - up);
         let pose = Affine3A::from_scale_rotation_translation(
-            Vec3::splat(self.eye.least.emergence(width).max(1e-3)),
+            Vec3::splat(grown),
             glam::Quat::IDENTITY,
             Vec3::new(rear.x, TABLE, rear.y) + sunk,
         );
@@ -1822,6 +1833,24 @@ impl<'w> Painter<'w> {
         [ends[0].min(ends[1]) - 0.5, ends[0].max(ends[1]) + 0.5]
     }
 
+    /// How much of a bay `depth` bays into a row has to be drawn. A row is long, and little of it may be in the picture.
+    fn sight(&self, row: &Row, depth: f32) -> Sight {
+        // Two lanes of blocks stand on a table that is wider than the bay.
+        const LANES: Vec3 = Vec3::new(1.6, 1.0, 1.7);
+        let bay = row.bay(depth);
+        let (center, half) = bay.bounds(-0.5);
+        let half = half * LANES;
+        if self.eye.sees_box(center, half) {
+            return Sight::Seen;
+        }
+        let width = self.eye.pixels(bay.at, bay.scale);
+        match self.eye.sees_shade_of_box(center, half) {
+            true if width > CASTS => Sight::Seen,
+            true if width > SHADES => Sight::Shades,
+            _ => Sight::Nothing,
+        }
+    }
+
     /// The room that a row of blocks stands in.
     fn bays(&mut self, row: &Row) {
         let fixtures = &self.kits.fixtures;
@@ -1841,6 +1870,10 @@ impl<'w> Painter<'w> {
             }
             if at > seen[1] {
                 break;
+            }
+            let sight = self.sight(row, at);
+            if sight == Sight::Nothing {
+                continue;
             }
             let number = row.bay.number.wrapping_add(10 * depth as u32);
             let bay = Place { number, ..row.bay(at) };
@@ -1874,7 +1907,9 @@ impl<'w> Painter<'w> {
                     self.out.draw(self.kits.mill.slab, stripe);
                 }
             }
-            self.out.draw(fixtures.table, veil(bay.instance(slot::TABLE, table)));
+            if sight == Sight::Seen {
+                self.out.draw(fixtures.table, veil(bay.instance(slot::TABLE, table)));
+            }
         }
         if row.near < 1.0 {
             let ledge = Affine3A::from_translation(Vec3::new(0.5, TABLE, 0.0));
@@ -1904,6 +1939,9 @@ impl<'w> Painter<'w> {
             let Some(x) = x else { break }; // Still in the works, or on its way out of the recycler.
             if x < -seen[1] - 1.0 {
                 break;
+            }
+            if self.sight(row, (-x).max(0.0)) != Sight::Seen {
+                continue;
             }
             let haze = look(self, x);
             let number = delivered + turn;

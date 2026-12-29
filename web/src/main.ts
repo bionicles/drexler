@@ -288,7 +288,7 @@ class Page {
     const status = workshop ? workshop.draw(engine, dt, this.watched) : engine.story(t, this.watched);
     if (engine.app.has_missed()) this.shown = "";
     this.readouts.update(status, this.stage.width, workshop ? 1 : this.clock.speed);
-    this.readouts.locate(workshop ? workshop.whereabouts : { t: Math.round(10 * t) / 10 }, { yaw, pitch, distance, slide });
+    this.readouts.locate(workshop ? workshop.whereabouts : { t: Math.round(10 * t) / 10 }, { yaw, pitch, distance, slide }, this.stage.quality);
     this.hertz = status.hertz;
     return true;
   }

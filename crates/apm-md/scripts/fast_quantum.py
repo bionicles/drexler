@@ -71,12 +71,12 @@ class Atoms:
 
 
 def tool_end(path):
-    """The simulated end of a tool from data/ridge_tool.txt: elements, places, and which atoms are held. The pair is first, and
-    then the two germaniums that hold it."""
+    """The simulated end of a tool from data/ridge_tool.txt or data/cage_end.txt: elements, places, and which atoms are held. The
+    pair is first, and then the two germaniums that hold it."""
     rows = [line.split() for line in open(path) if not line.startswith("#")]
     rows = [r for r in rows if r[1] != "rest"]
     places = np.array([[float(v) for v in r[2:5]] for r in rows])
-    return [r[0] for r in rows], places, np.array([r[1] == "cut" for r in rows])
+    return [r[0] for r in rows], places, np.array([r[1] in ("cut", "tool") for r in rows])
 
 
 def say(**what):

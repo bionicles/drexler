@@ -36,6 +36,8 @@ export class Quality {
   private raised = false;
   /** How far down we were when frames came at a steady 30 a second, while we see if drawing less helps. */
   private saver: number | undefined;
+  /** Pictures a second in the last measurement, for anyone who reports a slow device. */
+  rate = 0;
 
   /** Fits a canvas of `width` × `height` pixels. What the device can take of it is still what we found out. */
   fit(width: number, height: number, density: number): void {
@@ -63,6 +65,7 @@ export class Quality {
     if (this.elapsed < WINDOW) return;
     // One long frame may be the browser doing something else. More than one is a device in trouble.
     const average = (this.elapsed - this.longest) / (this.frames - 1);
+    this.rate = Math.round(1000 / average);
     this.rest();
     this.judge(average);
   }

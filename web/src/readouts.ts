@@ -4,6 +4,7 @@ import { find, make, write } from "./dom";
 import type { Facts, Status } from "./engine";
 import type { View } from "./gestures";
 import { capital, count, pace, rate, scaleBar, settings } from "./format";
+import type { Quality } from "./quality";
 
 /** Number and commit, filled in by the build. */
 declare const VERSION: string;
@@ -37,11 +38,11 @@ export class Readouts {
   }
 
   /** Which page this is, where in it, and from where one looks, as the `story` tool takes it: so that a screenshot is enough to
-   * draw the same picture again. */
-  locate(where: Record<string, number | string>, view: View): void {
+   * draw the same picture again. And how well this device keeps up. */
+  locate(where: Record<string, number | string>, view: View, { rate, scale }: Quality): void {
     const [x, y, z] = view.slide;
     const { yaw, pitch, distance } = view;
-    write(this.trace, `${VERSION} ${settings({ ...where, yaw, pitch, distance, x, y, z })} size=${window.innerWidth}x${window.innerHeight}`);
+    write(this.trace, `${VERSION} ${settings({ ...where, yaw, pitch, distance, x, y, z })} size=${window.innerWidth}x${window.innerHeight} scale=${scale} fps=${rate || "?"}`);
   }
 
   private explain(legend: Status["legend"]): void {

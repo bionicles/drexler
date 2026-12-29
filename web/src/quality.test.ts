@@ -35,6 +35,7 @@ test("a slow device soon draws less, and stays smooth", () => {
   const quality = phone();
   play(quality, 5, (scale) => 60 * scale * scale);
   expect(60 * quality.scale ** 2).toBeLessThan(21);
+  expect(quality.rate).toBeCloseTo(1000 / (60 * quality.scale ** 2), -1);
 });
 
 test("after a heavy scene it recovers, but only at cuts", () => {

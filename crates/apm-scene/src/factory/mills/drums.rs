@@ -8,6 +8,7 @@ use apm_geom::{
 use super::*;
 use crate::{
     ease::{linstep, smoother},
+    factory::CASTS,
     layer,
     library::{CAPS, SUNK},
     recording::{HOLE, PATCH, is_in_patch},
@@ -211,6 +212,9 @@ impl Painter<'_> {
         } else {
             self.solid(mill, solids[0], None, number, turned(turn, axis));
         }
+        if !self.shows_tools(mill, axis, sharp) {
+            return;
+        }
         let front = ROWS - 1;
         let nearest = axis + Vec3::Z * front as f32 * 0.5 * ROW;
         // How much the tools there look as they were recorded: all of it, if they are close and in the middle of the view.
@@ -245,6 +249,13 @@ impl Painter<'_> {
                 }
             }
         }
+    }
+
+    /// Whether the tools of a drum with this axis have to be drawn: if it is in the picture, or so large that one would miss
+    /// their shadows.
+    fn shows_tools(&self, mill: &Mill, axis: Vec3, sharp: f32) -> bool {
+        let reach = DRUM + 1.0;
+        2.0 * reach * sharp > CASTS || self.sees_around(mill, axis, Vec3::new(reach, reach, LONG + 1.0))
     }
 
     /// What holds a tool: a stem that bends as the tool swings. We draw it straight.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Two takers pull both hydrogens off a caged tool that has taken up acetylene, at the same moment. Fast quantum mechanics.
+"""Two takers pull both hydrogens off a tool that has taken up acetylene, at the same moment. Fast quantum mechanics.
 
-    uv run --python 3.11 --with tblite --with "numpy<2.3" both_at_once.py ../data/cage_end.txt Ge|Si C|Si|Ge|CH2|C2 OUT.xyz [DEEP LATE]
+    uv run --python 3.11 --with tblite --with "numpy<2.3" both_at_once.py ../data/cage_end.txt|../data/ridge_tool.txt Ge|Si C|Si|Ge|CH2|C2 OUT.xyz [DEEP LATE]
 
 The second argument is what holds the pair in the tool, and the third what takes the hydrogens: an atom with an open bond, on
 three carbon atoms that are held. With CH2, it is a carbon with two hydrogens on a single stalk, which is slimmer. With C2, it is a
@@ -74,8 +74,6 @@ def main():
     late = float(sys.argv[6]) if len(sys.argv) > 6 else 0.1
     open(out, "w").close()
     names, x, held = tool_end(path)
-    # In this file, what the rest of the tool holds is called "tool".
-    held = held | np.array([line.split()[1] == "tool" for line in open(path) if not line.startswith("#")])
     names = [holder if n == "Ge" else n for n in names]
     x[:2] *= GERMANIUM_OR[holder]
     outward = np.array([[-0.55, 0, -0.93], [0.55, 0, -0.93]])

@@ -13,6 +13,7 @@ pub mod route;
 pub mod shelves;
 pub mod stack;
 pub mod stock;
+pub mod trip;
 pub mod wear;
 pub mod works;
 

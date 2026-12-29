@@ -33,7 +33,7 @@ def frames(path):
 def bonds(names, x):
     far = np.linalg.norm(x[:, None] - x[None], axis=2)
     pairs = zip(*np.nonzero(np.triu(far < max(REACH.values()), 1)))
-    return {(int(i), int(j)): far[i, j] for i, j in pairs if far[i, j] < REACH["".join(sorted((names[i], names[j])))]}
+    return {(int(i), int(j)): far[i, j] for i, j in pairs if far[i, j] < REACH.get("".join(sorted((names[i], names[j]))), 0.0)}
 
 
 def places(path):
@@ -66,7 +66,13 @@ def judge(path):
     seated &= np.linalg.norm(after[pair[0]] - after[pair[1]]) < SOUND
     free = not holders or np.linalg.norm(after[pair][:, None] - after[holders][None], axis=2).min() > HELD
     kept = bonds(names, after)
-    lost = [k for k, length in bonds(names, before).items() if k[1] < ground and length < SOUND and k not in kept]
+    # A neighbour that was laid before may hold on to the place from above while it is free, and has to let go of it then: that is
+    # no harm. What holds the place from below or beside it is the diamond itself.
+    above = lambda i, j: before[j][2] > before[i][2] + 0.6
+    let_go = lambda i, j: (i in where and above(i, j)) or (j in where and above(j, i))
+    lost = [
+        k for k, length in bonds(names, before).items() if k[1] < ground and length < SOUND and k not in kept and not let_go(*k)
+    ]
     return seated, free, [f"{names[i]}{i}-{names[j]}{j}" for i, j in lost]
 
 

@@ -9,6 +9,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
 
     units, layers       size of the cluster
     cover=1             hydrogen on the face too, except in the places in use
+    shield=n,n          hydrogen on these atoms of a face that is bare otherwise: the open neighbours of a gap, for instance
     at=m, laid=m,m      the pair to lay, and those already there
     wall=1, wall=2      a finished row beside this one, or one on both sides; with -1, it is on the other side
     edge=n              the diamond ends n pairs after the one to lay: with 0, it is the last one of its row
@@ -39,6 +40,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     film=n              also keep the atoms after every n steps, in OUT.film.xyz
     load=OUT later=ps   go on from the end of an earlier run, without the tool
     from=OUT:n          go on from frame n of an earlier run, with the tool at its lowest
+    after=n             with sink and from: that run was interrupted after n steps, so go on with the next one. Frame n is the one
     scan=1              with load: what it costs the loose end to bond, and to go to other open places instead
     step, strays        with scan: Å from one point of a way to the next, and how many other places to try
 """
@@ -143,6 +145,7 @@ if len(edge_row):
 
 # What stands on the surface: pairs laid before, and finished rows, as far as there is diamond under them.
 laid = [int(m) for m in key["laid"].split(",")] if key.get("laid") else []
+shield = [int(n) for n in key["shield"].split(",")] if key.get("shield") else []
 within = sites[~beyond]
 rows = [chain + [0, shift, 0] for shift in walls]
 if "slant" in key:
@@ -167,7 +170,7 @@ for i, (p, n, is_goal) in enumerate(zip(body, bonds, goal)):
         continue
     for q in sites[(~inside) & close(sites, p[None], BOND + 0.1)[:, 0]]:
         up = q[2] > p[2] + 0.1 and p[2] > -0.1
-        if up and (taken(q) or is_goal or (n > 2 and "cover" not in key)):
+        if up and (taken(q) or is_goal or (n > 2 and "cover" not in key and i not in shield)):
             continue
         atoms.append("H")
         x.append(p + (q - p) * CAP["C"] / BOND)
@@ -391,9 +394,11 @@ if "scan" in key:  # the ways open to the loose end, and what each costs
         print(json.dumps({"way": name, "from": round(begin_at, 2), "steps": way, "barrier_ev": max(e for _, e in way), "gain_ev": way[-1][1]}), flush=True)
     sys.exit()
 if "sink" in key:
-    step = num("sink", 0.15)
+    step, done = num("sink", 0.15), int(num("after", 0))
     for tag, way, length in (("down", -1, clear + num("press", 0.0)), ("up", 1, num("up", 3.5))):
-        for n in range(1, round(length / step) + 1):
+        steps = round(length / step)
+        begin, done = min(done, steps), max(done - steps, 0)
+        for n in range(begin + 1, steps + 1):
             x[role == "tool"] += [0, 0, way * step]
             x, e, worst, _ = relax(x, role == "free", 60, small=0.12)
             note(f"{tag} {n * step:.2f}", x, energy_ev=round(e, 2), worst=round(worst, 2))

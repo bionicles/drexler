@@ -1,11 +1,12 @@
 //! Goes through the tour once before anyone else sees it: `rehearse [step=0.25]`. Needs no graphics.
 //!
 //! Draws every moment on a phone and on a wide screen, as filmed and as a viewer may have turned it. One that fails would end
-//! the tour for good. Then it looks whether the recordings are shown while the narrator speaks of them: drawn atoms would do in
+//! the tour for good. No picture may take more than a phone can draw: however few pixels it draws, the card has to place every
+//! triangle. Then it looks whether the recordings are shown while the narrator speaks of them: drawn atoms would do in
 //! their place, and nobody would notice.
 
 use apm_scene::{
-    Frame, Instance,
+    Assets, Frame, Instance,
     frame::AtomsId,
     shot::{Orbit, Viewport},
     story::Director,
@@ -14,6 +15,9 @@ use apm_tools::{Args, load_library};
 
 const PHONE: ((u32, u32), f32) = ((1170, 2532), 3.0);
 const SCREEN: ((u32, u32), f32) = ((1920, 1080), 1.0);
+
+/// Most triangles in one picture on a phone. When rooms outside the picture were drawn too, there were 4.8 million.
+const MOST: usize = 2_000_000;
 
 fn main() {
     let step = Args::read().number("step", 0.25);
@@ -32,7 +36,9 @@ fn main() {
     for (line, atoms) in [("place", &laying.atoms[..]), ("etch", &[library.kits.corner.atoms])] {
         assert!(is_shown(director, line, atoms), "the tour never shows its recording during the line {line}");
     }
-    println!("every moment of the tour can be drawn");
+    let most = heaviest(director, &library.assets, step);
+    assert!(most < MOST, "one picture has {most} triangles");
+    println!("every moment of the tour can be drawn, with {most} triangles at most");
 }
 
 /// Draws all of it, every `step` seconds. Everything in it has to be somewhere.
@@ -45,6 +51,20 @@ fn play(director: &Director, (size, density): ((u32, u32), f32), orbit: &Orbit, 
         let mut things = frame.meshes.iter().flatten().chain(&frame.atom_instances);
         assert!(things.all(is_somewhere), "something is nowhere at {t} s on a screen of {size:?}");
     }
+}
+
+/// How many triangles there are in the picture that has the most, on a phone.
+fn heaviest(director: &Director, assets: &Assets, step: f32) -> usize {
+    let (size, density) = PHONE;
+    let view = Viewport::new(size, density, [0.0, 0.0], 1.0);
+    let each: Vec<usize> = assets.meshes.iter().map(|asset| asset.mesh.indices.len() / 3).collect();
+    let mut frame = Frame::default();
+    let moments = (0..=(director.timeline().duration / step) as usize).map(|n| n as f32 * step);
+    let triangles = moments.map(|t| {
+        director.compose(t, &view, &Orbit::default(), &mut frame);
+        frame.meshes.iter().zip(&each).map(|(copies, each)| copies.len() * each).sum()
+    });
+    triangles.max().unwrap_or(0)
 }
 
 /// Whether any of these recorded atoms move while the narrator says this line.
