@@ -5,7 +5,7 @@
 use glam::{Mat3, Vec3};
 
 use crate::{
-    mesh::{Mesh, Vertex},
+    mesh::{Detail, Mesh, Vertex},
     palette::Paint,
     products::ENVELOPE,
     shape::{Aabb, Shape, Solid, layered},
@@ -184,6 +184,18 @@ pub fn bare() -> Vec<Solid> {
     walls(false).into_iter().chain(rails().map(|rail| rail.painted(Paint::Slate))).collect()
 }
 
+/// The same from afar: without rails, and without what is hidden in the ceiling. Enough when a room is this many pixels wide.
+pub fn bare_afar() -> Mesh {
+    let (lights, walls): (Vec<_>, Vec<_>) = walls(false).into_iter().partition(|solid| solid.paint == Paint::Glow);
+    let plain = |solids: &[Solid]| Mesh::of(solids, Detail::light(0.006));
+    let mut mesh = plain(&walls);
+    mesh.append(&plain(&lights).facing(&[-Vec3::Y]));
+    mesh
+}
+
+/// See [`bare_afar`] and [`table_afar`]: then, the grooves of a table are a third of a pixel wide.
+pub const AFAR: f32 = 30.0;
+
 /// The stripes on the back wall: low and high corners.
 pub fn stripes() -> impl Iterator<Item = [Vec3; 2]> {
     (0..STRIPES).map(|i| {
@@ -270,6 +282,17 @@ pub fn table() -> Vec<Solid> {
     let mut solids = top.map(|strip| strip.painted(Paint::Ivory)).to_vec();
     solids.extend([-0.02, 0.33].into_iter().flat_map(|x| [pillar(x), base(x)]));
     solids
+}
+
+/// The same from afar: a plate on two pillars, without the ends of these, which are hidden.
+pub fn table_afar() -> Mesh {
+    let plain = |shape: Shape, paint: Paint| Mesh::of(&[shape.painted(paint)], Detail::light(0.006));
+    let mut mesh = plain(Shape::span(v(-0.17, TABLE - 0.016, -0.17), v(0.5, TABLE, 0.17), 0.0), Paint::Ivory);
+    for x in [-0.02, 0.33] {
+        let pillar = Shape::span(v(x - 0.030, -HALF.y + WALL, -0.030), v(x + 0.030, TABLE - 0.010, 0.030), 0.0);
+        mesh.append(&plain(pillar, Paint::Slate).facing(&[Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z]));
+    }
+    mesh
 }
 
 /// The ledge under a hatch, where a finished part waits. Shorter and narrower than the part, so that arms can
@@ -597,6 +620,18 @@ pub fn block() -> Mesh {
 mod tests {
     use super::*;
     use crate::{Detail, Mesh, Product};
+
+    #[test]
+    fn rooms_are_as_large_from_afar_but_plainer() {
+        let near = |solids: Vec<Solid>| Mesh::of(&solids, Detail::light(0.006));
+        for (near, afar, most) in [(near(bare()), bare_afar(), 48), (near(table()), table_afar(), 28)] {
+            let ([a, b], triangles) = ([near.bounds(), afar.bounds()], afar.indices.len() / 3);
+            // The foot of a pillar stands two thousandths wider and deeper.
+            let apart = (a.min - b.min).abs().max((a.max - b.max).abs()).max_element();
+            assert!(apart < 0.003, "{a:?} {b:?}");
+            assert!(triangles <= most && 2 * triangles <= near.indices.len() / 3 + 8, "{triangles}");
+        }
+    }
 
     #[test]
     fn a_block_is_a_closed_unit_cube_with_flat_faces() {

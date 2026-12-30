@@ -71,6 +71,10 @@ pub struct Fixtures {
     pub passed: [MeshId; 2],
     /// See [`passed`](Self::passed).
     pub bare: MeshId,
+    /// The bare room and the table when they are less than [`machines::AFAR`] pixels wide.
+    pub afar: [MeshId; 2],
+    /// The front of a box, for what is seen from there only.
+    pub front: MeshId,
     /// Wall at the exit of the outermost chamber.
     pub end_wall: MeshId,
     /// Half of the door in it.
@@ -547,6 +551,9 @@ impl Fixtures {
             let block = MeshAsset { mesh: block, half: Vec3::splat(0.5), structure };
             (assets.mesh(block), rails.map(|rails| assets.plain(rails)))
         });
+        let afar = [machines::bare_afar(), machines::table_afar()].map(|mesh| assets.plain(mesh));
+        let whole = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Ivory, &[]);
+        let front = assets.plain(whole.facing(&[Vec3::Z]));
         let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
         Self {
             shell: [false, true].map(|rails| plain(machines::shell(rails), 0.006)),
@@ -559,6 +566,8 @@ impl Fixtures {
             ledge: plain(machines::ledge(), 0.006),
             passed: machines::frame_in_pieces().map(|solids| plain(solids, 0.006)),
             bare: plain(machines::bare(), 0.006),
+            afar,
+            front,
             end_wall: plain(machines::end_wall(), 0.004),
             door: plain(machines::door(), 0.004),
             dock: plain(machines::dock(), 0.006),
@@ -1003,6 +1012,8 @@ pub(crate) mod tests {
                 ledge: id,
                 passed: [id; 2],
                 bare: id,
+                afar: [id; 2],
+                front: id,
                 end_wall: id,
                 door: id,
                 dock: id,

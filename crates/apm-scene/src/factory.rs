@@ -1895,7 +1895,13 @@ impl<'w> Painter<'w> {
                 self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }));
             }
             let room = veil(bay.instance(slot::SHELL, Affine3A::IDENTITY));
-            self.out.draw(if self.blur > 0.0 { fixtures.bare } else { fixtures.shell[1] }, room);
+            let is_far = self.eye.pixels(bay.at, bay.scale) < machines::AFAR;
+            let shell = if self.blur == 0.0 {
+                fixtures.shell[1]
+            } else {
+                [fixtures.bare, fixtures.afar[0]][usize::from(is_far)]
+            };
+            self.out.draw(shell, room);
             if self.blur > 0.0 && self.blur < 0.9 {
                 // The stripes on its wall get thinner until nothing is left of them.
                 let thin = Vec3::new(1.0 - self.blur / 0.9, 1.0, 1.0);
@@ -1904,11 +1910,12 @@ impl<'w> Painter<'w> {
                     let pose =
                         Affine3A::from_scale_rotation_translation(size, glam::Quat::IDENTITY, 0.5 * (low + high));
                     let stripe = veil(bay.instance(slot::SHELL, pose)).paint(Paint::Frame);
-                    self.out.draw(self.kits.mill.slab, stripe);
+                    self.out.draw(fixtures.front, stripe);
                 }
             }
             if sight == Sight::Seen {
-                self.out.draw(fixtures.table, veil(bay.instance(slot::TABLE, table)));
+                let shape = if is_far { fixtures.afar[1] } else { fixtures.table };
+                self.out.draw(shape, veil(bay.instance(slot::TABLE, table)));
             }
         }
         if row.near < 1.0 {

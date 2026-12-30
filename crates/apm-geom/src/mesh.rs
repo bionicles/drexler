@@ -221,6 +221,25 @@ impl Mesh {
             self.indices.extend(if outwards { [a, b, c] } else { [a, c, b] });
         }
     }
+    /// Only what faces one of these ways: enough if nothing else of it can ever be seen.
+    pub fn facing(&self, ways: &[Vec3]) -> Self {
+        let mut kept = Self::default();
+        for corners in self.indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| self.vertices[corners[i] as usize]);
+            let [p, q, r] = [a, b, c].map(|vertex| Vec3::from(vertex.position));
+            let normal = (q - p).cross(r - p).normalize_or_zero();
+            if ways.iter().any(|way| normal.dot(*way) > 0.99) {
+                for vertex in [a, b, c] {
+                    let known = kept.vertices.iter().position(|other| *other == vertex);
+                    kept.indices.push(known.unwrap_or(kept.vertices.len()) as u32);
+                    if known.is_none() {
+                        kept.vertices.push(vertex);
+                    }
+                }
+            }
+        }
+        kept
+    }
     /// Adds another mesh.
     pub fn append(&mut self, other: &Self) {
         let base = self.vertices.len() as u32;
@@ -543,6 +562,15 @@ mod tests {
         let exact = 4.0 / 3.0 * std::f32::consts::PI;
         assert!((volume(&mesh) / exact - 1.0).abs() < 0.01, "{}", volume(&mesh));
         assert!(is_closed(&mesh));
+    }
+
+    #[test]
+    fn only_what_faces_us_is_kept() {
+        let whole = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Ivory, &[]);
+        let front = whole.facing(&[Vec3::Z]);
+        assert_eq!((front.vertices.len(), front.indices.len()), (4, 6));
+        assert!(front.vertices.iter().all(|vertex| vertex.position[2] == 0.5));
+        assert_eq!(whole.facing(&[Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z]).indices.len(), 36);
     }
 
     #[test]
