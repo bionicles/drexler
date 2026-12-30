@@ -43,6 +43,8 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     light=1             hydrogen as heavy as it is, which needs dt=0.0005; otherwise it weighs four times as much
     rub                 how fast heat is taken away, 1/ps. It is taken only from atoms further than `calm` Å from the
                         pair, if that is given; otherwise from all, also from those that react
+    engine=learned      forces from a learned force field instead of GFN2-xTB, see `learned.py`; spin=n is then the number of
+                        open bonds in all
     te, spin            temperature of the electrons, K; with spin=n, their spins are treated, n of them unpaired
     film=n              also keep the atoms after every n steps, in OUT.film.xyz
     resume=1            with md: go on where this very run was interrupted, if it was. Its state is in OUT.state.npz
@@ -59,7 +61,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-from tblite.interface import Calculator
 
 HARTREE, BOHR = 27.211386, 0.529177
 A = 3.567
@@ -295,18 +296,27 @@ odd = int(numbers.sum() % 2)
 print(len(atoms), "atoms", {s: atoms.count(s) for s in ("H", "C", *HOLDERS) if s in atoms}, "tool", len(atoms) - surface, "odd" if odd else "even", flush=True)
 
 
-method = Calculator("GFN2-xTB", numbers, x / BOHR, uhf=int(num("spin", odd)))
-if "spin" in key:
-    method.add("spin-polarization", 1.0)
-method.set("verbosity", 0)
-method.set("temperature", num("te", 1500) * 3.166808e-6)
-method.set("max-iter", 300)
-electrons = None
+if key.get("engine") == "learned":
+    from learned import Learned
+
+    method = Learned(atoms, int(num("spin", odd)))
+else:
+    from tblite.interface import Calculator
+
+    method = Calculator("GFN2-xTB", numbers, x / BOHR, uhf=int(num("spin", odd)))
+    if "spin" in key:
+        method.add("spin-polarization", 1.0)
+    method.set("verbosity", 0)
+    method.set("temperature", num("te", 1500) * 3.166808e-6)
+    method.set("max-iter", 300)
+    electrons = None
 
 
 def energy(x):
     """Energy, eV, and slope, eV/Å; the electrons start from where they were."""
     global electrons
+    if key.get("engine") == "learned":
+        return method.energy(x)
     method.update(x / BOHR)
     try:
         r = method.singlepoint(electrons)

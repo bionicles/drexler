@@ -28,16 +28,16 @@ class Atoms:
         return float(r.get("energy")) * HARTREE, r.get("gradient") * HARTREE / BOHR
 
     def relax(self, spring=None, steps=600, small=0.03):
-        """Relaxes; a spring draws two groups of atoms to a distance. Returns the energy without it."""
+        """Relaxes; a spring, or each of several, draws two groups of atoms to a distance. Returns the energy without them."""
+        springs = [spring] if isinstance(spring, tuple) else spring or []
         v, dt, mix, good = np.zeros_like(self.x), 0.1, 0.1, 0
         for n in range(steps):
             e, slope = self.energy()
-            if spring:
-                a, b, goal = spring
+            slope = slope.copy()
+            for a, b, goal in springs:
                 d = self.x[a].mean(axis=0) - self.x[b].mean(axis=0)
                 far = np.linalg.norm(d)
                 pull = 40.0 * (far - goal) * d / far
-                slope = slope.copy()
                 slope[a] += pull / len(a)
                 slope[b] -= pull / len(b)
             f = np.where(self.held[:, None], 0.0, -slope)
