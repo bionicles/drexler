@@ -6,11 +6,12 @@
 Such a state is hard to find when all electrons start anywhere. So each piece is calculated by itself first, and the two results are
 put together, with opposite spins, as the start for the whole. FIRST is how many atoms the first piece has; the rest are the
 second. With `gone`, another picture in which a hydrogen has changed sides: there, the pieces are divided after so many atoms, and
-have no open bonds. Prints energies in eV, measured from the two pieces of the first picture far apart; how much spin there is
+have no open bonds. With WATCH=1 in the environment, each step is reported. Prints energies in eV, measured from the two pieces of the first picture far apart; how much spin there is
 (0: none, 1: an open bond on either side); and whether the result has settled.
 """
 
 import json
+import os
 import sys
 import time
 
@@ -29,17 +30,34 @@ def picture(path, number):
 
 
 def settle(atoms, functional, density=None, open_bonds=0):
-    mol = gto.M(atom=atoms, basis="def2-svp", spin=open_bonds, verbose=0, max_memory=3500)
+    """Finds the state on a coarse grid first, held back so that it does not swing, then on a medium one. The energy comes from
+    a fine grid, in a single step: it hardly depends on where the state was found, and each step there takes many times as long."""
+    mol = gto.M(atom=atoms, basis="def2-svp", spin=open_bonds, verbose=0, max_memory=int(os.environ.get("MEGABYTES", 3500)))
     field = dft.UKS(mol, xc=functional).density_fit()
-    field.grids.level, field.conv_tol, field.max_cycle = 3, 1e-6, 120
-    field.level_shift, field.damp, field.diis_space = 0.15, 0.2, 12
-    field.kernel(density)
-    if not field.converged:  # slower, but surer
-        surer = field.newton()
-        surer.max_cycle = 40
-        surer.kernel(field.mo_coeff, field.mo_occ)
-        field = surer
+    field.diis_space, field.max_cycle, field.level_shift = 8, 25, 0.25
+    field.conv_check = False  # it looks once more without the shift, and takes that for a failure
+    if "WATCH" in os.environ:
+        field.callback = report
+    for fineness, tolerance, damping in ((0, 1e-5, 0.2), (1, 1e-6, 0.0)):
+        field.grids = dft.gen_grid.Grids(mol)
+        field.grids.level, field.conv_tol, field.damp = fineness, tolerance, damping
+        field.kernel(density)
+        if not field.converged:  # It swings. This is slower, but surer.
+            surer = field.newton()
+            surer.max_cycle = 40
+            surer.kernel(field.mo_coeff, field.mo_occ)
+            field.mo_coeff, field.mo_occ, field.converged = surer.mo_coeff, surer.mo_occ, surer.converged
+        density = field.make_rdm1()
+    density = field.make_rdm1()
+    plain = dft.UKS(mol, xc=functional).density_fit(with_df=field.with_df)
+    plain.grids.level = 3
+    field.e_tot = plain.energy_tot(density)
     return field
+
+
+def report(now):
+    """Says how far a calculation has come."""
+    print(now.get("cycle", "surer"), round(float(now["e_tot"]), 6), round(float(now.get("norm_gorb", 0)), 5), file=sys.stderr, flush=True)
 
 
 def spin(field):

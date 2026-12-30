@@ -48,6 +48,8 @@ const THINNEST: f32 = 3.0;
 const NANOMETRE: f32 = 6.0;
 /// How red things look at the temperature inside.
 const RED: f32 = 0.62;
+/// How much the gas shines by itself.
+const GLOW: f32 = 0.5;
 
 /// The upper corner, at the front, of the block that we follow, seen from the port: in front of the others.
 const CORNER: DVec3 = DVec3::new(-5.0, 0.34, 1.0);
@@ -194,10 +196,18 @@ impl<'w> Painter<'w> {
             let (low, high) = (Vec3::new(at(stripe), -half, deep), Vec3::new(at(stripe + 1), half, -0.5 * DEPTH));
             self.slab(&port, low, high, 2, |slab| slab.paint(Paint::Wall).heat(warm).haze(0.35));
         }
-        // The hot inside. From close by, its back wall is far away.
+        // The gas inside. From close by, the back of it is far away. It shines less where it cools down, towards the wall.
         let back = -(3.0 * tall).clamp(60.0, 0.5 * inside);
-        let (low, high) = (Vec3::new(-inside, -inside, back - 2.0), Vec3::new(5.0, inside, back - 1.0));
-        self.slab(&port, low, high, 3, |slab| slab.paint(Paint::Lamp).heat(RED));
+        let reach = (1.2 * tall).min(inside);
+        for stripe in 0..STRIPES {
+            let share = |n: usize| n as f32 / STRIPES as f32;
+            let left = if stripe + 1 == STRIPES { -inside } else { 5.0 - reach * share(stripe + 1) };
+            let (low, high) =
+                (Vec3::new(left, -inside, back - 2.0), Vec3::new(5.0 - reach * share(stripe), inside, back - 1.0));
+            self.slab(&port, low, high, 3, |slab| {
+                slab.paint(Paint::Plasma).glow(GLOW * ramp(0.0, 1.0, share(stripe)))
+            });
+        }
         // What holds everything between the rows and the wall. The rooms of the wheels stand in front of it and its bars.
         let behind = SORTER.z as f32 - 0.6 * DEPTH * BAY / WORKS as f32 - super::STANDS_OUT;
         for [low, high] in sides.into_iter().filter(|[low, high]| low < high) {
