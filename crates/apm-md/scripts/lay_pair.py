@@ -9,7 +9,14 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
 
     units, layers       size of the cluster
     cover=1             hydrogen on the face too, except in the places in use
+    cover=groove        the same, but the whole groove in which the row grows has been cleared, not only two places
+    whole=1             the tool brings whole acetylene, whose hydrogens then cap the row; so all that stands there has them too
+    press=-d            the tool turns back so far, Å, before the place where it would lay its pair
     shield=n,n          hydrogen on these atoms of a face that is bare otherwise: the open neighbours of a gap, for instance
+    shield=beside       those two that keep the diamond whole while a pair lands: in the row below, on the side away from the gap,
+                        next to the place of the pair and to the one after it
+    firm=1              hydrogens at the rim stay where they are, also those on the face: they stand for diamond that goes on, and
+                        carbon would not hop to a neighbour as they can
     at=m, laid=m,m      the pair to lay, and those already there
     wall=1, wall=2      a finished row beside this one, or one on both sides; with -1, it is on the other side
     edge=n              the diamond ends n pairs after the one to lay: with 0, it is the last one of its row
@@ -38,6 +45,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
                         pair, if that is given; otherwise from all, also from those that react
     te, spin            temperature of the electrons, K; with spin=n, their spins are treated, n of them unpaired
     film=n              also keep the atoms after every n steps, in OUT.film.xyz
+    resume=1            with md: go on where this very run was interrupted, if it was. Its state is in OUT.state.npz
     load=OUT later=ps   go on from the end of an earlier run, without the tool
     from=OUT:n          go on from frame n of an earlier run, with the tool at its lowest
     after=n             with sink and from: that run was interrupted after n steps, so go on with the next one. Frame n is the one
@@ -48,6 +56,7 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
 import json
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 from tblite.interface import Calculator
@@ -145,7 +154,7 @@ if len(edge_row):
 
 # What stands on the surface: pairs laid before, and finished rows, as far as there is diamond under them.
 laid = [int(m) for m in key["laid"].split(",")] if key.get("laid") else []
-shield = [int(n) for n in key["shield"].split(",")] if key.get("shield") else []
+shield = [int(n) for n in key["shield"].split(",")] if key.get("shield", "beside") != "beside" else []
 within = sites[~beyond]
 rows = [chain + [0, shift, 0] for shift in walls]
 if "slant" in key:
@@ -157,9 +166,17 @@ if rim == 2 and "open" not in key:  # the outermost atoms of the same layer
     rows.append(there[np.argsort(there[:, 0])])
 standing = np.concatenate([np.zeros((0, 3)), *map(pair_sites, laid), *rows])
 taken = lambda q: len(standing) > 0 and close(standing, q[None], 0.1).any()
+groove = np.concatenate([pair_sites(m) for m in range(-9, 10)]) if key.get("cover") == "groove" else np.zeros((0, 3))
+cleared = lambda q: len(groove) > 0 and close(groove, q[None], 0.1).any()
 # Hydrogen closes all bonds that were cut. On the surface, only a covered face has it, except under what stands there and
 # under the pair to come.
 goal = close(body, pair_sites(int(num("at", 0))), BOND + 0.1).any(1)
+if key.get("shield") == "beside":
+    low = min(np.flatnonzero(goal), key=lambda i: body[i][1])
+    spots = [body[low] + [n * STEP / 2, -np.sqrt(BOND**2 - STEP**2 / 4), 0] for n in (1, 3)]
+    shield = [int(np.argmin(np.linalg.norm(body - spot, axis=1))) for spot in spots]
+    assert all(np.linalg.norm(body[i] - spot) < 0.1 for i, spot in zip(shield, spots)), "the piece of diamond ends there"
+    print("hydrogen beside the gap on", shield)
 for i, (p, n, is_goal) in enumerate(zip(body, bonds, goal)):
     if i in outermost:
         x[i], cap = closed(p)
@@ -170,11 +187,11 @@ for i, (p, n, is_goal) in enumerate(zip(body, bonds, goal)):
         continue
     for q in sites[(~inside) & close(sites, p[None], BOND + 0.1)[:, 0]]:
         up = q[2] > p[2] + 0.1 and p[2] > -0.1
-        if up and (taken(q) or is_goal or (n > 2 and "cover" not in key and i not in shield)):
+        if up and (taken(q) or is_goal or (n > 2 and cleared(q)) or (n > 2 and "cover" not in key and i not in shield)):
             continue
         atoms.append("H")
         x.append(p + (q - p) * CAP["C"] / BOND)
-        role.append("free" if up else "held")
+        role.append("free" if up and (n > 2 or "firm" not in key) else "held")
 # An odd electron would sit somewhere on the face: close one place at the far rim.
 if "cover" not in key and sum(NUMBER[a] for a in atoms) % 2:
     above = lambda p: next(q for q in sites[close(sites, p[None], BOND + 0.1)[:, 0]] if q[2] > p[2] + 0.1)
@@ -187,6 +204,9 @@ for p in standing:
     if is_outermost(p):
         p, cap = closed(p)
         atoms.append("H"), x.append(cap), role.append("free")
+    elif "whole" in key:
+        above = next(q for q in sites[close(sites, p[None], BOND + 0.1)[:, 0]] if q[2] > p[2] + 0.1)
+        atoms.append("H"), x.append(p + (above - p) * CAP["C"] / BOND), role.append("free")
     atoms.append("C"), x.append(p), role.append("free")
 for row in rows[: len(walls)]:
     for end, inner in ((row[0], row[1]), (row[-1], row[-2])):
@@ -221,7 +241,7 @@ def from_ridge(text):
         chosen |= more
     above = lambda p: p - tip[hold].mean(axis=0) + [0, 0, 1.95]
     whole = [("C", np.array([way * 0.65, 0, 0]), "free") for way in (-1, 1)]
-    if side:
+    if side or "whole" in key:
         whole += [("H", np.array([way * 1.2, 0, -0.93]), "free") for way in (-1, 1)]
     if "cap" in key:
         # It points to where the row would go on.
@@ -251,7 +271,7 @@ clear = num("clear", 3.0)
 lowest = num("lowest", 0.6)
 lift = target + [0, 0, lowest + clear]
 pair = [surface, surface + 1]
-brought = surface + (4 if side else 3 if "cap" in key else 2)
+brought = surface + (4 if side or "whole" in key else 3 if "cap" in key else 2)
 germanium = []
 for name, place, part in from_ridge(text) if "FRAME" in text else ready_made(text):
     if name in HOLDERS:
@@ -342,7 +362,9 @@ assert sorted(map(len, below)) == ([0, 1] if brink and not side else [1, 1]), f"
 places = [int(b[0]) if len(b) else None for b in below]
 print("the pair belongs on", places, flush=True)
 begin = time.time()
-if "from" not in key:
+state = Path(out + ".state.npz")
+resuming = "resume" in key and state.exists()
+if "from" not in key and not resuming:
     x, e, worst, n = relax(x, role == "free" if "sink" in key else role != "held", 250)
     note("relaxed", x, energy_ev=round(e, 3), worst=round(worst, 3), steps=n, seconds_per_step=round((time.time() - begin) / (n + 1), 3))
 if "time" in key:
@@ -414,15 +436,29 @@ speed, dwell, high = num("speed", 2.0), num("dwell", 0.5), num("up", 3.5)
 over = num("over", 0.0)
 aside = np.sign(over) * speed * along / np.linalg.norm(along)
 press = num("press", 0.0)
-stages = [("down", clear / speed, [0, 0, -speed]), ("rest", dwell, [0, 0, 0])]
-if press:
+stages = [("down", (clear + min(press, 0.0)) / speed, [0, 0, -speed]), ("rest", dwell, [0, 0, 0])]
+if press > 0:
     stages += [("press", press / speed, [0, 0, -speed]), ("pressed", dwell, [0, 0, 0])]
 stages += [("over", abs(over) / speed, aside), ("up", high / speed, [0, 0, speed])]
 if "from" in key:
     stages = stages[2:]
 if "load" in key:
     stages = [("later", num("later", 5.0), [0, 0, 0])]
+clock, saved = 0, 0
+if resuming:
+    kept = np.load(state)
+    x, saved = kept["x"], int(kept["clock"])
+    if "v" in kept:  # otherwise the atoms move anew, as warm as before
+        v, rng.bit_generator.state = kept["v"], json.loads(str(kept["rng"]))
+    print(f"goes on after {saved * dt:.1f} ps", flush=True)
 _, slope = energy(x)
+
+
+def save():
+    """Keeps all that it takes to go on from here. An interruption while it writes leaves the last state as it was."""
+    fresh = Path(out + ".fresh.npz")
+    np.savez(fresh, x=x, v=v, clock=clock, rng=json.dumps(rng.bit_generator.state))
+    fresh.replace(state)
 
 
 def friction():
@@ -432,9 +468,11 @@ def friction():
     return np.exp(-rub * dt), np.sqrt(1 - np.exp(-2 * rub * dt))
 
 
-clock = 0
 for tag, length, way in stages:
     for k in range(int(round(length / dt))):
+        if clock < saved:
+            clock += 1
+            continue
         if clock % int(num("every", 50)) == 0:
             keep, noise = friction()
         v += np.where(free, -0.5 * dt * ACCEL * slope / mass, 0.0)
@@ -449,5 +487,7 @@ for tag, length, way in stages:
             keep_frame(out + ".film.xyz", tag, x)
         if clock % int(num("every", 50)) == 0:
             note(f"{tag} {clock * dt:.1f} ps", x, energy_ev=round(e, 2), **({"height": round(float(x[germanium][:, 2].mean() - target[2] - 1.95), 2)} if germanium else {}))
+            save()
 x, e, worst, n = relax(x, role == "free", 250)
 note("end", x, energy_ev=round(e, 3), worst=round(worst, 3))
+state.unlink(missing_ok=True)

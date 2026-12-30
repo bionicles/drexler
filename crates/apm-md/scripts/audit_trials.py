@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-REACH = {"CC": 1.95, "CH": 1.35, "HH": 0.95, "CGe": 2.45, "GeGe": 2.8, "GeH": 1.8}
+REACH = {"CC": 1.95, "CH": 1.35, "HH": 0.95, "CGe": 2.45, "GeGe": 2.8, "GeH": 1.8, "CSi": 2.3, "HSi": 1.75, "SiSi": 2.7}
 # Bonds longer than this at the start were under strain already, and do not count as lost.
 SOUND = 1.68
 SEATED = 1.75
@@ -56,7 +56,7 @@ def judge(path):
         first, start = next(frames(earlier))
         if first[: len(names)] == names:
             before = start[: len(names)]
-    holders = [i for i, name in enumerate(names) if name == "Ge"]
+    holders = [i for i, name in enumerate(names) if name in ("Ge", "Si")]
     # The pair comes right before what holds it. If it is whole acetylene, its two hydrogens stand between them.
     pair = [i for i, name in enumerate(names[: min(holders, default=len(names))]) if name == "C"][-2:]
     ground = pair[0]

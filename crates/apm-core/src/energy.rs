@@ -47,6 +47,22 @@ pub fn our_steps(recovered: f64) -> f64 {
     least_bonding() + (drive + SPLIT) * N_A / (2.0 * 12.011e-3)
 }
 
+/// Hydrogens that takers have to fetch for each pair of carbon atoms: the two of the molecule, and those that keep the diamond
+/// calm until their own groove is filled. The fewest: only the far side of each groove has them. The most: the whole face.
+pub const FETCHED: [f64; 3] = [2.0, 3.0, 4.0];
+
+/// What bonding gives off, J/kg, if takers of carbon with a triple bond fetch so many hydrogens for each pair, and the drive gets
+/// back this share of its work. A germanium atom holds each taker while it lets go of its hydrogen, and is then pulled off. No
+/// hydrogen has to be split for that. How the takers let go is still open: see "Getting tools ready again" in [`crate::gaps`].
+pub fn with_takers(fetched: f64, recovered: f64) -> f64 {
+    /// Work for each pair, J: to press the molecule on to the tool, and to pull the tool off the pair.
+    const LAID: f64 = (0.72 + 2.55) * EV;
+    /// To pull the germanium off again that held a taker while it lost its hydrogen: 4.64 and 4.76 eV by two accurate methods, and
+    /// 4.81 published.
+    const FREED: f64 = 4.8 * EV;
+    least_bonding() + (LAID + fetched * FREED) * (1.0 - recovered) * N_A / (2.0 * 12.011e-3)
+}
+
 /// Energy per kilogram of product, by where it is spent. All J/kg.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct EnergyLedger {
@@ -107,6 +123,19 @@ fn purification(purifier: &Purifier) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hydrogen_on_the_face_has_its_price() {
+        let [fewest, some, most] = FETCHED.map(|fetched| with_takers(fetched, 0.0) / 1e6);
+        assert!((60.0..63.0).contains(&fewest) && (79.0..82.0).contains(&some), "{fewest} {some} MJ/kg");
+        assert!((98.0..101.0).contains(&most), "{most} MJ/kg");
+        // More than three times the book's figure, and nearly twice what the steps give off that the page counts with.
+        assert!(most * 1e6 > 3.2 * BONDING_PER_KG && most * 1e6 < 2.0 * our_steps(0.0));
+        // Springs that give back half of the work would make up for that.
+        assert!(with_takers(FETCHED[2], 0.5) < our_steps(0.0));
+        // With all of it, only the heat of the reaction itself is left.
+        assert!((with_takers(FETCHED[2], 1.0) / least_bonding() - 1.0).abs() < 1e-9);
+    }
 
     #[test]
     fn c44_burning_carbon_gives_about_thirty_megajoules_or_eight_kilowatt_hours() {

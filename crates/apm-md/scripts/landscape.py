@@ -78,10 +78,11 @@ def shaking(quanta, warmth):
     return float((q / 2 + warmth * np.log1p(-np.exp(-q / warmth))).sum())
 
 
-def climb(it, steps=60, small=0.03, reach=0.12):
-    """Goes uphill along the softest direction and downhill along all others, to a pass. Whether it has arrived."""
+def climb(it, steps=60, small=0.03, reach=0.12, along=None):
+    """Goes uphill along the softest direction, or the one most like `along`, and downhill along all others, to a pass. Whether it has
+    arrived."""
     free = np.flatnonzero(~it.held)
-    hessian, follow = curvature(it), None
+    hessian, follow = curvature(it), None if along is None else along[free].ravel()
     e, slope = it.energy()
     for _ in range(steps):
         g = slope[free].ravel()
@@ -90,9 +91,9 @@ def climb(it, steps=60, small=0.03, reach=0.12):
         values, modes = np.linalg.eigh(hessian)
         up = 0 if follow is None else int(np.argmax(np.abs(modes.T @ follow)))
         follow = modes[:, up]
-        along = modes.T @ g
+        push = modes.T @ g
         shifted = np.maximum(np.abs(values), 0.5)
-        move = -along / shifted
+        move = -push / shifted
         move[up] *= -1
         step = modes @ move
         step *= min(1.0, reach / np.abs(step).max())
