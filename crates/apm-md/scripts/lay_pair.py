@@ -43,8 +43,8 @@ diamond whose two holding atoms become germanium; it brings the pair without hyd
     light=1             hydrogen as heavy as it is, which needs dt=0.0005; otherwise it weighs four times as much
     rub                 how fast heat is taken away, 1/ps. It is taken only from atoms further than `calm` Å from the
                         pair, if that is given; otherwise from all, also from those that react
-    engine=learned      forces from a learned force field instead of GFN2-xTB, see `learned.py`; spin=n is then the number of
-                        open bonds in all
+    engine=learned      forces from a learned force field instead of GFN2-xTB, see `learned.py`; spin=n,n is then how many bonds
+                        may be open in all, and the best number counts at each step. Not reliable on open faces
     te, spin            temperature of the electrons, K; with spin=n, their spins are treated, n of them unpaired
     film=n              also keep the atoms after every n steps, in OUT.film.xyz
     resume=1            with md: go on where this very run was interrupted, if it was. Its state is in OUT.state.npz
@@ -299,7 +299,7 @@ print(len(atoms), "atoms", {s: atoms.count(s) for s in ("H", "C", *HOLDERS) if s
 if key.get("engine") == "learned":
     from learned import Learned
 
-    method = Learned(atoms, int(num("spin", odd)))
+    method = Learned(atoms, [int(n) for n in key.get("spin", str(odd)).split(",")])
 else:
     from tblite.interface import Calculator
 

@@ -41,7 +41,8 @@ def on_card(atoms, functional, density=None, open_bonds=0, basis="def2-svp"):
 
     from gpu4pyscf import dft as card
 
-    mol = gto.M(atom=atoms, basis=basis, spin=open_bonds, verbose=0, max_memory=int(os.environ.get("MEGABYTES", 6000)))
+    heavy = {symbol: basis for symbol, _ in atoms if symbol not in ELECTRONS}  # their inner electrons are replaced by a potential
+    mol = gto.M(atom=atoms, basis=basis, ecp=heavy, spin=open_bonds, verbose=0, max_memory=int(os.environ.get("MEGABYTES", 6000)))
     model = lambda: card.UKS(mol, xc=functional).density_fit() if basis == "def2-svp" else card.UKS(mol, xc=functional)
     with open(os.environ["CARD_LOCK"], "a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -127,6 +128,7 @@ def main():
                 {
                     "frame": word,
                     "ev": round((whole.e_tot - zero) * HARTREE, 3),
+                    "total": round(whole.e_tot * HARTREE, 3),
                     "pieces": round((apart - zero) * HARTREE, 3),
                     "spin": [spin(pieces[0]), spin(pieces[1]), spin(whole)],
                     "settled": [bool(f.converged) for f in (*pieces, whole)],

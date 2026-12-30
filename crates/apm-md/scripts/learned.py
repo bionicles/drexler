@@ -3,7 +3,8 @@ wB97M-V/def2-TZVPD (OMol25). It is told how many bonds are open.
 
 While a hydrogen is pulled off our tools, it mostly follows the accurate methods (r2SCAN, PBE0 with def2-SVP) within about 0.1 eV,
 where GFN2-xTB is wrong by 0.3 to 2 eV. It is further off when two used takers let go of their hydrogens (up to 0.5 eV), and after a
-hydrogen has landed on bare diamond (1.1 eV). `check_learned.py` shows all of this.
+hydrogen has landed on bare diamond (1.1 eV). `check_learned.py` shows all of this. Do not use it for gold, nor for open faces of
+diamond: there, its energy jumps by an electronvolt or two with the number of open bonds that it is told, without any order.
 
 One service holds the network, and calculates the pictures of all trials that run at the same time together. So the graphics card is
 shared in one place, however many trials there are:
@@ -16,6 +17,7 @@ shared in one place, however many trials there are:
 """
 
 import collections
+import json
 import os
 import sys
 import time
@@ -28,22 +30,33 @@ KEY = b"only against mistakes: the socket itself is readable by its owner alone"
 
 
 class Learned:
-    def __init__(self, symbols, open_bonds=0):
-        self.symbols, self.open_bonds, self.line = list(symbols), open_bonds, None
+    """OPEN_BONDS says how many bonds are open in all. Several numbers may be given: then each picture gets the one with the lowest
+    energy. That is for two loose ends that pair up or part. It does not make open faces of diamond reliable."""
 
-    def energy(self, x, open_bonds=None):
-        """Energy, eV, and slope, eV/Å. Waits for the service if that has been started again."""
-        energies, slopes = self.energies(np.asarray(x, dtype=float)[None], open_bonds)
+    def __init__(self, symbols, open_bonds=0):
+        self.symbols, self.line = list(symbols), None
+        self.open_bonds = [open_bonds] if isinstance(open_bonds, int) else list(open_bonds)
+        self.chosen = None
+
+    def energy(self, x):
+        """Energy, eV, and slope, eV/Å, of one picture."""
+        energies, slopes = self.energies(np.asarray(x, dtype=float)[None])
         return float(energies[0]), slopes[0]
 
-    def energies(self, x, open_bonds=None):
-        """The same for several pictures at once."""
-        ask = self.symbols, np.asarray(x, dtype=float), 1 + (self.open_bonds if open_bonds is None else open_bonds)
+    def energies(self, x):
+        """The same for several pictures at once. `chosen` then says how many bonds are open in each."""
+        found = [self.ask(np.asarray(x, dtype=float), n) for n in self.open_bonds]
+        lowest = np.argmin([energies for energies, _ in found], axis=0)
+        self.chosen = [self.open_bonds[k] for k in lowest]
+        return tuple(np.array([found[k][part][i] for i, k in enumerate(lowest)]) for part in (0, 1))
+
+    def ask(self, x, open_bonds):
+        """Asks the service, and waits for it if it has been started again."""
         for wait in [0] + [5] * 120:
             time.sleep(wait)
             try:
                 self.line = self.line or Client(SOCKET, "AF_UNIX", authkey=KEY)
-                self.line.send(ask)
+                self.line.send((self.symbols, x, 1 + open_bonds))
                 answer = self.line.recv()
                 if isinstance(answer, str):
                     raise RuntimeError(answer)
@@ -51,6 +64,32 @@ class Learned:
             except (ConnectionError, EOFError, FileNotFoundError):
                 self.line = None
         raise RuntimeError(f"no service at {SOCKET}")
+
+
+def fall(x, push, steps, small, together=False, stride=0.05):
+    """Moves pictures along the push until it is small: fast inertial relaxation (FIRE), each picture for itself or all in step, as the
+    pictures of a band have to: otherwise it tangles. No atom goes further than the stride, Å, at a time."""
+    speed, step, mix, good = np.zeros_like(x), np.full(len(x), 0.05), np.full(len(x), 0.1), np.zeros(len(x), int)
+    worst = np.full(len(x), np.inf)
+    for n in range(steps):
+        force, note = push(x, worst.max())
+        worst = np.linalg.norm(force, axis=2).max(axis=1)
+        if worst.max() < small:
+            break
+        all_of = (lambda v: np.full(len(x), v.sum())) if together else (lambda v: v)
+        along = all_of((force * speed).sum(axis=(1, 2))) > 0
+        size = lambda v: np.sqrt(all_of((v**2).sum(axis=(1, 2))))[:, None, None] + 1e-12
+        speed = np.where(along[:, None, None], (1 - mix[:, None, None]) * speed + mix[:, None, None] * force / size(force) * size(speed), 0)
+        good = np.where(along, good + 1, 0)
+        step = np.where(along & (good > 5), np.minimum(step * 1.1, 0.12 if together else 0.25), np.where(along, step, step * 0.5))
+        mix = np.where(along & (good > 5), mix * 0.99, np.where(along, mix, 0.1))
+        speed = speed + force * step[:, None, None]
+        move = speed * step[:, None, None]
+        far = np.linalg.norm(move, axis=2).max(axis=1)
+        x = x + move * np.minimum(1, stride / ((far.max() if together else far) + 1e-12) * np.ones(len(x)))[:, None, None]
+        if n % 20 == 0:
+            print(json.dumps(dict(step=n, push=round(float(worst.max()), 3), **note)), flush=True)
+    return x, n, float(worst.max())
 
 
 def serve():
