@@ -224,7 +224,7 @@ impl Mesh {
     /// Only what faces one of these ways: enough if nothing else of it can ever be seen.
     pub fn facing(&self, ways: &[Vec3]) -> Self {
         let mut kept = Self::default();
-        for corners in self.indices.chunks_exact(3) {
+        for corners in self.indices.as_chunks::<3>().0 {
             let [a, b, c] = [0, 1, 2].map(|i| self.vertices[corners[i] as usize]);
             let [p, q, r] = [a, b, c].map(|vertex| Vec3::from(vertex.position));
             let normal = (q - p).cross(r - p).normalize_or_zero();
