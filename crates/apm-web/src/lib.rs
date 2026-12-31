@@ -351,10 +351,12 @@ pub fn facts() -> Result<String, JsError> {
         pairs: f64,
         steps: f64,
     }
-    /// How long a roller touches a tool, s, and how rarely a tool may stay empty.
+    /// How long a roller touches a tool, and how long that has to hold its molecule until the first taker comes, s, and how rarely it
+    /// may stay empty.
     #[derive(Serialize)]
     struct Roller {
         seconds: f64,
+        waits: f64,
         missed: f64,
     }
     /// How hydrogen leaves the crystal that takes it out: what it takes, eV, how often it tries, 1/s, how rarely it may stay, and
@@ -414,7 +416,11 @@ pub fn facts() -> Result<String, JsError> {
             pairs: mill::BLOCK_PAIRS,
             steps: mill::STEPS_PER_PAIR,
         },
-        roller: Roller { seconds: mill::ROLLER.touches / mill::unhurried(), missed },
+        roller: Roller {
+            seconds: mill::ROLLER.touches / mill::unhurried(),
+            waits: mill::TO_TAKER / mill::unhurried(),
+            missed,
+        },
         exhaust: Exhaust {
             takes: exhaust::LEAVING / EV,
             tries: exhaust::TRIES,

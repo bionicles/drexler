@@ -43,17 +43,18 @@ simulated it.
 
 ## 2. A hand that lets go
 
-**The test.** A hand has to hold a part while arms move at full speed: that takes 64 kilopascals. Then it has to lose the part to
-the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
+**The test.** A hand has to hold a part while arms move so fast that a car takes a minute, with a flaw of a millimetre at the edge
+of its pads: that takes 36 kilopascals. In the film, a car takes 30 seconds, and no hand of narrow rims would bear
+that. Then it has to lose the part to the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
 recycling, it is the other way round: there, the hand has to be twice as strong as a joint whose bolts are open.
 
 | Idea | Holds with, at worst | A joint is, at worst | Builds at so many sizes | Takes apart at so many sizes | Doubt |
 | --- | --- | --- | --- | --- | --- |
-| **Narrow rims**. Shelves, hands and joints hold alike, but each touches more of the part than the one before: a shelf less than a hundredth, a hand two hundredths, a joint a tenth. So a part goes on by itself, without a switch. Pins in its slots keep it from sliding sideways. | 1.3 times what it takes | 2.2 times as strong as the hand | 17 of 17 | 0 of 17 | It only goes one way. A dirty joint would lose its part to the hand. |
-| **Strips with charges**. Strips in the hand, 50 nanometres wide, are charged in turn to plus and minus 7.5 volts. Their field pulls at the part across a gap of 10 nanometres, which tiny posts keep open. Without the voltage, little of that is left. | 2.3 times what it takes | 8.3 times as strong as the hand | 17 of 17 | 0 of 17 | Charges that stay behind in the part would go on pulling. It needs wires in every hand. |
-| **Bolts, as in the joints**. The hand has the same rails with bolts as a block, and reaches into the slots of the part. A key of its own opens and shuts them. | 73.9 times what it takes | 2.2 times as strong as the hand | 15 of 17 | 15 of 17 | The rails slide for every single part, thousands of times as often as those in a product. How they wear is not known. |
-| **A carpet of nanotubes**. Coated nanotubes under tension from a voltage. It holds and lets go in the laboratory, on parts of a few millimetres. | 0.3 times what it takes | 906.0 times as strong as the hand | 0 of 17 | 0 of 17 | Arms would have to move only half as fast, and it is too thick for small hands. |
-| **A flat hand**. Clean faces hold each other by the weak attraction between all atoms. | 9.0 times what it takes | 0.3 times as strong as the hand | 0 of 17 | 17 of 17 | It never lets go: the part sticks to the hand more than to its place. |
+| **Narrow rims**. Shelves, hands and joints hold alike, but each touches more of the part than the one before: a shelf less than a hundredth, a hand two hundredths, a joint a tenth. So a part goes on by itself, without a switch. Pins in its slots keep it from sliding sideways. | 1.4 times what it takes | 2.2 times as strong as the hand | 17 of 17 | 0 of 17 | It only goes one way. A dirty joint would lose its part to the hand. |
+| **Strips with charges**. Strips in the hand, 50 nanometres wide, are charged in turn to plus and minus 7.5 volts. Their field pulls at the part across a gap of 10 nanometres, which tiny posts keep open. Without the voltage, little of that is left. | 2.5 times what it takes | 8.3 times as strong as the hand | 17 of 17 | 0 of 17 | Charges that stay behind in the part would go on pulling. It needs wires in every hand. |
+| **Bolts, as in the joints**. The hand has the same rails with bolts as a block, and reaches into the slots of the part. A key of its own opens and shuts them. | 82.8 times what it takes | 2.2 times as strong as the hand | 15 of 17 | 15 of 17 | The rails slide for every single part, thousands of times as often as those in a product. How they wear is not known. |
+| **A carpet of nanotubes**. Coated nanotubes under tension from a voltage. It holds and lets go in the laboratory, on parts of a few millimetres. | 0.6 times what it takes | 572.0 times as strong as the hand | 0 of 17 | 0 of 17 | Arms would have to move only half as fast, and it is too thick for small hands. |
+| **A flat hand**. Clean faces hold each other by the weak attraction between all atoms. | 10.0 times what it takes | 0.3 times as strong as the hand | 0 of 17 | 17 of 17 | It never lets go: the part sticks to the hand more than to its place. |
 
 **No switch is needed to build.** Atoms attract each other wherever clean faces touch, so what counts is how much of them does.
 If each holder touches more of a part than the one before, the part goes on by itself: from the shelf to the hand, and from the

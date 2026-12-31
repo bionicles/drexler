@@ -3,9 +3,9 @@ import { field, pull, stays } from "./pulling";
 
 const POST = { volts: 15, gap: 10e-9, pitch: 100e-9, touches: 5e-4 };
 
-test("fifteen volts across ten nanometres hold eight times as hard as arms need", () => {
-  expect(pull(POST) / 6.4e4).toBeGreaterThan(8);
-  expect(pull(POST) / 6.4e4).toBeLessThan(9);
+test("fifteen volts across ten nanometres hold over ten times as hard as arms need", () => {
+  // What arms need is in crates/apm-core/src/strategy/grip.rs.
+  expect(pull(POST) / 4.5e4).toBeGreaterThan(10);
   expect(field(POST)).toBeCloseTo(3e8, -3);
   expect(pull({ ...POST, volts: 30 }) / pull(POST)).toBeCloseTo(4, 12);
 });

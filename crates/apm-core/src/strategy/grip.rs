@@ -14,8 +14,15 @@ use crate::{
     mill::{adhesion_energy, adhesion_strength},
 };
 
-/// The pull at which parts tear at hands when arms move as they do in the drawing, with some to spare, Pa.
-pub const NEEDED: f64 = 6.4e4;
+/// The strongest push with which arms move a part in the film, where the first chamber takes 30 seconds for a car, m/s². It counts for the
+/// largest arms. Smaller ones move as fast, so they push harder, but their parts are thinner by as much.
+pub const PUSH: f64 = 80.0;
+/// How many times as long as in the film arms take if their hands are to hold on: then a car takes a minute. Our choice.
+pub const UNHURRIED: f64 = 2.0;
+/// What hangs from a square metre of pads if a garage-sized hand holds a part of 50 kilograms, the heaviest there is, kg/m².
+const HANGS: f64 = 50.0 / 0.0413;
+/// The pull at which parts then tear at hands, Pa.
+pub const NEEDED: f64 = HANGS * (9.81 + PUSH / (UNHURRIED * UNHURRIED));
 /// How much stronger the winner has to be than the loser when a part goes from one holder to the next. Our choice.
 const SURELY: f64 = 2.0;
 
@@ -69,8 +76,8 @@ impl Trial {
     pub fn new(grip: &dyn Grip, part: f64) -> Self {
         let frame = MaterialId::Frame.get();
         let modulus = frame.lattice(frame.fill).modulus();
-        // Every holder may have a spot that does not touch, as wide as for latches.
-        let bears = |faces: Faces| faces.strength_with_flaw(FLAW.min(part), modulus);
+        // Every holder may have a spot that does not touch, as wide as for latches, and at the edge, where it does the most harm.
+        let bears = |faces: Faces| faces.strength_with_edge_flaw(FLAW.min(part), modulus);
         let joint = bears(Bolts.open(part).expect("bolts open"));
         Self {
             part,
@@ -269,6 +276,6 @@ mod tests {
     #[test]
     fn a_little_voltage_will_do() {
         assert!((2.9e8..3.1e8).contains(&Strips::field()));
-        assert!((8.0..9.0).contains(&(Strips::pull() / NEEDED)), "{}", Strips::pull());
+        assert!((15.0..16.0).contains(&(Strips::pull() / NEEDED)), "{}", Strips::pull());
     }
 }

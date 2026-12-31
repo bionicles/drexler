@@ -25,7 +25,7 @@ Each line shows how many of the 25 answers would then probably be good enough, w
 
 | | Change | Price | Good enough, of 25 |
 | --- | --- | --- | --- |
-| | The factory as drawn | | 11.9 |
+| | The factory as drawn | | 12.0 |
 | 1 | **Take five minutes, not thirty seconds**. The mills make one car a day, so a car in thirty seconds helps nobody. At a tenth of the speed, small arms need a fortieth of the force, and friction, steering and motors have ten times as much time. | None. | 13.3 |
 | 2 | **Steer a thousand small arms with one computer**. Most of the smallest arms do the same thing at the same time. A thousand of them follow one command. | If one of them stops, the others do not notice. So blocks have to be checked behind every group. | 13.9 |
 | 3 | **Make the first blocks 27 times smaller**. Every block is checked, and a flawed one is thrown away. A smaller block has fewer chances for a flaw, so each step may go wrong 27 times as often. And each pair may take thirty steps instead of ten. | One more stage of presses, and three times as many drums. | 15.2 |
@@ -68,8 +68,8 @@ be another factory.
 | How hard do sliding diamond faces resist? | at most 230,000 Pa | at most 23 million Pa | 61 % | 95 % |
 | How far can a part slide before it wears out? | at least 78 km | at least 0.78 km | 73 % | 96 % |
 | How often can a germanium crystal take hydrogen up and give it off as gas before it is worn? | at least 110 million rounds | at least 110 million rounds | 19 % | 19 % |
-| How hard can a gripper hold that can also let go? | at least 64,000 Pa | at least 1,600 Pa | 63 % | over 99 % |
-| How hard can a small electric motor push? | at least 110,000 Pa | at least 2,700 Pa | 27 % | 96 % |
+| How hard can a gripper hold that can also let go? | at least 36,000 Pa | at least 750 Pa | 77 % | over 99 % |
+| How hard can a small electric motor push? | at least 110,000 Pa | at least 2,300 Pa | 27 % | 97 % |
 | How much energy does it take to steer one arm through one movement? | at most 4.6 × 10⁻¹³ J | at most 4.6 × 10⁻⁹ J | 21 % | 97 % |
 | How often does one of the smallest chambers break? | at most 0.38 per year | at most 1.6 per year | 79 % | 92 % |
 | How many flaws does radiation leave in a block? | at most 0.26 per 100 eV | at most 1.3 per 100 eV | 68 % | 90 % |

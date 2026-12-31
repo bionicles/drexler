@@ -216,6 +216,9 @@ pub struct Press {
 /// How long a tool stays where it has work to do, on a block or on a crystal, s. Our choice.
 pub const STAYS: f64 = 10e-6;
 
+/// Share of a drum's turn from the roller that loads a tool to the first taker. So long, the tool has to hold its molecule.
+pub const TO_TAKER: f64 = 1.0 / 6.0;
+
 /// The rollers of the mill.
 pub const ROLLER: Press = Press { touches: 0.1, force: 0.5e-9, way: 0.93e-10 };
 

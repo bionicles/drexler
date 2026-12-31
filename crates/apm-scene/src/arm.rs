@@ -44,8 +44,10 @@ struct Style {
     clearance: [f32; 2],
     /// Where along the flow the empty hand is clear of the product, and may come down to its next hatch.
     way_back: f32,
-    /// How much each stretch of a path overlaps the next, and extra time per stretch, as a length.
-    blend: [f32; 2],
+    /// How much each stretch of a path overlaps the one before: the second and the last, where something is close, and all others.
+    overlap: [f32; 2],
+    /// Stretches much shorter than this take as long as the same push needs for them, and longer ones as long as the same speed does.
+    soft: f32,
     pace: Pace,
 }
 
@@ -58,9 +60,10 @@ const FLOOR: Style = Style {
     carrying_lane: [0.102, 0.113],
     corridor: [-0.307, 0.983],
     lift: 0.109,
-    clearance: [0.004, 0.005],
+    clearance: [0.009, 0.012],
     way_back: -0.223,
-    blend: [0.385, 0.005],
+    overlap: [0.316, 0.52],
+    soft: 1.3,
     pace: Pace { reach: 0.446, carry: 1.365, back: 1.030 },
 };
 
@@ -73,9 +76,10 @@ const CEILING: Style = Style {
     carrying_lane: [-0.037, 0.077],
     corridor: [-0.141, 0.121],
     lift: 0.239,
-    clearance: [0.007, 0.009],
+    clearance: [0.012, 0.017],
     way_back: -0.135,
-    blend: [0.843, 0.178],
+    overlap: [0.843, 1.0],
+    soft: 1.2,
     pace: Pace { reach: 0.443, carry: 1.408, back: 0.983 },
 };
 
@@ -269,16 +273,18 @@ impl Mount {
 
     /// Along straight lines from point to point, with a soft start and stop, each line blending into the next.
     fn glide<const N: usize>(&self, points: [Vec3; N], t: f32) -> Vec3 {
-        let [overlap, pause] = self.style.blend;
+        let Style { overlap: [gentle, usual], soft, .. } = self.style;
         let legs = || points.windows(2).map(|ends| ends[1] - ends[0]);
+        let takes = |leg: Vec3| (leg.length() * (leg.length() + soft)).sqrt().max(1e-6);
         let mut starts = [0.0; N];
         let (mut end, mut last) = (0.0, 0.0);
-        for (start, leg) in starts.iter_mut().zip(legs()) {
-            let span = leg.length() + pause;
+        for (n, (start, leg)) in starts.iter_mut().zip(legs()).enumerate() {
+            let span = takes(leg);
+            let overlap = if n == 1 || n + 2 == N { gentle } else { usual };
             *start = end - overlap * span.min(last);
             (end, last) = (*start + span, span);
         }
-        let moved = |(start, leg): (&f32, Vec3)| leg * smoother((t * end - start) / (leg.length() + pause));
+        let moved = |(start, leg): (&f32, Vec3)| leg * smoother((t * end - start) / takes(leg));
         points[0] + starts.iter().zip(legs()).map(moved).sum::<Vec3>()
     }
 }
@@ -365,13 +371,14 @@ mod tests {
             way += speeds.iter().map(|speed| speed.length() * step).sum::<f64>();
             time += step * f64::from(STEPS);
             peaks.push(speeds.iter().map(|speed| speed.length()).fold(0.0, f64::max));
-            // Over a hundredth of the way, so that rounding does not count.
-            let pushes = speeds.windows(21).map(|some| (some[20] - some[0]).length() / (20.0 * step));
+            // Over a few thousandths of the way: shorter than any stretch, and long enough that rounding does not count.
+            let pushes = speeds.windows(9).map(|some| (some[8] - some[0]).length() / (8.0 * step));
             hardest = pushes.fold(hardest, f64::max);
         }
         peaks.sort_by(f64::total_cmp);
         let (mean, typical, most) = (way / time, peaks[peaks.len() / 2], peaks[peaks.len() - 1]);
-        println!("mean {mean:.2} m/s, typical peak {typical:.2}, highest {most:.2}, {:.0} g", hardest / 9.81);
+        println!("mean {mean:.2} m/s, typical peak {typical:.2}, highest {most:.2}, push {hardest:.0} m/s²");
+        assert!((0.9..1.0).contains(&(hardest / apm_core::strategy::grip::PUSH)), "{hardest} m/s²");
         assert!((typical / apm_core::energy::HAND_SPEED - 1.0).abs() < 0.1);
     }
 

@@ -129,8 +129,9 @@ simulated it.
 
 ## 2. A hand that lets go
 
-**The test.** A hand has to hold a part while arms move at full speed: that takes {pull:.0} kilopascals. Then it has to lose the part to
-the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
+**The test.** A hand has to hold a part while arms move so fast that a car takes a minute, with a flaw of a millimetre at the edge
+of its pads: that takes {pull:.0} kilopascals. In the film, a car takes 30 seconds, and no hand of narrow rims would bear
+that. Then it has to lose the part to the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
 recycling, it is the other way round: there, the hand has to be twice as strong as a joint whose bolts are open.
 
 | Idea | Holds with, at worst | A joint is, at worst | Builds at so many sizes | Takes apart at so many sizes | Doubt |

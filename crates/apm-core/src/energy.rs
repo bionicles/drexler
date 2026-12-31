@@ -14,7 +14,7 @@ pub const BONDING_PER_KG: f64 = 30e6;
 /// Heat of combustion of carbon to CO₂, J/kg (393.5 kJ/mol): the page's yardstick.
 pub const CARBON_COMBUSTION: f64 = 393.5e3 / 12.011e-3;
 /// Fastest that the hands of the arms move, m/s, at every stage alike. On average it is a little more than half of that.
-pub const HAND_SPEED: f64 = 6.2;
+pub const HAND_SPEED: f64 = 7.3;
 /// Mass that is swung about for each kilogram of part: the part, and its share of the arm, there and back.
 const SWUNG: f64 = 2.1;
 /// How hard surfaces that slide on each other resist, Pa. Measured: 0.02 million for flakes of graphite, at up to 2.5 m/s.

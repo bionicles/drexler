@@ -217,7 +217,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: AtLeast(NEEDED),
         stake: Redesign,
         otherwise: "Parts are dropped, unless arms move much more slowly or grippers get larger.",
-        basis: "A carpet of coated nanotubes holds 20,000 and lets go. By our sums, narrow rims or strips with charges could hold ten times as much and still lose a part to its joint.",
+        basis: "A carpet of coated nanotubes holds 20,000 and lets go. By our sums, narrow rims could hold more than twice as much, and strips with charges more than four times, and still lose a part to its joint.",
     },
     Question {
         id: "motors",

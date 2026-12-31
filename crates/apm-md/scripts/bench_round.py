@@ -69,7 +69,11 @@ steps = [
     ),
     step("A taker gives its hydrogen away", "A germanium atom has loosened the taker's grip. Now its hydrogen goes over to a crystal of germanium.", "onto_germanium", "first", (), {25}, hidden=range(9, 21)),
     step("And the next one, too", "Beside it, the next taker puts another one.", "onto_germanium", "second", (), {25}, hidden=range(9, 21)),
-    step("The top of a block is closed", "Some of the hydrogen is needed again: a tool with a germanium atom fetches it from the crystal, and puts it on the block.", "off_germanium", "gives", range(24, 36), {21}, hidden=range(9, 21)),
+    step(
+        "The top of a block is closed",
+        "Some of the used takers have another way out: on the finished top of a block, they give their hydrogen to an open carbon.",
+        "onto_diamond", "gives", range(61, 72), {65}, hidden={*range(25, 29), *range(30, 45), 46, *range(48, 51), 52},
+    ),
     step(
         "The rest flies off",
         "Where the crystal is hot, two neighbours leave together, as gas. This was measured, too, and takes only 1.65 eV.",

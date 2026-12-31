@@ -1,0 +1,9 @@
+onto_diamond.xyz: a used taker gives its hydrogen (atom 65) to an open carbon (20) on the finished top of a block. Atoms 0-60 are a piece
+of the ridged face of diamond, whose hydrogens far from the place are held. The taker (61-71) is two carbons with a double bond, 61 and
+62, which hang on a methyl group (63) as on their arm, and a germanium atom (64) has loosened the hydrogen. The number of a picture is the
+distance from the hydrogen to the carbon, Å, and in "near" it is 2.1. Shapes by GFN2-xTB, without heat. Energies above "near", eV, by
+r2SCAN and PBE0 with def2-SVP: the highest is 0.16 and 0.21. From further away, it goes down by 0.05 to "near" (r2SCAN).
+
+The places around this one are covered already. By r2SCAN, a carbon in a row of six open ones holds a hydrogen 0.7 eV less firmly. There, the
+taker would still gain about 1.1 eV. A tool that holds the hydrogen with a germanium atom (off_germanium.xyz) would lose 0.17 there, and
+gain only 0.08 at the place beside it: it cannot close a top.

@@ -15,12 +15,12 @@ const ROWS = 20;
 /** The mill of the film, K. */
 const MILL = 348;
 
-/** How firmly a loaded tool holds its acetylene until the first taker comes, eV, by an accurate method: all that it gains by bonding, for
- * it can let go one end at a time. And for how many steps of its drum it waits. */
-const HELD = 1.05;
-const WAITS = 2;
+/** How firmly a loaded tool holds its acetylene until the first taker comes, eV, by an accurate method (r2SCAN): all that it gains by
+ * bonding, for it can let go one end at a time. */
+const HELD = 1.26;
 
-/** Whoever has missed one of these can try once more, and does no harm if it has not. */
+/** Whoever has missed one of these can try once more. It does no harm if it has not: the next try is at a fresh place, where a tool that is
+ * done finds nothing to give and no room for what it has. */
 const AGAIN = new Set(["It is loaded", "A taker gives its hydrogen away", "And the next one, too", "The top of a block is closed"]);
 
 interface Named {
@@ -42,7 +42,7 @@ export function states(steps: Step[], stays: number, visits: number, wait: { kee
 export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: Step[]): HTMLElement[] {
   let [kelvin, power, off, visits, keeps] = [MILL, 0, 0.1, 1, HELD];
   // At a car a day, a drum touches each place for as long as a roller does: a tenth of the time from one step to the next.
-  const waits = WAITS * 10 * roller.seconds;
+  const { waits } = roller;
   // Nor can it touch it for longer, then: more would take more mills.
   const most = Math.log10(roller.seconds / stays);
   const powers = Array.from({ length: ROWS }, (_, n) => LEAST + ((most - LEAST) * n) / (ROWS - 1));

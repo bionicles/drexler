@@ -13,7 +13,7 @@ use crate::{ease::ramp, library::Cubes};
 /// While a part is lifted by less than this, most of the way goes into tipping it. Lengths are in chamber units.
 const TIPS: f32 = 0.02;
 /// A part comes straight down for at least this last share of a cycle. Before that, it moves in from the side.
-const DOWN: f32 = 6e-4;
+const DOWN: f32 = 0.01;
 /// It is upright again between these heights.
 const UPRIGHT: [f32; 2] = [0.01, 0.05];
 

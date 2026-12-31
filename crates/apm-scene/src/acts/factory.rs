@@ -198,7 +198,7 @@ impl FactoryTour {
             let keys = vec![
                 (arrival, when(placed - 0.27)),
                 // It comes in from the side, and then straight down.
-                (within("latch", 0.20), when(placed - 0.0016)),
+                (within("latch", 0.20), lifted(0.0120)),
                 (within("latch", 0.34), lifted(0.0070)),
                 (within("latch", 0.48), lifted(0.0032)),
                 (within("latch", 0.58), lifted(0.0008)),

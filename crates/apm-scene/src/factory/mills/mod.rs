@@ -653,6 +653,13 @@ impl<'w> Painter<'w> {
 mod tests {
     use super::*;
 
+    /// How long a loaded tool has to hold its molecule counts on this.
+    #[test]
+    fn the_first_taker_is_where_the_sums_have_it() {
+        let turn = f64::from((TAKEN[0] - LOADED) / TIPS as f32);
+        assert!((turn - apm_core::mill::TO_TAKER).abs() < 1e-6, "{turn} of a turn");
+    }
+
     /// The sums about heat count on a belt of a certain length.
     #[test]
     fn the_belt_is_as_long_as_in_the_sums() {
