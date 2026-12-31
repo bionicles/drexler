@@ -287,11 +287,11 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await visit.click("#recentre");
     // It glides. On a busy computer, that takes longer.
     let back = Infinity;
-    for (let wait = 0; wait < 6 && back >= 1.5; wait++) {
+    for (let wait = 0; wait < 15 && back >= 1.5; wait++) {
       await Bun.sleep(2000);
       back = difference(before, await thumbnail(visit));
     }
-    expect(back < 1.5 && !(await offered()), `it comes back to within ${back}`);
+    expect(back < 1.5 && !(await offered()), `it comes back to within ${back}, from ${slid}`);
     // On the map: the lowest of the three boxes behind the first chamber.
     await visit.tab.run(`document.querySelector("#boxes button:nth-child(2)").click()`);
     await visit.settle();
@@ -326,70 +326,57 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
   });
 
   await check("a joint can be torn on its test bench", { screen: SCREENS.phone }, async (visit) => {
-    await visit.goTo(290);
-    await visit.click("#open-truth");
-    await visit.click("#truth [data-roadmap]");
-    const experiment = `document.querySelector('#roadmap [data-experiment="joints-computed"]')`;
-    await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
-    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
-    const said = () => visit.tab.run<string[]>(`[...${experiment}.querySelectorAll(".trial dd")].map((it) => it.textContent)`);
+    const { run, said, choose } = await openBench(visit, "joints-computed");
     const bare = await said();
     expect(bare[1] === "Not enough", `a joint of a centimetre without bolts says: ${bare.join(", ")}`);
-    await visit.tab.run(`${experiment}.querySelectorAll(".trial fieldset")[0].querySelectorAll("input")[2].click()`);
+    await choose(0, 2);
     const bolted = await said();
     expect(bolted[1] === "Enough", `with bolts all over it says: ${bolted.join(", ")}`);
     // It stays as it is when the plan changes around it.
     await visit.tab.run(`document.querySelectorAll('#roadmap [data-experiment="stiffness-computed"] .what-if button')[0].click()`);
     await visit.settle();
     expect((await said()).join() === bolted.join(), "the bench is set up afresh when the plan changes");
-    await visit.tab.run(`${experiment}.querySelector(".trial").scrollIntoView()`);
+    await run(`querySelector(".trial").scrollIntoView()`);
     await Bun.sleep(400);
-    const drawn = `(() => { const it = ${experiment}.querySelector("canvas"); return it.getContext("2d").getImageData(0, 0, it.width, it.height).data.some((value) => value > 0); })()`;
-    expect(await visit.tab.run<boolean>(drawn), "nothing is drawn");
+    const drawn = await run<string>(`querySelector("canvas").toDataURL()`);
+    const empty = await run<string>(`querySelector("canvas").cloneNode().toDataURL()`);
+    expect(drawn !== empty, "nothing is drawn");
   });
 
   await check("a colder tool misses less on its test bench", { screen: SCREENS.phone }, async (visit) => {
-    await visit.goTo(290);
-    await visit.click("#open-truth");
-    await visit.click("#truth [data-roadmap]");
-    const experiment = `document.querySelector('#roadmap [data-experiment="stiffness-computed"]')`;
-    await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
-    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
-    const said = () => visit.tab.run<string>(`${experiment}.querySelectorAll(".trial dd")[1].textContent`);
-    const warm = await said();
+    const { said, slide } = await openBench(visit, "stiffness-computed");
+    const warm = (await said())[1]!;
     expect(warm.startsWith("once in"), `at room temperature it misses ${warm}`);
-    await visit.tab.run(`{ const it = ${experiment}.querySelector(".trial .named input"); it.value = 77; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
-    expect((await said()) === "practically never", `at 77 K it misses ${await said()}`);
+    await slide(0, 77);
+    const cold = (await said())[1]!;
+    expect(cold === "practically never", `at 77 K it misses ${cold}`);
   });
 
   await check("pressing helps acetylene on to its test bench's tool", { screen: SCREENS.phone }, async (visit) => {
-    await visit.goTo(290);
-    await visit.click("#open-truth");
-    await visit.click("#truth [data-roadmap]");
-    const experiment = `document.querySelector('#roadmap [data-experiment="loading-computed"]')`;
-    await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
-    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
-    const said = () => visit.tab.run<string[]>(`[...${experiment}.querySelectorAll(".trial dd")].map((it) => it.textContent)`);
+    const { said, slide } = await openBench(visit, "loading-computed");
     const left = await said();
     expect(left[0] === "0.72 eV" && left[2]!.startsWith("No"), `left alone: ${left.join(", ")}`);
-    await visit.tab.run(`{ const it = ${experiment}.querySelector(".trial .named input"); it.value = 0.5; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
+    await slide(0, 0.5);
     const pressed = await said();
     expect(pressed[0] === "0.43 eV" && pressed[2]!.startsWith("Yes"), `pressed: ${pressed.join(", ")}`);
   });
 
-  await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {
-    await visit.goTo(290);
-    await visit.click("#open-truth");
-    await visit.click("#truth [data-roadmap]");
-    const experiment = `document.querySelector('#roadmap [data-experiment="crystal-cycled"]')`;
-    await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
-    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
-    const said = () => visit.tab.run<string[]>(`[...${experiment}.querySelectorAll(".trial dd, .trial small")].map((it) => it.textContent)`);
-    const slide = (index: number, value: number) =>
-      visit.tab.run(`{ const it = ${experiment}.querySelectorAll(".trial .named input")[${index}]; it.value = ${value}; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
+  await check("a tool lays a pair on its test bench, fast enough unless it is cold", { screen: SCREENS.phone }, async (visit) => {
+    const { said, told, slide } = await openBench(visit, "carbon-on-diamond");
+    expect((await said())[2]!.startsWith("Yes"), `in a warm mill: ${(await said()).join(", ")}`);
+    await slide(0, 85);
+    expect((await told()).includes("All four bonds"), `at the bottom: ${await told()}`);
     await slide(0, 100);
-    const over = (await said()).join(" | ");
-    expect(over.includes("The crystal has it") && over.includes("milliseconds") === false && over.includes("microseconds"), `at 650 degrees: ${over}`);
+    expect((await told()).includes("pulled off"), `at the end: ${await told()}`);
+    await slide(1, 100);
+    expect((await said())[2]!.startsWith("No"), `at 100 K: ${(await said()).join(", ")}`);
+  });
+
+  await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {
+    const { said, told, slide } = await openBench(visit, "crystal-cycled");
+    await slide(0, 100);
+    const hot = (await said()).join(" | ");
+    expect((await told()).includes("The crystal has it") && !hot.includes("milliseconds") && hot.includes("microseconds"), `at 650 degrees: ${hot}`);
     await slide(1, 300);
     const cool = (await said()).join(" | ");
     expect(cool.includes("seconds") && !cool.includes("microseconds"), `at 300 degrees: ${cool}`);
@@ -436,8 +423,9 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await visit.goTo(0);
     await visit.click("#open-truth");
     await visit.click("#truth [data-roadmap]");
+    // What the plan buys: below that, there are benches of others to try.
     const listed = () =>
-      visit.tab.run<string[]>(`[...document.querySelectorAll("#roadmap details")].map((it) => it.dataset.experiment)`);
+      visit.tab.run<string[]>(`[...document.querySelectorAll("#roadmap details:has(.what-if)")].map((it) => it.dataset.experiment)`);
     const spend = (power: number) =>
       visit.tab.run(
         `{ const budget = document.querySelector("#budget"); budget.value = ${power}; budget.dispatchEvent(new Event("input", { bubbles: true })); }`,
@@ -674,6 +662,28 @@ GPUCanvasContext.prototype.getCurrentTexture = function () {
   globalThis.pictures += 1;
   return next.call(this);
 };`;
+
+/** Opens the test bench of an experiment from the list of what we do not know, and gives what one can do and read there. */
+async function openBench(visit: Visit, id: string) {
+  await visit.goTo(290);
+  await visit.click("#open-truth");
+  await visit.click("#truth [data-roadmap]");
+  const experiment = `document.querySelector('#roadmap [data-experiment="${id}"]')`;
+  await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
+  await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
+  const run = <T>(what: string) => visit.tab.run<T>(`${experiment}.${what}`);
+  const texts = (what: string) => visit.tab.run<string[]>(`[...${experiment}.querySelectorAll(".trial ${what}")].map((it) => it.textContent)`);
+  return {
+    run,
+    /** The figures below the pictures. */
+    said: () => texts("dd"),
+    /** What it says about the picture. */
+    told: async () => (await texts("small")).join(" "),
+    choose: (field: number, option: number) => run(`querySelectorAll(".trial fieldset")[${field}].querySelectorAll("input")[${option}].click()`),
+    slide: (index: number, value: number) =>
+      visit.tab.run(`{ const it = ${experiment}.querySelectorAll(".trial .named input")[${index}]; it.value = ${value}; it.dispatchEvent(new Event("input", { bubbles: true })); }`),
+  };
+}
 
 /** The middle of the picture as it is on screen, at 32 × 32, as brightness. */
 async function thumbnail({ tab }: Visit): Promise<number[]> {

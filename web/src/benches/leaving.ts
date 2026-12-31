@@ -4,21 +4,18 @@
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { moment, rounded } from "../format";
-import { bench, choice, moving, slider, type Paper } from "./bench";
+import { bench, choice, moving, slider } from "./bench";
 import { barrier, empties, type Way } from "./crossing";
-import { balls, between, Energies, SIZE, type Element } from "./drawing";
+import { balls, between, type Course, Energies, seen } from "./drawing";
 
 /** One hydrogen on its way, as `bench_germanium.py` writes it: from far away until the crystal has it. */
-export interface Hop {
-  atoms: Element[];
+export interface Hop extends Course {
   /** Which atom goes over, and how many before it belong to the crystal. */
   goes: number;
   crystal: number;
   /** How far it still is from its place in each picture, Å, and the energy there, eV. */
   apart: number[];
   energy: number[];
-  /** Where all atoms are in each picture, Å. The crystal is below, and the middle of the pair is at the origin. */
-  places: number[][];
 }
 
 /** Å from top to bottom of the picture, and where its middle is. */
@@ -35,7 +32,12 @@ export function leaving({ exhaust, paints }: Facts, hops: Hop[]): HTMLElement {
   let celsius = 650;
 
   const step = () => share * (hop.places.length - 1);
-  const picture = moving("A used taker comes down on a pair of germanium atoms, and its hydrogen goes over", 0.8, (paper, seconds) => atoms(paper, hop, step(), seconds, paint));
+  const picture = moving("A used taker comes down on a pair of germanium atoms, and its hydrogen goes over", 0.8, (paper, seconds) => {
+    const { goes, crystal } = hop;
+    const fill = (index: number, name: string) =>
+      index === goes ? paper.colour("coral") : paint(name === "Ge" ? "Germanium" : name === "H" ? "Hydrogen" : index < crystal ? "Tool" : "Carbon");
+    balls(paper, seen(hop, step(), seconds, fill), TALL, MIDDLE);
+  });
   const chart = moving("Energy while the hydrogen goes over to the crystal", 0.6, (paper) => {
     const energies = new Energies(paper, [NEAR, hop.apart.at(-1)!], [-1, 0.6], [-1, -0.5, 0], [3, 2.5, 2], "Distance from the hydrogen to its place");
     energies.level(exhaust.climbs, "ink", [5, 4]);
@@ -95,17 +97,3 @@ const SAYS = {
   first: "The crystal has it. Beside it, the other atom of the pair waits for the next one.",
   second: "Now there are two side by side. When the crystal gets hot, they leave together, as gas.",
 };
-
-/** The crystal and the taker above it, from the side. */
-function atoms(paper: Paper, { atoms: names, goes, crystal, places }: Hop, step: number, seconds: number, paint: (name: string) => string): void {
-  const before = Math.min(Math.floor(step), places.length - 2);
-  const pair = [places[before]!, places[before + 1]!] as const;
-  const turn = 0.45 + 0.3 * Math.sin(0.4 * seconds);
-  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
-  const seen = names.map((name, i) => {
-    const [x, y, z] = [0, 1, 2].map((axis) => between(pair.map((place) => place[3 * i + axis]!), step - before)) as [number, number, number];
-    const fill = i === goes ? paper.colour("coral") : paint(name === "Ge" ? "Germanium" : name === "H" ? "Hydrogen" : i < crystal ? "Tool" : "Carbon");
-    return { x: x * cos + y * sin, deep: y * cos - x * sin, z, size: SIZE[name], fill, clear: 1 };
-  });
-  balls(paper, seen, TALL, MIDDLE);
-}

@@ -3,7 +3,7 @@
 //! How it gets on to the crystal is told in "Getting tools ready again" in [`crate::gaps`].
 
 use crate::{
-    mill::{BELT, BLOCK_PAIRS, FILLED, overcome, seconds_per_block, unhurried},
+    mill::{BELT, BLOCK_PAIRS, FILLED, STAYS, overcome, seconds_per_block, unhurried},
     units::{EV, K_B, N_A, YEAR},
 };
 
@@ -18,8 +18,6 @@ const CUBE: f64 = 5.658e-10;
 const LEAVE: f64 = 2.0;
 /// How wide a mill and its crystal are, m.
 const WIDTH: f64 = 30.2e-9;
-/// How long a used taker stays on the crystal, s. Our choice.
-const STAYS: f64 = 10e-6;
 /// Where the crystal takes up its hydrogen, K: as warm as the mill.
 const MILL: f64 = 348.15;
 

@@ -58,6 +58,7 @@ const assets = {
   narration: await publish("narration.mp3", await read("public/narration.mp3")),
   joints: await packed("joints", "assets/bench/joints.json"),
   loading: await packed("loading", "assets/bench/loading.json"),
+  landing: await packed("landing", "assets/bench/landing.json"),
   leaving: await packed("leaving", "assets/bench/leaving.json"),
 };
 const posters = {

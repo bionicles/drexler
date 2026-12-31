@@ -369,6 +369,8 @@ pub fn facts() -> Result<String, JsError> {
     #[derive(Serialize)]
     struct Facts {
         paints: Vec<Swatch>,
+        /// How long a tool stays where it has work to do, s.
+        stays: f64,
         styles: Vec<Choice>,
         materials: &'static [apm_core::Material],
         gaps: &'static [apm_core::gaps::Gap],
@@ -394,6 +396,7 @@ pub fn facts() -> Result<String, JsError> {
     let missed = mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR;
     Ok(serde_json::to_string(&Facts {
         paints: theme::swatches().map(swatch).collect(),
+        stays: mill::STAYS,
         styles: STYLES.iter().map(|style| Choice { id: style.id, name: style.name }).collect(),
         materials: &MATERIALS,
         gaps: GAPS,

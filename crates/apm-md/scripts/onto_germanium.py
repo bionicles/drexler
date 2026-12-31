@@ -1,12 +1,12 @@
 """A used taker puts its hydrogen on a pair of germanium atoms: how high is the hill, and what could go wrong?
 
     python learned.py serve                                             (in another window: see there)
-    uv run --python 3.11 --with "numpy<2.3" onto_germanium.py first|second OUT.xyz [lower=0.3] [aside=0.3,0] [rivals=1]
+    uv run --python 3.11 --with "numpy<2.3" onto_germanium.py first|second OUT.xyz [lower=0.3] [aside=0.3,0] [rivals=1] [pair=Sn]
 
 Starts from the pictures in ../data/onto_germanium.xyz, where the atoms are explained. `lower` and `aside` (along the pair, and across it)
 move the taker by so many Å. All pictures of a way are relaxed at the same time, each held at its number: the distance of the hydrogen from
 the carbon that lets go of it, minus its distance from its goal. With `rivals`, a carbon of the taker is drawn to an atom of the pair
-instead. Prints energies above the taker far away, eV.
+instead. With `pair=Sn`, the pair is of tin, on the same crystal. Prints energies above the taker far away, eV.
 """
 
 import contextlib
@@ -24,6 +24,7 @@ PAIR = (0, 1)
 LETS_GO, INNER, HELD, HOPS = 21, 22, (23, 24), 25
 CRYSTAL = range(6, 21)  # what is held of it
 TAKER = slice(21, 32)
+TIN = 0.4, 0.2  # how much further out a pair of tin sits, and how much longer its bonds to hydrogen are, Å
 STIFF = 30.0  # of the springs that hold a picture at its number, eV/Å²
 
 
@@ -81,7 +82,7 @@ def follow(field, name, start, far, goals, hold, look, out, held=(*CRYSTAL, *HEL
     seen = {key: distance(x[:-1], i, j).round(2).tolist() for key, (i, j) in look.items()}
     print(json.dumps(dict(way=name, goal=goals.tolist(), eV=energy.round(3).tolist(), top=round(float(energy.max()), 3), push=round(worst, 3), **seen)))
     with open(out, "a") as file:
-        for picture, goal, value in zip(x, goals, energy):
+        for picture, goal, value in zip(x, [*goals, "far"], [*energy, 0.0]):
             rows = "".join("%-2s %8.3f %8.3f %8.3f\n" % (symbol, *place) for symbol, place in zip(field.symbols, picture))
             file.write(f"{len(picture)}\n{name} {goal} {value:.3f}\n{rows}")
 
@@ -91,6 +92,11 @@ def main():
     options = dict(entry.split("=") for entry in rest)
     symbols, pictures = read(which)
     goal, other = PAIR if which == "first" else PAIR[::-1]
+    if options.get("pair") == "Sn":
+        symbols = ["Sn" if atom in PAIR else symbol for atom, symbol in enumerate(symbols)]
+        for x in pictures.values():
+            x[[*PAIR], 2] += TIN[0]
+            x[TAKER.start :, 2] += sum(TIN)
     # With the first hydrogen there, two bonds are open before the second goes over, and none afterwards.
     field = Learned(symbols, 1 if which == "first" else [0, 2])
     along, across = (float(v) for v in options.get("aside", "0,0").split(","))

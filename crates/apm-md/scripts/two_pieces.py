@@ -22,6 +22,11 @@ HARTREE = 27.211386
 ELECTRONS = {"H": 1, "C": 6, "Si": 14, "Ge": 32}
 
 
+def potentials(atoms, basis):
+    """What stands for the inner electrons of heavy atoms."""
+    return {symbol: basis for symbol, _ in atoms if symbol not in ELECTRONS}
+
+
 def picture(path, number):
     lines = open(path).read().splitlines()
     atoms = int(lines[0])
@@ -41,8 +46,7 @@ def on_card(atoms, functional, density=None, open_bonds=0, basis="def2-svp"):
 
     from gpu4pyscf import dft as card
 
-    heavy = {symbol: basis for symbol, _ in atoms if symbol not in ELECTRONS}  # their inner electrons are replaced by a potential
-    mol = gto.M(atom=atoms, basis=basis, ecp=heavy, spin=open_bonds, verbose=0, max_memory=int(os.environ.get("MEGABYTES", 6000)))
+    mol = gto.M(atom=atoms, basis=basis, ecp=potentials(atoms, basis), spin=open_bonds, verbose=0, max_memory=int(os.environ.get("MEGABYTES", 6000)))
     model = lambda: card.UKS(mol, xc=functional).density_fit() if basis == "def2-svp" else card.UKS(mol, xc=functional)
     with open(os.environ["CARD_LOCK"], "a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -73,7 +77,7 @@ def on_card(atoms, functional, density=None, open_bonds=0, basis="def2-svp"):
 def settle(atoms, functional, density=None, open_bonds=0):
     """Finds the state on a coarse grid first, held back so that it does not swing, then on a medium one. The energy comes from
     a fine grid, in a single step: it hardly depends on where the state was found, and each step there takes many times as long."""
-    mol = gto.M(atom=atoms, basis="def2-svp", spin=open_bonds, verbose=0, max_memory=int(os.environ.get("MEGABYTES", 3500)))
+    mol = gto.M(atom=atoms, basis="def2-svp", ecp=potentials(atoms, "def2-svp"), spin=open_bonds, verbose=0, max_memory=int(os.environ.get("MEGABYTES", 3500)))
     field = dft.UKS(mol, xc=functional).density_fit()
     field.diis_space, field.max_cycle, field.level_shift = 8, 25, 0.25
     field.conv_tol_grad = 4e-3  # as close as these grids allow: the energy is then right to a hundred-thousandth

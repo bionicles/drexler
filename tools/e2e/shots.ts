@@ -149,6 +149,8 @@ export const SCENES: Record<string, Scene> = {
   joints: bench("joints-computed"),
   loading: bench("loading-computed"),
   loaded: bench("loading-computed", slide(".trial .named input", 0.5)),
+  landing: bench("carbon-on-diamond"),
+  landed: bench("carbon-on-diamond", slide(".trial .named input", 100)),
   leaving: bench("crystal-cycled"),
   left: benchFrom("end", "crystal-cycled", `document.querySelectorAll(".trial fieldset input")[1].click()`, slide(".trial .named input", 100)),
   shake: bench("stiffness-computed"),

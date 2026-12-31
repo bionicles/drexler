@@ -19,6 +19,24 @@ export interface Ball {
   clear: number;
 }
 
+/** Some dozen atoms in several pictures: what they are, and where they are in each, Å, one number after the other. */
+export interface Course {
+  atoms: Element[];
+  places: number[][];
+}
+
+/** All atoms at a step, which may lie between two pictures, for somebody who sways to and fro in front of them. */
+export function seen({ atoms, places }: Course, step: number, seconds: number, fill: (index: number, name: Element) => string): Ball[] {
+  const before = Math.min(Math.floor(step), places.length - 2);
+  const pair = [places[before]!, places[before + 1]!] as const;
+  const turn = 0.45 + 0.3 * Math.sin(0.4 * seconds);
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  return atoms.map((name, index) => {
+    const [x, y, z] = [0, 1, 2].map((axis) => between(pair.map((place) => place[3 * index + axis]!), step - before)) as [number, number, number];
+    return { x: x * cos + y * sin, deep: y * cos - x * sin, z, size: SIZE[name], fill: fill(index, name), clear: 1 };
+  });
+}
+
 /** Draws balls, the farthest first. The picture is `tall` Å high, and its middle is at `middle`. */
 export function balls({ pen, width, height, colour }: Paper, all: Ball[], tall: number, middle: number): void {
   const scale = height / tall;
@@ -41,7 +59,7 @@ export function between(values: number[], step: number): number {
   return values[before]! + (step - before) * (values[before + 1]! - values[before]!);
 }
 
-/** A chart of energies, eV, against a distance, Å, that shrinks from left to right. */
+/** A chart of energies, eV, against a distance, Å, from the first one at the left to the last one at the right. */
 export class Energies {
   private readonly left: number;
   private readonly right: number;
@@ -50,7 +68,7 @@ export class Energies {
 
   constructor(
     private readonly paper: Paper,
-    private readonly apart: [far: number, near: number],
+    private readonly ends: [first: number, last: number],
     private readonly levels: [low: number, high: number],
     lines: number[],
     marks: number[],
@@ -74,8 +92,8 @@ export class Energies {
   }
 
   across(apart: number): number {
-    const [far, near] = this.apart;
-    return this.left + ((far - apart) / (far - near)) * (this.right - this.left);
+    const [first, last] = this.ends;
+    return this.left + ((apart - first) / (last - first)) * (this.right - this.left);
   }
 
   up(energy: number): number {
@@ -119,7 +137,7 @@ export class Energies {
   /** Where things are now, if that is still in the picture. */
   here([apart, energy]: Way[number]): void {
     const { pen, colour } = this.paper;
-    if (energy < this.levels[0] || apart > this.apart[0]) return;
+    if (energy < this.levels[0] || this.across(apart) < this.left || this.across(apart) > this.right) return;
     pen.beginPath();
     pen.arc(this.across(apart), this.up(energy), 6, 0, 2 * Math.PI);
     pen.fillStyle = colour("coral");

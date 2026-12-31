@@ -4,18 +4,15 @@ import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { moment, rounded } from "../format";
 import { bench, moving, slider, type Paper } from "./bench";
-import { barrier, pressed, takes, type Way } from "./crossing";
-import { balls, between, Energies, SIZE, type Element } from "./drawing";
+import { barrier, enough, pressed, takes, type Way } from "./crossing";
+import { balls, between, type Course, Energies, seen } from "./drawing";
 
 /** One part of the way, as the scripts write it. */
-export interface Part {
+export interface Part extends Course {
   name: string;
-  atoms: Element[];
   apart: number[];
   /** Energies that were checked with the better method: at which step, and eV. */
   checked: [step: number, energy: number][];
-  /** Where all atoms are at each step, Å, seen from between the two germanium atoms. The tool is above them. */
-  places: number[][];
 }
 
 /** Steps a second, and how long whatever comes or goes takes for that, s. */
@@ -60,12 +57,10 @@ export function loading({ roller, paints }: Facts, parts: Part[]): HTMLElement {
   const [left, long, time] = [make("dd", {}), make("dd", {}), make("dd", {})];
   const renew = () => {
     const climb = barrier(pressed(way, force));
-    const average = takes(climb, kelvin);
     write(left, `${rounded(climb)} eV`);
-    write(long, moment(average));
+    write(long, moment(takes(climb, kelvin)));
     // All but one in so many have to be on when the roller lets go.
-    const enough = average * Math.log(1 / roller.missed) <= roller.seconds;
-    write(time, `${enough ? "Yes" : "No"}: the roller touches a tool for ${moment(roller.seconds)}, and hardly any may stay empty`);
+    write(time, `${enough(climb, kelvin, roller) ? "Yes" : "No"}: the roller touches a tool for ${moment(roller.seconds)}, and hardly any may stay empty`);
   };
   const box = bench(
     "Computed",
@@ -108,23 +103,17 @@ function atoms(
   seconds: number,
   paint: (name: string) => string,
 ): void {
-  const { atoms: names, places } = parts[now.part]!;
   const tool = parts[0]!.atoms.length - 4;
-  const before = Math.min(Math.floor(now.step), places.length - 2);
-  const pair = [places[before]!, places[before + 1]!] as const;
-  const turn = 0.5 + 0.35 * Math.sin(0.4 * seconds);
-  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   // Acetylene has two hydrogens on the tool, then one. Whoever comes last takes the last of them along.
   const kept = parts[0]!.atoms.length - now.part;
-  const seen = names.map((name, i) => {
-    const [x, y, z] = [0, 1, 2].map((axis) => between(pair.map((place) => place[3 * i + axis]!), now.step - before)) as [number, number, number];
-    const visits = now.part > 0 && (i > kept || (i === kept && now.going > 0));
+  const fill = (index: number, name: string) =>
+    name === "Ge" ? paint("Germanium") : name === "H" ? paint("Hydrogen") : index < tool ? paint("Tool") : paper.colour("coral");
+  const all = seen(parts[now.part]!, now.step, seconds, fill).map((ball, index) => {
+    const visits = now.part > 0 && (index > kept || (index === kept && now.going > 0));
     const away = visits ? Math.max(now.coming, now.going) : 0;
-    const kind = name === "Ge" ? "Germanium" : name === "H" ? "Hydrogen" : i < tool ? "Tool" : "Carbon";
-    const fill = kind === "Carbon" ? paper.colour("coral") : paint(kind);
-    return { x: x * cos + y * sin, deep: y * cos - x * sin, z: z - 5 * away ** 2, size: SIZE[name], fill, clear: 1 - away };
+    return { ...ball, z: ball.z - 5 * away ** 2, clear: 1 - away };
   });
-  balls(paper, seen, TALL, MIDDLE);
+  balls(paper, all, TALL, MIDDLE);
 }
 
 /** The energy on the way, as it is and when it is pressed, and where the molecule is now. */

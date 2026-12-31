@@ -2,6 +2,7 @@
 
 import { load, type Facts } from "../engine";
 import { joints } from "./joints";
+import { landing, type Landing } from "./landing";
 import { leaving, type Hop } from "./leaving";
 import { loading, type Part } from "./loading";
 import { shake } from "./shake";
@@ -12,5 +13,6 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "stiffness-computed": async (facts) => shake(facts.aim),
   "loading-computed": async (facts) => loading(facts, await load<Part[]>("loading")),
   "crystal-cycled": async (facts) => leaving(facts, await load<Hop[]>("leaving")),
+  "carbon-on-diamond": async (facts) => landing(facts, await load<Landing>("landing")),
   "joints-computed": async (facts) => joints(facts.samples, await load<Tearing>("joints")),
 };

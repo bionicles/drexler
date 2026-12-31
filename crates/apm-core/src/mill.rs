@@ -213,6 +213,9 @@ pub struct Press {
     pub way: f64,
 }
 
+/// How long a tool stays where it has work to do, on a block or on a crystal, s. Our choice.
+pub const STAYS: f64 = 10e-6;
+
 /// The rollers of the mill.
 pub const ROLLER: Press = Press { touches: 0.1, force: 0.5e-9, way: 0.93e-10 };
 

@@ -1,0 +1,7 @@
+landing.xyz: the loaded tool puts its pair of carbon atoms (28, 29) down between two pairs that lie there already, and is pulled off.
+Atoms 0-27 are the diamond with its hydrogens, 30-66 the tool with its two germanium atoms (30, 31), and 67-80 hydrogens on bonds that
+were cut. In the first picture, one of the four bonds to the
+diamond is there already (28-25). The number of a picture is how far the tool has moved, Å: 1.2 down, and then up again. Shapes from a landing without heat in a
+larger piece, by fast quantum mechanics (GFN2-xTB). The pictures at 0.05-0.15, 0.27, 0.33 and 0.85-0.95 lie on straight lines between
+their neighbours, so the true way is no higher than they are. Energies above the first picture, eV, by r2SCAN and PBE0 with def2-SVP,
+broken symmetry.

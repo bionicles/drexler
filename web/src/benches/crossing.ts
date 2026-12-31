@@ -14,6 +14,11 @@ export function pressed(way: Way, force: number): Way {
   return way.map(([apart, energy]) => [apart, energy - force * NANONEWTON * (from - apart)]);
 }
 
+/** At which step the energy is lowest. */
+export function lowest(energy: number[]): number {
+  return energy.indexOf(Math.min(...energy));
+}
+
 /** The highest climb from any place on the way to a later one, eV. */
 export function barrier(way: Way): number {
   let [lowest, climb] = [Infinity, 0];
@@ -28,6 +33,11 @@ export function barrier(way: Way): number {
 export function takes(climb: number, kelvin: number): number {
   const heat = BOLTZMANN * kelvin;
   return (PLANCK / heat) * Math.exp(climb / heat);
+}
+
+/** Whether all but this share get over it within so many seconds. */
+export function enough(climb: number, kelvin: number, { seconds, missed }: { seconds: number; missed: number }): boolean {
+  return takes(climb, kelvin) * Math.log(1 / missed) <= seconds;
 }
 
 /** How something leaves that sits on a surface: what it takes, eV, how often it tries, 1/s, and how rarely it may still be there. */
