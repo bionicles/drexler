@@ -394,6 +394,28 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await said())[2] === "Clean enough", `with little dust: ${(await said()).join(", ")}`);
   });
 
+  await check("heat, a motor, a trap and a groove can be tried on their test benches", { screen: SCREENS.phone }, async (visit) => {
+    const stack = await openBench(visit, "stack-heated");
+    const through = (await stack.said())[0]!;
+    await stack.slide(0, 8);
+    expect((await stack.said())[0] !== through && (await stack.said())[3]!.startsWith("Yes"), `with good contacts: ${(await stack.said()).join(", ")}`);
+    const motor = await openBench(visit, "motor-tested");
+    expect((await motor.said())[2]!.startsWith("No"), `at a low voltage: ${(await motor.said()).join(", ")}`);
+    await motor.slide(0, 60);
+    expect((await motor.said())[2]!.startsWith("Yes"), `at a high voltage: ${(await motor.said()).join(", ")}`);
+    const pocket = await openBench(visit, "pocket-measured");
+    await pocket.slide(0, 0.5);
+    expect((await pocket.said())[3]!.startsWith("Yes"), `with a firm grip: ${(await pocket.said()).join(", ")}`);
+    await pocket.slide(0, 0.2);
+    expect((await pocket.said())[3]!.startsWith("No"), `with a weak grip: ${(await pocket.said()).join(", ")}`);
+    const seat = await openBench(visit, "seating-measured");
+    expect((await seat.said())[3]!.startsWith("Yes"), `with little dirt: ${(await seat.said()).join(", ")}`);
+    await seat.slide(2, 1.2);
+    expect((await seat.said())[0]!.startsWith("None") === false, `on a steep slope: ${(await seat.said()).join(", ")}`);
+    await seat.slide(1, 20);
+    expect((await seat.said())[0]!.startsWith("None"), `on a gentle slope that rubs: ${(await seat.said()).join(", ")}`);
+  });
+
   await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {
     const { said, told, slide } = await openBench(visit, "crystal-cycled");
     await slide(0, 100);

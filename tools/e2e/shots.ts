@@ -33,7 +33,8 @@ const benchFrom = (end: "start" | "end", id: string, ...steps: string[]): Scene 
     const experiment = `document.querySelector('#roadmap [data-experiment="${id}"]')`;
     await visit.tab.run(`{ const it = ${experiment}; it.open = true; (it.querySelector(".trial") ?? it.querySelector("button:only-child")).scrollIntoView(); it.querySelector("button:only-child")?.click(); }`);
     await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
-    for (const step of steps) await visit.tab.run(step);
+    // Benches that other scenes have opened are still there.
+    for (const step of steps) await visit.tab.run(step.replaceAll(`(".trial`, `("#roadmap [data-experiment=${id}] .trial`));
     await visit.tab.run(`${experiment}.querySelector(".trial").scrollIntoView({ block: "${end}" })`);
     await Bun.sleep(2500);
   };
@@ -152,6 +153,11 @@ export const SCENES: Record<string, Scene> = {
   blade: bench("faces-split"),
   bladed: bench("faces-split", `document.querySelectorAll(".trial fieldset input")[1].click()`, slide(".trial .named input", -1.5)),
   dirt: bench("dirt-counted"),
+  stack: bench("stack-heated"),
+  motor: bench("motor-tested"),
+  sparked: bench("motor-tested", slide(".trial .named input", 30)),
+  pocket: bench("pocket-measured"),
+  seat: bench("seating-measured"),
   landing: bench("carbon-on-diamond"),
   landed: bench("carbon-on-diamond", slide(".trial .named input", 100)),
   leaving: bench("crystal-cycled"),
