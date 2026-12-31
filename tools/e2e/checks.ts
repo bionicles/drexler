@@ -364,15 +364,15 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(pressed[0] === "0.43 eV" && pressed[2]!.startsWith("Yes"), `pressed: ${pressed.join(", ")}`);
   });
 
-  await check("a tool lays a pair on its test bench, fast enough unless it is cold", { screen: SCREENS.phone }, async (visit) => {
+  await check("a tool lays a pair on its test bench, fast enough only if it is hot", { screen: SCREENS.phone }, async (visit) => {
     const { said, told, slide } = await openBench(visit, "carbon-on-diamond");
-    expect((await said())[2]!.startsWith("Yes"), `in a warm mill: ${(await said()).join(", ")}`);
-    await slide(0, 85);
+    expect((await said())[2]!.startsWith("No"), `in a warm mill: ${(await said()).join(", ")}`);
+    await slide(0, 90);
     expect((await told()).includes("All four bonds"), `at the bottom: ${await told()}`);
     await slide(0, 100);
     expect((await told()).includes("pulled off"), `at the end: ${await told()}`);
-    await slide(1, 100);
-    expect((await said())[2]!.startsWith("No"), `at 100 K: ${(await said()).join(", ")}`);
+    await slide(1, 420);
+    expect((await said())[2]!.startsWith("Yes"), `at 420 K: ${(await said()).join(", ")}`);
   });
 
   await check("a blade between two plates tells how strongly they hold", { screen: SCREENS.phone }, async (visit) => {

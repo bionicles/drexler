@@ -4,14 +4,15 @@ import type { Step } from "./round";
 import type { State } from "./valleys";
 
 /** How firmly a loaded tool holds its acetylene until the first taker comes, eV, by the best of three accurate methods (ωB97M-V, with
- * large basis sets; r2SCAN and PBE0 say 1.26 and 1.28): all that it gains by bonding, for it can let go one end at a time. */
-const HELD = 1.11;
+ * large basis sets; r2SCAN and PBE0 say 1.59 and 1.69): all that it gains by bonding, for it can let go one end at a time. In its deepest
+ * state, the two atoms of germanium are bonded to each other, too. */
+const HELD = 1.52;
 
 /** What our tool may hold a molecule with. With an atom of silicon in place of the germanium that holds on to the pair the longest, it
- * is held more firmly (r2SCAN and PBE0), and two hills change (learned force field), eV. */
+ * is held more firmly (all three methods), and two hills change (learned force field), eV. */
 export const TOOLS = [
   { name: "Two of germanium", keeps: HELD, changes: {} },
-  { name: "One of silicon", keeps: HELD + 0.33, changes: { "The second hydrogen goes": 0.05, "The pair is laid": -0.15 } },
+  { name: "One of silicon", keeps: HELD + 0.32, changes: { "The second hydrogen goes": 0.05, "The pair is laid": -0.15 } },
 ] as const;
 
 /** Whoever has missed one of these can try once more. It does no harm if it has not: the next try is at a fresh place, where a tool that is

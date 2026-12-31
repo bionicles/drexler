@@ -30,7 +30,7 @@ export function sides(): HTMLElement {
     make(
       "small",
       {},
-      "Blue-green and yellow: carbon of two blocks. Grey: their hydrogens. Red: two hydrogens of the same block that want the same place, 0.07 nanometres apart. There, the atoms have to bond to each other instead.",
+      "Blue-green and yellow: carbon of two blocks. Grey: their hydrogens. Red: two hydrogens of the same block that want the same place, 0.07 nanometres apart. There, the atoms bond to each other instead.",
     ),
     make(
       "div.mixer.named",

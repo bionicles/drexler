@@ -28,10 +28,10 @@ test("the pair gets one bond to the diamond after the other, and keeps all four 
   expect([first, last].some((atom) => bonded(landing.places.length - 1, atom, last + 1, landing.atoms.length, 2.6))).toBe(false);
 });
 
-test("the hill on the way down is low enough for a mill", () => {
+test("the hill on the way down is too high for the mill of the film, and would do at 135 degrees", () => {
   const down = landing.energy.slice(0, landing.down).map((energy, index): Way[number] => [index, energy]);
   const climb = barrier(down);
-  expect(climb).toBeCloseTo(0.305, 2);
-  expect(enough(climb, 348, { seconds: 10e-6, missed: 3.5e-8 })).toBe(true);
-  expect(enough(climb + 0.2, 348, { seconds: 10e-6, missed: 3.5e-8 })).toBe(false);
+  expect(climb).toBeCloseTo(0.536, 2);
+  expect(enough(climb, 348, { seconds: 10e-6, missed: 3.5e-8 })).toBe(false);
+  expect(enough(climb, 408, { seconds: 10e-6, missed: 3.5e-8 })).toBe(true);
 });

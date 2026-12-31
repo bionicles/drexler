@@ -92,7 +92,7 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
       make("div", {}, make("dt", {}, "Cars that the mills of the film could then feed"), pace),
     ),
     list,
-    make("small", {}, "The darker, the more likely. A ring marks the best place, and a dot where you are. At the upper edge, tools stay as long as they can while the mills of the film feed a car a day. What an atom of silicon changes is reckoned less accurately than the rest: how firmly it holds by two accurate methods, and two of its hills by a learned force field. For steps without a known wrong pass, only the right pass and the way back count. Errors of different steps are taken as independent, although one method may be wrong in the same way everywhere."),
+    make("small", {}, "The darker, the more likely. A ring marks the best place, and a dot where you are. At the upper edge, tools stay as long as they can while the mills of the film feed a car a day. What an atom of silicon changes is reckoned less accurately than the rest: how firmly it holds by accurate methods, and two of its hills by a learned force field. For steps without a known wrong pass, only the right pass and the way back count. Errors of different steps are taken as independent, although one method may be wrong in the same way everywhere."),
   ];
 }
 
