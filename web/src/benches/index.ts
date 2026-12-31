@@ -1,6 +1,7 @@
 // Which experiments one can try on the page.
 
 import { load, type Facts } from "../engine";
+import { beginning } from "./beginning";
 import { blade, FLAT_FACES, LATCHES } from "./blade";
 import { chamber } from "./chamber";
 import { controller } from "./controller";
@@ -51,4 +52,9 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "pocket-measured": async (facts) => pocket(facts),
   "seating-measured": async (facts) => seat(facts),
   "joints-computed": async (facts) => joints(facts.samples, await load<Tearing>("joints")),
+};
+
+/** What one can look at beside a claim, by its title. */
+export const SIGHTS: Record<string, () => Promise<HTMLElement>> = {
+  "The very first layer": async () => beginning(),
 };

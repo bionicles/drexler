@@ -1,6 +1,7 @@
 // "What would it take?": what to find out first for a given sum, and what each result would change.
 
 import { BENCHES } from "../benches";
+import { offer } from "../benches/bench";
 import { make, write } from "../dom";
 import { programme, type Experiment, type Facts, type News, type Programme, type Question } from "../engine";
 import { dollars, percent, quantity, rounded } from "../format";
@@ -180,17 +181,7 @@ export class RoadmapSheet {
   private bench(id: string): HTMLElement {
     const before = this.benches.get(id);
     if (before) return before;
-    const button = make("button.plain", { type: "button" }, "Try it here") as HTMLButtonElement;
-    const box = make("div", {}, button);
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      try {
-        button.replaceWith(await BENCHES[id]!(this.facts));
-      } catch {
-        write(button, "It did not arrive. Try again");
-        button.disabled = false;
-      }
-    });
+    const box = offer("Try it here", () => BENCHES[id]!(this.facts));
     this.benches.set(id, box);
     return box;
   }

@@ -1,0 +1,14 @@
+laying.xyz: the whole way of a pair of carbon atoms (28, 29) from the loaded tool to its place on diamond, between two pairs that lie
+there already. The atoms are those of landing.xyz: 0-27 are the diamond with its hydrogens, 30-66 the tool with its two germanium atoms
+(30, 31), and 67-80 hydrogens on bonds that were cut. Energies above picture 0, eV, r2SCAN with def2-SVP: with two loose electrons up to
+picture 11, and paired from there on, whichever is lower.
+
+0        the loaded tool, 0.26 nm above the place where picture 8 has it, relaxed by the learned force field
+1-7      0.04 nm above that place: one end of the pair (28) swings over from its germanium (31) to the diamond (25). Relaxed by the
+         learned force field at fixed distances 28-25 (3.0, 2.6, 2.4), and then at a fixed difference between 28-31 and 28-25
+8        the first picture of landing.xyz
+9-15     0.06 nm further down: the second bond forms (28-3, held at 2.75 to 1.85 Å). Shapes by GFN2-xTB
+16-24    pictures 0.27 to 1.20 of landing.xyz: the third bond (29-26) and the fourth (29-14)
+
+The highest climbs: 0.30 eV before the first bond, 0.10 before the second (0.20 if the electrons stay loose), and 0.16 before the fourth.
+What such methods get wrong is often 0.1 to 0.2 eV, and mostly in the direction of hills that are too low.

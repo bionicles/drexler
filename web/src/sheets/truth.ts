@@ -1,5 +1,7 @@
 // "What's real?": every claim the tour makes, how well it is supported, and what is still missing.
 
+import { SIGHTS } from "../benches";
+import { offer } from "../benches/bench";
 import { make } from "../dom";
 import type { Evidence, Gap } from "../engine";
 import type { Sheet } from "./sheet";
@@ -51,7 +53,7 @@ export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
       ...(
         [
           ["/blob/main/docs/ENGINEERING.md", "Can it be made? Margins, parts, the way up, and prices"],
-          ["/blob/main/docs/STRATEGIES.md", "Two of the missing inventions, and rival ideas for them"],
+          ["/blob/main/docs/STRATEGIES.md", "Three of the missing inventions, and rival ideas for them"],
           ["", "Source code and calculations"],
         ] as const
       ).map(([path, title]) => make("p", {}, make("a", { href: REPOSITORY + path }, title))),
@@ -74,6 +76,7 @@ function entry(gap: Gap): HTMLElement {
       make("dt", {}, "What would settle it"),
       make("dd", {}, gap.closes_with),
     ),
+    ...(gap.title in SIGHTS ? [offer("Show me", SIGHTS[gap.title]!)] : []),
   );
 }
 

@@ -481,6 +481,18 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(without === 0, `${without} experiments have no bench`);
   });
 
+  await check("one can see how a block begins", { screen: SCREENS.phone }, async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    const entry = `[...document.querySelectorAll("#truth details")].find((it) => it.textContent.includes("The very first layer"))`;
+    await visit.tab.run(`{ const it = ${entry}; it.open = true; it.querySelector("button").click(); }`);
+    await visit.tab.until(`!!${entry}.querySelector(".trial canvas")`);
+    const said = () => visit.tab.run<string[]>(`[...${entry}.querySelectorAll(".trial dd")].map((it) => it.textContent)`);
+    expect((await said())[0]!.startsWith("4 layers"), `eight half rows apart: ${(await said()).join(", ")}`);
+    await visit.tab.run(`{ const it = ${entry}.querySelector(".trial input"); it.value = 16; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
+    expect((await said())[0]!.startsWith("8 layers"), `twice as far: ${(await said()).join(", ")}`);
+  });
+
   await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {
     const { said, told, slide } = await openBench(visit, "crystal-cycled");
     await slide(0, 100);

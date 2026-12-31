@@ -155,6 +155,14 @@ export const SCENES: Record<string, Scene> = {
   dirt: bench("dirt-counted"),
   stack: bench("stack-heated"),
   round: bench("layer-computed"),
+  beginning: async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.tab.run(`{ const it = [...document.querySelectorAll("#truth details")].find((it) => it.textContent.includes("The very first layer")); it.open = true; it.querySelector("button")?.click(); }`);
+    await visit.tab.until(`!!document.querySelector("#truth .trial canvas")`);
+    await visit.tab.run(`document.querySelector("#truth .trial").scrollIntoView()`);
+    await Bun.sleep(2600);
+  },
   machine: async (visit) => {
     await bench("layer-computed", `document.querySelector(".trial > button").click()`)(visit);
     await visit.tab.run(`document.querySelectorAll('#roadmap [data-experiment="layer-computed"] .trial canvas')[3].scrollIntoView()`);

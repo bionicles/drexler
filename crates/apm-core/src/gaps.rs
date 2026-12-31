@@ -250,9 +250,9 @@ pub const GAPS: &[Gap] = &[
         title: "The very first layer",
         chapter: "Bonding",
         evidence: Evidence::Open,
-        shown: "A block comes into view when it has some layers already. We do not show what the first one grows on.",
-        missing: "Every layer grows on the one below, so the first one needs a flat, bare plate of diamond under it. And the finished block has to come off that plate. We have no tested way to do that. One idea is a plate that is used again and again, with a few thin posts of carbon that a block grows on, and that are torn at the end. Each block would then keep the stumps of its posts.",
-        closes_with: "Quantum chemistry of a post that is strong enough while a block grows, and weak enough to tear at a known place.",
+        shown: "A block comes into view when it has some layers already. What the first one grows on can be seen here, but not in the film.",
+        missing: "Every layer grows on the one below, so the first one needs bare diamond under it, and the finished block has to come off again. We have a design, and part of a proof. The belt carries rails of diamond with ridges, each of which ends in a single bare row of atoms. On each, the block begins with one row, and every layer reaches half a row further out on both sides, so that its slopes are natural faces of diamond. If they are 1.4 nanometres apart, they meet after four layers, and from there on the face is full. We checked atom by atom that every pair stands on something when it is laid. Right above the rail, there is only one bond where all other layers have two. In molecular dynamics, we tore a small piece with three ridges off its rail, twice. Both times, it came off just there: every atom of the rail stayed on the rail, and every atom of the block went with the block. So the next one can begin on the same rows. Still open is the step with which a layer reaches further out. There, a molecule of acetylene would stand on one foot, and one of its hydrogens would have to come off again before the next layer. And nobody has worked out how to make the first rail.",
+        closes_with: "Quantum chemistry of a molecule that stands on one foot at the edge of a ridge, and of the hydrogen that has to go.",
     },
     Gap {
         title: "Getting tools ready again",

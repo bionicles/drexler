@@ -1,38 +1,41 @@
 // How a tool puts a pair of carbon atoms on diamond, between two pairs that lie there already, and is pulled off again. The atoms and
-// energies come from crates/apm-md/data/landing.xyz.
+// energies come from crates/apm-md/data/laying.xyz and landing.xyz.
 
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { moment, rounded } from "../format";
 import { bench, moving, slider } from "./bench";
-import { barrier, enough, lowest, takes, type Way } from "./crossing";
+import { barrier, enough, takes, type Way } from "./crossing";
 import { balls, between, type Course, Energies, seen } from "./drawing";
 
 /** The landing, as `bench_landing.py` writes it. */
 export interface Landing extends Course {
   /** Which atoms are laid. Those before them are the diamond, and those after them the tool. */
   pair: [number, number];
-  /** How far the tool has moved in each picture, Å, down and then up again, and the energy there, eV. */
-  moved: number[];
+  /** How many pictures there are until the pair lies in its place. In the others, the tool is pulled off. */
+  down: number;
+  /** For each picture, the bonds that tie the pair to the diamond, and the energy, eV. */
+  bonds: number[];
   energy: number[];
 }
 
 /** Å from top to bottom of the picture, and where its middle is. */
 const TALL = 15;
 const MIDDLE = 5;
-/** What there is to say from which picture on. Four bonds tie the pair to the diamond in the end. */
-const SAYS: [from: number, text: string][] = [
-  [0, "The tool brings a pair of carbon atoms, drawn in red, down between two pairs that lie there already. The first of four bonds to the diamond is there."],
-  [4, "The second bond is there. Now one of the two atoms sits where it belongs."],
-  [7, "The other one has bonded to its neighbour."],
-  [12, "All four bonds are there, and the tool still holds the pair."],
-  [14, "The tool is pulled off. The germanium lets go, and the pair stays where it is."],
+/** What there is to say, by the number of bonds between the pair and the diamond, and in the end. */
+const SAYS = [
+  "The tool brings a pair of carbon atoms, drawn in red, down between two pairs that lie there already. One end of it has to let go of the germanium, and swings over to the diamond.",
+  "The first of four bonds to the diamond is there, and the tool goes on down.",
+  "The second bond is there. Now one of the two atoms sits where it belongs.",
+  "The other one has bonded to its neighbour.",
+  "All four bonds are there, and the tool still holds the pair.",
 ];
+const PULLED = "The tool is pulled off. The germanium lets go, and the pair stays where it is.";
 
 export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Landing): HTMLElement {
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
-  const down: Way = way.moved.slice(0, lowest(way.energy) + 1).map((moved, index) => [moved, way.energy[index]!]);
+  const down: Way = way.energy.slice(0, way.down).map((energy, index) => [index, energy]);
   const climb = barrier(down);
   let share = 0;
   let kelvin = 350;
@@ -45,30 +48,29 @@ export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Land
     balls(paper, seen(way, step(), seconds, fill(paper.colour("coral"))), TALL, MIDDLE),
   );
   const chart = moving("Energy while the tool comes down", 0.6, (paper) => {
-    const energies = new Energies(paper, [0, down.at(-1)![0]], [-6, 1], [-6, -4, -2, 0], [0.2, 0.6, 1], "How far the tool has come down");
+    const energies = new Energies(paper, [0, down.length - 1], [-8.4, 1], [-8, -6, -4, -2, 0], [], "From the loaded tool to the finished place");
     energies.line(down, "coral");
-    energies.here([between(way.moved, step()), between(way.energy, step())]);
+    energies.here([Math.min(step(), down.length - 1), between(way.energy, step())]);
   });
 
   const says = make("small", {}, "");
   const [long, time] = [make("dd", {}), make("dd", {})];
   const renew = () => {
-    write(says, SAYS.findLast(([from]) => from <= step())![1]);
+    write(says, step() > way.down - 1 ? PULLED : SAYS[way.bonds[Math.floor(step())]!]!);
     write(long, moment(takes(climb, kelvin)));
     write(time, `${enough(climb, kelvin, { seconds: stays, missed }) ? "Yes" : "No"}: the tool stays for ${moment(stays)}, and hardly any pair may fail`);
   };
   const box = bench(
     "Computed",
-    "How the first bond forms is not shown: the end of the pair swings over from the tool, and climbs 0.2 to 0.3 eV. The atoms were not shaken by heat here, and only a small piece of the diamond and the tool was calculated. Such energies are often off by 0.1 or 0.2 electronvolts. Nobody has done it with a real tool on diamond yet.",
+    "The atoms were not shaken by heat here, and only a small piece of the diamond and the tool was calculated. Such energies are often off by 0.1 or 0.2 electronvolts. Nobody has done it with a real tool on diamond yet.",
     picture,
     says,
     make(
       "div.mixer.named",
       {},
-      slider("Move the tool", { least: 0, most: 100, step: 1, value: 100 * share }, (value) => {
+      slider("Go along the way", { least: 0, most: 100, step: 1, value: 100 * share }, (value) => {
         share = value / 100;
-        const [moved, turn] = [between(way.moved, step()), down.at(-1)![0]];
-        return moved > turn ? `${rounded(moved - turn)} Å up again` : `${rounded(moved)} Å down`;
+        return `${value} %`;
       }, () => renew()),
     ),
     chart,

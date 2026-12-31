@@ -100,7 +100,7 @@ export function round(facts: Facts, steps: Step[]): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "This is one round of one tool: a layer takes thousands of them, and how its edges are laid is still open. The atoms were not shaken by heat in these films, and only small pieces were calculated. The first bond to the diamond is there when the film of the fourth step begins: it climbs 0.2 to 0.3 eV.",
+    "This is one round of one tool: a layer takes thousands of them, and how its edges are laid is still open. The atoms were not shaken by heat in these films, and only small pieces were calculated.",
     make("p", {}, name),
     picture,
     says,

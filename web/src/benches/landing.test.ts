@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import way from "../../assets/bench/landing.json";
-import { barrier, enough, lowest, type Way } from "./crossing";
+import { barrier, enough, type Way } from "./crossing";
 
 const landing = { ...way, pair: way.pair as [number, number] };
 
@@ -19,14 +19,19 @@ test("the pair gets one bond to the diamond after the other, and keeps all four 
   const [first, last] = landing.pair;
   const bonds = (picture: number) => [first, last].map((atom) => bonded(picture, atom, 0, first, 1.75));
   expect(landing.places.every((all) => all.length === 3 * landing.atoms.length)).toBe(true);
-  expect([0, 4, 7, 12, 14, landing.places.length - 1].map(bonds)).toEqual([[1, 0], [2, 0], [2, 1], [2, 2], [2, 2], [2, 2]]);
+  const counts = landing.places.map((_, picture) => bonds(picture).reduce((sum, count) => sum + count));
+  expect(counts).toEqual(landing.bonds);
+  // None is lost again, and the atom that comes first gets both of its bonds first.
+  expect(counts.every((count, n) => !n || count >= counts[n - 1]!)).toBe(true);
+  expect(bonds(landing.down - 1)).toEqual([2, 2]);
+  expect(bonds(landing.bonds.indexOf(2))).toEqual([2, 0]);
   expect([first, last].some((atom) => bonded(landing.places.length - 1, atom, last + 1, landing.atoms.length, 2.6))).toBe(false);
 });
 
 test("the hill on the way down is low enough for a mill", () => {
-  const down = landing.moved.slice(0, lowest(landing.energy) + 1).map((moved, index): Way[number] => [moved, landing.energy[index]!]);
+  const down = landing.energy.slice(0, landing.down).map((energy, index): Way[number] => [index, energy]);
   const climb = barrier(down);
-  expect(climb).toBeCloseTo(0.34, 2);
+  expect(climb).toBeCloseTo(0.305, 2);
   expect(enough(climb, 348, { seconds: 10e-6, missed: 3.5e-8 })).toBe(true);
-  expect(enough(climb + 0.15, 348, { seconds: 10e-6, missed: 3.5e-8 })).toBe(false);
+  expect(enough(climb + 0.2, 348, { seconds: 10e-6, missed: 3.5e-8 })).toBe(false);
 });

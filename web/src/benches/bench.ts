@@ -90,6 +90,21 @@ export function slider(
   return make("label", {}, make("span", {}, name), input, said);
 }
 
+/** A button that sets up something large in its own place. What it needs is only fetched then. */
+export function offer(name: string, build: () => Promise<HTMLElement>): HTMLElement {
+  const button = make("button.plain", { type: "button" }, name) as HTMLButtonElement;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      button.replaceWith(await build());
+    } catch {
+      write(button, "It did not arrive. Try again");
+      button.disabled = false;
+    }
+  });
+  return make("div", {}, button);
+}
+
 /** The whole bench: what there is to see, how far to trust it, and what only the experiment itself can tell. */
 export function bench(standing: Standing, open: string, ...parts: HTMLElement[]): HTMLElement {
   return make(

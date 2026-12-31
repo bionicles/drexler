@@ -59,8 +59,8 @@ steps = [
     step("The second hydrogen goes", "The next taker pulls the other one off, and the pair of carbon atoms swings over to the second germanium.", "second_hydrogen", "second", range(4, 39), {39}),
     step(
         "The pair is laid",
-        "The tool presses the pair between two others that lie on the diamond already. One of the four bonds is there from the beginning of this film.",
-        "landing", "landing", range(30, 67), {28, 29}, hidden={*range(16, 21), 22, *range(67, 81)}, keep=lambda moved: float(moved) <= 1.2,
+        "The tool comes down between two pairs that lie on the diamond already. One end of its pair swings over, and then the other bonds form, one after the other.",
+        "laying", "laying", range(30, 67), {28, 29}, hidden={*range(16, 21), 22, *range(67, 81)},
     ),
     step(
         "The tool is pulled off",
