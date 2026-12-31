@@ -6,12 +6,12 @@
 //! their place, and nobody would notice.
 
 use apm_scene::{
-    Assets, Frame, Instance,
+    Assets, Frame, Instance, Library,
     frame::AtomsId,
     shot::{Orbit, Viewport},
     story::Director,
 };
-use apm_tools::{Args, load_library};
+use apm_tools::{Args, load_library, names::names};
 
 const PHONE: ((u32, u32), f32) = ((1170, 2532), 3.0);
 const SCREEN: ((u32, u32), f32) = ((1920, 1080), 1.0);
@@ -36,8 +36,9 @@ fn main() {
     for (line, atoms) in [("place", &laying.atoms[..]), ("etch", &[library.kits.corner.atoms])] {
         assert!(is_shown(director, line, atoms), "the tour never shows its recording during the line {line}");
     }
-    let most = heaviest(director, &library.assets, step);
-    assert!(most < MOST, "one picture has {most} triangles");
+    let (most, t) = heaviest(director, &library.assets, step);
+    println!("the picture at {t} s is the heaviest: {}", heavy(director, &library, t));
+    assert!(most < MOST, "it has {most} triangles");
     println!("every moment of the tour can be drawn, with {most} triangles at most");
 }
 
@@ -53,18 +54,36 @@ fn play(director: &Director, (size, density): ((u32, u32), f32), orbit: &Orbit, 
     }
 }
 
-/// How many triangles there are in the picture that has the most, on a phone.
-fn heaviest(director: &Director, assets: &Assets, step: f32) -> usize {
-    let (size, density) = PHONE;
-    let view = Viewport::new(size, density, [0.0, 0.0], 1.0);
-    let each: Vec<usize> = assets.meshes.iter().map(|asset| asset.mesh.indices.len() / 3).collect();
+/// How many triangles there are in the picture that has the most, on a phone, and when that is.
+fn heaviest(director: &Director, assets: &Assets, step: f32) -> (usize, f32) {
     let mut frame = Frame::default();
     let moments = (0..=(director.timeline().duration / step) as usize).map(|n| n as f32 * step);
-    let triangles = moments.map(|t| {
-        director.compose(t, &view, &Orbit::default(), &mut frame);
-        frame.meshes.iter().zip(&each).map(|(copies, each)| copies.len() * each).sum()
-    });
-    triangles.max().unwrap_or(0)
+    let triangles = moments.map(|t| (triangles(director, assets, t, &mut frame).sum(), t));
+    triangles.max_by_key(|(most, _)| *most).expect("the tour has pictures")
+}
+
+/// Triangles of every mesh in the picture that a phone shows at `t`.
+fn triangles<'a>(
+    director: &Director,
+    assets: &'a Assets,
+    t: f32,
+    frame: &'a mut Frame,
+) -> impl Iterator<Item = usize> + 'a {
+    let (size, density) = PHONE;
+    director.compose(t, &Viewport::new(size, density, [0.0, 0.0], 1.0), &Orbit::default(), frame);
+    let each = assets.meshes.iter().map(|asset| asset.mesh.indices.len() / 3);
+    frame.meshes.iter().zip(each).map(|(copies, each)| copies.len() * each)
+}
+
+/// What has most of them there.
+fn heavy(director: &Director, library: &Library, t: f32) -> String {
+    let names = names(library);
+    let mut frame = Frame::default();
+    let all = triangles(director, &library.assets, t, &mut frame).enumerate();
+    let mut all: Vec<_> = all.map(|(mesh, triangles)| (triangles, mesh)).collect();
+    all.sort_unstable_by(|a, b| b.cmp(a));
+    let heavy = all.iter().take(12).map(|(triangles, mesh)| format!("{triangles} of {}", names[*mesh]));
+    heavy.collect::<Vec<_>>().join(", ")
 }
 
 /// Whether any of these recorded atoms move while the narrator says this line.

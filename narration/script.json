@@ -52,7 +52,7 @@
       { "id": "alone", "text": "Even at full speed, one tool alone would need a hundred trillion years for the carbon of one car. So the work is shared: billions of billions of tools, all at once.", "pause": 1.0 }
     ] },
     { "id": "molecules", "title": "Sorting molecules", "lines": [
-      { "id": "pockets", "text": "The carbon comes from above. A roller holds molecules in pockets, turned the right way, and presses them on to the tools. Then their two hydrogens have to go. In our calculations, two takers can pull them off, one after the other. But then the takers have to get rid of the hydrogen themselves, and that is what we are working on now.", "pause": 0.8 },
+      { "id": "pockets", "text": "The carbon comes from above. A roller holds molecules in pockets, turned the right way, and presses them on to the tools. Then their two hydrogens have to go. Takers on two wheels pull them off, one after the other. In our calculations, a germanium atom loosens each taker's grip, and it leaves its hydrogen on a small crystal of germanium. A chain carries the crystals to where it is hot, and there the hydrogen flies off as gas.", "pause": 0.8 },
       { "id": "acetylene", "text": "This is acetylene: two carbon atoms, with a hydrogen at each end. It never sits still. The warmer it is, the harder its atoms shake.", "pause": 0.8 },
       { "id": "sort", "text": "The gas comes in from outside, still mixed. These wheels have pockets shaped to fit acetylene, and very little else. If each row lets only a thousandth of the rest through, a few in a row make the stream almost pure.", "pause": 1.0 }
     ] },

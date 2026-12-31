@@ -1,7 +1,7 @@
 //! Mills that are too small or too far away for their parts to be told apart: one long shape for each thing that runs
 //! through all of a mill, in its place and its colour.
 
-use apm_geom::machines::WALL;
+use apm_geom::{machines::WALL, mill::DUCT};
 
 use super::*;
 
@@ -115,7 +115,7 @@ impl Painter<'_> {
         long(all, [tall - wall, tall], [-deep, deep], Paint::Slate);
         long(all, [-tall, FLOOR - 1.4], [-deep, deep], Paint::Ivory);
         long(drums, [DRUMS - 0.6 * DRUM, DRUMS + 0.6 * DRUM], [-6.0, 6.0], Paint::Mustard);
-        long(drums, [ROLLERS - 0.6, ROLLERS + 0.2], [-deep, deep - 1.0], Paint::Ivory);
+        long(drums, [DUCT[0] - DUCT[1], DUCT[0] + DUCT[1]], [-deep, deep - 1.0], Paint::Ivory);
         // The blocks: a layer thinner in every section. Several share a shape while that is less than a pixel.
         let several = (BAY / (LAYER * size)).ceil() as usize;
         let end = |section: usize| LAST - SECTION * section as f32;

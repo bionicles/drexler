@@ -2,7 +2,7 @@
 
 use apm_geom::{
     crystal::Atom,
-    mill::{BEARING, DUCT, LEAN, LONG, ROW, ROWS, leaning, rows},
+    mill::{BEARING, LEAN, LONG, ROW, ROWS, leaning, rows},
 };
 
 use super::*;
@@ -13,9 +13,6 @@ use crate::{
     library::{CAPS, SUNK},
     recording::{HOLE, PATCH, is_in_patch},
 };
-
-/// How far the hydrogens of a molecule are from its middle.
-const APART: f32 = 0.166;
 
 /// From so many pixels a nanometre on, the tools in the front row are the recorded ones.
 const RECORDED_FROM: f32 = 26.0;
@@ -29,8 +26,8 @@ const HOUSING: [f32; 2] = [-0.9, -3.0];
 /// One drum of a section.
 pub(super) struct Drum<'a> {
     /// Its number in the section, and what it does.
-    index: usize,
-    step: &'a Step,
+    pub index: usize,
+    pub step: &'a Step,
     /// Its axis. It lies so far along the drum that the tools meet the places that are their job.
     pub axis: Vec3,
 }
@@ -40,7 +37,7 @@ impl<'a> Drum<'a> {
         let high = SURFACE + step.at.y + ABOVE + DRUM;
         Self { index, step, axis: Vec3::new(drum(index), high, step.at.z - 0.5 * ROW) }
     }
-    fn number(&self) -> u32 {
+    pub(super) fn number(&self) -> u32 {
         10 * self.index as u32
     }
     /// Where a molecule is that goes from a tool to the end of a block, which it meets at `age` 0: with the tool, which has this
@@ -69,12 +66,6 @@ impl<'a> Drum<'a> {
     }
 }
 
-/// Where the roller is that puts hydrogen on the tools of a drum, seen from the axis of the drum.
-fn beside() -> Vec3 {
-    let turn = GIVEN * STEP;
-    (DRUM + POCKET + 0.16) * Vec3::new(turn.sin(), -turn.cos(), 0.0)
-}
-
 impl Painter<'_> {
     /// The drums of a section, the rollers that feed them, and the floor of the duct above.
     pub(super) fn drums(&mut self, mill: &Mill) {
@@ -85,7 +76,7 @@ impl Painter<'_> {
         let near = low - 1.5 * GAP..high + 0.5 * GAP;
         for (index, step) in layer.steps(mill.section).filter(|(index, _)| near.contains(&drum(*index))) {
             let drum = Drum::new(index, step);
-            self.bearing(mill, &drum, drum.axis);
+            self.bearing(mill, &drum, drum.axis, 0);
             match step.deed {
                 Deed::Lay | Deed::Close => self.carbon(mill, &drum),
                 Deed::Give => self.hydrogen(mill, &drum),
@@ -94,40 +85,30 @@ impl Painter<'_> {
         self.closed(mill);
     }
 
-    /// A drum that lays pairs of carbon atoms, and the roller above it that brings them.
+    /// A drum that lays pairs of carbon atoms, the roller beside it that brings acetylene, and what takes its hydrogens away.
+    /// Those that close the ends of blocks lay the molecule as it is.
     fn carbon(&mut self, mill: &Mill, drum: &Drum) {
         let kit = self.kits.mill;
         let x = drum.axis.x;
         let is_whole = drum.step.deed == Deed::Close;
-        let tools = if is_whole { [kit.tools.turned; 2] } else { kit.tools.pair[mill.hand() as usize] };
-        self.drum(mill, drum, tools, CARRIED);
-        // The roller turns against the drum below it, pocket on tool: half a beat after another tool met the block.
-        let axis = drum.axis + Vec3::Y * ROLLER;
-        let roll = -0.5 * PI + 0.5 * ROLL_STEP - mill.rolled(drum.step, x);
-        self.part_of_mill(mill, kit.roller, drum.number() + 8, turned(roll, axis));
-        self.bearing(mill, drum, axis);
-        for (side, number) in [(-1.0, 0), (1.0, 1)] {
-            let ends = [x + side * CLEAR, x + side * 0.5 * GAP];
-            let number = 9000 + 2 * drum.index as u32 + number;
-            self.floor(mill, ends[0].min(ends[1]), ends[0].max(ends[1]), number);
+        let (tools, ready) = if is_whole {
+            ([kit.tools.turned; 2], LOADED)
+        } else {
+            (kit.tools.pair[mill.hand() as usize], TAKEN[1] + takers::SETTLED)
+        };
+        self.drum(mill, drum, tools, ready);
+        // The roller turns against the drum, pocket on tool.
+        let axis = gas::Roller::of(drum).axis;
+        let roll = MEETING - mill.rolled(drum.step, x);
+        self.part_of_mill(mill, kit.roller[usize::from(!is_whole)], drum.number() + 8, turned(roll, axis));
+        self.bearing(mill, drum, axis, 1);
+        let left = if is_whole { axis.x - CLEAR } else { x - takers::BESIDE };
+        for (n, [from, to]) in [[x - 0.5 * GAP, left], [axis.x + CLEAR, x + 0.5 * GAP]].into_iter().enumerate() {
+            self.floor(mill, from, to, 9000 + 2 * drum.index as u32 + n as u32);
         }
-        // Both hydrogens of a molecule stay in the pocket. A housing on the far side leads them away.
-        self.housing(mill, axis, [DUCT[0] + DUCT[1], ROLLERS + 0.9], 20_000 + drum.index as u32);
-        let sharp = self.sharpness(mill, axis);
-        if !mill.is_front || is_whole || sharp <= MOLECULES_FROM[0] {
-            return;
+        if mill.is_front && !is_whole {
+            self.takers(mill, drum);
         }
-        let (tool, since) = mill.meets(drum.step, x - 0.5 * PITCH);
-        let left = (0..2).flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)));
-        let left = left.filter(|(n, row, _)| mill.has_work(drum.step, loaded_by(tool - n), *row));
-        let poses = left.flat_map(|(n, row, z)| {
-            let angle = -0.5 * PI - (since + n as f32) * ROLL_STEP;
-            let at = axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0) + Vec3::Z * z;
-            let number = 2 * gas::seed(tool - n, row as i64, drum.index);
-            [(number, at - Vec3::Z * APART), (number + 1, at + Vec3::Z * APART)]
-        });
-        let poses = poses.map(|(number, at)| (700_000 + number, Affine3A::from_translation(at))).collect();
-        self.molecules(mill, kit.hydrogen, sharp, poses);
     }
 
     /// A drum that puts hydrogen on. The roller beside it carries it from a housing to the tools: some of what the molecules
@@ -137,14 +118,14 @@ impl Painter<'_> {
         self.drum(mill, drum, kit.tools.hydrogen, GIVEN);
         self.floor(mill, drum.axis.x - 0.5 * GAP, drum.axis.x + 0.5 * GAP, 9000 + 2 * drum.index as u32);
 
-        let axis = drum.axis + beside();
+        let axis = drum.axis + around(GIVEN, ROLLER);
         // Where tools and pockets meet, seen from the roller. It turns the other way than the drum.
         let meeting = GIVEN * STEP + 0.5 * PI;
         let place = drum.axis.x + GIVEN * PITCH;
         let (tool, since) = mill.meets(drum.step, place);
         let roll = meeting - mill.rolled(drum.step, place);
-        self.part_of_mill(mill, kit.roller, drum.number() + 9, turned(roll, axis));
-        self.bearing(mill, drum, axis);
+        self.part_of_mill(mill, kit.roller[0], drum.number() + 9, turned(roll, axis));
+        self.bearing(mill, drum, axis, 1);
         let half = ROLL - 0.02;
         self.housing(mill, axis, [axis.y - half, axis.y + half], 20_000 + drum.index as u32);
 
@@ -157,7 +138,7 @@ impl Painter<'_> {
         let poses: Vec<_> = (-1 - half..=-1)
             .flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)))
             // A tool goes round once more before it meets the block.
-            .filter(|(n, row, _)| mill.has_work(drum.step, tool - n + TIPS as i64, *row))
+            .filter(|(n, row, _)| mill.has_work(drum.step, next_time(tool - n), *row))
             .map(|(n, row, z)| {
                 let angle = meeting - (since + n as f32) * ROLL_STEP;
                 let at = axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0) + Vec3::Z * z;
@@ -175,21 +156,21 @@ impl Painter<'_> {
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, housing);
     }
 
-    /// What holds the journals of something that turns, with this axis. Bearings stand on the back wall. Those at the
-    /// front are cut away, like the wall they stand on.
-    fn bearing(&mut self, mill: &Mill, drum: &Drum, axis: Vec3) {
+    /// What holds the journals of something that turns, with this axis, one of several of a drum. Bearings stand on the back
+    /// wall. Those at the front are cut away, like the wall they stand on.
+    pub(super) fn bearing(&mut self, mill: &Mill, drum: &Drum, axis: Vec3, which: u32) {
         if self.sharpness(mill, axis) < ROUGH_BELOW[1] {
             return; // Behind the drum, nobody would see it.
         }
         let (wall, near) = (0.8 - 0.5 * DEPTH * BAY, axis.z - LONG - BEARING[2]);
         let size = Vec3::new(1.0, 1.0, near - wall);
-        let number = 30_000 + drum.number() + if axis == drum.axis { 0 } else { 1 };
+        let number = 30_000 + drum.number() + which;
         let block = Affine3A::from_scale_rotation_translation(size, Quat::IDENTITY, axis.with_z(wall));
         self.solid(mill, self.kits.mill.bearing, None, number, block);
     }
 
     /// A drum whose tools look like the first of `tools` until they have met the block, and then like the second for so many
-    /// beats.
+    /// beats, until they are ready again.
     fn drum(&mut self, mill: &Mill, drum: &Drum, tools: [AtomsId; 2], beats: f32) {
         let kit = self.kits.mill;
         let (axis, number) = (drum.axis, drum.number());
@@ -223,11 +204,11 @@ impl Painter<'_> {
         let is_filmed = drum.step.deed == Deed::Lay && layer::is_filmed(drum.index);
         let recorded = if is_filmed { close * (1.0 - ramp(0.7, 0.9, aside)) } else { 0.0 };
         for tool in 0..TIPS as i64 {
-            // Beats since it met the block. The tools on the other half of the drum have yet to meet it.
+            // Beats since it met the block. From when it is loaded, those until it meets it again count.
             let ago = since + tool as f32;
             // Numbered in the order in which they meet it, so that tools at work at the same time have numbers in a row.
             let (age, count) =
-                if ago < CARRIED { (ago, met - tool) } else { (ago - TIPS as f32, met - tool + TIPS as i64) };
+                if ago < LOADED { (ago, met - tool) } else { (ago - TIPS as f32, next_time(met - tool)) };
             let tag = number + 97 * count.rem_euclid(TIPS as i64) as u32;
             let pose = leaning(age * STEP, drum.lean());
             for (row, z) in rows().enumerate() {
@@ -262,10 +243,15 @@ impl Painter<'_> {
     fn stem(&mut self, mill: &Mill, angle: f32, shift: Affine3A, tool: Affine3A, number: u32) {
         let from = STEM[0] * Vec3::new(angle.sin(), -angle.cos(), 0.0);
         let to = tool.transform_point3(Vec3::Y * STEM[1]);
+        self.rod(mill, [from, to].map(|at| shift.transform_point3(at)), 0.30, number);
+    }
+
+    /// A straight rod from one place to another.
+    pub(super) fn rod(&mut self, mill: &Mill, [from, to]: [Vec3; 2], thick: f32, number: u32) {
         let along = Quat::from_rotation_arc(Vec3::Y, (to - from).normalize());
-        let size = Vec3::new(0.30, (to - from).length(), 0.30);
+        let size = Vec3::new(thick, (to - from).length(), thick);
         let rod = Affine3A::from_scale_rotation_translation(size, along, 0.5 * (from + to));
-        self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, shift * rod);
+        self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, rod);
     }
 
     /// Shows a tool of a drum as it was filmed, together with the surface under it. It met the block `age` beats ago, and is the
@@ -331,6 +317,8 @@ impl Painter<'_> {
 
 #[cfg(test)]
 mod tests {
+    use apm_geom::mill::DUCT;
+
     use super::*;
 
     /// It has room between the block, the duct and the next drum, and hands each hydrogen over where the tool holds it.
@@ -340,7 +328,7 @@ mod tests {
         for step in &layer.pass(0).steps {
             assert_eq!(step.deed, Deed::Give);
             let drum = Drum::new(0, step).axis.with_x(0.0).with_z(0.0);
-            let axis = drum + beside();
+            let axis = drum + around(GIVEN, ROLLER);
             assert!(axis.y - ROLL > WORK + 0.2, "{} nm above the block", axis.y - ROLL - WORK);
             let below = DUCT[0] - DUCT[1] - axis.y - ROLL;
             assert!(below > 0.0, "{below} nm below the duct");

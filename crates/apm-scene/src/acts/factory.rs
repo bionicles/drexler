@@ -539,8 +539,20 @@ fn journey(
         .along(cues.start("rate") + 3.0, line(0, STEPS - 2, 30.0))
         .at(cues.start("alone"), line(0, STEPS - 2, 32.0))
         .at(cues.end("alone") - 1.0, line(0, STEPS - 2, 100.0))
-        .along(cues.start("pockets") + 2.5, mill(sights::roller(), v(6.0, 4.6, 3.0), [26.0, 32.0], [6.0, 8.0]))
-        .at(cues.end("pockets") - 0.6, mill(sights::roller(), v(5.4, 4.2, 3.0), [30.0, 36.0], [8.0, 10.0]))
+        // From the front: between the walls that keep the gas out, one sees from no other side what the takers do.
+        .along(cues.start("pockets") + 2.5, mill(sights::roller(), v(7.0, 5.0, 3.0), [6.0, 8.0], [5.0, 7.0]))
+        .at(
+            within("pockets", 0.42),
+            mill(sights::roller() + v(0.3, 0.9, 0.0), v(3.9, 2.9, 2.0), [2.0, 4.0], [5.0, 6.0]),
+        )
+        .at(
+            within("pockets", 0.68),
+            mill(sights::roller() + v(-1.5, 2.2, 0.6), v(1.7, 1.25, 1.0), [11.0, 14.0], [24.0, 27.0]),
+        )
+        .at(
+            cues.end("pockets") - 0.6,
+            mill(sights::roller() + v(-2.0, 1.9, 1.0), v(4.0, 3.0, 2.0), [8.0, 12.0], [4.0, 6.0]),
+        )
         .at(cues.start("acetylene") + 2.0, mill(gas[0], v(0.9, 0.55, 0.5), [22.0, 28.0], [8.0, 10.0]))
         .at(cues.end("acetylene") - 1.0, mill(gas[1], v(1.1, 0.7, 0.6), [16.0, 24.0], [6.0, 8.0]))
         .at(

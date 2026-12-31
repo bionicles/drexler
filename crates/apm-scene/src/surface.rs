@@ -106,5 +106,6 @@ mod tests {
         // The other parts take a minute. They are checked in the same way whenever the library is baked.
         let atoms = relaxed(Crystal::carve(&apm_geom::mill::axle()));
         assert!(atoms.len() > 500 && nearest_hydrogens(&atoms) > ROOM);
+        assert!(!relaxed(Crystal::carve(&apm_geom::mill::sprocket())).is_empty());
     }
 }

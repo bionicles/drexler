@@ -39,11 +39,19 @@ pub fn names(library: &Library) -> Vec<String> {
         (mill.bulkhead, "bulkhead"),
         (mill.slab, "slab"),
         (mill.tool, "tool"),
+        (mill.bearing, "bearing"),
     ];
     single.into_iter().for_each(|(mesh, what)| name(mesh, what));
-    for (part, what) in
-        [(&mill.rotor, "rotor"), (&mill.axle, "axle"), (&mill.drum, "drum"), (&mill.roller, "roller")]
-    {
+    let parts = [
+        (&mill.rotor, "rotor"),
+        (&mill.axle, "axle"),
+        (&mill.drum, "drum"),
+        (&mill.roller[0], "roller"),
+        (&mill.roller[1], "roller"),
+        (&mill.hub, "wheel for takers"),
+        (&mill.sprocket, "sprocket"),
+    ];
+    for (part, what) in parts {
         part.meshes.iter().for_each(|mesh| name(*mesh, what));
     }
     for (block, rails) in f.fitted {

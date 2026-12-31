@@ -4,11 +4,11 @@ use apm_geom::mill::{AXES, DUCT, ROTORS, ROW, ROWS, TALL};
 use glam::Vec3;
 
 use super::{
-    BAY, CROWN, DRUMS, FIRST, FLOOR, HELD, LAYER, LAYERS, PITCH, ROLLERS, SECTION, SURFACE,
+    BAY, CROWN, DRUMS, FIRST, FLOOR, HELD, LAYER, LAYERS, LOADED, PITCH, SECTION, SURFACE,
     gas::{self, Roller, SETTLING, bound},
-    has_work, latches, loaded_by, met, scrap,
+    has_work, latches, met, next_time, scrap,
 };
-use crate::layer::{Layer, Step};
+use crate::layer::{Hand, Layer, Step};
 
 /// Depth of the front row of tools, from the middle of the drum.
 const FRONT: f32 = 0.5 * (ROWS - 1) as f32 * ROW;
@@ -100,10 +100,10 @@ fn corner_at(layer: &Layer, step: usize) -> f32 {
     drum(LAYING, step) - layer.pass(LAYING).steps[step].at.x
 }
 
-/// The place where a roller hands molecules to one of the first drums of the last layer: the third, which stands between two
+/// One of the first drums of the last layer, with its roller and the wheels with takers: the third, which stands between two
 /// posts.
 pub fn roller() -> Vec3 {
-    Vec3::new(drum(LAYING, 2), 0.5 * (ROLLERS + DRUMS), FRONT)
+    Vec3::new(drum(LAYING, 2), DRUMS + 2.6, FRONT)
 }
 
 /// A molecule in the duct, on its way to a drum: the number of the tool that will take it, and its row.
@@ -124,10 +124,11 @@ impl Molecule {
         const TOOLS: i64 = 40;
         const NEAR: f32 = 60.0;
         let of_drum = |roller: Roller| {
-            let next = met(pitches + 0.5, corner_at(layer, roller.index)).ceil() as i64 + (HELD + SETTLING) as i64;
+            let next = met(pitches - f64::from(LOADED), corner_at(layer, roller.index)).ceil() as i64
+                + (HELD + SETTLING) as i64;
             let step = *roller.step;
             (next + 1..=next + TOOLS)
-                .filter(move |tool| has_work(&step, loaded_by(*tool)))
+                .filter(move |tool| has_work(&step, next_time(*tool)))
                 .flat_map(move |tool| (0..ROWS as i64).map(move |row| Self { drum: roller.index, tool, row }))
         };
         let worth = |molecule: &Self| {
@@ -153,10 +154,11 @@ impl Molecule {
     pub fn at(&self, layer: &Layer, pitches: f64) -> Vec3 {
         let there = [super::drum(self.drum); 2];
         let roller = Roller::between(layer, LAYING, there).next().expect("it feeds a drum");
-        let since = (met(pitches + 0.5, corner_at(layer, self.drum)) - self.tool as f64) as f32;
+        let since = (met(pitches - f64::from(LOADED), corner_at(layer, self.drum)) - self.tool as f64) as f32;
         let seed = gas::seed(self.tool, self.row, self.drum);
         let beats = pitches.rem_euclid(1e5) as f32;
-        let at = bound(&roller, self.row as usize, since, seed, beats).translation;
+        let hand = Hand::on(crate::layer::layers_below(LAYING));
+        let at = bound(&roller, self.row as usize, since, seed, beats, hand).translation;
         Vec3::from(at) - Vec3::X * SECTION * LAYING as f32
     }
 }

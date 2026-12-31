@@ -31,6 +31,7 @@ mod latches;
 mod rooms;
 mod scrap;
 pub mod sights;
+mod takers;
 
 use afar::{MIST, Make};
 pub(super) use blocks::OnBelt;
@@ -72,8 +73,8 @@ const SURFACE: f32 = WORK + RIM - SUNK;
 const ABOVE: f32 = 0.06;
 /// Heights of the axes of drums that lay carbon, and of their rollers.
 const DRUMS: f32 = SURFACE + LAYER + ABOVE + DRUM;
-const ROLLERS: f32 = DRUMS + ROLLER;
-/// How far a roller is above the drum that it feeds.
+const ROLLERS: f32 = DRUMS + 0.5 * ROLLER;
+/// How far the axis of a roller is from that of the drum that it feeds.
 const ROLLER: f32 = DRUM + POCKET + 0.16;
 /// Where the belt ends and the table begins.
 const END: f32 = -0.5 * BAY;
@@ -82,14 +83,22 @@ const HIDDEN: f32 = LAST - 6.0 * GAP;
 /// Where the middle of a block is when it is handed on.
 const HANDED_ON: f32 = EXIT_AT as f32 * BAY;
 
-/// Angle at which a pocket takes a molecule from the duct, and beats from there to the drum below.
-const CAUGHT: f32 = 0.70 * PI;
-const HELD: f32 = (CAUGHT + 0.5 * PI) / ROLL_STEP;
-/// Beats from roller to block: half a turn of the drum.
-const CARRIED: f32 = TIPS as f32 / 2.0;
-/// The number of the tool that gets the load of a pocket, from that of the pocket: these are counted as they meet a tool.
-const fn loaded_by(pocket: i64) -> i64 {
-    pocket + TIPS as i64 / 2
+/// Beats after a tool of a drum that lays carbon has met the block until the roller loads it again, a third of the way round,
+/// and until takers fetch the two hydrogens of what it has got: at the top, and on the other side.
+const LOADED: f32 = TIPS as f32 / 3.0;
+const TAKEN: [f32; 2] = [TIPS as f32 / 2.0, 6.8];
+/// Angle at which a pocket takes a molecule from the duct, that at which it meets a tool, and beats from one to the other.
+const CAUGHT: f32 = 0.30 * PI;
+const MEETING: f32 = LOADED * STEP - 1.5 * PI;
+const HELD: f32 = (CAUGHT - MEETING) / ROLL_STEP;
+/// Tools are counted as they meet the block. This is the number that one has the next time, if it had this one.
+const fn next_time(tool: i64) -> i64 {
+    tool + TIPS as i64
+}
+/// Where something is that a drum meets so many beats after it met the block, seen from its axis, if it is so far away.
+fn around(beats: f32, far: f32) -> Vec3 {
+    let turn = beats * STEP;
+    far * Vec3::new(turn.sin(), -turn.cos(), 0.0)
 }
 /// Angle from one tool to the next, and from one pocket of a roller to the next.
 const STEP: f32 = TAU / TIPS as f32;
@@ -217,6 +226,10 @@ impl Mill<'_> {
     }
     fn met(&self, step: &Step, x: f32) -> f64 {
         met(self.beats, self.origin + x - step.at.x)
+    }
+    /// How many pockets of a roller have met a tool, and beats since the latest did.
+    fn loads(&self, roller: &gas::Roller) -> (i64, f32) {
+        self.meets(roller.step, roller.drum + LOADED * PITCH)
     }
     /// How far that drum has turned since a certain one of its tools met a block. Its atoms do not look the same from tool to
     /// tool, so it matters which.

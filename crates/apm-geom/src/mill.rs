@@ -55,6 +55,13 @@ pub const POCKET: f32 = ROLL - 0.16;
 /// Length of a tool, from where it is held to its outermost atom.
 pub const TOOL: f32 = 1.13;
 
+/// Takers around a wheel. They fetch hydrogens from what the tools have been given.
+pub const TAKERS: usize = 6;
+/// Radius at which the ends of takers move just as fast as the tools.
+pub const TAKING: f32 = TAKERS as f32 * PITCH / std::f32::consts::TAU;
+/// Radius of a wheel without its takers. They are short, so that it can be thick: heat would shake a thin one too much.
+pub const HUB: f32 = 1.48;
+
 /// Sorting rotor: radius of the ring that pocket centres sit on.
 pub const ROTOR: f32 = 4.2;
 /// Pockets around a sorting rotor.
@@ -169,6 +176,33 @@ fn turning(body: Shape) -> Shape {
     Shape::union([body, Shape::rod(Vec3::Z, JOURNAL[1], LONG + JOURNAL[0], 0.08)])
 }
 
+/// A wheel for takers without them, axis along z.
+pub fn hub() -> Vec<(Shape, Paint)> {
+    vec![(turning(Shape::rod(Vec3::Z, HUB, LONG, 0.1)), Paint::Mustard)]
+}
+
+/// The same for when nobody can see its atoms: with its takers, which have so many sides, or without.
+pub fn hub_afar(sides: Option<u32>) -> Mesh {
+    /// Its takers: how thick they are so far from their ends.
+    const TAKER: [[f32; 2]; 3] = [[TAKING - HUB, 0.24], [0.27, 0.22], [0.0, 0.10]];
+    let mut hub = journals_afar(Paint::Mustard);
+    let Some(sides) = sides else {
+        hub.append(&bar(LONG, HUB + 0.2, 10, Paint::Mustard));
+        return hub;
+    };
+    hub.append(&bar(LONG, HUB, 2 * sides, Paint::Mustard));
+    for (z, taker) in rows().flat_map(|z| (0..TAKERS).map(move |taker| (z, taker))) {
+        let out = Vec2::from_angle(TAU * taker as f32 / TAKERS as f32).extend(0.0);
+        hub.append(&Mesh::turned([out * TAKING + Vec3::Z * z, out], &TAKER, sides, Paint::Tool));
+    }
+    hub
+}
+
+/// Where a chain turns: a disc, axis along x.
+pub fn sprocket() -> Vec<(Shape, Paint)> {
+    vec![(Shape::rod(Vec3::X, 0.70, 0.17, 0.05), Paint::Mustard)]
+}
+
 /// What holds a journal: a block with a bore along z, from 0 to 1. The painter stretches it as far as it has to reach.
 pub fn bearing() -> Vec<(Shape, Paint)> {
     let [bore, half, _] = BEARING;
@@ -191,6 +225,9 @@ pub fn drum() -> Vec<(Shape, Paint)> {
 const FINE_TOOL: [[f32; 2]; 5] = [[1.06, 0.30], [0.92, 0.48], [0.34, 0.50], [0.20, 0.34], [0.0, 0.16]];
 /// The same for when it is even smaller.
 const ROUGH_TOOL: [[f32; 2]; 3] = [[TOOL - 0.12, 0.46], [0.24, 0.50], [0.0, 0.18]];
+
+/// And for when it is hardly larger than a pixel.
+const RIDGE: [[f32; 2]; 2] = [[TOOL - 0.12, 0.50], [0.0, 0.26]];
 
 /// A tool with its end at `end`, which points `out`, with so many sides and this `outline`.
 fn plain_tool(end: Vec3, out: Vec3, sides: u32, outline: &[[f32; 2]]) -> Mesh {
@@ -215,13 +252,14 @@ pub fn tools(z: f32, sides: u32) -> Mesh {
     row
 }
 
-/// A roller that takes molecules from the duct, axis along z. Its pockets are snug around a molecule lying along the
-/// axis.
-pub fn roller() -> Vec<(Shape, Paint)> {
+/// A roller that takes molecules from the duct, axis along z. Its pockets are snug around a molecule that lies along the
+/// axis, or `across` it.
+pub fn roller(across: bool) -> Vec<(Shape, Paint)> {
     let body = turning(Shape::rod(Vec3::Z, ROLL - 0.02, LONG, 0.12));
     let pockets = rows().map(|z| {
-        let site = Shape::limb(v(POCKET, 0.0, z - 0.17), v(POCKET, 0.0, z + 0.17), 0.37, 0.37);
-        let mouth = Shape::span(v(POCKET, -0.32, z - 0.46), v(ROLL + 0.5, 0.32, z + 0.46), 0.0);
+        let (along, wide) = if across { (Vec3::Y, v(0.0, 0.54, 0.37)) } else { (Vec3::Z, v(0.0, 0.32, 0.46)) };
+        let site = Shape::limb(v(POCKET, 0.0, z) - 0.17 * along, v(POCKET, 0.0, z) + 0.17 * along, 0.37, 0.37);
+        let mouth = Shape::span(v(POCKET, 0.0, z) - wide, v(ROLL + 0.5, 0.0, z) + wide, 0.0);
         Shape::union([site, mouth]).around(Vec3::Z, SITES)
     });
     vec![(body.minus(Shape::union(pockets)), Paint::Ivory)]
@@ -232,11 +270,12 @@ pub fn drum_afar() -> Mesh {
     let mut drum = journals_afar(Paint::Coral);
     drum.append(&bar(LONG, CORE, 10, Paint::Coral));
     drum.append(&bar(LONG - 0.5 * ROW, CORE + 0.40, 10, Paint::Mustard));
-    let mut ridges = tools(0.0, 3);
-    for vertex in &mut ridges.vertices {
-        vertex.position[2] *= LONG / 0.70;
+    for tip in 0..TIPS {
+        let out = Vec2::from_angle(TAU * tip as f32 / TIPS as f32).extend(0.0);
+        let mut ridge = Mesh::turned([out * DRUM, out], &RIDGE, 3, Paint::Tool);
+        ridge.vertices.iter_mut().for_each(|vertex| vertex.position[2] *= LONG / 0.70);
+        drum.append(&ridge);
     }
-    drum.append(&ridges);
     drum
 }
 
@@ -264,7 +303,7 @@ pub const TALL: f32 = (0.5 * crate::machines::HEIGHT - 0.5 * crate::machines::WA
 pub const ROTORS: [f32; 3] = [13.0, 3.5, -6.0];
 
 /// The floor of the duct for the gas: its middle, and half its thickness.
-pub const DUCT: [f32; 2] = [8.05, 0.4];
+pub const DUCT: [f32; 2] = [6.8, 0.3];
 /// The same for the floor of the sorting chambers. The belt passes below.
 pub const PASSAGE: [f32; 2] = [1.9, 0.2];
 /// How high the axes of the sorting rotors are.
@@ -332,8 +371,8 @@ mod tests {
 
     #[test]
     fn every_part_survives_carving() {
-        for part in [rotor, axle, drum, roller] {
-            for (shape, paint) in part() {
+        for part in [rotor(), axle(), drum(), roller(false), roller(true), hub(), sprocket()] {
+            for (shape, paint) in part {
                 assert!(
                     crate::Crystal::carve(&[(shape, paint)]).atoms.len() > 100,
                     "{paint:?} part has nearly no atoms"
@@ -344,13 +383,17 @@ mod tests {
 
     /// The shaft of a drum with so many tools around it.
     fn shaft(tips: usize) -> apm_core::beam::Beam {
+        beam(CORE + (tips as f32 - TIPS as f32) * PITCH / TAU)
+    }
+
+    /// Something as thick as that, nm, in the bearings of a drum.
+    fn beam(core: f32) -> apm_core::beam::Beam {
         use apm_core::{
             beam::{Beam, Held, round},
             joint::DIAMOND_MODULUS,
         };
         // Atoms reach a little further than their centres.
-        let core = CORE + 0.08 + (tips as f32 - TIPS as f32) * PITCH / TAU;
-        let radius = f64::from(core) * 1e-9;
+        let radius = f64::from(core + 0.08) * 1e-9;
         // It is held in the middle of what is inside a bearing.
         let length = f64::from(2.0 * LONG + BEARING[2] + JOURNAL[0]) * 1e-9;
         Beam { length, inertia: round(radius), modulus: DIAMOND_MODULUS, held: Held::AtBothEnds }
@@ -374,6 +417,9 @@ mod tests {
         let drum = shaft(TIPS);
         assert!(drum.stiffness() > 55.0, "{} N/m", drum.stiffness());
         assert!(drum.wobble() < 0.01e-9, "{} m", drum.wobble());
+        let hub = beam(HUB);
+        assert!(hub.stiffness() > 35.0, "{} N/m", hub.stiffness());
+        assert!(hub.wobble() < 0.012e-9, "{} m", hub.wobble());
     }
 
     #[test]
@@ -428,7 +474,7 @@ mod tests {
     fn journals_have_a_bore_to_turn_in() {
         let [bore, half, _] = BEARING;
         let block = &bearing()[0].0;
-        for (_, shape) in [("drum", drum()), ("roller", roller())] {
+        for shape in [drum(), roller(false), hub()] {
             let widest = (0..64).map(|n| {
                 let way = Vec3::from((Vec2::from_angle(n as f32 / 64.0 * TAU), 0.0));
                 let is_shaft = |far: f32| {
@@ -469,7 +515,9 @@ mod tests {
 
     #[test]
     fn what_is_left_of_parts_from_afar_is_as_large_as_they_are() {
-        for (afar, radius, most) in [(drum_afar(), DRUM, 200), (roller_afar(), ROLL - 0.02, 60)] {
+        for (afar, radius, most) in
+            [(drum_afar(), DRUM, 150), (roller_afar(), ROLL - 0.02, 60), (hub_afar(None), HUB + 0.2, 60)]
+        {
             let reach = |pick: fn(Vec3) -> f32| {
                 afar.vertices.iter().map(|vertex| pick(Vec3::from(vertex.position))).fold(0.0, f32::max)
             };
@@ -481,11 +529,12 @@ mod tests {
 
     #[test]
     fn binding_sites_leave_room_for_acetylene_but_hold_it_close() {
-        let pockets = rows().map(|z| (roller(), v(POCKET, 0.0, z)));
-        for (parts, place) in pockets.chain([(rotor(), Vec3::X * ROTOR)]) {
+        let pockets = |across: bool, along: Vec3| rows().map(move |z| (roller(across), v(POCKET, 0.0, z), along));
+        let rotor = (rotor(), Vec3::X * ROTOR, Vec3::Z);
+        for (parts, place, along) in pockets(false, Vec3::Z).chain(pockets(true, Vec3::Y)).chain([rotor]) {
             let atoms = crate::Crystal::carve(&parts).visible();
             for guest in Molecule::Acetylene.atoms() {
-                let p = place + Vec3::Z * guest.position[0];
+                let p = place + along * guest.position[0];
                 let nearest = atoms.iter().map(|a| p.distance(a.position.into())).fold(f32::MAX, f32::min);
                 assert!((0.16..0.45).contains(&nearest), "nearest wall atom at {nearest} nm");
             }

@@ -1,7 +1,8 @@
 //! The gas that the mills are fed with, and the rotors that sort it.
 //!
-//! A duct runs above the drums of a section, with a roller for every drum that lays carbon. Acetylene gets into it through
-//! openings in the back wall, one for each roller. All of it has passed sorting rotors. There are many more of them than
+//! A duct runs above the drums of a section, with a chamber for every drum that lays carbon, from one wheel with takers to the
+//! next: these reach up to the ceiling. In each, there is a roller. Acetylene comes in through openings in the back wall, one
+//! for each roller. All of it has passed sorting rotors. There are many more of them than
 //! there is room for in one picture, and only the last stand here, at the beginning of the section: three walls with
 //! three rotors each. What has passed all of them wanders about in a last room, which opens into the duct.
 //!
@@ -14,7 +15,7 @@ use apm_geom::mill::{AXES, DUCT, PASSAGE, POCKETS, ROTOR, ROTORS, ROW, ROWS, TAL
 use glam::Vec2;
 
 use super::{drums::Drum, *};
-use crate::ease::smoother;
+use crate::{ease::smoother, takers::Load};
 
 /// Walls with sorting rotors, from the raw gas to the pure.
 const WALLS: usize = 3;
@@ -45,15 +46,17 @@ const PASSING: f32 = WAITING + WALLS as f32 * RIDE + (WALLS - 1) as f32 * DRIFT 
 /// Beats that a molecule takes from its way to a pocket, and those that it spends in the duct before. It is as dense there
 /// as at one and a half bar, below the pressure at which it could explode.
 pub(super) const SETTLING: f32 = 2.5;
-const ROAMING: f32 = 60.0;
+const ROAMING: f32 = 12.0;
+/// Beats before and after a molecule gets from a pocket to a tool in which it bonds.
+pub(super) const BONDS: f32 = 0.15;
 /// Those that have passed the rotors in the picture are not in the duct for so long.
 const JOINED: f32 = SETTLING + 8.0;
-/// How far a molecule gets to either side of its roller, nm.
-const FAR: f32 = 55.0;
-/// Where the opening is that it comes from, seen from the axis of the roller, and how far before that axis it leaves for its
-/// pocket.
-const OPENING: Vec2 = Vec2::new(-12.0, 10.15);
-const ASIDE: f32 = 4.5;
+/// From where to where a molecule gets, seen from the axis of its roller, nm: its chamber is a little wider.
+const CHAMBER: [f32; 2] = [-1.3, 7.6];
+/// Where the opening is that it comes from, seen from there, and how high.
+const OPENING: Vec2 = Vec2::new(4.6, 10.15);
+/// How far beyond the axis it leaves for its pocket.
+const ASIDE: f32 = 2.6;
 
 /// Which rotor behind each other feeds a row of tools, if any does: one row of every three.
 fn file(row: i64) -> Option<usize> {
@@ -61,27 +64,34 @@ fn file(row: i64) -> Option<usize> {
     (row % SHARE == SHARE / 2).then_some((row / SHARE) as usize)
 }
 
-/// A roller that takes molecules from the duct: the drum that it feeds, and its axis.
+/// A roller that takes molecules from the duct: the drum that it feeds, where that is, and its own axis.
 #[derive(Clone, Copy)]
 pub(super) struct Roller<'a> {
     pub index: usize,
     pub step: &'a Step,
+    pub drum: f32,
     pub axis: Vec3,
 }
 
 impl<'a> Roller<'a> {
-    /// All rollers between two places of a section that lays carbon.
+    pub(super) fn of(drum: &Drum<'a>) -> Self {
+        let axis = drum.axis + around(LOADED, ROLLER);
+        Self { index: drum.index, step: drum.step, drum: drum.axis.x, axis }
+    }
+
+    /// Whether it hands on molecules that lose their hydrogens. These lie across it. Others lie along it.
+    fn is_across(&self) -> bool {
+        self.step.deed == Deed::Lay
+    }
+
+    /// All rollers whose drums are between two places of a section that lays carbon.
     pub(super) fn between(
         layer: &'a Layer,
         section: usize,
         [low, high]: [f32; 2],
     ) -> impl Iterator<Item = Self> + 'a {
-        let rollers = layer.steps(section).map(|(index, step)| Self {
-            index,
-            step,
-            axis: Drum::new(index, step).axis + Vec3::Y * ROLLER,
-        });
-        rollers.filter(move |roller| (low - 0.01..=high + 0.01).contains(&roller.axis.x))
+        let rollers = layer.steps(section).map(|(index, step)| Self::of(&Drum::new(index, step)));
+        rollers.filter(move |roller| (low - 0.01..=high + 0.01).contains(&roller.drum))
     }
 }
 
@@ -98,27 +108,29 @@ impl Painter<'_> {
         const REACH: f32 = 0.9;
         let radius = REACH * mill.row.bay.scale / BAY;
         let mut poses = Vec::with_capacity(1024);
-        for roller in Roller::between(&self.kits.layer, mill.section, [low - FAR, high + FAR]) {
+        for roller in Roller::between(&self.kits.layer, mill.section, [low - GAP, high]) {
             // All its molecules are in the duct near it. Whole mills are out of sight, and only cast shadows.
-            let reach = Vec3::new(FAR + 3.0, TALL - DUCT[0] + 1.0, DEEP + 3.0);
+            let reach = Vec3::new(GAP, TALL - DUCT[0] + 1.0, DEEP + 3.0);
             if !self.sees_around(mill, Vec3::new(roller.axis.x, DUCT[0], 0.0), reach) {
                 continue;
             }
             let is_fed = roller.index == 0;
-            // Tools are at the top of their drum half a beat after others meet the block.
-            let (met, since) = mill.meets(roller.step, roller.axis.x - 0.5 * PITCH);
+            let (met, since) = mill.loads(&roller);
             let last = (HELD + SETTLING + ROAMING + since - 1.0) as i64;
             let each = (0..=last).flat_map(|n| (0..ROWS as i64).map(move |row| (n, row)));
-            let wanted = |&(n, row): &(i64, i64)| mill.has_work(roller.step, loaded_by(met + 1 + n), row as usize);
+            let wanted = |&(n, row): &(i64, i64)| mill.has_work(roller.step, next_time(met + 1 + n), row as usize);
             for (n, row) in each.filter(wanted) {
                 let (seed, since) = (seed(met + 1 + n, row, roller.index), since - 1.0 - n as f32);
+                if since > -BONDS && roller.is_across() {
+                    continue; // The tool has it.
+                }
                 let ago = -since - HELD;
                 if is_fed && file(row).is_some() && ago > JOINED {
                     continue; // Still on its way through the rotors.
                 }
                 // Most are out of sight. Where a molecule is costs much less to find out than how it lies.
                 if ago < SETTLING || self.eye.sees(mill.point(roaming(roller.axis.x, ago, seed)), radius) {
-                    poses.push((seed, bound(&roller, row as usize, since, seed, beats)));
+                    poses.push((seed, bound(&roller, row as usize, since, seed, beats, mill.hand())));
                 }
             }
             // The opening that they come from.
@@ -130,7 +142,7 @@ impl Painter<'_> {
     }
 
     /// A box between two corners.
-    fn wall(&mut self, mill: &Mill, number: u32, paint: Paint, [low, high]: [Vec3; 2]) {
+    pub(super) fn wall(&mut self, mill: &Mill, number: u32, paint: Paint, [low, high]: [Vec3; 2]) {
         self.solid(mill, self.kits.mill.slab, Some(paint), number, span(low, high));
     }
 
@@ -221,12 +233,12 @@ impl Painter<'_> {
 
     /// The molecules on their way through the rotors to the first roller.
     fn sorted(&mut self, mill: &Mill, roller: &Roller, sharp: f32, beats: f32) {
-        let (met, since) = mill.meets(roller.step, roller.axis.x - 0.5 * PITCH);
+        let (met, since) = mill.loads(roller);
         let first = (JOINED + HELD) as i64 - 1;
         let last = (JOINED + HELD + PASSING) as i64 + 1;
         let poses = (first..=last)
             .flat_map(|n| (0..ROWS as i64).filter_map(move |row| Some((n, row, file(row)?))))
-            .filter(|(n, row, _)| mill.has_work(roller.step, loaded_by(met + 1 + n), *row as usize))
+            .filter(|(n, row, _)| mill.has_work(roller.step, next_time(met + 1 + n), *row as usize))
             .filter_map(|(n, row, file)| {
                 let (seed, ago) = (seed(met + 1 + n, row, roller.index), 1.0 + n as f32 - since - HELD);
                 let is_here = (JOINED..JOINED + PASSING).contains(&ago);
@@ -250,7 +262,7 @@ fn inlet() -> Vec3 {
 /// By how many pockets the rotors have turned, so that there is one for every molecule.
 fn in_step(mill: &Mill, roller: &Roller) -> f64 {
     // A molecule is in its first pocket, on the left, a whole number of beats after it came in.
-    mill.met(roller.step, roller.axis.x - 0.5 * PITCH) + f64::from(HELD + JOINED + PASSING)
+    mill.met(roller.step, roller.drum + LOADED * PITCH) + f64::from(HELD + JOINED + PASSING)
 }
 
 /// A molecule that is just wandering about near its home.
@@ -343,40 +355,46 @@ fn curve(mut points: [Vec3; 4], t: f32) -> Vec3 {
     points[0]
 }
 
-/// About where a molecule is in the duct, `ago` beats before a pocket of the roller at `x` takes it: anywhere, but in front
-/// of the rollers that it passes, or behind them.
+/// From where to where molecules pass the front of the wheel above the first drum, seen from the axis of that, how deep in the
+/// mill, how fast, and how many beats they need from there to the others.
+const ROUND: [f32; 2] = [-5.4, 4.0];
+const AROUND: f32 = 11.8;
+const PASSES: f32 = 3.2;
+const LAST_LEG: f32 = 4.0;
+
+/// About where a molecule is in the duct, `ago` beats before a pocket of the roller at `x` takes it: anywhere in the chamber of
+/// that roller, but not in the roller.
 fn roaming(x: f32, ago: f32, seed: u32) -> Vec3 {
-    let side = if noise(seed, 1) < 0.5 { -1.0 } else { 1.0 };
-    let anywhere = |stream: u32| (x + FAR * (2.0 * noise(seed, stream) - 1.0)).clamp(START + 2.0, END - 2.0);
+    let anywhere = |stream: u32, [from, to]: [f32; 2]| from + (to - from) * noise(seed, stream);
     let left = ((ago - SETTLING) / ROAMING).clamp(0.0, 1.0);
-    let mouth = x + OPENING.x + 3.0 * (noise(seed, 4) - 0.5);
-    let along = [mouth, anywhere(5), anywhere(6), x - ASIDE].map(|x| Vec3::X * x);
+    let mouth = OPENING.x + 3.0 * (noise(seed, 4) - 0.5);
+    let along = [mouth, anywhere(5, CHAMBER), anywhere(6, CHAMBER), ASIDE].map(|x| Vec3::X * x);
     // It has to be through the opening before it goes anywhere.
-    let at = curve(along, ramp(0.035, 1.0, 1.0 - left)).x + (SETTLING - ago).max(0.0) * 0.4;
-    // How much room there is between rollers.
-    let nearest = ((at - FIRST) / GAP).round().clamp(0.0, (STEPS + SIDES - 1) as f32);
-    let open = smoother(((at - drum(nearest as usize)).abs().min(GAP) - 3.0) / 8.0);
-    let deep = |least: f32, most: f32| side * (least + (most - least) * noise(seed, 2));
-    // Clear of the floor and of the ceiling.
-    let [low, top] = [DUCT[0] + DUCT[1] + 0.9, TALL - 0.6];
-    let high = low + (top - low) * noise(seed, 3);
-    let inside = Vec3::new(at, high, deep(8.6, 13.2) * (1.0 - open) + deep(0.4, 13.2) * open);
+    let aside = curve(along, ramp(0.10, 1.0, 1.0 - left)).x;
+    // Clear of the ceiling, of the floor, and of the roller, which stands out of that.
+    let over = ROLLERS + ROLL + 0.6;
+    let low = over + (DUCT[0] + DUCT[1] + 0.9 - over) * ramp(2.4, 3.6, aside);
+    let deep = anywhere(2, [-DEEP + 1.1, DEEP - 1.1]);
+    let inside = Vec3::new(x + aside, anywhere(3, [low, TALL - 0.6]), deep);
     // At first, it is behind the wall.
-    let behind = Vec3::new(at, OPENING.y + 2.0 * (noise(seed, 7) - 0.5), -DEEP - 1.5);
-    behind.lerp(inside, smoother((1.0 - left) * ROAMING / 9.0))
+    let behind = Vec3::new(x + aside, OPENING.y + 2.0 * (noise(seed, 7) - 0.5), -DEEP - 1.5);
+    behind.lerp(inside, smoother((1.0 - left) * ROAMING / 6.0))
 }
 
 /// Where a molecule is, `since` beats after a tool took it from its pocket (negative: before).
-pub(super) fn bound(roller: &Roller, row: usize, since: f32, seed: u32, beats: f32) -> Affine3A {
+pub(super) fn bound(roller: &Roller, row: usize, since: f32, seed: u32, beats: f32, hand: Hand) -> Affine3A {
     let axis = roller.axis + Vec3::Z * (row as f32 - 0.5 * (ROWS - 1) as f32) * ROW;
-    let lying = Quat::from_rotation_y(0.5 * PI);
-    // Riding down in its pocket. The roller turns clockwise.
+    // How it lies when the tool comes.
+    let lies = if roller.is_across() { Load::lies(hand) } else { Quat::from_rotation_y(0.5 * PI) };
+    // Riding round in its pocket. The roller turns clockwise.
     let riding = |since: f32| {
-        let angle = -0.5 * PI - since * ROLL_STEP;
-        axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0)
+        let angle = MEETING - since * ROLL_STEP;
+        let at = axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0);
+        (Quat::from_rotation_z(LOADED * STEP - since * ROLL_STEP) * lies, at)
     };
     if since > -HELD {
-        return Affine3A::from_rotation_translation(lying, riding(since));
+        let (lying, at) = riding(since);
+        return Affine3A::from_rotation_translation(lying, at);
     }
     let ago = -since - HELD;
     let free = roaming(axis.x, ago, seed) + 0.3 * drift(seed, beats);
@@ -385,7 +403,8 @@ pub(super) fn bound(roller: &Roller, row: usize, since: f32, seed: u32, beats: f
     }
     let t = smoother(1.0 - ago / SETTLING);
     // It comes to the pocket from outside, not through the roller.
-    let mouth = riding(-HELD - ago * 0.35) + (riding(-HELD) - axis).normalize() * 1.6 * (1.0 - t);
+    let (lying, caught) = riding(-HELD);
+    let mouth = riding(-HELD - ago * 0.35).1 + (caught - axis).normalize() * 1.6 * (1.0 - t);
     let turn = blend(lying, tumble(seed, beats), 1.0 - t);
     Affine3A::from_rotation_translation(turn, free.lerp(mouth, t))
 }
@@ -433,15 +452,29 @@ fn through(x: f32, ago: f32, z: f32, seed: u32, beats: f32) -> Affine3A {
         };
         return free([pocket(wall, 1.0), about(40), about(43), pocket(wall + 1, -1.0)], t, (PI * t).sin());
     }
-    // Out of the last pocket, about the last room, and into the duct.
-    let t = (within - RIDE) / JOINING;
-    let points = [
-        pocket(WALLS - 1, 1.0),
-        Vec3::new(PURE + somewhere(50, 2.0, 8.0), somewhere(51, low + 1.6, high), deep(52)),
-        Vec3::new(START - somewhere(53, 2.0, 8.0), somewhere(54, high - 0.6, high + 0.4), deep(55)),
-        roaming(x, JOINED, seed),
-    ];
-    free(points, t, ramp(0.0, 0.3, t))
+    // Out of the last pocket, about the last room, and into the duct. The wheel above the first drum is in the way, so they go
+    // round the front of it.
+    let gone = within - RIDE;
+    let loose = ramp(0.0, 0.3 * JOINING, gone);
+    let height = somewhere(54, high - 1.8, high + 0.5);
+    let front = |x: f32| Vec3::new(FIRST + x, height, AROUND + somewhere(55, -1.0, 1.0));
+    let first_leg = JOINING - LAST_LEG - (ROUND[1] - ROUND[0]) / PASSES;
+    if gone < first_leg {
+        let points = [
+            pocket(WALLS - 1, 1.0),
+            Vec3::new(PURE + somewhere(50, 2.0, 8.0), somewhere(51, low + 1.6, high), deep(52)),
+            front(ROUND[0] - PASSES * first_leg / 3.0),
+            front(ROUND[0]),
+        ];
+        return free(points, gone / first_leg, loose);
+    }
+    let left = JOINING - gone;
+    if left > LAST_LEG {
+        return free([front(ROUND[1] - PASSES * (left - LAST_LEG)); 4], 0.0, loose);
+    }
+    let end = roaming(x, JOINED, seed);
+    let points = [front(ROUND[1]), front(ROUND[1] + PASSES * LAST_LEG / 3.0), end.with_y(end.y.max(height)), end];
+    free(points, 1.0 - left / LAST_LEG, loose)
 }
 
 #[cfg(test)]
@@ -473,7 +506,7 @@ mod tests {
             let mut last: Option<Vec3> = None;
             for tick in 0..32_000 {
                 let since = -HELD - SETTLING - ROAMING + tick as f32 * STEP;
-                let at = Vec3::from(bound(&roller, FED, since, seed, 200.0 + since).translation);
+                let at = Vec3::from(bound(&roller, FED, since, seed, 200.0 + since, Hand::AsFilmed).translation);
                 let gone = last.map_or(0.0, |last| last.distance(at));
                 assert!(gone < 11.0 * STEP, "{seed} jumped by {gone} at {since}: {at}");
                 last = Some(at);
@@ -485,12 +518,13 @@ mod tests {
     /// when, how deep the axis of their rotors is, and where they are then and a moment later.
     fn ways() -> impl Iterator<Item = (f32, f32, [Vec3; 2])> {
         const STEP: f32 = 0.01;
+        let first = first(&Layer::planned()).axis;
         (0..300u32).flat_map(move |seed| {
             let z = ROTORS[seed as usize % 3];
             (0..(PASSING / STEP) as u32).map(move |tick| {
                 let ago = JOINED + PASSING - tick as f32 * STEP;
                 let places = [ago, (ago - STEP).max(JOINED)];
-                (ago, z, places.map(|ago| through(FIRST, ago, z, seed, 90.0 - ago).translation.into()))
+                (ago, z, places.map(|ago| through(first.x, ago, z, seed, 90.0 - ago).translation.into()))
             })
         })
     }
@@ -505,7 +539,7 @@ mod tests {
         for seed in 0..40 {
             let ends = [
                 through(roller.axis.x, JOINED, ROTORS[0], seed, 3.0),
-                bound(&roller, FED, -JOINED - HELD, seed, 3.0),
+                bound(&roller, FED, -JOINED - HELD, seed, 3.0, Hand::AsFilmed),
             ];
             let [end, begin] = ends.map(|pose| Vec3::from(pose.translation));
             assert!(end.distance(begin) < 0.05, "{end} is not {begin}");
@@ -520,6 +554,17 @@ mod tests {
                 && (Vec2::new(at.x - x, at.y - AXES).length() - ROTOR).abs() < 0.1;
             (at.x - x).abs() < THICK && !in_pocket
         };
+        // The wheel above a drum with its walls, and the roller beside it.
+        let near = ((at.x - FIRST) / GAP).round().clamp(0.0, STEPS as f32) as usize;
+        let mut near = (near.saturating_sub(1)..=near + 1).map(drum);
+        let in_housing = |x: f32| (-3.95..2.60).contains(&(at.x - x)) && at.z < 9.7;
+        let in_roller = |x: f32| {
+            let axis = Vec3::new(x, DRUMS, 0.0) + around(LOADED, ROLLER);
+            (at - axis).truncate().length() < ROLL + 0.3 && at.z.abs() < 7.7
+        };
+        if near.any(|x| in_housing(x) || in_roller(x)) {
+            return true;
+        }
         let above_passage = at.y > PASSAGE[0] + PASSAGE[1];
         let in_duct = at.x < START - 0.8 || at.y > DUCT[0] + DUCT[1];
         (0..WALLS).any(in_wall) || !above_passage || !in_duct || at.x < RAW || at.y > TALL || at.z > DEEP
@@ -535,11 +580,12 @@ mod tests {
         }
         for index in 0..STEPS {
             for (seed, ago) in (0..40).flat_map(|seed| (0..245).map(move |n| (seed, 0.5 * n as f32))) {
-                let at = roaming(drum(index), ago, seed);
+                let x = drum(index) + around(LOADED, ROLLER).x;
+                let at = roaming(x, ago, seed);
                 assert!(at.y > DUCT[0] + DUCT[1] + 0.5 && at.y < TALL && at.x < END, "{at} is not in the duct");
                 assert!(!is_in_a_wall(at, &[]), "{at} is in a wall");
                 let behind = at.z < -DEEP;
-                assert!(!behind || (at.x - drum(index) - OPENING.x).abs() < 2.4, "{at} is not in the opening");
+                assert!(!behind || (at.x - x - OPENING.x).abs() < 2.4, "{at} is not in the opening");
             }
         }
     }
@@ -547,10 +593,11 @@ mod tests {
     /// Nothing sweeps the gas along in a line: those between the last wall and the duct are all over the room.
     #[test]
     fn sorted_gas_fills_its_room() {
+        let first = first(&Layer::planned()).axis;
         let places: Vec<Vec3> = (0..300u32)
             .map(|seed| {
                 let left = (0.35 + 0.5 * noise(seed, 60)) * JOINING;
-                through(FIRST, JOINED + left, ROTORS[seed as usize % 3], seed, 0.0).translation.into()
+                through(first.x, JOINED + left, ROTORS[seed as usize % 3], seed, 0.0).translation.into()
             })
             .collect();
         let middle = places.iter().sum::<Vec3>() / places.len() as f32;

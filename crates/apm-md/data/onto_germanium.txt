@@ -8,5 +8,10 @@ Shapes from the learned force field (scripts/learned.py), each relaxed at its nu
 r2SCAN and PBE0 with def2-SVP, in the lowest of the states that we found: with two loose electrons or with paired ones for "second".
 
 What the taker's carbons could do instead is grip the crystal. With both holders held, the learned force field puts that more than 1 eV up,
-whichever carbon and whichever atom of the pair. For the inner carbon on atom 0, at 2.1 Å, r2SCAN gives 2.36 eV.
+whichever carbon and whichever atom of the pair. r2SCAN, for the first hydrogen's taker, above "far", with the grip 3.6 and 2.1 Å long:
+inner carbon on atom 0: 0.94 and 2.36 eV; inner carbon on atom 1: 2.01 and 2.80 eV; outer carbon on atom 0: 2.50 eV at 2.1 Å.
 A taker that is 0.3 Å too low, or 0.3 Å off in any of four directions, meets the same hill within 0.1 eV.
+
+With heat, 75 °C, by the learned force field, whose hill (0.25 to 0.38 eV) is higher than that of the accurate methods: ten takers held by
+springs came down for 2 ps, and 1 let go of its hydrogen; pressed on 0.3 Å more, for 4 ps, 5 of 10 did. None gripped the crystal or lost
+its germanium.
