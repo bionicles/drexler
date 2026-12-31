@@ -206,7 +206,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: AtLeast(1.1e8),
         stake: Slower,
         otherwise: "The crystals that take hydrogen out of the mills last less than a year, and have to be replaced or grown afresh.",
-        basis: "How fast hydrogen leaves germanium has been measured. How many rounds the crystal bears at 650 degrees, nobody has counted, as far as we know.",
+        basis: "How fast hydrogen leaves germanium has been measured. How many rounds the crystal bears at 550 degrees, nobody has counted, as far as we know.",
     },
     Question {
         id: "grip",

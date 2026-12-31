@@ -29,7 +29,7 @@ export function leaving({ exhaust, paints }: Facts, hops: Hop[]): HTMLElement {
   const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
   let hop = hops[0]!;
   let share = 0.25;
-  let celsius = 650;
+  let celsius = 550;
 
   const step = () => share * (hop.places.length - 1);
   const picture = moving("A used taker comes down on a pair of germanium atoms, and its hydrogen goes over", 0.8, (paper, seconds) => {

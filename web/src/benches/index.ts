@@ -1,6 +1,8 @@
 // Which experiments one can try on the page.
 
 import { load, type Facts } from "../engine";
+import { blade } from "./blade";
+import { dirt } from "./dirt";
 import { joints } from "./joints";
 import { landing, type Landing } from "./landing";
 import { leaving, type Hop } from "./leaving";
@@ -14,5 +16,7 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "loading-computed": async (facts) => loading(facts, await load<Part[]>("loading")),
   "crystal-cycled": async (facts) => leaving(facts, await load<Hop[]>("leaving")),
   "carbon-on-diamond": async (facts) => landing(facts, await load<Landing>("landing")),
+  "faces-split": async (facts) => blade(facts),
+  "dirt-counted": async (facts) => dirt(facts),
   "joints-computed": async (facts) => joints(facts.samples, await load<Tearing>("joints")),
 };

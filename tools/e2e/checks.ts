@@ -372,14 +372,36 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await said())[2]!.startsWith("No"), `at 100 K: ${(await said()).join(", ")}`);
   });
 
+  await check("a blade between two plates tells how strongly they hold", { screen: SCREENS.phone }, async (visit) => {
+    const { said, told, slide } = await openBench(visit, "faces-split");
+    const usual = await said();
+    expect(usual[0]!.endsWith(" cm") && usual[2]!.startsWith("Yes"), `usually: ${usual.join(", ")}`);
+    await slide(0, -2);
+    expect((await said())[2]!.startsWith("No"), `with weak faces: ${(await said()).join(", ")}`);
+    await slide(1, -6);
+    await slide(2, 1);
+    await slide(0, 0);
+    expect((await told()).includes("so short"), `a thin blade between thick plates: ${await told()}`);
+  });
+
+  await check("dirt spoils large joints on its test bench", { screen: SCREENS.phone }, async (visit) => {
+    const { said, slide } = await openBench(visit, "dirt-counted");
+    const usual = await said();
+    expect(usual[0] === "37 %" && usual[1] === "2.7 times", `usually: ${usual.join(", ")}`);
+    await slide(1, -2);
+    expect((await said())[0] === "99 %", `small joints: ${(await said()).join(", ")}`);
+    await slide(0, -0.5);
+    expect((await said())[2] === "Clean enough", `with little dust: ${(await said()).join(", ")}`);
+  });
+
   await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {
     const { said, told, slide } = await openBench(visit, "crystal-cycled");
     await slide(0, 100);
     const hot = (await said()).join(" | ");
-    expect((await told()).includes("The crystal has it") && !hot.includes("milliseconds") && hot.includes("microseconds"), `at 650 degrees: ${hot}`);
+    expect((await told()).includes("The crystal has it") && hot.includes("milliseconds"), `at 550 degrees: ${hot}`);
     await slide(1, 300);
     const cool = (await said()).join(" | ");
-    expect(cool.includes("seconds") && !cool.includes("microseconds"), `at 300 degrees: ${cool}`);
+    expect(!cool.includes("milliseconds") && !cool.includes("microseconds"), `at 300 degrees: ${cool}`);
   });
 
   await check("the control room forecasts, plans and finds what is broken", { screen: SCREENS.phone }, async (visit) => {

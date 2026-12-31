@@ -55,15 +55,15 @@ pub fn heating(thickness: f64, [cold, hot]: [f64; 2], handed_on: f64) -> f64 {
 mod tests {
     use super::*;
 
-    /// 75 and 650 °C.
-    const STATIONS: [f64; 2] = [MILL, 923.15];
+    /// 75 and 550 °C.
+    const STATIONS: [f64; 2] = [MILL, 823.15];
     /// One in 30 million.
     const MISSED: f64 = 3.5e-8;
 
     #[test]
-    fn the_hydrogen_leaves_within_a_millisecond_or_so() {
+    fn the_hydrogen_leaves_within_milliseconds() {
         let wait = wait(STATIONS[1], MISSED);
-        assert!((0.5e-3..0.8e-3).contains(&wait), "{wait} s");
+        assert!((7e-3..9e-3).contains(&wait), "{wait} s");
         // Where the mill works, it would stay for years: nothing leaves on the way.
         assert!(super::wait(STATIONS[0], 0.5) > 1e9);
     }
@@ -82,13 +82,21 @@ mod tests {
         // As if every place in a block held carbon, at the pace of the film.
         let laid = BLOCK_PAIRS / seconds_per_block(unhurried());
         let share = hot_face(laid, STATIONS[1], MISSED) / (BELT * WIDTH);
-        assert!((0.01..0.1).contains(&share), "{share} of one side of a mill");
+        assert!((0.2..0.35).contains(&share), "{share} of one side of a mill");
+    }
+
+    #[test]
+    fn germanium_stays_where_it_is() {
+        // What it takes an atom to leave the open face, eV, and how often it tries, 1/s: as for a large crystal.
+        let stays = |kelvin: f64| (3.85 * EV / (K_B * kelvin)).exp() / 1e13 / YEAR;
+        assert!(stays(STATIONS[1]) > 1000.0);
+        assert!(stays(923.15) < 5.0, "at 650 °C, every place would lose its atom within years");
     }
 
     #[test]
     fn the_crystal_should_be_thin_or_hand_its_heat_on() {
         let nanometre = heating(1e-9, STATIONS, 0.0) / 1e6;
-        assert!((8.0..9.0).contains(&nanometre), "{nanometre} MJ/kg");
+        assert!((6.5..8.0).contains(&nanometre), "{nanometre} MJ/kg");
         let handed_on = heating(3e-9, STATIONS, 0.9) / 1e6;
         assert!(handed_on < 3.0, "{handed_on} MJ/kg");
     }
