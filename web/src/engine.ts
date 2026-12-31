@@ -3,7 +3,7 @@
 import init, { App, ask_twin, facts as factsJson, programme as programmeJson, shaken as shakenInEngine } from "../pkg/apm_web.js";
 
 /** Test benches that need a file of their own. */
-type Bench = "joints" | "loading";
+type Bench = "joints" | "leaving" | "loading";
 
 /** Written into the script by build.ts. */
 declare const ASSETS: Record<"wasm" | "library" | "narration" | Bench, { url: string; size: number }>;
@@ -126,6 +126,9 @@ export interface Facts {
   aim: Aim;
   /** How long a roller touches a tool, s, and how rarely a tool may stay empty. */
   roller: { seconds: number; missed: number };
+  /** How hydrogen leaves the crystal that takes it out: what it takes, eV, how often it tries, 1/s, how rarely it may stay, and what
+   * it may have to climb to get on to the crystal, eV. */
+  exhaust: { takes: number; tries: number; missed: number; climbs: number };
 }
 
 /** What it takes to put a tool in the right place. */

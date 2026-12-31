@@ -218,12 +218,17 @@ pub const ROLLER: Press = Press { touches: 0.1, force: 0.5e-9, way: 0.93e-10 };
 
 impl Press {
     /// The highest barrier without pressing, J, over which all molecules get but one in `1 / missed`, if a tool takes a step
-    /// every `period` seconds. Eyring's law, and the work of the roller.
+    /// every `period` seconds.
     pub fn overcomes(&self, period: f64, missed: f64, t: f64) -> f64 {
-        const PLANCK: f64 = 2.0 * PI * H_BAR;
-        let tries = thermal_energy(t) / PLANCK * self.touches * period;
-        thermal_energy(t) * (tries / missed.recip().ln()).ln() + self.force * self.way
+        overcome(self.touches * period, missed, t) + self.force * self.way
     }
+}
+
+/// The highest barrier, J, over which all molecules get within so many seconds but one in `1 / missed`: Eyring's law.
+pub fn overcome(seconds: f64, missed: f64, t: f64) -> f64 {
+    const PLANCK: f64 = 2.0 * PI * H_BAR;
+    let tries = thermal_energy(t) / PLANCK * seconds;
+    thermal_energy(t) * (tries / missed.recip().ln()).ln()
 }
 
 /// Chance that `steps` consecutive steps all succeed (C32).

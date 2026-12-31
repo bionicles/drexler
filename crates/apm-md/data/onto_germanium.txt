@@ -1,0 +1,12 @@
+onto_germanium.xyz: a used taker with its germanium on puts its hydrogen (atom 25) on a pair of atoms on the (100) face of germanium. The
+crystal is atoms 0-20, and the pair 0 and 1. The hydrogens 9-20 stand for more germanium. The taker is atoms 21-31: 21 is the carbon that
+lets go of the hydrogen, 24 the germanium that loosened it; 23 and 24 are held, where the machine would hold them. "first" goes to atom 0,
+and "second", of the next taker, to atom 1, beside the first (atom 32). The number after that is how the pictures were made: the distance
+of the hydrogen from the carbon minus its distance from its goal, Å.
+
+Shapes from the learned force field (scripts/learned.py), each relaxed at its number, without heat. Energies above the picture "far", eV,
+r2SCAN and PBE0 with def2-SVP, in the lowest of the states that we found: with two loose electrons or with paired ones for "second".
+
+What the taker's carbons could do instead is grip the crystal. With both holders held, the learned force field puts that more than 1 eV up,
+whichever carbon and whichever atom of the pair. For the inner carbon on atom 0, at 2.1 Å, r2SCAN gives 2.36 eV.
+A taker that is 0.3 Å too low, or 0.3 Å off in any of four directions, meets the same hill within 0.1 eV.

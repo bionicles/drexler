@@ -74,6 +74,20 @@ export function duration(seconds: number): string {
   return `${plural(minutes, "minute")}${rest ? ` ${plural(rest, "second")}` : ""}`;
 }
 
+const MOMENTS: [number, string][] = [
+  [1, "seconds"],
+  [1e-3, "milliseconds"],
+  [1e-6, "microseconds"],
+  [0, "nanoseconds"],
+];
+
+/** How long a reaction takes: "3 milliseconds". What takes longer than two hours only counts as that. */
+export function moment(seconds: number): string {
+  if (seconds > 7200) return "hours";
+  const [size, name] = MOMENTS.find(([size]) => seconds >= size)!;
+  return `${rounded(Math.max(seconds / (size || 1e-9), 0.01))} ${name}`;
+}
+
 /** About how long something takes, to half a minute: "1 minute", "12½ minutes". */
 export function minutes(seconds: number): string {
   const halves = Math.max(1, Math.round(seconds / 30));

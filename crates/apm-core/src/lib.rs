@@ -10,6 +10,7 @@ pub mod beam;
 pub mod carbon;
 pub mod crash;
 pub mod energy;
+pub mod exhaust;
 pub mod factory;
 pub mod gaps;
 pub mod glow;

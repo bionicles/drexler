@@ -199,6 +199,16 @@ pub const QUESTIONS: &[Question] = &[
         basis: "Graphite has done 100 km without visible wear. Rubbing silicon parts fail far earlier.",
     },
     Question {
+        id: "crystal-rounds",
+        ask: "How often can a germanium crystal take hydrogen up and give it off as gas before it is worn?",
+        unit: "rounds",
+        prior: Decades([1e3, 1e6, 1e10]),
+        limit: AtLeast(1.1e8),
+        stake: Slower,
+        otherwise: "The crystals that take hydrogen out of the mills last less than a year, and have to be replaced or grown afresh.",
+        basis: "How fast hydrogen leaves germanium has been measured. How many rounds the crystal bears at 650 degrees, nobody has counted, as far as we know.",
+    },
+    Question {
         id: "grip",
         ask: "How hard can a gripper hold that can also let go?",
         unit: "Pa",
@@ -488,6 +498,18 @@ pub const EXPERIMENTS: &[Experiment] = &[
         only_if: None,
     },
     Experiment {
+        id: "crystal-cycled",
+        name: "Load and empty a germanium crystal, again and again",
+        how: "In vacuum, atoms of hydrogen go on to a clean face of germanium, and heat drives them off as gas, thousands of times. A scanning tunnelling microscope counts what goes wrong: pairs that stay full, hydrogens on their own, and steps of the crystal that have moved.",
+        kind: Bench,
+        readings: &[reading("crystal-rounds", 0.8)],
+        chance: 0.85,
+        cost: [60e3, 250e3],
+        months: [4.0, 10.0],
+        needs: &[],
+        only_if: None,
+    },
+    Experiment {
         id: "sliding-marathon",
         name: "Slide for a thousand kilometres",
         how: "Twenty graphite and diamond sliders side by side on a turntable in vacuum, at up to 10 metres a second, until they fail.",
@@ -681,6 +703,7 @@ mod tests {
         let holds = |energy: f64, flaw: f64| Faces { energy, strength: f64::MAX }.strength_with_flaw(flaw, frame);
         assert!((holds(limit("tough-joints"), 1e-3) / 4e6 - 1.0).abs() < 0.05);
         assert!((holds(limit("adhesion"), 1e-4) / 1e6 - 1.0).abs() < 0.05);
+        agrees("crystal-rounds", crate::exhaust::rounds_a_year());
         // The far end of the mills, at a car a day. They give off heat evenly all the way.
         let [_, height, width] = Factory::demo().stage(0).chamber;
         let flux = load(crate::plan::CAR, 86_400.0) / (height * width);

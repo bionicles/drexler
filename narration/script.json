@@ -78,7 +78,7 @@
     ] },
     { "id": "real", "title": "What's real?", "lines": [
       { "id": "honest", "text": "This last scene is a time lapse, five times as fast as in reality. It also lives off its stock: after two hours, the shelves would be empty, and the mills could not keep up. And nobody has built these machines. One laboratory has placed carbon on silicon, a few atoms at a time, near absolute zero. On diamond, as far as we know, nobody has. In our simulations, a tool can lay a pair of carbon on diamond, and another one into the gap beside it, if hydrogen protects the groove next door. Next come a whole row, the edges, and the first layer.", "pause": 0.8 },
-      { "id": "next", "text": "So what would it take to find out? Here are twenty-three experiments. By our own estimates, those at the top tell most for each dollar.", "pause": 0.9 },
+      { "id": "next", "text": "So what would it take to find out? Here are twenty-four experiments. By our own estimates, those at the top tell most for each dollar.", "pause": 0.9 },
       { "id": "cheap", "text": "The first three only need a computer. Together, they should cost about as much as a small car.", "pause": 0.7 },
       { "id": "total", "text": "All of them together would cost between six and twenty million dollars, and take five years or more. But if the answer is no, we would probably know much sooner.", "pause": 1.6 },
       { "id": "yours", "text": "So the first thing to build is much smaller than a car: two carbon atoms, in exactly the right place. And then two more.", "pause": 1.5 },

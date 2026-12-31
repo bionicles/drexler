@@ -8,7 +8,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use apm_core::{BuildPlan, Design, Factory, Method, gaps::GAPS, material::MATERIALS, mill, programme, twin};
+use apm_core::{
+    BuildPlan, Design, Factory, Method, exhaust, gaps::GAPS, material::MATERIALS, mill, programme, twin, units::EV,
+};
 use apm_render::{Quality, Renderer, STYLES, theme, wgpu};
 use apm_scene::{
     Frame, Library,
@@ -355,6 +357,15 @@ pub fn facts() -> Result<String, JsError> {
         seconds: f64,
         missed: f64,
     }
+    /// How hydrogen leaves the crystal that takes it out: what it takes, eV, how often it tries, 1/s, how rarely it may stay, and
+    /// what it may have to climb to get on to the crystal, eV.
+    #[derive(Serialize)]
+    struct Exhaust {
+        takes: f64,
+        tries: f64,
+        missed: f64,
+        climbs: f64,
+    }
     #[derive(Serialize)]
     struct Facts {
         paints: Vec<Swatch>,
@@ -372,6 +383,7 @@ pub fn facts() -> Result<String, JsError> {
         samples: apm_core::strategy::latch::Samples,
         aim: Aim,
         roller: Roller,
+        exhaust: Exhaust,
     }
     let swatch = |(paint, light, dark)| Swatch {
         name: format!("{paint:?}"),
@@ -379,6 +391,7 @@ pub fn facts() -> Result<String, JsError> {
         dark: format!("#{dark:06X}"),
     };
     let timeline = apm_scene::timeline::Timeline::load();
+    let missed = mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR;
     Ok(serde_json::to_string(&Facts {
         paints: theme::swatches().map(swatch).collect(),
         styles: STYLES.iter().map(|style| Choice { id: style.id, name: style.name }).collect(),
@@ -394,13 +407,16 @@ pub fn facts() -> Result<String, JsError> {
         aim: Aim {
             tools: mill::TOOLS.iter().map(|tool| Handle { tool, axes: tool.axes().0 }).collect(),
             reach: mill::HALFWAY,
-            allowed: mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR,
+            allowed: missed,
             pairs: mill::BLOCK_PAIRS,
             steps: mill::STEPS_PER_PAIR,
         },
-        roller: Roller {
-            seconds: mill::ROLLER.touches / mill::unhurried(),
-            missed: mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR,
+        roller: Roller { seconds: mill::ROLLER.touches / mill::unhurried(), missed },
+        exhaust: Exhaust {
+            takes: exhaust::LEAVING / EV,
+            tries: exhaust::TRIES,
+            missed,
+            climbs: exhaust::climbs(missed) / EV,
         },
         timeline,
     })?)

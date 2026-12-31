@@ -8,9 +8,9 @@ the budget and try out results.
 
 ## In short
 
-- **All 23 experiments cost $5.7 million to $20 million** and take about 5 years. None of them needs a factory.
+- **All 24 experiments cost $5.7 million to $20 million** and take about 5 years. None of them needs a factory.
 - **Most of the knowledge is cheap.** The table shows what each budget buys.
-- **Expect bad news.** By our own numbers, this design can live with about 12 of the 24 answers, and it needs them
+- **Expect bad news.** By our own numbers, this design can live with about 12 of the 25 answers, and it needs them
   all. So whatever gets built one day won't be what we drew. The money is for finding out early, while it is cheap, what has
   to change, and whether something can't be changed at all.
 
@@ -20,8 +20,8 @@ the budget and try out results.
 | $100,000 | 5 | 5 | 10 % | 94 % | 30 % |
 | $300,000 | 7 | 12 | 19 % | 98 % | 38 % |
 | $1.0 million | 15 | 12 | 30 % | over 99 % | 45 % |
-| $3.0 million | 20 | 26 | 39 % | over 99 % | 72 % |
-| $10 million | 22 | 40 | 48 % | over 99 % | 80 % |
+| $3.0 million | 21 | 26 | 39 % | over 99 % | 72 % |
+| $10 million | 23 | 40 | 48 % | over 99 % | 80 % |
 
 “Uncertainty cleared up” counts how much less open the questions below will be, on average, weighed by what is at stake.
 
@@ -49,12 +49,13 @@ estimates of ours, not quotes.
 | 15 | **Compute one whole layer of diamond, step by step**. Every reaction from acetylene to a finished layer: how it begins, ends and meets an edge, and how each tool is made ready again, with all unwanted reactions beside it. Our own trials are a start: they work beside finished rows, and fail at the edges of a block. A second group checks it without seeing the first one's numbers. | $300,000 to $1.5 million | 2 to 14 | 75 % | $1.6 million |
 | 16 | **Simulate mistakes that happen once in a billion times**. Train a fast model on the layer's reactions, then sample rare events with it at the speed of a real machine. | $80,000 to $300,000 | 14 to 26 | 55 % | $1.7 million |
 | 17 | **Test a motor with gaps of 50 nanometres**. Order electrostatic motors from a foundry, and raise the voltage in vacuum until they spark. | $60,000 to $220,000 | 0 to 11 | 39 % | $1.8 million |
-| 18 | **Send heat through a stack of parts**. Thin membranes laid on each other, heated by a laser on one side. | $30,000 to $100,000 | 0 to 6 | 1 % | $1.9 million |
-| 19 | **Build one working chamber the size of a matchbox**. Four small arms put 27 silicon parts together, up to 55 times a second, for 100,000 rounds. | $180,000 to $600,000 | 6 to 23 | 49 % | $2.2 million |
-| 20 | **Place carbon on silicon in a second laboratory**. 100 attempts in a row at places chosen beforehand, scored by people who did not do them. At least 80 have to work. Then thousands more, aimed a little off on purpose. | $900,000 to $3.0 million | 0 to 17 | 85 % | $3.9 million |
-| 21 | **Measure whether gas creeps through a flat contact**. Tiny wells with a flat lid pressed on. If gas leaks in, a thin membrane above bulges. | $150,000 to $500,000 | 5 to 20 | 10 % | $4.1 million |
-| 22 | **Take single hydrogen atoms off diamond**. 100 places chosen beforehand, on three samples, at 77 kelvin or below. At least 90 have to lose just one atom. The first hurdle is a surface that is flat and clean enough to see atoms on. | $1.5 million to $5.0 million | 17 to 40 | 23 % | $6.9 million |
-| 23 | **Put carbon on diamond with a tool**. 100 places chosen beforehand. At least 80 have to hold a pair of carbon atoms afterwards, and a second laboratory has to repeat it. | $2.0 million to $7.0 million | 40 to 66 | 75 % | $11 million |
+| 18 | **Load and empty a germanium crystal, again and again**. In vacuum, atoms of hydrogen go on to a clean face of germanium, and heat drives them off as gas, thousands of times. A scanning tunnelling microscope counts what goes wrong: pairs that stay full, hydrogens on their own, and steps of the crystal that have moved. | $60,000 to $250,000 | 0 to 6 | 57 % | $2.0 million |
+| 19 | **Send heat through a stack of parts**. Thin membranes laid on each other, heated by a laser on one side. | $30,000 to $100,000 | 0 to 6 | 1 % | $2.0 million |
+| 20 | **Build one working chamber the size of a matchbox**. Four small arms put 27 silicon parts together, up to 55 times a second, for 100,000 rounds. | $180,000 to $600,000 | 6 to 23 | 49 % | $2.3 million |
+| 21 | **Place carbon on silicon in a second laboratory**. 100 attempts in a row at places chosen beforehand, scored by people who did not do them. At least 80 have to work. Then thousands more, aimed a little off on purpose. | $900,000 to $3.0 million | 0 to 17 | 85 % | $4.0 million |
+| 22 | **Measure whether gas creeps through a flat contact**. Tiny wells with a flat lid pressed on. If gas leaks in, a thin membrane above bulges. | $150,000 to $500,000 | 5 to 20 | 10 % | $4.3 million |
+| 23 | **Take single hydrogen atoms off diamond**. 100 places chosen beforehand, on three samples, at 77 kelvin or below. At least 90 have to lose just one atom. The first hurdle is a surface that is flat and clean enough to see atoms on. | $1.5 million to $5.0 million | 17 to 40 | 23 % | $7.0 million |
+| 24 | **Put carbon on diamond with a tool**. 100 places chosen beforehand. At least 80 have to hold a pair of carbon atoms afterwards, and a second laboratory has to repeat it. | $2.0 million to $7.0 million | 40 to 66 | 75 % | $11 million |
 
 **When to stop.** If nobody else can place carbon on silicon, stop everything that builds on it until it is clear why. If
 fewer than 30 of 100 hydrogen atoms come off diamond after two years, leave diamond. If fewer than 20 of 100 places on
@@ -65,7 +66,7 @@ diamond take carbon, with two different tools, this design has no basis. Then en
 
 ## What we don't know
 
-24 questions, what we believe today, and what the design can live with. One true answer in ten should lie outside the
+25 questions, what we believe today, and what the design can live with. One true answer in ten should lie outside the
 range that we give. Most limits follow from the model behind the simulation, and a test checks that.
 
 | Question | Our belief today | The design needs | Chance that it holds | At stake |
@@ -88,6 +89,7 @@ range that we give. Most limits follow from the model behind the simulation, and
 | How exactly does a part of a millimetre fall into place? | 3 × 10⁻⁷ m (from 1 × 10⁻⁸ to 2 × 10⁻⁶). 0.4 to 1 micron with silicon keys, placed slowly by hand. | at most 2 × 10⁻⁷ m | 42 % | A redesign. The step between two parts stays open, and the next stage inherits it. |
 | How hard do sliding diamond faces resist? | 100,000 Pa (from 10,000 to 20 million). 15,000 to 30,000 measured with graphite, tens of millions for ordinary hard contacts. | at most 230,000 Pa | 61 % | Speed or cost. At a car every 30 seconds, friction alone gives off more heat than a film of water can carry away. |
 | How far can a part slide before it wears out? | 1,000 km (from 1 to 1 million). Graphite has done 100 km without visible wear. Rubbing silicon parts fail far earlier. | at least 78 km | 73 % | Everything. At a car a day, the factory wears out in less than five years. |
+| How often can a germanium crystal take hydrogen up and give it off as gas before it is worn? | 1 million rounds (from 1,000 to 10000 million). How fast hydrogen leaves germanium has been measured. How many rounds the crystal bears at 650 degrees, nobody has counted, as far as we know. | at least 110 million rounds | 19 % | Speed or cost. The crystals that take hydrogen out of the mills last less than a year, and have to be replaced or grown afresh. |
 | How hard can a gripper hold that can also let go? | 100,000 Pa (from 10,000 to 5 million). A carpet of coated nanotubes holds 20,000 and lets go. Plain faces hold far more, but don't let go. | at least 64,000 Pa | 63 % | A redesign. Parts are dropped, unless arms move much more slowly or grippers get larger. |
 | How hard can a small electric motor push? | 30,000 Pa (from 3,000 to 1 million). 1,400 to 14,000 measured. Gaps of nanometres in vacuum might allow a million. | at least 110,000 Pa | 27 % | Speed or cost. Every joint needs gears, and more surfaces that rub. |
 | How much energy does it take to steer one arm through one movement? | 2 × 10⁻¹¹ J (from 1 × 10⁻¹⁴ to 2 × 10⁻⁹). Today's chips need about a billionth of a joule for a closed loop. A fixed motion with one choice could need a hundred thousand times less. | at most 4.6 × 10⁻¹³ J | 21 % | Speed or cost. The smallest arms cannot be steered one by one. They have to follow fixed motions, as the works behind them do. |

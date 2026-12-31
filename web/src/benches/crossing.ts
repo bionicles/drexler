@@ -29,3 +29,15 @@ export function takes(climb: number, kelvin: number): number {
   const heat = BOLTZMANN * kelvin;
   return (PLANCK / heat) * Math.exp(climb / heat);
 }
+
+/** How something leaves that sits on a surface: what it takes, eV, how often it tries, 1/s, and how rarely it may still be there. */
+export interface Leaving {
+  takes: number;
+  tries: number;
+  missed: number;
+}
+
+/** How long it takes until only that share is left, s. */
+export function empties({ takes, tries, missed }: Leaving, kelvin: number): number {
+  return -Math.log(missed) / (tries * Math.exp(-takes / (BOLTZMANN * kelvin)));
+}

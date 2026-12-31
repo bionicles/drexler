@@ -2,14 +2,15 @@
 
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { rounded } from "../format";
+import { moment, rounded } from "../format";
 import { bench, moving, slider, type Paper } from "./bench";
 import { barrier, pressed, takes, type Way } from "./crossing";
+import { balls, between, Energies, SIZE, type Element } from "./drawing";
 
 /** One part of the way, as the scripts write it. */
 export interface Part {
   name: string;
-  atoms: ("C" | "H" | "Ge")[];
+  atoms: Element[];
   apart: number[];
   /** Energies that were checked with the better method: at which step, and eV. */
   checked: [step: number, energy: number][];
@@ -21,17 +22,9 @@ export interface Part {
 const STEPS = 6;
 const COMES = 0.9;
 const RESTS = 1;
-/** Radii as they are drawn, Å: smaller than atoms are, so that one can see the bonds. */
-const SIZE = { C: 0.8, H: 0.5, Ge: 1.05 };
 /** Å from top to bottom of the picture, and where its middle is. */
 const TALL = 14.4;
 const MIDDLE = -0.9;
-
-const amount = (seconds: number) => {
-  const [size, name] = ([[1, "seconds"], [1e-3, "milliseconds"], [1e-6, "microseconds"], [0, "nanoseconds"]] as const).find(([size]) => seconds >= size)!;
-  if (seconds > 7200) return "hours";
-  return `${rounded(Math.max(seconds / (size || 1e-9), 0.01))} ${name}`;
-};
 
 export function loading({ roller, paints }: Facts, parts: Part[]): HTMLElement {
   const comes = parts[0]!;
@@ -69,10 +62,10 @@ export function loading({ roller, paints }: Facts, parts: Part[]): HTMLElement {
     const climb = barrier(pressed(way, force));
     const average = takes(climb, kelvin);
     write(left, `${rounded(climb)} eV`);
-    write(long, amount(average));
+    write(long, moment(average));
     // All but one in so many have to be on when the roller lets go.
     const enough = average * Math.log(1 / roller.missed) <= roller.seconds;
-    write(time, `${enough ? "Yes" : "No"}: the roller touches a tool for ${amount(roller.seconds)}, and hardly any may stay empty`);
+    write(time, `${enough ? "Yes" : "No"}: the roller touches a tool for ${moment(roller.seconds)}, and hardly any may stay empty`);
   };
   const box = bench(
     "Computed",
@@ -109,7 +102,7 @@ const SAYS = [
 
 /** The end of the tool and what comes to it, from the side. */
 function atoms(
-  { pen, width, height, colour }: Paper,
+  paper: Paper,
   parts: Part[],
   now: { part: number; step: number; coming: number; going: number },
   seconds: number,
@@ -118,91 +111,31 @@ function atoms(
   const { atoms: names, places } = parts[now.part]!;
   const tool = parts[0]!.atoms.length - 4;
   const before = Math.min(Math.floor(now.step), places.length - 2);
-  const share = now.step - before;
-  const scale = height / TALL;
+  const pair = [places[before]!, places[before + 1]!] as const;
   const turn = 0.5 + 0.35 * Math.sin(0.4 * seconds);
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   // Acetylene has two hydrogens on the tool, then one. Whoever comes last takes the last of them along.
   const kept = parts[0]!.atoms.length - now.part;
   const seen = names.map((name, i) => {
-    const place = [0, 1, 2].map((axis) => {
-      const [a, b] = [places[before]![3 * i + axis]!, places[before + 1]![3 * i + axis]!];
-      return a + share * (b - a);
-    }) as [number, number, number];
+    const [x, y, z] = [0, 1, 2].map((axis) => between(pair.map((place) => place[3 * i + axis]!), now.step - before)) as [number, number, number];
     const visits = now.part > 0 && (i > kept || (i === kept && now.going > 0));
     const away = visits ? Math.max(now.coming, now.going) : 0;
-    const [x, y, z] = [place[0], place[1], place[2] - 5 * away ** 2];
     const kind = name === "Ge" ? "Germanium" : name === "H" ? "Hydrogen" : i < tool ? "Tool" : "Carbon";
-    return { x: x * cos + y * sin, deep: y * cos - x * sin, z, size: SIZE[name], kind, clear: 1 - away };
+    const fill = kind === "Carbon" ? paper.colour("coral") : paint(kind);
+    return { x: x * cos + y * sin, deep: y * cos - x * sin, z: z - 5 * away ** 2, size: SIZE[name], fill, clear: 1 - away };
   });
-  pen.strokeStyle = colour("outline");
-  pen.lineWidth = 1;
-  for (const { x, z, size, kind, clear } of seen.sort((a, b) => b.deep - a.deep)) {
-    pen.globalAlpha = clear;
-    pen.beginPath();
-    pen.arc(0.5 * width + x * scale, 0.5 * height - (z - MIDDLE) * scale, size * scale, 0, 2 * Math.PI);
-    pen.fillStyle = kind === "Carbon" ? colour("coral") : paint(kind);
-    pen.fill();
-    pen.stroke();
-  }
-  pen.globalAlpha = 1;
+  balls(paper, seen, TALL, MIDDLE);
 }
 
 /** The energy on the way, as it is and when it is pressed, and where the molecule is now. */
-function energies({ pen, width, height, colour }: Paper, way: Way, pushed: Way, step: number | undefined): void {
-  const [left, right, top, bottom] = [40, width - 8, 10, height - 34];
-  const [far, near] = [way[0]![0], way.at(-1)![0]];
-  const [low, high] = [-2, 1];
-  const across = (apart: number) => left + ((far - apart) / (far - near)) * (right - left);
-  const up = (energy: number) => bottom - ((energy - low) / (high - low)) * (bottom - top);
-  pen.font = `12px ${getComputedStyle(pen.canvas).fontFamily}`;
-  pen.textBaseline = "middle";
-  pen.fillStyle = colour("quiet");
-  for (const energy of [-2, -1, 0, 1]) {
-    pen.strokeStyle = colour("line");
-    pen.lineWidth = 1;
-    pen.beginPath();
-    pen.moveTo(left, up(energy));
-    pen.lineTo(right, up(energy));
-    pen.stroke();
-    pen.textAlign = "right";
-    pen.fillText(`${energy < 0 ? "−" : ""}${Math.abs(energy)} eV`, left - 5, up(energy));
-  }
-  pen.textAlign = "center";
-  for (const apart of [4, 3, 2]) pen.fillText(`${apart} Å`, across(apart), bottom + 12);
-  pen.fillText("Distance to the tool", 0.5 * (left + right), bottom + 27);
-  const line = (points: Way, name: "quiet" | "coral") => {
-    pen.strokeStyle = colour(name);
-    pen.lineWidth = 2;
-    pen.lineJoin = "round";
-    pen.save();
-    pen.beginPath();
-    pen.rect(left, 0, right - left, bottom);
-    pen.clip();
-    pen.beginPath();
-    for (const [apart, energy] of points) pen.lineTo(across(apart), up(energy));
-    pen.stroke();
-    pen.restore();
-  };
+function energies(paper: Paper, way: Way, pushed: Way, step: number | undefined): void {
+  const chart = new Energies(paper, [way[0]![0], way.at(-1)![0]], [-2, 1], [-2, -1, 0, 1], [4, 3, 2], "Distance to the tool");
   const isPressed = pushed.some(([, energy], index) => energy !== way[index]![1]);
-  if (isPressed) line(way, "quiet");
-  line(pushed, "coral");
-  const label = (text: string, [apart, energy]: Way[number], name: "ink" | "quiet", below: number) => {
-    pen.fillStyle = colour(name);
-    pen.fillText(text, across(apart), up(energy) + below);
-  };
-  const peak = (points: Way) => points.reduce((best, point) => (point[1] > best[1] ? point : best));
-  if (isPressed) label("Not pressed", peak(way), "quiet", -11);
-  // Whether it is on its way, and still in the picture.
+  if (isPressed) chart.line(way, "quiet");
+  chart.line(pushed, "coral");
+  if (isPressed) chart.label("Not pressed", way.reduce((best, point) => (point[1] > best[1] ? point : best)), "quiet", -11);
+  // Whether it is on its way.
   if (step === undefined) return;
-  const before = Math.min(Math.floor(step), pushed.length - 2);
-  const share = Math.min(1, step - before);
-  const [apart, energy] = [0, 1].map((side) => pushed[before]![side]! + share * (pushed[before + 1]![side]! - pushed[before]![side]!)) as [number, number];
-  if (energy < low) return;
-  pen.beginPath();
-  pen.arc(across(apart), up(energy), 6, 0, 2 * Math.PI);
-  pen.fillStyle = colour("coral");
-  pen.fill();
-  pen.strokeStyle = colour("paper");
-  pen.stroke();
+  const at = Math.min(step, pushed.length - 1);
+  chart.here([0, 1].map((side) => between(pushed.map((point) => point[side]!), at)) as Way[number]);
 }

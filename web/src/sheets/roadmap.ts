@@ -117,7 +117,21 @@ export class RoadmapSheet {
       ...(plan.steps.length
         ? plan.steps.map((step) => this.step(step, plan, open.has(step.experiment)))
         : [make("p", {}, "This buys nothing that is worth knowing. Try more money.")]),
+      ...this.others(plan, open),
     );
+  }
+
+  /** Test benches of experiments that the plan does not buy: trying them costs nothing. */
+  private others(plan: Programme, open: Set<string | null>): HTMLElement[] {
+    const others = Object.keys(BENCHES).filter((id) => plan.steps.every((step) => step.experiment !== id));
+    if (!others.length) return [];
+    const entries = others.map((id) => {
+      const { name, how } = this.experiment(id);
+      const element = make("details", { "data-experiment": id }, make("summary", {}, make("span.title", {}, name)), make("p", {}, how), this.bench(id));
+      (element as HTMLDetailsElement).open = open.has(id);
+      return element;
+    });
+    return [make("h3", {}, "Not in this plan, but free to try here"), ...entries];
   }
 
   /** What the viewer has supposed, and what no longer makes sense because of it. */

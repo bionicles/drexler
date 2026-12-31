@@ -285,8 +285,12 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     const offered = () => visit.tab.run<boolean>(`!document.querySelector("#recentre").hidden`);
     expect(await offered(), "there is no way back");
     await visit.click("#recentre");
-    await Bun.sleep(4000);
-    const back = difference(before, await thumbnail(visit));
+    // It glides. On a busy computer, that takes longer.
+    let back = Infinity;
+    for (let wait = 0; wait < 6 && back >= 1.5; wait++) {
+      await Bun.sleep(2000);
+      back = difference(before, await thumbnail(visit));
+    }
     expect(back < 1.5 && !(await offered()), `it comes back to within ${back}`);
     // On the map: the lowest of the three boxes behind the first chamber.
     await visit.tab.run(`document.querySelector("#boxes button:nth-child(2)").click()`);
@@ -371,6 +375,24 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await visit.tab.run(`{ const it = ${experiment}.querySelector(".trial .named input"); it.value = 0.5; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
     const pressed = await said();
     expect(pressed[0] === "0.43 eV" && pressed[2]!.startsWith("Yes"), `pressed: ${pressed.join(", ")}`);
+  });
+
+  await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.click("#truth [data-roadmap]");
+    const experiment = `document.querySelector('#roadmap [data-experiment="crystal-cycled"]')`;
+    await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
+    await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
+    const said = () => visit.tab.run<string[]>(`[...${experiment}.querySelectorAll(".trial dd, .trial small")].map((it) => it.textContent)`);
+    const slide = (index: number, value: number) =>
+      visit.tab.run(`{ const it = ${experiment}.querySelectorAll(".trial .named input")[${index}]; it.value = ${value}; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
+    await slide(0, 100);
+    const over = (await said()).join(" | ");
+    expect(over.includes("The crystal has it") && over.includes("milliseconds") === false && over.includes("microseconds"), `at 650 degrees: ${over}`);
+    await slide(1, 300);
+    const cool = (await said()).join(" | ");
+    expect(cool.includes("seconds") && !cool.includes("microseconds"), `at 300 degrees: ${cool}`);
   });
 
   await check("the control room forecasts, plans and finds what is broken", { screen: SCREENS.phone }, async (visit) => {

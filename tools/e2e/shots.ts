@@ -24,7 +24,8 @@ const workshop =
     await Bun.sleep(3500);
   };
 /** A test bench of the plan, after some of its choices. */
-const bench = (id: string, ...steps: string[]): Scene =>
+const bench = (id: string, ...steps: string[]): Scene => benchFrom("start", id, ...steps);
+const benchFrom = (end: "start" | "end", id: string, ...steps: string[]): Scene =>
   async (visit) => {
     await visit.goTo(290);
     await visit.click("#open-truth");
@@ -33,7 +34,7 @@ const bench = (id: string, ...steps: string[]): Scene =>
     await visit.tab.run(`{ const it = ${experiment}; it.open = true; (it.querySelector(".trial") ?? it.querySelector("button:only-child")).scrollIntoView(); it.querySelector("button:only-child")?.click(); }`);
     await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
     for (const step of steps) await visit.tab.run(step);
-    await visit.tab.run(`${experiment}.querySelector(".trial").scrollIntoView()`);
+    await visit.tab.run(`${experiment}.querySelector(".trial").scrollIntoView({ block: "${end}" })`);
     await Bun.sleep(2500);
   };
 const slide = (selector: string, value: number) =>
@@ -148,6 +149,8 @@ export const SCENES: Record<string, Scene> = {
   joints: bench("joints-computed"),
   loading: bench("loading-computed"),
   loaded: bench("loading-computed", slide(".trial .named input", 0.5)),
+  leaving: bench("crystal-cycled"),
+  left: benchFrom("end", "crystal-cycled", `document.querySelectorAll(".trial fieldset input")[1].click()`, slide(".trial .named input", 100)),
   shake: bench("stiffness-computed"),
   shaken: bench("stiffness-computed", `document.querySelectorAll(".trial fieldset input")[1].click()`, slide(".trial .named input", 600)),
   latched: bench(
