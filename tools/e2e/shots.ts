@@ -155,7 +155,11 @@ export const SCENES: Record<string, Scene> = {
   dirt: bench("dirt-counted"),
   stack: bench("stack-heated"),
   round: bench("layer-computed"),
-  rounded: benchFrom("end", "layer-computed", slide(".trial .named input", 4)),
+  machine: async (visit) => {
+    await bench("layer-computed", `document.querySelector(".trial > button").click()`)(visit);
+    await visit.tab.run(`document.querySelectorAll('#roadmap [data-experiment="layer-computed"] .trial canvas')[3].scrollIntoView()`);
+    await Bun.sleep(600);
+  },
   seal: bench("seal-measured"),
   mistakes: bench("rare-errors-computed"),
   idle: bench("idle-tools-computed"),

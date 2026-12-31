@@ -80,6 +80,9 @@ steps = [
 # Steps in which the machine does the work, or heat that the mill does not have. All others have to go by themselves.
 for one, drives in ((steps[4], "machine"), (steps[8], "heat"), (steps[9], "machine")):
     one["drives"] = drives
+# The lowest wrong ways that we have found, eV above the beginning: a carbon of the taker grips the crystal. For the first taker by
+# r2SCAN (see onto_germanium.txt), for the second by the learned force field.
+steps[5]["wrong"], steps[6]["wrong"] = 2.36, 1.9
 publish("round", steps)
 for one in steps:
     print(f'{one["name"]:34s} {len(one["places"]):2d} pictures, {len(one["atoms"])} atoms, {one["tall"]} Å tall, climbs {one["climb"]} / {one["second"]}, ends {one["energy"][-1]}')

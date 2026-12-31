@@ -7,6 +7,7 @@ import type { Facts } from "../engine";
 import { rounded } from "../format";
 import { bench, choice, moving, slider, type Paper } from "./bench";
 import { balls, between, type Course, Energies, seen } from "./drawing";
+import { machine } from "./machine";
 
 /** One step, as the script writes it. */
 export interface Step extends Course {
@@ -17,6 +18,8 @@ export interface Step extends Course {
   /** What it has to climb, eV, by one accurate method and by a second one. */
   climb: number;
   second: number | null;
+  /** The lowest wrong way that we know, eV above the beginning. */
+  wrong?: number;
   /** In each picture, above the first one, eV. */
   energy: number[];
   /** Å from top to bottom of what there is to see. */
@@ -31,7 +34,8 @@ const RESTS = 1.4;
 /** Å around the atoms. */
 const ROOM = 3.4;
 
-export function round({ exhaust: { climbs }, paints }: Facts, steps: Step[]): HTMLElement {
+export function round(facts: Facts, steps: Step[]): HTMLElement {
+  const { exhaust: { climbs }, paints } = facts;
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
   const names: Record<string, string> = { G: "Germanium", T: "Tool", C: "Carbon", H: "Hydrogen" };
@@ -96,7 +100,7 @@ export function round({ exhaust: { climbs }, paints }: Facts, steps: Step[]): HT
   };
   const box = bench(
     "Computed",
-    "This is one round of one tool: a layer takes thousands of them, and how its edges are laid is still open. The atoms were not shaken by heat in these films, and only small pieces were calculated. How the first bond to the diamond forms is being calculated now.",
+    "This is one round of one tool: a layer takes thousands of them, and how its edges are laid is still open. The atoms were not shaken by heat in these films, and only small pieces were calculated. The first bond to the diamond is there when the film of the fourth step begins: it climbs 0.2 to 0.3 eV.",
     make("p", {}, name),
     picture,
     says,
@@ -112,6 +116,7 @@ export function round({ exhaust: { climbs }, paints }: Facts, steps: Step[]): HT
     ),
     make("p", {}, "The whole round at a glance: what each step has to climb by itself. Full dots are by one accurate method, and rings by another."),
     glance,
+    ...machine(facts, steps),
   );
   renew();
   return box;

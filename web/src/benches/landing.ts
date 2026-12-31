@@ -59,7 +59,7 @@ export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Land
   };
   const box = bench(
     "Computed",
-    "How the first bond forms is not shown: we are calculating it now. The atoms were not shaken by heat here, and only a small piece of the diamond and the tool was calculated. Such energies are often off by 0.1 or 0.2 electronvolts. Nobody has done it with a real tool on diamond yet.",
+    "How the first bond forms is not shown: the end of the pair swings over from the tool, and climbs 0.2 to 0.3 eV. The atoms were not shaken by heat here, and only a small piece of the diamond and the tool was calculated. Such energies are often off by 0.1 or 0.2 electronvolts. Nobody has done it with a real tool on diamond yet.",
     picture,
     says,
     make(

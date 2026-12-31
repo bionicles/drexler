@@ -428,6 +428,10 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     // The film only runs where one can see it.
     await round.run(`querySelector(".trial").scrollIntoView()`);
     await visit.tab.until(`document.querySelector('#roadmap [data-experiment="layer-computed"] .trial .named input').value !== "3"`);
+    const [now, best] = (await round.said()).slice(3, 5).map((share) => Number.parseFloat(share));
+    expect(now! < best!, `the mill of the film is at ${now} %, and the best place at ${best} %`);
+    await round.run(`querySelector(".trial > button").click()`);
+    expect(Number.parseFloat((await round.said())[3]!) === best, `the button leads to ${(await round.said())[3]}`);
     const seal = await openBench(visit, "seal-measured");
     expect((await seal.said())[0]!.includes("second"), `helium: ${(await seal.said()).join(", ")}`);
     await seal.slide(0, 0.2);
