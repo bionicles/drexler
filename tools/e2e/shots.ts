@@ -74,9 +74,9 @@ export const SCENES: Record<string, Scene> = {
   deepline: workshop(design(1), slide("#zoom", 3)),
   deep: workshop(design(0), slide("#zoom", 5)),
   recycle: workshop(`document.querySelectorAll("#direction input")[1].click()`),
-  drone: workshop(product(1)),
-  cabin: workshop(product(2)),
-  rocket: workshop(product(3)),
+  drone: workshop(product(3)),
+  cabin: workshop(product(4)),
+  rocket: workshop(product(5)),
   leapt: async (visit) => {
     await workshop(`document.querySelector("#map").hidden = false`)(visit);
     await visit.tab.run(`document.querySelector("#boxes button:nth-child(4)").click()`);
@@ -87,16 +87,18 @@ export const SCENES: Record<string, Scene> = {
     await visit.click("#open-map");
     await Bun.sleep(900);
   },
-  factory: workshop(product(4)),
+  factory: workshop(product(6)),
   // From the first part to the finished one.
   ...Object.fromEntries(
-    [0, 9, 17, 25].map((seconds) => [
-      seconds ? `chip${seconds}` : "chip",
-      async (visit) => {
-        await workshop(product(5))(visit);
-        await Bun.sleep(1000 * seconds);
-      },
-    ]),
+    ["humanoid", "chip"].flatMap((name, n) =>
+      [0, 9, 17, 25].map((seconds): [string, Scene] => [
+        `${name}${seconds || ""}`,
+        async (visit) => {
+          await workshop(product(1 + n))(visit);
+          await Bun.sleep(1000 * seconds);
+        },
+      ]),
+    ),
   ),
   studio: workshop(style(1)),
   electron: workshop(style(2)),

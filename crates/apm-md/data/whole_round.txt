@@ -1,0 +1,21 @@
+whole_round.xyz: one tool goes through its whole round without a break. Every picture begins with the atoms as the last one left them, and
+they keep their names. The tool picks up acetylene, two takers fetch its hydrogens, and it lays the pair of carbon atoms between two pairs
+that lie on diamond already. Then it is empty again. Shapes and energies come from a learned force field (OrbMol), without heat.
+
+Atoms 0 and 1 are the germanium of the tool, 2 to 36 its cage, 37 and 38 the pair, 39 and 40 its hydrogens. A taker (6 atoms) or the diamond
+(42) follow them, and a hydrogen that has gone with its taker is left out. What is held: the top of the tool, the far end of the taker, and
+the lower part of the diamond.
+
+"loading N": both carbons are drawn to the germanium, to N Å. That is the only step in which something is pulled. "closer N" and "leaves N": the
+hand of the taker has moved by N Å. "at N" and "up to N": the height of the tool, Å, above the one at which the pair would touch in the pose
+of the film. The tool is turned by 65 degrees from that pose, and stands right above the place where the pair ends.
+
+"net": energies, eV, above the empty tool, acetylene, two bare takers and bare diamond, each by itself.
+
+The first right bond closes at 0.2, two more between -0.8 and -1.2, and the fourth when the tool is 3.7 up again: 1.52, 1.51, 1.49 and
+1.50 Å. No wrong neighbour comes nearer than 2.4 Å. In the end, the tool has all the bonds that it had before, and its atoms are 0.1 Å from
+where they were, on average.
+
+What this does not show: how fast it goes, for nothing shakes; how often it goes wrong; and whether a more accurate method agrees at each
+step. So far, r2SCAN has confirmed the second hydrogen in five pictures, and the depth of the loaded state. If the tool is turned by 50
+degrees instead of 65, only one bond closes, and the pair goes up with the tool again.

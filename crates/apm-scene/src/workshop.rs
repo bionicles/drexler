@@ -83,13 +83,17 @@ impl Bench {
         self.factory.hero_is_busy(product, self.orders(backwards), self.cycles, depth)
     }
 
-    /// Goes on, or back, to when that chamber and all `stages` on the way in have something to do. Returns whether there is
-    /// such a time.
-    fn skip(&mut self, product: &ProductKit, backwards: bool, stages: u32) -> bool {
+    /// Goes on, or back, to when all `stages` on the way in have something to do, or at least those down to the one at `depth`, which
+    /// we look into. Returns whether there is such a time.
+    fn skip(&mut self, product: &ProductKit, backwards: bool, stages: u32, depth: u32) -> bool {
+        self.skip_to(product, backwards, stages) || self.skip_to(product, backwards, depth + 1)
+    }
+
+    fn skip_to(&mut self, product: &ProductKit, backwards: bool, stages: u32) -> bool {
         const TRIES: usize = 2000;
         let before = self.cycles;
         for _ in 0..TRIES {
-            let Some(idle) = (1..stages).find(|&depth| !self.is_busy(product, backwards, depth)) else {
+            let Some(idle) = (0..stages).find(|&depth| !self.is_busy(product, backwards, depth)) else {
                 return true;
             };
             // To the beginning of its next product, or to the end of the last.
@@ -227,7 +231,7 @@ impl Workshop {
             let bench = self.bench(methods[0]);
             let idle = !bench.is_busy(&kits.products[product], backwards, depth);
             if idle && self.veil >= 1.0 {
-                let is_over = self.bench(methods[0]).skip(&kits.products[product], backwards, model.stages);
+                let is_over = self.bench(methods[0]).skip(&kits.products[product], backwards, model.stages, depth);
                 self.barren = (!is_over).then_some(here);
             }
             idle && self.veil < 1.0
@@ -285,7 +289,7 @@ impl Workshop {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::tests::{outline, outline_of_car};
+    use crate::library::tests::{outline, outline_of, outline_of_car};
 
     #[test]
     fn there_is_always_a_time_when_all_stages_are_busy() {
@@ -295,7 +299,7 @@ mod tests {
                 let mut bench = Bench::new(method);
                 bench.cycles = if backwards { 0.05 * f64::from(start) } else { 1.0 + 0.13 * f64::from(start) };
                 let before = bench.cycles;
-                bench.skip(&car, backwards, 14);
+                bench.skip(&car, backwards, 14, 0);
                 let busy = (1..14).all(|depth| bench.is_busy(&car, backwards, depth));
                 assert!(busy, "{method:?} {backwards} from {before}: {}", bench.cycles);
                 assert!(
@@ -304,6 +308,19 @@ mod tests {
                     bench.cycles
                 );
             }
+        }
+    }
+
+    /// Thin products are hollow on the way in, and may never keep all stages busy at once.
+    #[test]
+    fn the_outermost_chamber_always_finds_something_to_do() {
+        let product = outline_of(&apm_geom::Product::catalogue()[1]());
+        assert_eq!(product.id, "humanoid");
+        for method in [Method::Arms, Method::Line] {
+            let mut bench = Bench::new(method);
+            bench.cycles = -0.5;
+            assert!(bench.skip(&product, false, 13, 0), "{method:?}");
+            assert!(bench.is_busy(&product, false, 0), "{method:?}");
         }
     }
 

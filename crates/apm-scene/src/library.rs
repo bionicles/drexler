@@ -944,13 +944,14 @@ pub(crate) mod tests {
 
     /// The car's kit with everything but the meshes, quick enough for tests, which all share it.
     pub(crate) fn outline_of_car() -> ProductKit {
-        static CAR: std::sync::LazyLock<ProductKit> = std::sync::LazyLock::new(cut_car);
+        static CAR: std::sync::LazyLock<ProductKit> =
+            std::sync::LazyLock::new(|| outline_of(&Product::catalogue()[0]()));
         CAR.clone()
     }
 
-    fn cut_car() -> ProductKit {
-        let car = Product::catalogue()[0]();
-        let (solids, grid, scale) = fitted(&car);
+    /// The same for any product.
+    pub(crate) fn outline_of(product: &Product) -> ProductKit {
+        let (solids, grid, scale) = fitted(product);
         let cutter = Cutter { solids: &solids, gap: 0.0, wheels: vec![] };
         let kit = |cell: Aabb, origin: Vec3, zoom: f32| {
             let half = 0.5 * cell.size() * zoom;
@@ -980,11 +981,11 @@ pub(crate) mod tests {
             Some(BlockKit { parts, ..kit(cell, Vec3::ZERO, 1.0)? }.spanned())
         };
         ProductKit {
-            id: car.id.into(),
-            name: car.name.into(),
-            length: car.length(),
+            id: product.id.into(),
+            name: product.name.into(),
+            length: product.length(),
             chamber: scale.recip(),
-            size: car.bounds.size() * scale,
+            size: product.bounds.size() * scale,
             volumes: vec![],
             blocks: parallel(grid.cells().collect(), block),
         }

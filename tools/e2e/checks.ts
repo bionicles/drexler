@@ -698,7 +698,7 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
       await visit.click("#open-plan");
       await visit.settle();
       const title = await visit.tab.run<string>(`document.querySelector("#plan .product").textContent`);
-      expect(title.startsWith("Drone"), `the plan is for "${title}"`);
+      expect(title.startsWith("Humanoid"), `the plan is for "${title}"`);
     },
   );
 

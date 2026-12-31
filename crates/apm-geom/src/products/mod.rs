@@ -7,6 +7,7 @@ mod chip;
 mod drone;
 mod factory;
 mod house;
+mod humanoid;
 mod rocket;
 
 use apm_core::store;
@@ -69,7 +70,15 @@ impl Product {
 
     /// Every product, the book's car first.
     pub fn catalogue() -> Vec<fn() -> Self> {
-        vec![car::car, drone::drone, house::house, rocket::rocket, factory::factory, chip::chip]
+        vec![
+            car::car,
+            humanoid::humanoid,
+            chip::chip,
+            drone::drone,
+            house::house,
+            rocket::rocket,
+            factory::factory,
+        ]
     }
 
     /// Longest side, m.

@@ -15,8 +15,11 @@ piece. What we have so far:
 - **Holds up in calculation:** a tool with two germanium atoms holds acetylene firmly (1.5 to 1.7 electronvolts, by three methods). In
   short simulations with heat, it lays pairs of carbon beside a finished row of diamond, and into gaps if hydrogen protects the
   groove next door. These are single trials on surfaces that were prepared for them, 1 to 5 of each kind.
-- **Not shown:** one tool that goes through its whole round twice, a row that is laid pair by pair, the first layer, the corners of a
-  block, and how rare mistakes are. Some of our calculations of single steps do not join yet.
+- **Holds up without heat:** one tool goes through its [whole round](crates/apm-md/data/whole_round.txt) without a break, in a learned force
+  field. It picks up acetylene, loses both hydrogens to two takers, lays the pair with all four bonds right, and is empty again with the
+  bonds that it had before.
+- **Not shown:** the same round with heat, twice in a row, and by a more accurate method at every step. A row that is laid pair by pair, the
+  first layer, the corners of a block, and how rare mistakes are.
 - **No recipe at all:** anything but solid diamond, such as motors, batteries or tyres.
 
 **We build on others.** The idea to join parts into larger parts, stage by stage, was worked out by
@@ -43,7 +46,7 @@ tests in [Two of the missing inventions](docs/STRATEGIES.md). If you find an err
   molecule and back, and then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
   word, and a timeline you can drag. The map leads to every chapter. Turn the picture with a finger or the mouse, and slide it with
   two fingers or the right button.
-- **Build something else.** A car, a drone, a cabin, a rocket, a chip for artificial intelligence, or another factory. Look closer, up to the last of its
+- **Build something else.** A car, a drone, a cabin, a rocket, a chip for artificial intelligence, a humanoid robot, or another factory. Look closer, up to the last of its
   fourteen or so nested stages. Tap a box twice, or once on the map, and you are in it. Run it backwards to recycle what you made.
 - **Compare two factories.** Next to the book's, whose arms place 27 parts one after another, stands our own design,
   a line that joins them all at once while they move. At the same part speed it finishes a car every 3.8 seconds

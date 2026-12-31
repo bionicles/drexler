@@ -82,7 +82,7 @@
       { "id": "cheap", "text": "The first three only need a computer. Together, they should cost about as much as a small car.", "pause": 0.7 },
       { "id": "total", "text": "All of them together would cost between six and twenty million dollars, and take five years or more. But if the answer is no, we would probably know much sooner.", "pause": 1.6 },
       { "id": "yours", "text": "So the first thing to build is much smaller than a car: two carbon atoms, in exactly the right place. And then two more.", "pause": 1.5 },
-      { "id": "invite", "text": "Until then, you can build something yourself. Pick a car, a drone, a cabin, a rocket, a chip for artificial intelligence, or even another factory. Look into every room, down to the atoms. And when you've seen enough, take it all apart again.", "pause": 1.5 }
+      { "id": "invite", "text": "Until then, you can build something yourself. Pick a car, a drone, a cabin, a rocket, a chip for artificial intelligence, a humanoid robot, or even another factory. Look into every room, down to the atoms. And when you've seen enough, take it all apart again.", "pause": 1.5 }
     ] }
   ]
 }
