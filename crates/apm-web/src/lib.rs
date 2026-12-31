@@ -351,11 +351,9 @@ pub fn facts() -> Result<String, JsError> {
         pairs: f64,
         steps: f64,
     }
-    /// How long a roller touches a tool, and how long that has to hold its molecule until the first taker comes, s, and how rarely it
-    /// may stay empty.
+    /// How long a tool has to hold its molecule from the roller to the first taker, s, and how rarely it may stay empty.
     #[derive(Serialize)]
     struct Roller {
-        seconds: f64,
         waits: f64,
         missed: f64,
     }
@@ -398,7 +396,7 @@ pub fn facts() -> Result<String, JsError> {
     let missed = mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR;
     Ok(serde_json::to_string(&Facts {
         paints: theme::swatches().map(swatch).collect(),
-        stays: mill::STAYS,
+        stays: mill::stays(),
         styles: STYLES.iter().map(|style| Choice { id: style.id, name: style.name }).collect(),
         materials: &MATERIALS,
         gaps: GAPS,
@@ -416,11 +414,7 @@ pub fn facts() -> Result<String, JsError> {
             pairs: mill::BLOCK_PAIRS,
             steps: mill::STEPS_PER_PAIR,
         },
-        roller: Roller {
-            seconds: mill::ROLLER.touches / mill::unhurried(),
-            waits: mill::TO_TAKER / mill::unhurried(),
-            missed,
-        },
+        roller: Roller { waits: mill::TO_TAKER / mill::unhurried(), missed },
         exhaust: Exhaust {
             takes: exhaust::LEAVING / EV,
             tries: exhaust::TRIES,

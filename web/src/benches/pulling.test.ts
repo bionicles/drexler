@@ -1,13 +1,21 @@
 import { expect, test } from "bun:test";
-import { field, pull, stays } from "./pulling";
+import { bearsFlaw, charged, field, latched, pull, stays } from "./pulling";
 
 const POST = { volts: 15, gap: 10e-9, pitch: 100e-9, touches: 5e-4 };
 
-test("fifteen volts across ten nanometres hold over ten times as hard as arms need", () => {
-  // What arms need is in crates/apm-core/src/strategy/grip.rs.
-  expect(pull(POST) / 4.5e4).toBeGreaterThan(10);
+/** Stiffness of blocks, Pa, and a joint with bolts all over: as in crates/apm-core/src/strategy/grip.rs, whose table these sums have to meet. */
+const [MODULUS, BOLTS, NEEDED] = [5.83e9, { strength: 8.5e9, energy: 6.02 }, 1.48e6];
+
+test("with a flaw of a millimetre at its edge, only a hand with bolts bears what arms need", () => {
   expect(field(POST)).toBeCloseTo(3e8, -3);
   expect(pull({ ...POST, volts: 30 }) / pull(POST)).toBeCloseTo(4, 12);
+  const bears = (hand: Parameters<typeof bearsFlaw>[0], flaw = 1e-3) => bearsFlaw(hand, MODULUS, flaw) / NEEDED;
+  expect(bears(charged(POST))).toBeCloseTo(0.06, 2);
+  expect(bears(latched(BOLTS, true, 0))).toBeCloseTo(2, 1);
+  expect(bears(latched(BOLTS, false, 0))).toBeCloseTo(0.034, 2);
+  // Three of four may break before it is too weak.
+  expect(bears(latched(BOLTS, true, 0.7))).toBeGreaterThan(1);
+  expect(bears(latched(BOLTS, true, 0.8))).toBeLessThan(1);
 });
 
 test("the table is met, and between and beyond its entries the pull falls steadily", () => {
@@ -20,7 +28,7 @@ test("the table is met, and between and beyond its entries the pull falls steadi
 });
 
 test("without charges, posts that touch hold more than the attraction across the gap", () => {
-  expect(stays({ ...POST, touches: 0 })).toBeCloseTo(1.57e4, -3);
-  expect(stays(POST)).toBeGreaterThan(1e5);
-  expect(stays({ ...POST, gap: 3e-9 })).toBeGreaterThan(5e5);
+  expect(stays({ ...POST, touches: 0 }).strength).toBeCloseTo(1.59e4, -3);
+  expect(stays(POST).strength).toBeGreaterThan(1e5);
+  expect(stays({ ...POST, gap: 3e-9 }).strength).toBeGreaterThan(5e5);
 });

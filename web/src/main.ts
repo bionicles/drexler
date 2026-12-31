@@ -250,6 +250,7 @@ class Page {
     const elapsed = Math.max(0, now - this.last!);
     this.last = now;
     const moving = now - this.stirred < SETTLING;
+    if (this.running || moving) this.stage.quality.stir();
     const t = this.clock.tick(elapsed / 1000);
     const drawn = this.draw(t, clamp(elapsed / 1000, 0.001, 0.1), moving);
     if (drawn) this.stage.quality.sample(elapsed);
@@ -264,7 +265,7 @@ class Page {
     this.recentre.hidden = !this.gestures.isAway;
     this.chapter = chapter;
     this.sound.update(this.hertz, this.running);
-    if (this.running || moving || drawn) return;
+    if (this.running || moving || drawn || this.stage.quality.settle()) return;
     cancelAnimationFrame(next);
     this.last = undefined;
   }

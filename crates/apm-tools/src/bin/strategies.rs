@@ -129,19 +129,26 @@ simulated it.
 
 ## 2. A hand that lets go
 
-**The test.** A hand has to hold a part while arms move so fast that a car takes a minute, with a flaw of a millimetre at the edge
-of its pads: that takes {pull:.0} kilopascals. In the film, a car takes 30 seconds, and no hand of narrow rims would bear
-that. Then it has to lose the part to the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
+**The test.** A hand has to hold a part of 50 kilograms, more than any other weighs, while a car takes 30 seconds, with a flaw of a
+millimetre at the edge of its pads. There, a part tears hardest when it is pushed, for it hangs off the middle: with {pull:.1}
+megapascals, by the sums for an elastic arm in all 27 moves (`crates/apm-core/scripts/carry.py`). Then it has to lose the part to the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
 recycling, it is the other way round: there, the hand has to be twice as strong as a joint whose bolts are open.
 
 | Idea | Holds with, at worst | A joint is, at worst | Builds at so many sizes | Takes apart at so many sizes | Doubt |
 | --- | --- | --- | --- | --- | --- |
 {hands}
-**No switch is needed to build.** Atoms attract each other wherever clean faces touch, so what counts is how much of them does.
-If each holder touches more of a part than the one before, the part goes on by itself: from the shelf to the hand, and from the
-hand to the joint. That works at every size at once, and nothing in it can fail to switch. It only goes one way, though. To take
-blocks out of open joints, hands need bolts, and the two smallest sizes have no room for them. Those are never taken apart one
-by one: a damaged one goes to the oven as a whole.
+**Two kinds of hands do for all sizes.** Hands with bolts are strong enough at every size that has room for them, and they alone can
+also take a car apart. The two smallest sizes have no room, but there a flaw is small, too, and hands with narrow rims are strong
+enough. These need no switch: atoms attract each other wherever clean faces touch, so if each holder touches more of a part than the
+one before, the part goes on by itself. Such small parts are never taken apart one by one. A damaged one goes to the oven as a whole.
+
+**The rails of a hand hardly slide.** To open and shut, they go 11 nanometres, for a large part as for a small one. The smallest hands
+work the most often. In five years at a car a day, that adds up to some 200 metres, while the feet of arms slide 78 kilometres.
+
+**So the arms can keep the pace of the film.** With 150 kilopascals on the pads on average, and 9 metres a second at most, all 27 moves
+fit into 30 seconds, and no part runs into a shelf or into another. The arm bends on the way. Its shoulder goes ahead by as much,
+which can be reckoned once for every move and stored. If load, stiffness and mount are known to a hundredth, the hand then still
+swings by 0.3 % of its way at worst, or 7 millimetres in the largest chamber. If they are known to a thousandth, it is 0.7.
 
 These are sums, with the same flaw of a millimetre as for the latches. None of these hands has been simulated atom by atom. How
 the force of the strips was calculated is in `crates/apm-core/scripts/strips.py`.
@@ -205,7 +212,7 @@ Freitas and Merkle published a whole set of tools in 2008, with 65 reactions cal
 through this test. It would be the obvious next one.
 ",
         needed = NEEDED / 1e6,
-        pull = grip::NEEDED / 1e3,
+        pull = grip::NEEDED / 1e6,
         force = BOLT.force * 1e9,
         drag = BOLT.drag * 1e9,
         area = BOLT.area * 1e18,

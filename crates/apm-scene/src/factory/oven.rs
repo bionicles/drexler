@@ -104,7 +104,7 @@ pub struct Batch {
     pub half: Vec3,
     /// How far the corner of the block that we follow has worn away, 0–1, while we see its atoms.
     pub worn: f32,
-    /// How much of its length is left, once we see all of it again.
+    /// How much of its thickness is left, once we see all of it again.
     pub left: f32,
     /// How much the row blurs as we pass it, 0–1.
     pub blur: f32,

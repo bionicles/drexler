@@ -3,6 +3,7 @@
 //! To add one, write a function returning a [`Product`] and list it in [`Product::catalogue`].
 
 mod car;
+mod chip;
 mod drone;
 mod factory;
 mod house;
@@ -68,7 +69,7 @@ impl Product {
 
     /// Every product, the book's car first.
     pub fn catalogue() -> Vec<fn() -> Self> {
-        vec![car::car, drone::drone, house::house, rocket::rocket, factory::factory]
+        vec![car::car, drone::drone, house::house, rocket::rocket, factory::factory, chip::chip]
     }
 
     /// Longest side, m.

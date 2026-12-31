@@ -113,3 +113,17 @@ test("the small chambers are the first to go on a slow device", () => {
   play(quality, 5, (scale) => 26 * scale * scale + 6);
   expect(quality.fineness).toBeLessThan(1);
 });
+
+test("a picture that stands still is as fine as at first, and pictures that move again are as fast as before", () => {
+  const quality = phone();
+  const [scale, fineness] = [quality.scale, quality.fineness];
+  play(quality, 5, (scale) => 60 * scale * scale);
+  const fast = quality.scale;
+  expect(quality.settle()).toBe(true);
+  expect([quality.scale, quality.fineness]).toEqual([scale, fineness]);
+  // It took long, and that does not matter. Nor is there any need for another one.
+  quality.sample(2000);
+  expect(quality.settle()).toBe(false);
+  quality.stir();
+  expect(quality.scale).toBe(fast);
+});

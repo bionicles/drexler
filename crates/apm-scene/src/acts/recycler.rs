@@ -106,7 +106,7 @@ impl Recycler {
             inside,
             hurry: None,
             wearing: at_the_corner(cues),
-            shrinking: [cues.end("etch") - 3.4, cues.end("etch") + 1.2],
+            shrinking: [at_the_corner(cues)[1], cues.end("etch") + 1.2],
             half: seam.half * RATIO as f32,
             oven: [cues.start("oven") + 2.0, cues.start("pure") + 2.5],
             wheels: [cues.start("pure") + 2.5, cues.end("pure") + 0.5],
@@ -287,9 +287,9 @@ impl Recycler {
     }
 }
 
-/// When atoms leave the corner of the block that we follow.
+/// When atoms leave the corner of the block that we follow: until it is too far away for anyone to see them.
 fn at_the_corner(cues: &Cues) -> [f32; 2] {
-    [cues.start("apart") + 1.6, cues.end("etch") - 3.4]
+    [cues.start("apart") + 1.6, cues.end("etch") - 2.2]
 }
 
 /// Into the recycler, down to a joint between two blocks, along the row to the oven, and out again.

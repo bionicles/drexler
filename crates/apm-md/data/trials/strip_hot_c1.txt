@@ -1,0 +1,37 @@
+255 atoms {'H': 130, 'C': 123, 'Ge': 2} tool 41 even
+the pair belongs on [29, 88]
+{"at": "relaxed", "energy_ev": -9102.991, "worst": 0.078, "steps": 53, "seconds_per_step": 7.532, "pair": [["Ht216:1.08", "pair215:1.30", "Ge218:2.07"], ["Ht217:1.08", "pair214:1.30", "Ge219:2.07"]]}
+{"at": "down 0.1 ps", "energy_ev": -9100.01, "height": 1.48, "pair": [["Ht216:1.08", "pair215:1.27", "Ge218:2.07"], ["Ht217:1.11", "pair214:1.27", "Ge219:2.11"]]}
+{"at": "down 0.1 ps", "energy_ev": -9100.39, "height": 1.4, "pair": [["Ht216:1.11", "pair215:1.27", "Ge218:2.05"], ["Ht217:1.07", "pair214:1.27", "Ge219:2.09"]]}
+{"at": "down 0.2 ps", "energy_ev": -9100.59, "height": 1.2, "pair": [["pair215:1.25", "Ge218:2.20"], ["Ht217:1.08", "pair214:1.25", "Ge219:2.11"]]}
+{"at": "down 0.3 ps", "energy_ev": -9100.57, "height": 1.17, "pair": [["pair215:1.22", "Ge219:2.01", "Ge218:2.22"], ["Ht217:1.14", "pair214:1.22"]]}
+{"at": "down 0.4 ps", "energy_ev": -9100.43, "height": 0.96, "pair": [["pair215:1.25", "Ge218:1.94", "Ge219:2.35"], ["Ht217:1.18", "pair214:1.25"]]}
+{"at": "rest 0.5 ps", "energy_ev": -9100.18, "height": 0.98, "pair": [["pair215:1.20", "Ge218:2.05"], ["pair214:1.20", "Ge219:2.14"]]}
+{"at": "rest 0.5 ps", "energy_ev": -9099.94, "height": 0.98, "pair": [["pair215:1.23", "Ge218:2.07"], ["pair214:1.23", "Ge219:1.97", "Ge218:2.27"]]}
+{"at": "rest 0.6 ps", "energy_ev": -9099.94, "height": 0.87, "pair": [["pair215:1.30", "Ge218:2.08"], ["pair214:1.30", "Ge219:2.08"]]}
+{"at": "rest 0.7 ps", "energy_ev": -9100.18, "height": 1.04, "pair": [["pair215:1.22", "Ge218:2.14"], ["pair214:1.22", "Ge219:2.05"]]}
+{"at": "rest 0.8 ps", "energy_ev": -9099.47, "height": 0.89, "pair": [["pair215:1.21", "Ge218:1.99"], ["pair214:1.21", "Ge219:1.90"]]}
+{"at": "rest 0.8 ps", "energy_ev": -9099.93, "height": 0.92, "pair": [["pair215:1.27", "Ge218:2.11"], ["pair214:1.27", "Ge219:1.94"]]}
+{"at": "rest 0.9 ps", "energy_ev": -9100.43, "height": 0.99, "pair": [["pair215:1.19", "Ge218:2.13"], ["pair214:1.19", "Ge219:1.93"]]}
+{"at": "rest 1.0 ps", "energy_ev": -9099.81, "height": 0.91, "pair": [["pair215:1.25", "Ge218:2.06"], ["pair214:1.25", "Ge219:1.86"]]}
+{"at": "up 1.1 ps", "energy_ev": -9100.11, "height": 1.12, "pair": [["pair215:1.28", "Ge218:2.32"], ["pair214:1.28", "Ge219:1.80"]]}
+{"at": "up 1.1 ps", "energy_ev": -9099.49, "height": 1.19, "pair": [["pair215:1.21", "Ge218:2.18"], ["pair214:1.21", "Ge219:2.02"]]}
+{"at": "up 1.2 ps", "energy_ev": -9099.59, "height": 1.31, "pair": [["pair215:1.24", "Ge218:2.12"], ["pair214:1.24", "Ge219:2.21"]]}
+{"at": "up 1.3 ps", "energy_ev": -9099.4, "height": 1.6, "pair": [["pair215:1.26"], ["pair214:1.26", "Ge219:2.09"]]}
+{"at": "up 1.4 ps", "energy_ev": -9100.41, "height": 1.6, "pair": [["pair215:1.24"], ["pair214:1.24", "Ge219:1.82"]]}
+{"at": "up 1.4 ps", "energy_ev": -9099.54, "height": 1.85, "pair": [["pair215:1.22", "Ge218:2.12"], ["pair214:1.22", "Ge219:1.81", "Ge218:2.20"]]}
+{"at": "up 1.5 ps", "energy_ev": -9099.58, "height": 2.03, "pair": [["pair215:1.22"], ["pair214:1.22", "Ge219:1.81"]]}
+{"at": "up 1.6 ps", "energy_ev": -9099.88, "height": 2.03, "pair": [["pair215:1.26", "Ge218:2.32"], ["pair214:1.26", "Ge219:1.99", "Ge218:2.14"]]}
+{"at": "up 1.7 ps", "energy_ev": -9099.02, "height": 2.37, "pair": [["pair215:1.24"], ["pair214:1.24", "Ge219:2.04"]]}
+{"at": "up 1.7 ps", "energy_ev": -9099.38, "height": 2.3, "pair": [["pair215:1.28"], ["pair214:1.28", "Ge219:1.94"]]}
+{"at": "up 1.8 ps", "energy_ev": -9099.65, "height": 2.62, "pair": [["pair215:1.28"], ["pair214:1.28", "Ge219:1.89", "Ge218:2.33"]]}
+{"at": "up 1.9 ps", "energy_ev": -9099.7, "height": 2.77, "pair": [["pair215:1.25"], ["pair214:1.25", "Ge219:1.98"]]}
+{"at": "up 1.9 ps", "energy_ev": -9099.54, "height": 2.81, "pair": [["pair215:1.23", "Ge218:2.08"], ["pair214:1.23", "Ge219:2.00"]]}
+{"at": "up 2.0 ps", "energy_ev": -9099.56, "height": 3.12, "pair": [["pair215:1.21"], ["pair214:1.21", "Ge219:1.99"]]}
+{"at": "up 2.1 ps", "energy_ev": -9099.59, "height": 3.07, "pair": [["pair215:1.23"], ["pair214:1.23", "Ge219:1.87"]]}
+{"at": "up 2.2 ps", "energy_ev": -9099.22, "height": 3.39, "pair": [["pair215:1.27"], ["pair214:1.27", "Ge219:1.94"]]}
+{"at": "up 2.2 ps", "energy_ev": -9099.25, "height": 3.47, "pair": [["pair215:1.26"], ["pair214:1.26", "Ge219:2.03"]]}
+{"at": "up 2.3 ps", "energy_ev": -9099.2, "height": 3.63, "pair": [["pair215:1.25"], ["pair214:1.25", "Ge219:2.11"]]}
+{"at": "up 2.4 ps", "energy_ev": -9099.52, "height": 3.88, "pair": [["pair215:1.25"], ["pair214:1.25", "Ge219:1.95", "Ge218:2.34"]]}
+{"at": "up 2.5 ps", "energy_ev": -9099.72, "height": 3.82, "pair": [["pair215:1.22", "Ge218:2.23"], ["pair214:1.22", "Ge219:1.86"]]}
+{"at": "end", "energy_ev": -9104.733, "worst": 0.066, "pair": [["pair215:1.24"], ["pair214:1.24", "Ge219:1.87"]]}

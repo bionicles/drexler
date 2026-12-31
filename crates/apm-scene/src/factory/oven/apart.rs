@@ -1,8 +1,8 @@
 //! A block that wears away in glowing hydrogen.
 //!
 //! From near, we see its corner, atom by atom: see [`crate::wearing`]. What leaves it flies off as methane, one molecule for
-//! every carbon atom, of which we draw a few. From afar, all sides move inwards, and the block stays a block. That all of them do so in the same
-//! proportion is a simplification: nobody has measured how fast each kind of face goes here.
+//! every carbon atom, of which we draw a few. From afar, all sides move inwards, and what is behind them
+//! stays where it is. That all of them do so equally fast is a simplification: nobody has measured how fast each kind of face goes here.
 
 use apm_geom::Paint;
 use glam::{Affine3A, Quat, Vec3};
@@ -20,6 +20,8 @@ const DEPTH: u32 = 3;
 const FOLLOWED: usize = 2 + 3 * (2 + 3 * 2);
 /// A piece has to be wider than this, in pixels, if we are to see what it consists of.
 const WIDE: f32 = 300.0;
+/// Below so many pixels a nanometre, nobody can tell that a corner is worn.
+const SHARP: f32 = 0.7;
 
 /// A block, or a piece of one.
 #[derive(Clone, Copy)]
@@ -28,7 +30,7 @@ pub(super) struct Piece<'w> {
     /// Where it is and how it lies, in units of the place that it is drawn in.
     pub(super) center: Vec3,
     pub(super) turn: Quat,
-    /// Half its size when it was whole, and how much of that is left.
+    /// Half its size when it was whole, and how much of its thickness is left.
     pub(super) half: Vec3,
     pub(super) left: f32,
     /// How many times smaller than a block it is: this power of three.
@@ -44,12 +46,23 @@ pub(super) fn block<'w>(half: Vec3, paint: Paint, center: Vec3) -> Piece<'w> {
 }
 
 impl<'w> Painter<'w> {
-    /// Draws a block, or a piece of one, in one piece.
+    /// Draws a block, or a piece of one, or what is left of it.
     pub(super) fn whole(&mut self, place: &Place, piece: &Piece<'w>, look: &impl Fn(Instance) -> Instance) {
-        let Some(part) = piece.work.lump(self.kits.cubes(0.0)) else { return };
-        let size = 2.0 * piece.half * piece.left;
-        let pose = Affine3A::from_scale_rotation_translation(size, piece.turn, piece.center);
-        part.draw(self.out, look(Instance::new(place.put(pose)).tag(NUMBERS + 20_000 + piece.number % 60_000)));
+        let mut draw = |work: Work<'w>, [low, high]: [Vec3; 2]| {
+            let Some(part) = work.lump(self.kits.cubes(0.0)) else { return };
+            let middle = piece.center + piece.turn * (0.5 * (low + high));
+            let pose = Affine3A::from_scale_rotation_translation(high - low, piece.turn, middle);
+            part.draw(
+                self.out,
+                look(Instance::new(place.put(pose)).tag(NUMBERS + 20_000 + piece.number % 60_000)),
+            );
+        };
+        if piece.left >= 1.0 {
+            return draw(piece.work, [-piece.half, piece.half]);
+        }
+        for (cell, left) in remains(piece.half, piece.left) {
+            draw(piece.work.contents(cell), left);
+        }
     }
 
     /// Draws a block whose corner we look at. The nearer that is, the smaller are the pieces that we see there, and the last
@@ -61,8 +74,9 @@ impl<'w> Painter<'w> {
         over: f32,
         look: &impl Fn(Instance) -> Instance,
     ) {
-        let width = self.eye.pixels(place.point(piece.center + piece.half), 2.0 * piece.half.x * place.scale);
-        if piece.left < 1.0 || width < WIDE {
+        let near = |long: f32| self.eye.pixels(place.point(piece.center + piece.half), long * place.scale);
+        let is_worn = over > 0.0 && near(1.0 / WORKS as f32) > SHARP;
+        if piece.left < 1.0 || (near(2.0 * piece.half.x) < WIDE && !is_worn) {
             return self.whole(place, piece, look);
         }
         if piece.depth == DEPTH {
@@ -91,9 +105,6 @@ impl<'w> Painter<'w> {
     fn last(&mut self, place: &Place, piece: &Piece<'w>, over: f32, look: &impl Fn(Instance) -> Instance) {
         let nanometre = 1.0 / WORKS as f32;
         let corner = piece.center + piece.half;
-        if self.eye.pixels(place.point(corner), nanometre * place.scale) < NANOMETRE {
-            return self.whole(place, piece, look);
-        }
         let paint = paint_of(&piece.work);
         // The outside of a solid is where the outermost atoms end, and these are drawn as they are.
         let (low, cut) = (piece.center - piece.half, corner - SIZE * nanometre);
@@ -106,6 +117,13 @@ impl<'w> Painter<'w> {
         const LAST: u32 = 70;
         for [low, high] in rest {
             self.slab(place, low, high, LAST, |slab| look(slab.paint(paint)));
+        }
+        if self.eye.pixels(place.point(corner), nanometre * place.scale) < NANOMETRE {
+            for row in self.kits.corner.wearing.rows(over) {
+                let [low, high] = row.map(|at| corner + at * nanometre);
+                self.slab(place, low, high, LAST, |slab| look(slab.paint(paint)));
+            }
+            return;
         }
         let near = Place { at: place.point(corner), scale: nanometre * place.scale, ..*place };
         let atoms = self.kits.corner.wearing.atoms(over, paint);
@@ -139,6 +157,17 @@ impl<'w> Painter<'w> {
     }
 }
 
+/// What is left of each of a block's 27 pieces, as boxes around its middle, when all its faces have moved inwards equally far.
+/// `half` is half the size of the whole block, and so much of its thickness is `left`.
+fn remains(half: Vec3, left: f32) -> impl Iterator<Item = (usize, [Vec3; 2])> {
+    let (kept, piece) = (half - (1.0 - left) * half.min_element(), half / 3.0);
+    (0..27).filter_map(move |cell| {
+        let home = 2.0 * piece * Vec3::from(split(cell).map(|n| n as f32 - 1.0));
+        let [low, high] = [(home - piece).max(-kept), (home + piece).min(kept)];
+        low.cmplt(high).all().then_some((cell, [low, high]))
+    })
+}
+
 /// How far the outside of a solid is from the middles of the outermost carbon atoms, nm.
 const OUTSIDE: f32 = 0.10;
 
@@ -153,5 +182,26 @@ fn paint_of(work: &Work) -> Paint {
     match work {
         Work::Cube { paint, .. } => *paint,
         _ => Paint::Block,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every face moves inwards equally far, nothing behind them moves, and no piece is lost before a face gets to it.
+    #[test]
+    fn blocks_wear_away_from_outside() {
+        let half = Vec3::new(3.0, 1.0, 1.5);
+        for left in [0.99, 0.7, 0.4, 0.1] {
+            let kept = half - (1.0 - left) * half.min_element();
+            let volume: f32 = remains(half, left).map(|(_, [low, high])| (high - low).element_product()).sum();
+            assert!((volume / (8.0 * kept.element_product()) - 1.0).abs() < 1e-4, "{left}: {volume}");
+        }
+        assert_eq!(remains(half, 0.99).count(), 27);
+        assert_eq!(remains(half, 0.0).count(), 0);
+        // Of the shortest side, only the middle third is left, but some of every third of the longest.
+        let cells: Vec<_> = remains(half, 0.3).map(|(cell, _)| split(cell)).collect();
+        assert!(cells.iter().all(|[_, y, _]| *y == 1) && (0..3).all(|x| cells.iter().any(|cell| cell[0] == x)));
     }
 }

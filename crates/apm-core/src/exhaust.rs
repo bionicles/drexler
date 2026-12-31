@@ -3,7 +3,7 @@
 //! How it gets on to the crystal is told in "Getting tools ready again" in [`crate::gaps`].
 
 use crate::{
-    mill::{BELT, BLOCK_PAIRS, FILLED, STAYS, overcome, seconds_per_block, unhurried},
+    mill::{BELT, BLOCK_PAIRS, FILLED, overcome, seconds_per_block, stays, unhurried},
     units::{EV, K_B, N_A, YEAR},
 };
 
@@ -26,7 +26,7 @@ const MILL: f64 = 348.15;
 
 /// The highest barrier, J, over which the hydrogens still get on to the crystal in time, but for this share.
 pub fn climbs(missed: f64) -> f64 {
-    overcome(STAYS, missed, MILL)
+    overcome(stays(), missed, MILL)
 }
 
 /// Seconds at so many kelvin until only this share of the pairs still has its hydrogen.

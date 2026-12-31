@@ -1,0 +1,10 @@
+247 atoms {'H': 122, 'C': 123, 'Ge': 2} tool 41 even
+the pair belongs on [29, 88]
+{"at": "relaxed", "energy_ev": -8977.811, "worst": 0.076, "steps": 53, "seconds_per_step": 11.391, "pair": [["Ht208:1.08", "pair207:1.30", "Ge210:2.07"], ["Ht209:1.08", "pair206:1.30", "Ge211:2.06"]]}
+{"at": "down 0.1 ps", "energy_ev": -8975.27, "height": 1.52, "pair": [["Ht208:1.11", "pair207:1.29", "Ge210:2.18"], ["Ht209:1.12", "pair206:1.29", "Ge211:2.01"]]}
+{"at": "down 0.1 ps", "energy_ev": -8975.94, "height": 1.33, "pair": [["pair207:1.22", "Ge210:2.10"], ["Ht209:1.08", "pair206:1.22", "Ge211:2.27"]]}
+{"at": "down 0.2 ps", "energy_ev": -8975.81, "height": 1.32, "pair": [["pair207:1.20", "Ge211:2.04", "Ge210:2.23"], ["Ht209:1.10", "pair206:1.20"]]}
+{"at": "down 0.3 ps", "energy_ev": -8976.09, "height": 1.01, "pair": [["pair207:1.22", "Ge211:2.05", "Ge210:2.17"], ["Ht209:1.09", "pair206:1.22"]]}
+{"at": "down 0.4 ps", "energy_ev": -8975.8, "height": 0.86, "pair": [["pair207:1.20"], ["Ht209:1.09", "pair206:1.20"]]}
+{"at": "rest 0.5 ps", "energy_ev": -8976.66, "height": 0.82, "pair": [["pair207:1.35"], ["Ht209:1.27", "pair206:1.35", "Cs38:1.73"]]}
+{"at": "rest 0.5 ps", "energy_ev": -8976.73, "height": 0.8, "pair": [["pair207:1.37", "Ge211:2.27"], ["pair206:1.37", "Cs38:1.58"]]}

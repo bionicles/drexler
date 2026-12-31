@@ -88,6 +88,16 @@ export const SCENES: Record<string, Scene> = {
     await Bun.sleep(900);
   },
   factory: workshop(product(4)),
+  // From the first part to the finished one.
+  ...Object.fromEntries(
+    [0, 9, 17, 25].map((seconds) => [
+      seconds ? `chip${seconds}` : "chip",
+      async (visit) => {
+        await workshop(product(5))(visit);
+        await Bun.sleep(1000 * seconds);
+      },
+    ]),
+  ),
   studio: workshop(style(1)),
   electron: workshop(style(2)),
   blueprint: workshop(style(3)),

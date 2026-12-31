@@ -3,10 +3,10 @@
 
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { count, moment, percent, rounded } from "../format";
+import { moment, percent, rounded } from "../format";
 import { choice, moving, slider, type Paper } from "./bench";
 import type { Step } from "./round";
-import { type Named, states, TOOLS } from "./states";
+import { DEPTHS, type Named, states, together, TOOLS } from "./states";
 import { all, type Best, chance, landscape, lengthened } from "./valleys";
 
 /** Where to search: from -120 to 330 °C, and for so many times from a hundredth of what the film has to the longest there is. */
@@ -18,17 +18,15 @@ const MILL = 348;
 
 export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: Step[]): HTMLElement[] {
   let [kelvin, power, off, visits, keeps] = [MILL, 0, 0.1, 1, TOOLS[0].keeps as number];
-  let changes: Record<string, number> = TOOLS[0].changes;
-  // At a car a day, a drum touches each place for as long as a roller does: a tenth of the time from one step to the next.
-  const { waits } = roller;
-  // Nor can it touch it for longer, then: more would take more mills.
-  const most = Math.log10(roller.seconds / stays);
+  let [held, deep]: [number, number] = [0, 0];
+  // Whoever stays longer turns more slowly, and waits longer in between. Up to ten times as many mills could make up for that.
+  const most = 1;
   const powers = Array.from({ length: ROWS }, (_, n) => LEAST + ((most - LEAST) * n) / (ROWS - 1));
   const times = powers.map((power) => 10 ** power);
   let named: Named[] = [];
   let found: ReturnType<typeof landscape>;
   const survey = () => {
-    named = states(steps, stays, visits, { keeps, waits }, changes);
+    named = states(steps, stays, visits, { keeps, waits: roller.waits }, together(TOOLS[held]!.changes, DEPTHS[deep]!.changes));
     found = landscape(named.map(({ state }) => state), KELVINS, times, missed, off);
   };
   survey();
@@ -43,7 +41,7 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
   const renew = () => {
     write(now, percent(here()));
     write(best, `${percent(found.best.chance)}, at ${Math.round(found.best.kelvin - 273)} °C and ${moment(stays * found.best.longer)}`);
-    write(pace, `${count(roller.seconds / (stays * 10 ** power))} a day`);
+    write(pace, `${rounded(10 ** -power)} a day`);
   };
   const again = () => {
     survey();
@@ -51,7 +49,7 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
   };
   const [warm, long] = [
     slider("Temperature of the mill", { least: KELVINS[0]!, most: KELVINS.at(-1)!, step: 5, value: kelvin }, (value) => `${Math.round((kelvin = value) - 273)} °C`, () => renew()),
-    slider("Tools stay in each place for", { least: LEAST, most: Number(most.toFixed(2)), step: 0.01, value: power }, (value) => moment(stays * 10 ** (power = value)), () => renew()),
+    slider("Tools stay in each place for", { least: LEAST, most, step: 0.01, value: power }, (value) => moment(stays * 10 ** (power = value)), () => renew()),
   ];
   const unsure = slider("Our hills may be off by", { least: 0.02, most: 0.3, step: 0.01, value: off }, (value) => `${rounded((off = value))} eV`, again);
   const firmly = slider("A loaded tool holds its molecule with", { least: 0.8, most: 2, step: 0.01, value: keeps }, (value) => `${rounded((keeps = value), 3)} eV`, again);
@@ -65,9 +63,13 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
     input.dispatchEvent(new Event("input"));
   };
   const tool = choice("The two atoms that hold the molecule are", TOOLS.map(({ name }) => name), (index) => {
-    ({ changes } = TOOLS[index]!);
+    held = index;
     // Moving this slider reckons everything again.
     move(firmly, TOOLS[index]!.keeps);
+  });
+  const depth = choice("Before the first bond to the diamond, the tool goes down", DEPTHS.map(({ name }) => name), (index) => {
+    deep = index;
+    again();
   });
   const go = make("button.plain", { type: "button" }, "Go to the best place");
   go.addEventListener("click", () => {
@@ -81,18 +83,20 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
     map,
     make("p", {}, "Whoever misses could try again where that does no harm: when tools are loaded, when takers give their hydrogen away, and at the top of a block. How often do tools come there?"),
     twice,
+    make("p", {}, "How far does the tool go down before the first bond to the diamond, and what are the two atoms that hold the molecule?"),
+    depth,
     tool,
     make("div.mixer.named", {}, warm, long, unsure, firmly),
     go,
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "All steps are good enough, here"), now),
+      make("div", {}, make("dt", {}, "Chance that all steps in this picture pass, here"), now),
       make("div", {}, make("dt", {}, "At the best place"), best),
       make("div", {}, make("dt", {}, "Cars that the mills of the film could then feed"), pace),
     ),
     list,
-    make("small", {}, "The darker, the more likely. A ring marks the best place, and a dot where you are. At the upper edge, tools stay as long as they can while the mills of the film feed a car a day. What an atom of silicon changes is reckoned less accurately than the rest: how firmly it holds by accurate methods, and two of its hills by a learned force field. For steps without a known wrong pass, only the right pass and the way back count. Errors of different steps are taken as independent, although one method may be wrong in the same way everywhere."),
+    make("small", {}, "The darker, the more likely. A ring marks the best place, and a dot where you are. The longer tools stay, the more slowly drums turn: with the mills of the film, a car a day leaves each tool 12 microseconds. At the upper edge, it would take ten times as many mills. What an atom of silicon changes is reckoned less accurately than the rest: the second hydrogen only by a learned force field. With the lower tool, only the first bond of the landing has been calculated. The second hydrogen is reckoned as if the pair stood upright already, which costs 0.7 eV: the way from its true state is being checked. How long the tool keeps what is left after each hydrogen, nobody has worked out. For steps without a known wrong pass, only the right pass and the way back count. Errors of different steps are taken as independent, although one method may be wrong in the same way everywhere."),
   ];
 }
 

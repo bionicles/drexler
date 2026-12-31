@@ -9,11 +9,27 @@ import type { State } from "./valleys";
 const HELD = 1.52;
 
 /** What our tool may hold a molecule with. With an atom of silicon in place of the germanium that holds on to the pair the longest, it
- * is held more firmly (all three methods), and two hills change (learned force field), eV. */
+ * is held more firmly (all three methods), and the hill of the second hydrogen changes by the learned force field, eV. That of the landing
+ * hardly does, by r2SCAN: 0.51 against 0.54. */
 export const TOOLS = [
   { name: "Two of germanium", keeps: HELD, changes: {} },
-  { name: "One of silicon", keeps: HELD + 0.32, changes: { "The second hydrogen goes": 0.05, "The pair is laid": -0.15 } },
+  { name: "One of silicon", keeps: HELD + 0.32, changes: { "The second hydrogen goes": 0.05 } },
 ] as const;
+
+/** How far the tool goes down before the first bond to the diamond. The hill of that bond, by r2SCAN with def2-SVP, eV: 0.54 and 0.25, each
+ * from the lowest state that we know there. With the lower tool, the highest picture is one on a way that a learned force field found, and
+ * the rest of the landing has not been calculated from there. */
+export const DEPTHS = [
+  { name: "As in our pictures", changes: {} },
+  { name: "0.08 nanometres lower", changes: { "The pair is laid": -0.29 } },
+] as const;
+
+/** Hills that several choices change. */
+export function together(...choices: Record<string, number>[]): Record<string, number> {
+  const all: Record<string, number> = {};
+  for (const [name, more] of choices.flatMap(Object.entries)) all[name] = (all[name] ?? 0) + more;
+  return all;
+}
 
 /** Whoever has missed one of these can try once more. It does no harm if it has not: the next try is at a fresh place, where a tool that is
  * done finds nothing to give and no room for what it has. */

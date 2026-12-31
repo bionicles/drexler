@@ -1,0 +1,8 @@
+ring_of_four.xyz: the loaded tool settles. In picture 0, each carbon atom of the acetylene (37, 38) sits on a germanium atom of its own (0, 1),
+and these two are 0.318 nm apart, with a loose electron each. In picture 4 they have bonded to each other (0.234 nm), so that four atoms make
+a ring. That is the deepest state of the loaded tool that we know. Shapes from the learned force field: pictures of a nudged elastic band,
+without heat, and at the end relaxed. Eight atoms at the top of the tool are held. Energies above picture 0, eV, r2SCAN with def2-SVP: with
+two loose electrons in the first two pictures, and paired in the others, whichever is lower.
+
+By two other methods, picture 4 lies deeper by 0.40 (PBE0 with def2-SVP) and by 0.40 (wB97M-V with def2-TZVP). A third state, in which both
+carbon atoms sit on the same germanium, lies 0.30 above picture 4 (r2SCAN).

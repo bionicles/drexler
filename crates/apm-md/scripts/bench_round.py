@@ -12,7 +12,7 @@ import json
 from pictures import ROOT, pictures, places, publish
 
 NEWTONS = 1 / 1.602177  # an electronvolt per ångström, nN
-PRESSED = 0.5  # by the roller that loads the tool, nN
+PRESSED = 1.0  # by the roller that loads the tool, nN
 
 
 def kinds(atoms, tools, about):
@@ -49,14 +49,17 @@ def loading():
     pressed = [(at, energy - PRESSED * NEWTONS * (comes["apart"][0] - comes["apart"][at])) for at, energy in comes["checked"]]
     atoms = comes["atoms"]
     letters = "".join("*" if i >= len(atoms) - 4 else "G" if name == "Ge" else "H" if name == "H" else "T" for i, name in enumerate(atoms))
-    says = "Acetylene bonds to the two atoms of germanium at the end of the tool. A roller presses it on with half a nanonewton. Without that, it would have to climb 0.72 eV."
-    return finish("It is loaded", says, atoms, letters, [energy for _, energy in pressed], [comes["places"][at] for at, _ in pressed], None)
+    says = "Acetylene bonds to the two atoms of germanium at the end of the tool, and then these bond to each other. A roller presses it on with one nanonewton. Without that, it would have to climb 0.72 eV."
+    # The atoms are the same there, and in the same places.
+    settles = [(energies["r2scan"] + pressed[-1][1], places(there, range(len(atoms)))) for _, _, energies, there in pictures("ring_of_four")][1:]
+    where = [comes["places"][at] for at, _ in pressed] + [there for _, there in settles]
+    return finish("It is loaded", says, atoms, letters, [energy for _, energy in pressed] + [energy for energy, _ in settles], where, None)
 
 
 steps = [
     loading(),
     step("The first hydrogen goes", "A taker comes up from below, and pulls the first hydrogen off.", "first_hydrogen", "first", range(37), {39}),
-    step("The second hydrogen goes", "The next taker pulls the other one off, and the pair of carbon atoms swings over to the second germanium.", "second_hydrogen", "second", range(4, 39), {39}),
+    step("The second hydrogen goes", "The next taker pulls the other one off, and the pair of carbon atoms swings over to the second germanium. Here, the pair stands upright before. It would rather lean over to one side, 0.7 eV lower. The way from there is still being checked.", "second_hydrogen", "second", range(4, 39), {39}),
     step(
         "The pair is laid",
         "The tool comes down between two pairs that lie on the diamond already. One end of its pair swings over, and then the other bonds form, one after the other.",

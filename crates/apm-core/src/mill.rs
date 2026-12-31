@@ -204,23 +204,26 @@ impl Tool {
 /// How a roller presses a molecule on to a tool.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Press {
-    /// Share of the time between two steps of a tool in which it touches the roller. Our choice.
+    /// Share of the time between two steps of a tool in which it touches the roller: a tenth of the time until the next tool comes. For
+    /// longer, a tool on a drum does not stay close enough to one place.
     pub touches: f64,
     /// Force, N. Our choice.
     pub force: f64,
     /// How far the molecule moves under it, from where it rests on the tool to the top of the barrier, m: what our sums for the
-    /// tool of the film come to.
+    /// tool of the film come to while it is pressed that hard. The harder, the closer it rests already.
     pub way: f64,
 }
 
-/// How long a tool stays where it has work to do, on a block or on a crystal, s. Our choice.
-pub const STAYS: f64 = 10e-6;
+/// How long a tool touches the place where it has work to do, on a roller, a block or a crystal, s, at a car a day.
+pub fn stays() -> f64 {
+    ROLLER.touches / unhurried()
+}
 
 /// Share of a drum's turn from the roller that loads a tool to the first taker. So long, the tool has to hold its molecule.
 pub const TO_TAKER: f64 = 1.0 / 6.0;
 
 /// The rollers of the mill.
-pub const ROLLER: Press = Press { touches: 0.1, force: 0.5e-9, way: 0.93e-10 };
+pub const ROLLER: Press = Press { touches: 0.1 / TOOLS_AROUND, force: 1.0e-9, way: 0.76e-10 };
 
 impl Press {
     /// The highest barrier without pressing, J, over which all molecules get but one in `1 / missed`, if a tool takes a step

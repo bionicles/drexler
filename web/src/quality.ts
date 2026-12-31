@@ -36,6 +36,8 @@ export class Quality {
   private raised = false;
   /** How far down we were when frames came at a steady 30 a second, while we see if drawing less helps. */
   private saver: number | undefined;
+  /** Whether nothing moves, so that one picture may take its time. */
+  private still = false;
   /** Pictures a second in the last measurement, for anyone who reports a slow device. */
   rate = 0;
 
@@ -49,15 +51,34 @@ export class Quality {
 
   /** Small chambers are the first to go, for there are thousands. */
   get fineness(): number {
-    return CHAMBERS[this.down] ?? 0;
+    return CHAMBERS[this.below] ?? 0;
   }
 
   get scale(): number {
-    return LADDER[this.first - this.down]!;
+    return LADDER[this.first - this.below]!;
+  }
+
+  /** How far below the highest rung we draw. */
+  private get below(): number {
+    return this.still ? 0 : this.down;
+  }
+
+  /** Something moves, so pictures have to come fast again. */
+  stir(): void {
+    this.still = false;
+  }
+
+  /** Nothing moves any more. Returns whether the last picture is worth drawing again, as finely as we can. */
+  settle(): boolean {
+    const isRough = this.below > 0;
+    this.still = true;
+    return isRough;
   }
 
   /** Takes note of one frame's length, ms. */
   sample(ms: number): void {
+    // A picture that may take its time says nothing about how fast others would come.
+    if (this.still) return;
     const length = Math.min(ms, STALL);
     this.frames += 1;
     this.elapsed += length;

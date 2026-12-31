@@ -124,13 +124,12 @@ export interface Facts {
   warming: [book: number, ours: number];
   samples: Samples;
   aim: Aim;
-  /** How long a roller touches a tool, and how long that has to hold its molecule until the first taker comes, s, and how rarely it may
-   * stay empty. */
-  roller: { seconds: number; waits: number; missed: number };
+  /** How long a tool has to hold its molecule from the roller to the first taker, s, and how rarely it may stay empty. */
+  roller: { waits: number; missed: number };
   /** How hydrogen leaves the crystal that takes it out: what it takes, eV, how often it tries, 1/s, how rarely it may stay, and what
    * it may have to climb to get on to the crystal, eV. */
   exhaust: { takes: number; tries: number; missed: number; climbs: number };
-  /** How long a tool stays where it has work to do, s. */
+  /** How long a tool touches the place where it has work to do, s, at a car a day. */
   stays: number;
 }
 

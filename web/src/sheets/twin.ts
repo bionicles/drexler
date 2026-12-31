@@ -216,7 +216,7 @@ export class TwinSheet {
     );
     write(
       this.shelves,
-      `If all shelves are equally deep and hold a car's worth together, the first runs empty after ${rounded(order.first ?? 0, 2)} seconds, and in the end ${percent(order.empty)} of them. For some serve the cabin, and others the solid floor. So they have to be cut to measure, from nothing to four metres.`,
+      `If all shelves are equally deep and hold a car's worth together, the first runs empty after ${rounded(order.first ?? 0, 2)} seconds, and in the end ${percent(order.empty)} of them. For some serve the cabin, and others the solid floor. So they have to be cut to measure, from nothing to 3.2 metres.`,
     );
   }
 

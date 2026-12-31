@@ -100,7 +100,7 @@ export function round(facts: Facts, steps: Step[]): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "This is one round of one tool: a layer takes thousands of them, and how its edges are laid is still open. The atoms were not shaken by heat in these films, and only small pieces were calculated.",
+    "These are separate calculations, one for each step. One tool that goes through all of them without a break is still being calculated. A layer takes thousands of such rounds, and how its edges are laid is open. The atoms were not shaken by heat in these films, and only small pieces were calculated.",
     make("p", {}, name),
     picture,
     says,

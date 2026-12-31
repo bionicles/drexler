@@ -359,9 +359,9 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     const { said, slide } = await openBench(visit, "loading-computed");
     const left = await said();
     expect(left[0] === "0.72 eV" && left[2]!.startsWith("No"), `left alone: ${left.join(", ")}`);
-    await slide(0, 0.5);
+    await slide(0, 1);
     const pressed = await said();
-    expect(pressed[0] === "0.43 eV" && pressed[2]!.startsWith("Yes"), `pressed: ${pressed.join(", ")}`);
+    expect(pressed[0] === "0.25 eV" && pressed[2]!.startsWith("Yes"), `pressed: ${pressed.join(", ")}`);
   });
 
   await check("a tool lays a pair on its test bench, fast enough only if it is hot", { screen: SCREENS.phone }, async (visit) => {
@@ -463,9 +463,11 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await idle.slide(0, -5);
     expect((await idle.said())[3]!.startsWith("No"), `slow ones: ${(await idle.said()).join(", ")}`);
     const grips = await openBench(visit, "grips-tested");
-    expect((await grips.said())[3]!.startsWith("Yes"), `fifteen volts: ${(await grips.said()).join(", ")}`);
-    await grips.slide(1, 30);
-    expect(!(await grips.said())[3]!.startsWith("Yes"), `too wide a gap: ${(await grips.said()).join(", ")}`);
+    expect((await grips.said())[3]!.startsWith("Yes"), `bolts, with a flaw of a millimetre: ${(await grips.said()).join(", ")}`);
+    await grips.slide(1, 0.9);
+    expect((await grips.said())[3]!.startsWith("No"), `nearly all bolts broken: ${(await grips.said()).join(", ")}`);
+    await grips.choose(0, 1);
+    expect((await grips.said())[3]!.startsWith("No"), `charged strips: ${(await grips.said()).join(", ")}`);
     const steered = await openBench(visit, "controller-designed");
     expect((await steered.said())[0]!.includes("too far"), `a smooth motion: ${(await steered.said()).join(", ")}`);
     await steered.choose(0, 1);
@@ -652,14 +654,14 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
 
   await check("a style chosen in free play stays there", { screen: SCREENS.desktop }, async (visit) => {
     await visit.goTo(45);
-    const before = await thumbnail(visit);
+    const before = await atRest(visit);
     expect(Math.max(...before) - Math.min(...before) > 40, "the picture is blank while the tour stands still");
     await visit.click("#to-workshop");
     await visit.tab.run(`{ const styles = document.querySelector("#style"); styles.selectedIndex = 3; styles.dispatchEvent(new Event("change")); }`);
     await visit.settle();
     await visit.click(".aside-row [data-go=tour]");
-    await Bun.sleep(4000);
-    const off = difference(before, await thumbnail(visit));
+    await visit.settle();
+    const off = difference(before, await atRest(visit));
     expect(off < 1, `back in the tour, the picture differs by ${off}`);
   });
 
@@ -762,6 +764,7 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
       const text = await visit.tab.run<string>(`document.querySelector("#notice").innerText`);
       expect(/Safari 26.*Chrome/.test(text), `the notice reads "${text}"`);
       const hidden = `document.querySelector("#picture").getBoundingClientRect().bottom - document.querySelector("#" + document.body.dataset.mode).getBoundingClientRect().top`;
+      await visit.settle();
       expect(Math.abs(await visit.tab.run<number>(hidden)) < 1, "the text covers the picture before the tour");
       await visit.click("#start");
       await Bun.sleep(3000);
@@ -829,6 +832,18 @@ async function thumbnail({ tab }: Visit): Promise<number[]> {
     small.drawImage(await createImageBitmap(await (await fetch("data:image/png;base64,${data as string}")).blob()), 0, 0, 32, 32);
     return [...small.getImageData(0, 0, 32, 32).data].filter((_, index) => index % 4 === 1);
   })()`);
+}
+
+/** The picture once it no longer changes: what stands still is drawn once more, as finely as the device can. */
+async function atRest(visit: Visit): Promise<number[]> {
+  let last = await thumbnail(visit);
+  for (let tries = 0; tries < 20; tries++) {
+    await Bun.sleep(700);
+    const next = await thumbnail(visit);
+    if (difference(last, next) < 0.05) return next;
+    last = next;
+  }
+  throw new Error("the picture does not come to rest");
 }
 
 function difference(a: number[], b: number[]): number {

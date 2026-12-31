@@ -23,13 +23,14 @@ const RESTS = 1;
 const TALL = 14.4;
 const MIDDLE = -0.9;
 
-export function loading({ roller, paints }: Facts, parts: Part[]): HTMLElement {
+export function loading({ roller: { missed }, stays, paints }: Facts, parts: Part[]): HTMLElement {
   const comes = parts[0]!;
   const way: Way = comes.checked.map(([step, energy]) => [comes.apart[step]!, energy]);
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
   let force = 0;
-  let kelvin = 300;
+  // The coldest place of a mill.
+  let kelvin = 320;
 
   /** Which step of which part is on show, and how far away what comes or goes is, 0–1. */
   const lengths = parts.map((part, index) => (index ? 2 * COMES : RESTS) + (part.places.length - 1) / STEPS);
@@ -60,7 +61,7 @@ export function loading({ roller, paints }: Facts, parts: Part[]): HTMLElement {
     write(left, `${rounded(climb)} eV`);
     write(long, moment(takes(climb, kelvin)));
     // All but one in so many have to be on when the roller lets go.
-    write(time, `${enough(climb, kelvin, roller) ? "Yes" : "No"}: the roller touches a tool for ${moment(roller.seconds)}, and hardly any may stay empty`);
+    write(time, `${enough(climb, kelvin, { seconds: stays, missed }) ? "Yes" : "No"}: the roller touches a tool for ${moment(stays)}, and hardly any may stay empty`);
   };
   const box = bench(
     "Computed",

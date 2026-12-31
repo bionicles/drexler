@@ -17,12 +17,10 @@ use crate::{
 /// The strongest push with which arms move a part in the film, where the first chamber takes 30 seconds for a car, m/s². It counts for the
 /// largest arms. Smaller ones move as fast, so they push harder, but their parts are thinner by as much.
 pub const PUSH: f64 = 80.0;
-/// How many times as long as in the film arms take if their hands are to hold on: then a car takes a minute. Our choice.
-pub const UNHURRIED: f64 = 2.0;
-/// What hangs from a square metre of pads if a garage-sized hand holds a part of 50 kilograms, the heaviest there is, kg/m².
-const HANGS: f64 = 50.0 / 0.0413;
-/// The pull at which parts then tear at hands, Pa.
-pub const NEEDED: f64 = HANGS * (9.81 + PUSH / (UNHURRIED * UNHURRIED));
+/// The pull at the edge of a hand's pads while a car takes 30 seconds, Pa, if the part weighs 50 kilograms, more than any other: a part
+/// hangs off the middle of the pads, and tilts when it is pushed. From the sums for an elastic arm in all 27 moves, with load, stiffness
+/// and mount known to a hundredth: `scripts/carry.py`.
+pub const NEEDED: f64 = 1.48e6;
 /// How much stronger the winner has to be than the loser when a part goes from one holder to the next. Our choice.
 const SURELY: f64 = 2.0;
 
@@ -40,6 +38,10 @@ pub trait Grip: Sync {
     }
     /// How deep it reaches into the part, m.
     fn depth(&self) -> f64 {
+        0.0
+    }
+    /// The narrowest part that it can hold, m.
+    fn narrowest(&self) -> f64 {
         0.0
     }
     /// Why it might not work, although the numbers say so.
@@ -85,7 +87,7 @@ impl Trial {
             leaves: joint / bears(grip.lets_go()),
             fetches: bears(grip.holds()) / joint,
             // Like latches, it may take up an eighth of the part's thickness, which is about a third of its length.
-            fits: grip.depth() <= 0.125 * 0.37 * part,
+            fits: grip.depth() <= 0.125 * 0.37 * part && grip.narrowest() <= part,
         }
     }
 }
@@ -215,8 +217,12 @@ impl Grip for Strips {
             strength: posts.strength + adhesion_strength(Self::GAP),
         }
     }
+    fn narrowest(&self) -> f64 {
+        // Two strips, and the gap between them.
+        1.5 * Self::PITCH
+    }
     fn doubt(&self) -> &'static str {
-        "Charges that stay behind in the part would go on pulling. It needs wires in every hand."
+        "Charges that stay behind in the part would go on pulling. It needs wires in every hand, and the smallest blocks are too narrow for two strips."
     }
 }
 
@@ -238,7 +244,17 @@ impl Grip for Bolted {
         Bolts.depth()
     }
     fn doubt(&self) -> &'static str {
-        "The rails slide for every single part, thousands of times as often as those in a product. How they wear is not known."
+        "It has to open and shut for every single part, twenty billion times in five years for the smallest hands. No bolt has been opened more than once, and that in a simulation."
+    }
+}
+
+#[cfg(test)]
+impl Bolted {
+    /// How far the rails of one hand slide while `cars` are made in chambers of this `stage`, m. It is as little for a large part as for
+    /// a small one: to open, a rail goes half as far as from one bolt to the next, and to shut, as far again.
+    fn slides(stage: i32, cars: f64) -> f64 {
+        // Each of four arms takes its share of 27 parts, and a chamber a third as large works three times as often.
+        27.0 / 4.0 * 3f64.powi(stage) * cars * super::latch::BOLT.pitch
     }
 }
 
@@ -261,21 +277,43 @@ mod tests {
             }
         }
         let all = trials(&Rims, &Factory::demo()).len();
-        for grip in [&Rims as &dyn Grip, &Strips] {
-            assert_eq!(count(grip, Trial::builds), all, "{} build at every size", grip.name());
-            assert_eq!(count(grip, Trial::takes_apart), 0, "{} are too weak for joints", grip.name());
+        for (grip, puts, takes) in [(&Rims as &dyn Grip, 4, 0), (&Strips, 0, 0), (&Carpet, 0, 0), (&Flat, 0, 7)] {
+            assert_eq!(count(grip, Trial::builds), puts, "{} build", grip.name());
+            assert_eq!(count(grip, Trial::takes_apart), takes, "{} take apart", grip.name());
         }
+        // Where bolts have no room, rims are strong enough. So there is a hand for every size.
+        let builds = |grip: &dyn Grip| trials(grip, &Factory::demo()).into_iter().map(|trial| trial.builds());
+        assert!(builds(&Rims).zip(builds(&Bolted)).all(|(rims, bolts)| rims || bolts));
         // Whoever can win against joints has to be told to let go.
-        assert_eq!(count(&Bolted, Trial::takes_apart), count(&Bolted, |trial| trial.fits));
-        assert_eq!(count(&Bolted, |trial| trial.fits), all - 2, "as for latches, the two smallest have no room");
-        assert_eq!(count(&Flat, Trial::builds), 0);
-        assert_eq!(count(&Carpet, Trial::builds), 0);
+        for good in [Trial::builds, Trial::takes_apart] {
+            assert_eq!(count(&Bolted, good), all - 2, "as for latches, the two smallest have no room");
+        }
+        // With some to spare.
+        let spare = trials(&Bolted, &Factory::demo()).iter().map(|trial| trial.holds).fold(f64::MAX, f64::min);
+        assert!((1.9..2.2).contains(&spare), "{spare}");
+    }
+
+    /// Where bolts do not fit, no hand is needed: there, presses join what tongues bring.
+    #[test]
+    fn whatever_an_arm_carries_has_room_for_bolts() {
+        let factory = Factory::demo();
+        let carried = factory.chamber[0] / 3f64.powi(factory.stages as i32);
+        assert!(Trial::new(&Bolted, carried).fits, "{carried} m");
+    }
+
+    #[test]
+    fn hands_with_bolts_hardly_slide() {
+        let (stages, cars) = (Factory::demo().stages as i32, 5.0 * 365.0);
+        let slides = Bolted::slides(stages - 1, cars);
+        assert!((200.0..230.0).contains(&slides), "{slides} m");
+        // An arm's foot slides 43 m for every car.
+        assert!(slides < 3e-3 * 43.0 * cars);
     }
 
     /// The field is far below what tears electrons out of clean faces, some 10 billion volts per metre.
     #[test]
     fn a_little_voltage_will_do() {
         assert!((2.9e8..3.1e8).contains(&Strips::field()));
-        assert!((15.0..16.0).contains(&(Strips::pull() / NEEDED)), "{}", Strips::pull());
+        assert!((5.0e5..6.0e5).contains(&Strips::pull()), "{}", Strips::pull());
     }
 }

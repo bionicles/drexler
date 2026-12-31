@@ -11,7 +11,7 @@ use Prior::{Decades, Plain};
 use Stake::{Everything, Redesign, Slower};
 
 /// The highest barrier that acetylene may have to get over, eV: see [`crate::mill::Press`].
-pub(super) const LOADING: f64 = 0.74;
+pub(super) const LOADING: f64 = 0.87;
 
 /// What has to be known.
 pub const QUESTIONS: &[Question] = &[
@@ -34,7 +34,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: Limit::Yes,
         stake: Everything,
         otherwise: "Diamond is then the wrong material to build with.",
-        basis: "Done on silicon at 4 K. A British group spent ten months on diamond, got no more than a few poor images, and went on with silicon.",
+        basis: "Done on silicon at 4 K. On diamond, single hydrogens have been removed with the current of a microscope (Bobrov et al., 2003), but nobody has reported how often it hits the chosen one. A British group spent ten months on diamond, got no more than a few poor images, and went on with silicon.",
     },
     Question {
         id: "carbon-on",
@@ -105,7 +105,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: AtMost(LOADING),
         stake: Redesign,
         otherwise: "The mill needs another feedstock, or a detour to prepare it.",
-        basis: "At most 0.72 for our own tool, along the way that we followed in density functional theory, which is often off by 0.1 or 0.2. Pressed on with half a nanonewton, 0.43 is left. For another tool with two germanium atoms, 1.49 has been published.",
+        basis: "At most 0.72 for our own tool, along the way that we followed in density functional theory, which is often off by 0.1 or 0.2. Pressed on with one nanonewton, 0.25 is left. For another tool with two germanium atoms, 1.49 has been published.",
     },
     Question {
         id: "empty-pockets",
@@ -217,7 +217,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: AtLeast(NEEDED),
         stake: Redesign,
         otherwise: "Parts are dropped, unless arms move much more slowly or grippers get larger.",
-        basis: "A carpet of coated nanotubes holds 20,000 and lets go. By our sums, narrow rims could hold more than twice as much, and strips with charges more than four times, and still lose a part to its joint.",
+        basis: "A carpet of coated nanotubes holds 20,000 and lets go. By our sums, a hand that latches like the joints would hold 3 million, even with a flaw of a millimetre at its edge.",
     },
     Question {
         id: "motors",
@@ -405,7 +405,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "carbon-on-diamond",
         name: "Put carbon on diamond with a tool",
-        how: "100 places chosen beforehand. At least 80 have to hold a pair of carbon atoms afterwards, and a second laboratory has to repeat it.",
+        how: "100 places chosen beforehand. At least 72 have to hold a pair of carbon atoms afterwards, in each of two laboratories.",
         kind: Probe,
         readings: &[reading("carbon-on", 0.30), reading("tolerance", 0.15)],
         chance: 0.75,
@@ -489,7 +489,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "grips-tested",
         name: "Test grips that let go",
-        how: "Small posts with switchable faces, pulled off silicon and diamond in vacuum, switched on and switched off.",
+        how: "Small hands are pulled off silicon and diamond in vacuum, again and again. Some have rows of hooks that slide shut, like our bolts but a hundred times as large, and others have charged strips.",
         kind: CleanRoom,
         readings: &[reading("grip", 0.12)],
         chance: 0.7,
@@ -618,10 +618,17 @@ pub const PRECEDENTS: &[Precedent] = &[
         source: "https://www.globalsecurity.org/military/library/budget/fy2013/dod/rdte-darpa.pdf",
     },
     Precedent {
+        name: "Bobrov, Mayne, Hoffman and Dujardin",
+        years: "2003",
+        money: "not known",
+        outcome: "Took single hydrogen atoms off diamond, with the current of a scanning tunnelling microscope. That it can be done is their result. Whether it works at a chosen atom, nearly every time, is still open.",
+        source: "https://doi.org/10.1016/S0039-6028(02)02623-7",
+    },
+    Precedent {
         name: "Digital Matter, University of Nottingham",
         years: "2008 to 2014",
         money: "£1.7 million",
-        outcome: "The one public attempt on diamond that we know of. After ten months it had no more than a few poor images, and went on with silicon. Much good probe physics came of that.",
+        outcome: "The one funded project that we know of to build with single atoms on diamond. After ten months it had no more than a few poor images, and went on with silicon. Much good probe physics came of that.",
         source: "https://www.theseedsofscience.pub/p/diamondoid-bacteria-nanobots-deadly",
     },
     Precedent {

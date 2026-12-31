@@ -115,9 +115,9 @@ export function all(states: State[], kelvin: number, longer: number, missed: num
   return states.reduce((whole, state) => whole * chance(lengthened(state, longer), kelvin, missed, off), 1);
 }
 
-/** The same state if tools stay so many times as long where they have work to do. In between, they wait as long as before. */
+/** The same state if tools stay so many times as long where they have work to do. Drums turn more slowly then, so tools also wait longer. */
 export function lengthened(state: State, longer: number): State {
-  return "keeps" in state ? state : { ...state, stays: longer * state.stays };
+  return "keeps" in state ? { ...state, waits: longer * state.waits } : { ...state, stays: longer * state.stays };
 }
 
 export interface Best {

@@ -17,6 +17,8 @@ pub const SIZE: Vec3 = Vec3::new(9.0, 5.0, 6.5);
 const LEAVE: usize = 9000;
 /// How deep faces are worn by then, nm, away from the corner.
 pub const DEEP: f32 = 1.5;
+/// How many rows there are from afar, down and to the back.
+const ROWS: [usize; 2] = [7, 9];
 /// Room for the atoms that can be seen at one time.
 const ROOM: usize = 14_000;
 
@@ -74,6 +76,24 @@ impl Wearing {
         atoms
     }
 
+    /// The same from afar, as boxes: rows along *x*, each as long as the share of its atoms that are still there. Lowest and
+    /// highest corners, nm from the corner of the block.
+    pub fn rows(&self, over: f32) -> impl Iterator<Item = [Vec3; 2]> + use<> {
+        let thick = Vec3::new(0.0, SIZE.y / ROWS[0] as f32, SIZE.z / ROWS[1] as f32);
+        let across = |far: f32, thick: f32, rows: usize| ((far / thick).max(0.0) as usize).min(rows - 1);
+        let mut atoms = [[0.0f32; 2]; ROWS[0] * ROWS[1]];
+        for atom in &self.0.atoms {
+            let at = -place(atom.position);
+            let row = across(at.y, thick.y, ROWS[0]) * ROWS[1] + across(at.z, thick.z, ROWS[1]);
+            atoms[row][0] += 1.0;
+            atoms[row][1] += f32::from(atom.gone > over);
+        }
+        atoms.into_iter().enumerate().filter(|(_, [_, left])| *left > 0.0).map(move |(row, [all, left])| {
+            let high = -thick * Vec3::new(0.0, (row / ROWS[1]) as f32, (row % ROWS[1]) as f32);
+            [high - thick - Vec3::X * SIZE.x, high - Vec3::X * SIZE.x * (1.0 - left / all)]
+        })
+    }
+
     /// Nothing yet, but room for all of it.
     pub fn room() -> Vec<Atom> {
         vec![Atom::new(Vec3::ZERO, Paint::Carbon); ROOM]
@@ -122,6 +142,17 @@ mod tests {
         assert!(at_the_cut < LEAVE / 20, "{at_the_cut} atoms went from the cut");
         let mean = |atoms: &[Vec3]| atoms.iter().map(|below| below.length()).sum::<f32>() / atoms.len() as f32;
         assert!(mean(&gone[..LEAVE / 3]) < mean(&gone[LEAVE * 2 / 3..]), "it begins at the corner");
+    }
+
+    /// From afar, as much is missing as atoms have left.
+    #[test]
+    fn rows_are_as_long_as_what_is_left_of_them() {
+        let wearing = Wearing::simulated();
+        let volume = |over: f32| wearing.rows(over).map(|[low, high]| (high - low).element_product()).sum::<f32>();
+        assert!((volume(0.0) / SIZE.element_product() - 1.0).abs() < 1e-3);
+        let share = 1.0 - volume(1.0) / volume(0.0);
+        let gone = LEAVE as f32 / wearing.0.atoms.len() as f32;
+        assert!((share / gone - 1.0).abs() < 0.1, "{share} of it is missing, but {gone} of the atoms");
     }
 
     /// As many atoms leave in any stretch of time as in any other of that length.
