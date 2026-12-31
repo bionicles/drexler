@@ -12,14 +12,8 @@ use apm_geom::{
     products::Wheel,
     shape::layered,
 };
-use apm_md::{
-    build::{
-        Tool,
-        ridge_tool::{self, Kind, Part as ToolPart, ridge_tool},
-    },
-    element::Element,
-};
-use glam::{DVec3, IVec3, Quat, UVec3, Vec3};
+use apm_md::build::ridge_tool::{self, Kind, Part as ToolPart, ridge_tool};
+use glam::{IVec3, Quat, UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::cut::{Fill, Layers};
@@ -181,8 +175,6 @@ pub struct Tools {
     pub pair: [[AtomsId; 2]; 2],
     /// Of the same tool, what goes on above the end that has been simulated.
     pub holder: [AtomsId; 2],
-    /// For hydrogen: with one, and without.
-    pub hydrogen: [AtomsId; 2],
     /// The tool for pairs without one, turned for whole acetylene, and that.
     pub turned: AtomsId,
     /// See above.
@@ -202,9 +194,6 @@ pub struct Takers {
     pub crystal: [[AtomsId; takers::PLACES + 1]; 2],
 }
 
-/// The colour of a drum that brings hydrogen. Those that bring carbon are red, like the carbon.
-pub const CAPS: Paint = Paint::Hydrogen;
-
 /// Parts of the molecular mill. Lengths in nanometres.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[allow(missing_docs)]
@@ -217,8 +206,6 @@ pub struct MillKit {
     pub hub: Part,
     /// Where the chain with the crystals turns.
     pub sprocket: Part,
-    /// The solids of a drum that brings hydrogen. They have its colour ([`CAPS`]).
-    pub capper: [MeshId; 3],
     /// One of its tools, as a solid.
     pub tool: MeshId,
     /// With pockets for molecules that lie along the roller, and across it.
@@ -280,8 +267,6 @@ impl MillKit {
         mill::rows().for_each(|z| meshes[DRUM][1].append(&mill::tools(z, 4)));
         const NEEDLE: usize = 7;
         meshes[NEEDLE] = [0; 3].map(|_| mill::needle_afar());
-        let capper =
-            meshes[DRUM].clone().map(|mesh| assets.plain(mesh.recoloured(&[Paint::Coral, Paint::Mustard], CAPS)));
         let tool = assets.plain(mill::tool());
         let meshes = meshes.map(|levels| levels.map(|mesh| assets.plain(mesh)));
         let bulkhead = assets.plain(mesh_of(mill::bulkhead(), Detail { cell: 0.4, tolerance: 0.14 }));
@@ -308,7 +293,6 @@ impl MillKit {
                 ]
             }),
             holder: Hand::BOTH.map(|hand| of_pair_tool(hand, &|part| part == ToolPart::Rest)),
-            hydrogen: [true, false].map(|is_loaded| assets.atoms(hydrogen_tool(is_loaded))),
             turned: assets.atoms(turned_tool().map(|atom| atom.drawn()).collect()),
             handed: assets.atoms(handed()),
         };
@@ -328,7 +312,6 @@ impl MillKit {
             rotor,
             axle,
             drum,
-            capper,
             tool,
             hub,
             sprocket,
@@ -392,12 +375,11 @@ pub(crate) fn pair_tool() -> Vec<ToolAtom> {
 
 /// Both kinds of tools as they come from the rollers, with their names.
 #[cfg(test)]
-pub(crate) fn tools_of_drums() -> [(&'static str, Vec<Atom>, f32); 4] {
+pub(crate) fn tools_of_drums() -> [(&'static str, Vec<Atom>, f32); 3] {
     let pair = pair_tool().iter().filter(|atom| atom.part != ToolPart::Cut).map(ToolAtom::drawn).collect();
     let whole = || turned_tool().map(|atom| atom.drawn()).chain(handed()).collect();
     [
         ("the tool for pairs", pair, 0.0),
-        ("the tool for hydrogen", hydrogen_tool(true), 0.0),
         ("the tool for the rear", whole(), mill::LEAN),
         ("the tool for the front", whole(), -mill::LEAN),
     ]
@@ -425,32 +407,6 @@ fn handed() -> Vec<Atom> {
         [Atom::new(Vec3::Z * side * CARBON, Paint::Coral), Atom::cap(hydrogen, Paint::Coral)]
     })
     .collect()
-}
-
-/// The tool that gives hydrogen: a cone of diamond with a germanium atom at its end. That holds hydrogen less firmly than
-/// carbon does.
-fn hydrogen_tool(is_loaded: bool) -> Vec<Atom> {
-    /// How far germanium stands out further than the carbon whose place it takes, and hydrogen from it, Å.
-    const OUT: f64 = 0.79;
-    const BOND: f64 = 1.53;
-    /// Å.
-    const MOST: f64 = 3.3;
-    let tool = Tool::slender(MOST);
-    let end = tool.structure.atoms[tool.apex].position - DVec3::Z * OUT;
-    let hydrogen = end - DVec3::Z * BOND;
-    let seen = |at: DVec3| upright((at - hydrogen).as_vec3().to_array());
-    let mut atoms: Vec<Atom> = (tool.structure.atoms.iter().enumerate())
-        .filter(|(index, _)| *index < tool.inner && *index != tool.apex)
-        .map(|(_, atom)| (seen(atom.position), atom.element))
-        .map(|(at, element)| {
-            capped(at, if element == Element::H { Paint::Hydrogen } else { Paint::Tool }, Paint::Tool)
-        })
-        .collect();
-    atoms.push(Atom::new(seen(end), Paint::Germanium));
-    if is_loaded {
-        atoms.push(Atom::cap(Vec3::ZERO, Paint::Germanium));
-    }
-    atoms
 }
 
 /// An atom; if it is a hydrogen, it takes on some of the paint of what it caps.

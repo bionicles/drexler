@@ -38,7 +38,7 @@
     ] },
     { "id": "mill", "title": "Atom by atom", "lines": [
       { "id": "belt", "text": "Behind the last hatch, a belt carries blocks that are nearly finished. Follow it back, and we'll see how they are made.", "pause": 1.0 },
-      { "id": "guard", "text": "The last drums, with the white hubs, close the top. Every carbon atom there still has an open bond, and would react with whatever touches it. So each tool puts a hydrogen on one. Drums with red hubs lay carbon.", "pause": 0.8 },
+      { "id": "guard", "text": "The last wheels, the yellow ones, close the top. Every carbon atom there still has an open bond, and would react with whatever touches it. So each of their arms puts a hydrogen on one. The drums before them lay carbon.", "pause": 0.8 },
       { "id": "drums", "text": "Before them, the last layer is laid. We travel backwards, so it opens up: first there are gaps, and then only rows of atoms. The same pattern repeats all over the block. Thirty-six drums share it, and each does one small part.", "pause": 1.4 },
       { "id": "bare", "text": "At the first of them, the layer has not begun. Here the block is bare: ridges of carbon, and an open bond on every atom. That makes it ready to grow, and very easy to spoil. In air, something would stick to it at once. So the mills have to be pumped empty, and sealed more tightly than anything built so far.", "pause": 1.4 },
       { "id": "place", "text": "Every tool brings two carbon atoms, loosely held by two atoms of germanium. The diamond holds them more firmly. So when the tool goes up again, they stay. This is one of our simplified trials, and one that went well.", "pause": 1.6 },

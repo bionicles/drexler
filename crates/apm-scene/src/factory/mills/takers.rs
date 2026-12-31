@@ -1,8 +1,8 @@
 //! What becomes of the hydrogens of acetylene. A tool has taken up the whole molecule. On its way to the block, it passes two
 //! wheels with takers, and each fetches one hydrogen. On the other side of the wheel, a germanium atom loosens the grip of
 //! the taker, and that puts its hydrogen on a crystal of germanium. A chain carries the crystals through the back wall, to
-//! where it is so hot that the hydrogen leaves as a gas, and brings them back empty. On its way, it passes the drums that close
-//! the tops of blocks: their tools take what hydrogen they need from full crystals.
+//! where it is so hot that the hydrogen leaves as a gas, and brings them back empty. On its way, it passes the wheels that close
+//! the tops of blocks: their takers fetch what hydrogen they need from full crystals. Above the block, germanium loosens that, too.
 //!
 //! The atoms are in [`crate::takers`].
 
@@ -15,13 +15,15 @@ use super::{
 };
 use crate::{
     ease::{smoother, window},
-    takers::{APART, ASIDE, DEEP, FACE, FETCHED, FETCHES, Load, PLACES, Taker, place},
+    takers::{APART, ASIDE, DEEP, FACE, FETCHED, FETCHES, HOLDS, Load, OVER, PLACES, Taker, place},
 };
 
 /// Beats before and after a hydrogen gets to a crystal in which it goes over.
 const HOPS: f32 = 0.06;
 /// Beats before and after that in which the germanium comes and goes.
 const LOOSENS: [f32; 2] = [0.3, 0.75];
+/// Beats from the block until a taker that closes tops is at the crystals again: three quarters round, on the upstream side.
+const AGAIN: f32 = 0.75 * TAKERS as f32;
 /// Beats after that in which the chain moves on.
 const MOVES: [f32; 2] = [0.30, 0.85];
 /// The links of the chain, each with a crystal for one row of takers: how thick and how wide they are.
@@ -50,7 +52,7 @@ struct Wheel {
     chain: Chain,
 }
 
-/// A chain with crystals, to the left of something that turns: a wheel that fills them, or a drum that empties them.
+/// A chain with crystals, to the left of a wheel that fills or empties them.
 pub(super) struct Chain {
     /// The middle of the face of the crystal for the row through the middle, when its first pair is at work.
     face: Vec3,
@@ -59,6 +61,8 @@ pub(super) struct Chain {
     far: f32,
     step: f32,
     is_emptied: bool,
+    /// Where its way back is: 1 above, and −1 below.
+    back: f32,
 }
 
 impl Wheel {
@@ -77,6 +81,7 @@ impl Wheel {
                 far: FACE - place(0).x,
                 step: ROLL_STEP,
                 is_emptied: false,
+                back: -1.0,
             },
         }
     }
@@ -87,18 +92,18 @@ impl Wheel {
 }
 
 impl Chain {
-    /// The one from which the tools of a drum fetch hydrogen: full crystals, on their way to where it is hot. The tools come
+    /// The one from which a wheel that closes tops fetches hydrogen: full crystals, on their way to where it is hot. The takers come
     /// down past them.
-    pub(super) fn beside(drum: &Drum) -> Self {
-        let face = drum.axis - Vec3::new(DRUM + FETCHED, 0.0, place(0).z);
-        Self { face, after: 0.0, far: DRUM, step: -STEP, is_emptied: true }
+    fn beside(wheel: &Drum) -> Self {
+        let face = wheel.axis - Vec3::new(HOLDS + FETCHED, 0.0, place(0).z);
+        Self { face, after: 0.0, far: HOLDS, step: -ROLL_STEP, is_emptied: true, back: 1.0 }
     }
-    /// Beats until a taker or a tool is at this place of a crystal.
+    /// Beats until a taker is at this place of a crystal.
     fn until(&self, place: Vec3) -> f32 {
         self.after + (place.y / self.far).asin() / self.step
     }
     /// Beats until the one with this number has done its work there, if that is how it is counted by what it does to blocks.
-    pub(super) fn done(&self, step: &Step, tool: i64) -> f32 {
+    fn done(&self, step: &Step, tool: i64) -> f32 {
         self.until(at_work(worked(step, tool) - 1)) + HOPS
     }
     /// How many places on the crystals have been filled or emptied, counted from some beginning on, and how far the chain has
@@ -140,16 +145,16 @@ fn moved(filling: i64) -> f64 {
 }
 
 /// A link of the chain that is so far along it, counted from the middle of the mill: how it lies, seen from the track where
-/// it meets the takers. Behind the front, it goes back below.
-fn link_at(along: f32) -> Affine3A {
+/// it meets the takers. Behind the front, it goes `back` above or below.
+fn link_at(along: f32, back: f32) -> Affine3A {
     let beyond = along - FRONT;
     if beyond <= 0.0 {
         return Affine3A::from_translation(Vec3::Z * along);
     }
     let angle = (beyond / TURN).min(PI);
-    let back = (beyond - PI * TURN).max(0.0);
-    let at = Vec3::new(0.0, TURN * (angle.cos() - 1.0), FRONT + TURN * angle.sin() - back);
-    Affine3A::from_rotation_translation(Quat::from_rotation_x(angle), at)
+    let gone = (beyond - PI * TURN).max(0.0);
+    let at = Vec3::new(0.0, back * TURN * (1.0 - angle.cos()), FRONT + TURN * angle.sin() - gone);
+    Affine3A::from_rotation_translation(Quat::from_rotation_x(-back * angle), at)
 }
 
 impl Painter<'_> {
@@ -201,12 +206,7 @@ impl Painter<'_> {
             let tag = number + 100 * count.rem_euclid(TAKERS as i64) as u32;
             for (row, z) in rows().enumerate() {
                 let (tag, pose) = (tag + row as u32, Affine3A::from_translation(Vec3::Z * z) * pose);
-                self.group(mill, kit.takers.post, [(tag, pose * taker.post)], SOLID);
-                self.group(mill, kit.takers.arm, [(tag, pose * taker.arm)], SOLID);
-                self.rod(mill, taker.stem().map(|at| pose.transform_point3(at)), 0.22, tag + 20);
-                let single = |at: Vec3| Affine3A::from_translation(pose.transform_point3(at));
-                let carbon = [0, 1].map(|n| (tag + 40 + 20 * n as u32, single(taker.carbon[n])));
-                self.group(mill, kit.takers.carbon[1], carbon, SOLID);
+                self.taker(mill, &taker, pose, tag);
                 if (0.0..hop + HOPS).contains(&beats) && mill.has_work(drum.step, count, row) {
                     let held = pose.transform_point3(taker.hydrogen);
                     let face = wheel.chain.face + Vec3::Z * z;
@@ -219,10 +219,61 @@ impl Painter<'_> {
         }
     }
 
-    /// The chain beside a drum that closes the top of blocks, `since` beats after the tool with this number was there.
-    pub(super) fn full_chain(&mut self, mill: &Mill, drum: &Drum, chain: &Chain, tool: i64, since: f32) {
-        let sharp = self.sharpness(mill, chain.face);
-        self.crystals(mill, chain, 100_000 + 10_000 * drum.number(), sharp, chain.moves(drum.step, tool, since));
+    /// A wheel that closes the top of blocks, and the chain from which its takers fetch hydrogen.
+    pub(super) fn giving(&mut self, mill: &Mill, wheel: &Drum) {
+        let number = 100_000 + 10_000 * wheel.number();
+        // Counted by the places on the block that the takers meet.
+        let (met, since) = mill.meets(wheel.step, wheel.axis.x);
+        let angle = |beats: f32| beats * ROLL_STEP - 0.5 * PI;
+        let turn = angle(met.rem_euclid(TAKERS as i64) as f32 + since);
+        self.part_of_mill(mill, self.kits.mill.hub, number, turned(turn, wheel.axis));
+        if !mill.is_front {
+            return;
+        }
+        let chain = Chain::beside(wheel);
+        let next = |taker: i64| taker + TAKERS as i64;
+        let (there, ago) = mill.meets(wheel.step, wheel.axis.x + AGAIN * PITCH);
+        let sharp = self.sharpness(mill, wheel.axis);
+        self.crystals(mill, &chain, number, sharp, chain.moves(wheel.step, next(there), ago));
+        if sharp < ATOMS_FROM {
+            return;
+        }
+        for n in 0..TAKERS as i64 {
+            // Beats since it was above the block, or until it is there the next time.
+            let beats = since + n as f32;
+            let (age, count) =
+                if beats < AGAIN - 1.0 { (beats, met - n) } else { (beats - TAKERS as f32, next(met - n)) };
+            let [near, far] = LOOSENS;
+            let taker = Taker::new(window(-far, -near, near, far, age));
+            let pose = turned(angle(age), wheel.axis);
+            // It has its hydrogen from when it has emptied a place on a crystal until it is above the block.
+            let place = at_work(worked(wheel.step, count) - 1);
+            let fetched = AGAIN - TAKERS as f32 + chain.done(wheel.step, count);
+            let tag = number + 100 * count.rem_euclid(TAKERS as i64) as u32;
+            for (row, z) in rows().enumerate() {
+                let (tag, pose) = (tag + row as u32, Affine3A::from_translation(Vec3::Z * z) * pose);
+                self.taker(mill, &taker, pose, tag);
+                if (fetched..0.0).contains(&age) && mill.has_work(wheel.step, count, row) {
+                    let held = pose.transform_point3(taker.hydrogen);
+                    let came = (chain.face + Vec3::Z * z + self::place(0) + (place - self::place(0)).with_z(0.0))
+                        .lerp(held, smoother((age - fetched) / (2.0 * HOPS)));
+                    let goal = wheel.axis + Vec3::new(age * PITCH, -OVER, z + ASIDE);
+                    let at = came.lerp(goal, smoother(1.0 + age / (2.0 * HOPS)));
+                    self.group(mill, self.kits.mill.hydrogen, [(tag + 80, Affine3A::from_translation(at))], SOLID);
+                }
+            }
+        }
+    }
+
+    /// The atoms of a taker, and the arm with its germanium.
+    fn taker(&mut self, mill: &Mill, taker: &Taker, pose: Affine3A, tag: u32) {
+        let kit = self.kits.mill;
+        self.group(mill, kit.takers.post, [(tag, pose * taker.post)], SOLID);
+        self.group(mill, kit.takers.arm, [(tag, pose * taker.arm)], SOLID);
+        self.rod(mill, taker.stem().map(|at| pose.transform_point3(at)), 0.22, tag + 20);
+        let single = |at: Vec3| Affine3A::from_translation(pose.transform_point3(at));
+        let carbon = [0, 1].map(|n| (tag + 40 + 20 * n as u32, single(taker.carbon[n])));
+        self.group(mill, kit.takers.carbon[1], carbon, SOLID);
     }
 
     /// A chain with its crystals, when so many places have been filled or emptied, and it has moved by `gone`.
@@ -230,7 +281,9 @@ impl Painter<'_> {
         let kit = self.kits.mill;
         let face = chain.face;
         let back = face.x - DEEP - BEHIND - LINK[0];
-        let (high, low) = (face.y + 0.5 * LINK[1], face.y - 2.0 * TURN - 0.5 * LINK[1]);
+        // The heights of both tracks, and from where to where they reach.
+        let tracks = [face.y, face.y + chain.back * 2.0 * TURN];
+        let (high, low) = (tracks[0].max(tracks[1]) + 0.5 * LINK[1], tracks[0].min(tracks[1]) - 0.5 * LINK[1]);
         // From far away, the wheel hides it.
         if sharp < ROUGH_BELOW[1] {
             return;
@@ -244,15 +297,15 @@ impl Painter<'_> {
         ];
         self.wall(mill, number + 991, Paint::Slate, slot);
         if sharp < ATOMS_FROM {
-            for (n, y) in [face.y, face.y - 2.0 * TURN].into_iter().enumerate() {
+            for (n, y) in tracks.into_iter().enumerate() {
                 let half = 0.5 * LINK[1];
                 let track = [Vec3::new(back, y - half, WALL_AT), Vec3::new(face.x, y + half, FRONT + 0.5 * TURN)];
                 self.wall(mill, number + 992 + n as u32, Paint::Germanium, track);
             }
             return;
         }
-        let middle = Vec3::new(back + 0.5 * LINK[0], face.y - TURN, FRONT);
-        let turn = (gone / f64::from(TURN)).rem_euclid(f64::from(TAU)) as f32;
+        let middle = Vec3::new(back + 0.5 * LINK[0], 0.5 * (tracks[0] + tracks[1]), FRONT);
+        let turn = -chain.back * (gone / f64::from(TURN)).rem_euclid(f64::from(TAU)) as f32;
         let sprocket = Affine3A::from_rotation_translation(Quat::from_rotation_x(turn), middle);
         self.part_of_mill(mill, kit.sprocket, number + 994, sprocket);
 
@@ -263,7 +316,7 @@ impl Painter<'_> {
         let long = 2.0 * (FRONT - WALL_AT) + PI * TURN + 1.6;
         let count = (long / ROW) as i64;
         for link in begin..begin + count {
-            let pose = Affine3A::from_translation(face.with_z(0.0)) * link_at(along(link));
+            let pose = Affine3A::from_translation(face.with_z(0.0)) * link_at(along(link), chain.back);
             // As many as there are rows are at work at the same time.
             let before = link.div_euclid(ROWS as i64) * PLACES as i64;
             let places = (done - before).clamp(0, PLACES as i64) as usize;
@@ -396,11 +449,50 @@ mod tests {
         for step in &layer.pass(0).steps {
             let drum = Drum::new(0, step);
             let face = Chain::beside(&drum).face;
-            let low = face.y - 2.0 * TURN - 0.45;
-            assert!(low > SURFACE + step.at.y + SUNK + 0.1, "{low}");
-            // Where the hydrogen is on the crystal and then on the tool.
-            let goes = drum.axis.x - DRUM - (face.x + place(0).x);
+            assert!(face.y - 0.45 > SURFACE + step.at.y + SUNK + 0.1, "{}", face.y);
+            // Its way back is above, below the duct.
+            let high = face.y + 2.0 * TURN + 0.45;
+            assert!(high < DUCT[0] - DUCT[1] - 0.1, "{high}");
+            // Where the hydrogen is on the crystal and then on the taker.
+            let goes = drum.axis.x - HOLDS - (face.x + place(0).x);
             assert!((0.05..0.08).contains(&goes), "{goes}");
+        }
+    }
+
+    /// While germanium loosens its hydrogen, a taker stays clear of the hydrogens that the block has already.
+    #[test]
+    fn takers_have_room_above_the_block() {
+        let [near, far] = LOOSENS;
+        let parts = [crate::takers::post(), crate::takers::arm()];
+        let room = |age: f32| {
+            let taker = Taker::new(window(-far, -near, near, far, age));
+            let pose = turned(age * ROLL_STEP - 0.5 * PI, Vec3::ZERO);
+            let all = parts.iter().zip([taker.post, taker.arm]);
+            let low = all.flat_map(|(atoms, part)| {
+                atoms.iter().map(move |atom| (pose * part).transform_point3(atom.position.into()).y)
+            });
+            OVER + low.fold(0.0, f32::min)
+        };
+        let least = (-100..=100).map(|n| room(0.01 * n as f32)).fold(9.0, f32::min);
+        // As close as takers may come to their own arms: hydrogens touch at a little more, and give way.
+        assert!(least > 0.17, "only {least} nm");
+    }
+
+    /// Above the block, a taker holds its hydrogen right over the place where it belongs, and as far away as in the trial.
+    #[test]
+    fn takers_bring_hydrogen_to_the_block() {
+        let layer = Layer::planned();
+        for section in 0..CROWN {
+            for (index, step) in layer.pass(section).steps.iter().enumerate() {
+                let wheel = Drum::new(index, step);
+                let held = turned(-0.5 * PI, wheel.axis).transform_point3(Taker::new(1.0).hydrogen);
+                let goal = Vec3::new(wheel.axis.x, SURFACE + step.at.y, step.at.z - 0.5 * ROW);
+                let far = held - goal;
+                assert!(
+                    (0.09..0.13).contains(&far.y) && far.with_y(0.0).length() < 0.02,
+                    "step {index}: {far} away"
+                );
+            }
         }
     }
 

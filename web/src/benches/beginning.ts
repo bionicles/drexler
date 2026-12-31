@@ -45,7 +45,7 @@ export function beginning(): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "Whether every pair stands on something was checked atom by atom, and where the block tears, by molecular dynamics. The step with which a layer reaches half a row further out has not been simulated: there, a molecule stands on one foot, and one of its hydrogens has to come off again.",
+    "Whether every pair stands on something was checked atom by atom, and where the block tears, by molecular dynamics. The step with which a layer reaches half a row further out was only tried without heat, with a learned force field: a pair is set on its foot alone, and then bonds to the end of its row.",
     picture,
     says,
     make("small", {}, "Yellow: the rail. Blue-green: pairs that stand on two feet. Red: those that stand on one. Grey: hydrogen that stays."),

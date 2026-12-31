@@ -10,8 +10,9 @@ use crate::{
     ease::{linstep, smoother},
     factory::CASTS,
     layer,
-    library::{CAPS, SUNK},
+    library::SUNK,
     recording::{HOLE, PATCH, is_in_patch},
+    takers::{ASIDE, OVER},
 };
 
 /// From so many pixels a nanometre on, the tools in the front row are the recorded ones.
@@ -26,14 +27,21 @@ pub(super) struct Drum<'a> {
     /// Its number in the section, and what it does.
     pub index: usize,
     pub step: &'a Step,
-    /// Its axis. It lies so far along the drum that the tools meet the places that are their job.
+    /// Its axis. It lies so far along the drum that the tools, or the takers, meet the places that are their job.
     pub axis: Vec3,
 }
 
 impl<'a> Drum<'a> {
     pub(super) fn new(index: usize, step: &'a Step) -> Self {
-        let high = SURFACE + step.at.y + ABOVE + DRUM;
-        Self { index, step, axis: Vec3::new(drum(index), high, step.at.z - 0.5 * ROW) }
+        let (high, aside) = match step.deed {
+            Deed::Lay | Deed::Close => (ABOVE + DRUM, 0.0),
+            Deed::Give => (OVER, ASIDE),
+        };
+        Self {
+            index,
+            step,
+            axis: Vec3::new(drum(index), SURFACE + step.at.y + high, step.at.z - 0.5 * ROW - aside),
+        }
     }
     pub(super) fn number(&self) -> u32 {
         10 * self.index as u32
@@ -109,17 +117,11 @@ impl Painter<'_> {
         }
     }
 
-    /// A drum that puts hydrogen on. Its tools fetch it from full crystals of germanium that pass beside it.
+    /// Where hydrogen is put on: a wheel of takers instead of a drum.
     fn hydrogen(&mut self, mill: &Mill, drum: &Drum) {
         let x = drum.axis.x;
         self.floor(mill, x - 0.5 * GAP, x + 0.5 * GAP, 9000 + 2 * drum.index as u32);
-        let chain = takers::Chain::beside(drum);
-        let ready = |tool: i64| GIVEN + chain.done(drum.step, tool);
-        self.drum(mill, drum, self.kits.mill.tools.hydrogen, ready);
-        if mill.is_front {
-            let (tool, since) = mill.meets(drum.step, x + GIVEN * PITCH);
-            self.full_chain(mill, drum, &chain, next_time(tool), since);
-        }
+        self.giving(mill, drum);
     }
 
     /// What holds the journals of something that turns, with this axis, one of several of a drum. Bearings stand on the back
@@ -140,10 +142,7 @@ impl Painter<'_> {
     fn drum(&mut self, mill: &Mill, drum: &Drum, tools: [AtomsId; 2], ready: impl Fn(i64) -> f32) {
         let kit = self.kits.mill;
         let (axis, number) = (drum.axis, drum.number());
-        let (paint, solids) = match drum.step.deed {
-            Deed::Give => (Some(CAPS), kit.capper),
-            Deed::Lay | Deed::Close => (None, kit.drum.meshes),
-        };
+        let solids = kit.drum.meshes;
         let (met, since) = mill.meets(drum.step, axis.x);
         let turn = -0.5 * PI + mill.turned(drum.step, axis.x);
         let sharp = self.sharpness(mill, axis);
@@ -155,7 +154,7 @@ impl Painter<'_> {
         // Row by row, solids turn into atoms, and then the drum itself: all at once, it would show.
         let as_atoms = |part: usize| sharp >= ATOMS_FROM * (1.0 + 0.04 * part as f32);
         if as_atoms(ROWS) {
-            self.group_in(mill, kit.drum.atoms, paint, number, turned(turn, axis));
+            self.group(mill, kit.drum.atoms, [(number, turned(turn, axis))], SOLID);
         } else {
             self.solid(mill, solids[0], None, number, turned(turn, axis));
         }
@@ -294,9 +293,13 @@ mod tests {
                 let drum = Drum::new(index, step);
                 for (row, z) in rows().enumerate() {
                     let corner = row as f32 * ROW - 0.5 * ROWS as f32 * ROW;
-                    assert!((drum.axis.z + z - corner - step.at.z).abs() < 1e-4, "step {index}");
+                    let aside = if step.deed == Deed::Give { ASIDE } else { 0.0 };
+                    assert!((drum.axis.z + z + aside - corner - step.at.z).abs() < 1e-4, "step {index}");
                 }
-                assert!((drum.axis.y - DRUM - ABOVE - SURFACE - step.at.y).abs() < 1e-5, "step {index}");
+                // As far above its place as in the trials.
+                let above = drum.axis.y - SURFACE - step.at.y;
+                let wanted = if step.deed == Deed::Give { OVER } else { DRUM + ABOVE };
+                assert!((above - wanted).abs() < 1e-5, "step {index}");
             }
         }
     }

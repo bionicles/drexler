@@ -15,9 +15,9 @@ const ROWS = 20;
 /** The mill of the film, K. */
 const MILL = 348;
 
-/** How firmly a loaded tool holds its acetylene until the first taker comes, eV, by an accurate method (r2SCAN): all that it gains by
- * bonding, for it can let go one end at a time. */
-const HELD = 1.26;
+/** How firmly a loaded tool holds its acetylene until the first taker comes, eV, by the best of three accurate methods (ωB97M-V, with
+ * large basis sets; r2SCAN and PBE0 say 1.26 and 1.28): all that it gains by bonding, for it can let go one end at a time. */
+const HELD = 1.11;
 
 /** Whoever has missed one of these can try once more. It does no harm if it has not: the next try is at a fresh place, where a tool that is
  * done finds nothing to give and no room for what it has. */
@@ -105,7 +105,7 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
       make("div", {}, make("dt", {}, "Cars that the mills of the film could then feed"), pace),
     ),
     list,
-    make("small", {}, "The darker, the more likely. A ring marks the best place, and a dot where you are. At the upper edge, tools stay as long as they can while the mills of the film feed a car a day. For steps without a known wrong pass, only the right pass and the way back count. Errors of different steps are taken as independent, although one method may be wrong in the same way everywhere."),
+    make("small", {}, "The darker, the more likely. A ring marks the best place, and a dot where you are. At the upper edge, tools stay as long as they can while the mills of the film feed a car a day. Our tool with two atoms of germanium holds its molecule with 1.11 eV. With one of silicon in place of one of them, that would be about 1.4; its other hills may differ a little, too. For steps without a known wrong pass, only the right pass and the way back count. Errors of different steps are taken as independent, although one method may be wrong in the same way everywhere."),
   ];
 }
 

@@ -119,16 +119,6 @@ impl Mesh {
         Self::turned([tip, (tip - foot) / long], &[[long, radii[0]], [0.0, radii[1]]], sides, paint)
     }
 
-    /// The same with everything in one paint that is in any of these.
-    pub fn recoloured(mut self, old: &[Paint], new: Paint) -> Self {
-        for vertex in &mut self.vertices {
-            if old.iter().any(|paint| *paint as u8 == vertex.paint[0]) {
-                vertex.paint[0] = new as u8;
-            }
-        }
-        self
-    }
-
     /// Something round that sticks out as far as `tip`, in the direction `out`. Its `outline` says how far from the tip it has
     /// which radius, from its root on, which is left open.
     pub fn turned([tip, out]: [Vec3; 2], outline: &[[f32; 2]], sides: u32, paint: Paint) -> Self {

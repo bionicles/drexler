@@ -1,4 +1,4 @@
-//! How a loaded tool loses its two hydrogens, and where they go: the atoms of takers, of the germanium that loosens their grip,
+//! How a loaded tool loses its two hydrogens, and where they go, and how the top of a block gets some: the atoms of takers, of the germanium that loosens their grip,
 //! and of the crystals that they put the hydrogen on.
 //!
 //! All shapes are those of the quantum trials. Where it says so, places are from [`apm_md`]'s data: `ridge_tool.txt` for the
@@ -96,8 +96,11 @@ pub const FETCHES: f32 = 0.115;
 pub const FACE: f32 = GOES[1] + 0.21;
 /// How far to the side of its post a taker puts the hydrogen, along the axis of the wheel.
 pub const ASIDE: f32 = GOES[0];
-/// How far they are from the hydrogen of a tool that closes the top of a block, when that has just fetched it from there.
+/// How far they are from the hydrogen of a taker that closes the top of a block, when that has just fetched it from there.
 pub const FETCHED: f32 = 0.21;
+/// How far the axis of its wheel is above the place on the block where that hydrogen belongs. In the trial with diamond, the hydrogen went
+/// over from about a tenth of a nanometre further up.
+pub const OVER: f32 = GOES[1] + 0.107;
 
 /// A taker on its wheel, seen from the axis of that, in the row through the middle. It points along x if it is straight, and
 /// leans to the back.
@@ -128,8 +131,10 @@ impl Taker {
         };
         let straight = place([0.0, HOLDS]);
         let germanium = letting_go(LETTING_GO[3]) - place(AWAY) * (1.0 - comes);
-        // Its free bond points at the carbon.
-        let bond = letting_go(LETTING_GO[2]) - letting_go(LETTING_GO[3]);
+        // Its free bond points at the carbon, but for these six degrees: the arm stands steeper, or it would lie on the hydrogens of a
+        // wide face.
+        let bond =
+            Quat::from_rotation_y(6_f32.to_radians()) * (letting_go(LETTING_GO[2]) - letting_go(LETTING_GO[3]));
         let carbon = [carbon(0), carbon(1)];
         let hydrogen = straight.lerp(place(GOES), bends) - carbon[1];
         Self {

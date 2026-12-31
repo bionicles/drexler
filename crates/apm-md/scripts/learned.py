@@ -124,7 +124,8 @@ def serve():
                 lines.append(line)
                 threading.Thread(target=listen, args=(line,), daemon=True).start()
 
-    def answer(batch):
+    def calculate(batch):
+        """Energies and slopes for each of those who asked."""
         graphs = [
             atomic_system.ase_atoms_to_atom_graphs(
                 Atoms(symbols, x, info=dict(charge=0, spin=spin)), system_config=network.system_config, device="cuda"
@@ -136,19 +137,36 @@ def serve():
         torch.cuda.synchronize()
         energies = out["energy"].detach().double().cpu().numpy().reshape(-1)
         forces, energies = iter(out["grad_forces"].detach().double().cpu().numpy()), iter(energies)
-        for line, (symbols, pictures, _) in batch:
-            found = [next(energies) for _ in pictures]
-            slopes = -np.array([[next(forces) for _ in symbols] for _ in pictures])
+        return [
+            (np.array([next(energies) for _ in pictures]), -np.array([[next(forces) for _ in symbols] for _ in pictures]))
+            for _, (symbols, pictures, _) in batch
+        ]
+
+    def in_parts(line, asked):
+        """The same for one who asked, with fewer pictures at a time if they do not fit into the memory."""
+        symbols, pictures, spin = asked
+        if len(pictures) == 1 or size((line, asked)) <= room:
             try:
-                if line:
-                    line.send((np.array(found), slopes))
+                return calculate([(line, asked)])[0]
+            except torch.OutOfMemoryError:
+                torch.cuda.empty_cache()
+                if len(pictures) == 1:
+                    return f"{len(symbols)} atoms do not fit into the memory"
+        half = len(pictures) // 2
+        parts = [in_parts(line, (symbols, part, spin)) for part in (pictures[:half], pictures[half:])]
+        return next((part for part in parts if isinstance(part, str)), None) or tuple(map(np.concatenate, zip(*parts)))
+
+    def answer(batch, results):
+        for (line, _), result in zip(batch, results):
+            try:
+                line.send(result)
             except ConnectionError:
                 pass
 
     # The first calls translate the network for the card, which takes the processor long; so they come before the trials.
     chain = [[0.0, 0.0, 1.5 * k] for k in range(40)]
     for some in (1, 2, 3):
-        answer([(None, (["C"] * 40, np.array([chain] * some), 1))])
+        calculate([(None, (["C"] * 40, np.array([chain] * some), 1))])
     threading.Thread(target=welcome, daemon=True).start()
     room = int(os.environ.get("ATOMS", 260 * gigabytes))  # atoms at once that fit into the memory
     print(f"ready, {room} atoms at once", flush=True)
@@ -169,13 +187,13 @@ def serve():
             atoms += size(nxt)
         begin = time.perf_counter()
         try:
-            answer(batch)
+            answer(batch, calculate(batch) if len(batch) > 1 else [in_parts(*batch[0])])
         except torch.OutOfMemoryError:  # one after the other then
             torch.cuda.empty_cache()
-            room = max(atoms // 2, size(batch[0]))
+            room = atoms // 2
             print(f"too little memory for {atoms} atoms at once, from now on {room}", flush=True)
             for one in batch:
-                answer([one])
+                answer([one], [in_parts(*one)])
         worked = time.perf_counter() - begin
         # While others use the card too, much of this time went by waiting for them. What we took ourselves is as long as the quickest
         # of the last calls of this size.
