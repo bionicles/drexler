@@ -1,0 +1,12 @@
+one_touch.xyz: the loaded tool (atoms 61-70, cut down to its two germaniums) presses on two open places (20, 6) of a finished row, and
+both of its hydrogens (64, 63) go over. Shapes from the learned force field, at a depth of 0.75. Energies above picture 0, eV, def2-SVP,
+broken symmetry with two open bonds, and none in picture 4:
+
+picture                                           r2SCAN    PBE0
+0  both hydrogens on the tool                      0         0
+1  first one on its way, top                       0.341     0.421
+2  first one over                                 -0.857    -0.853
+3  second one on its way                          -0.868    -0.823
+4  both over                                      -1.384    -1.472
+5  wrong: pair grips the diamond, from 0, top      0.913     1.060
+6  wrong: pair grips the diamond, from 2, top     -0.189    -0.212

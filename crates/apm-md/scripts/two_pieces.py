@@ -48,7 +48,7 @@ def on_card(atoms, functional, density=None, open_bonds=0, basis="def2-svp"):
         fcntl.flock(lock, fcntl.LOCK_EX)
         lock.seek(0)
         time.sleep(max(0.0, float(lock.read() or 0) - time.time()))  # the pause that the last calculation has earned the others
-        begin = time.time()
+        begin, work = time.time(), time.process_time()
         field = model()
         field.diis_space, field.max_cycle, field.level_shift, field.conv_check = 8, 60, 0.25, False
         for fineness, tolerance, damping, slope in ((0, 3e-5, 0.2, 5e-3), (1, 1e-6, 0.0, 1.5e-3)):
@@ -62,8 +62,11 @@ def on_card(atoms, functional, density=None, open_bonds=0, basis="def2-svp"):
             plain.with_df = field.with_df
         energy = float(plain.energy_tot(density))
         found = energy, bool(field.converged), spin(field), density
+        # When others are at work too, much of the time goes by waiting for them. The processor time of this program tells what it did
+        # itself, as it drives the card all the while.
+        worked = min(time.time() - begin, time.process_time() - work)
         lock.truncate(0)
-        print(time.time() + (time.time() - begin) * (1 / SHARE - 1), file=lock, flush=True)
+        print(time.time() + worked * (1 / SHARE - 1), file=lock, flush=True)
     return found
 
 
