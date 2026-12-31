@@ -1,0 +1,5 @@
+leaving_pair.xyz: two pairs of germanium atoms (0 and 2, 1 and 3) side by side on a piece of germanium, each atom with a hydrogen. Two
+hydrogens that are neighbours along the row (33, 34) leave as a molecule. The number of a picture is how far apart they are, Å, and "away"
+is when they have left. Shapes from the learned force field (scripts/passes.py): the cut edges are held. Energies above the first picture,
+eV, def2-SVP; for "away" with two loose electrons, which is lowest. What it really takes has been measured: 1.65 +- 0.10 eV
+(doi.org/10.1063/1.1531662). Our numbers leave out the zero-point motion, which would take off about 0.2.

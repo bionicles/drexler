@@ -1,12 +1,13 @@
 """A used taker puts its hydrogen on a pair of germanium atoms: how high is the hill, and what could go wrong?
 
     python learned.py serve                                             (in another window: see there)
-    uv run --python 3.11 --with "numpy<2.3" onto_germanium.py first|second OUT.xyz [lower=0.3] [aside=0.3,0] [rivals=1] [pair=Sn]
+    uv run --python 3.11 --with "numpy<2.3" onto_germanium.py first|second OUT.xyz [lower=0.3] [aside=0.3,0] [rivals=1] [pair=Sn] [arm=1]
 
 Starts from the pictures in ../data/onto_germanium.xyz, where the atoms are explained. `lower` and `aside` (along the pair, and across it)
 move the taker by so many Å. All pictures of a way are relaxed at the same time, each held at its number: the distance of the hydrogen from
 the carbon that lets go of it, minus its distance from its goal. With `rivals`, a carbon of the taker is drawn to an atom of the pair
-instead. With `pair=Sn`, the pair is of tin, on the same crystal. Prints energies above the taker far away, eV.
+instead. With `pair=Sn`, the pair is of tin, on the same crystal.
+With `arm=1`, the germanium that loosens the hydrogen sits on three carbons, as on its arm, instead of on hydrogens. Prints energies above the taker far away, eV.
 """
 
 import contextlib
@@ -87,6 +88,21 @@ def follow(field, name, start, far, goals, hold, look, out, held=(*CRYSTAL, *HEL
             file.write(f"{len(picture)}\n{name} {goal} {value:.3f}\n{rows}")
 
 
+def on_an_arm(symbols, x, germanium):
+    """Puts methyl groups in place of the hydrogens on this atom. Returns which atoms the three new carbons are, too."""
+    x, symbols = x.copy(), list(symbols)
+    caps = [atom for atom, symbol in enumerate(symbols) if symbol == "H" and np.linalg.norm(x[atom] - x[germanium]) < 1.8]
+    for cap in caps:
+        way = (x[cap] - x[germanium]) / np.linalg.norm(x[cap] - x[germanium])
+        x[cap], symbols[cap] = x[germanium] + 1.96 * way, "C"
+        side = np.cross(way, [0.3, 0.5, 0.8])
+        side /= np.linalg.norm(side)
+        for angle in np.arange(3) * 2 * np.pi / 3:
+            x = np.vstack([x, x[cap] + 0.37 * way + 1.03 * (np.cos(angle) * side + np.sin(angle) * np.cross(way, side))])
+            symbols.append("H")
+    return symbols, x, caps
+
+
 def main():
     which, out, *rest = sys.argv[1:]
     options = dict(entry.split("=") for entry in rest)
@@ -102,16 +118,22 @@ def main():
     along, across = (float(v) for v in options.get("aside", "0,0").split(","))
     for x in pictures.values():
         x[TAKER] += [along, across, -float(options.get("lower", 0))]
+    held = [*CRYSTAL, *HELD]
+    if "arm" in options:
+        armed = {number: on_an_arm(symbols, x, HELD[1]) for number, x in pictures.items()}
+        symbols, _, carbons = next(iter(armed.values()))
+        pictures, held = {number: x for number, (_, x, _) in armed.items()}, [*CRYSTAL, HELD[0], *carbons]
+        field = Learned(symbols, field.open_bonds)
     far, over = pictures.pop("far"), pictures.pop("over")
     look = {"C-H": (LETS_GO, HOPS), "H-Ge": (HOPS, goal), "pair": PAIR, "C-Ge": (LETS_GO, HELD[1])}
     hop = hops(HOPS, LETS_GO, goal)
-    follow(field, "hydrogen goes over", [*pictures.values(), over], far, [*map(float, pictures), 1.3], hop, look, out)
+    follow(field, "hydrogen goes over", [*pictures.values(), over], far, [*map(float, pictures), 1.3], hop, look, out, held)
     if "rivals" not in options:
         return
     for name, i, j in (("outer carbon grips its goal", LETS_GO, goal), ("inner carbon grips the other atom", INNER, other), ("inner carbon grips the goal", INNER, goal)):
         grip = lambda x, force, goals, i=i, j=j: pull(x, force, i, j, STIFF * (distance(x, i, j) - goals))
         goals = [3.6, 3.2, 2.9, 2.7, 2.55, 2.4, 2.25, 2.1]
-        follow(field, name, [next(iter(pictures.values()))] * len(goals), far, goals, grip, {**look, "grip": (i, j)}, out)
+        follow(field, name, [next(iter(pictures.values()))] * len(goals), far, goals, grip, {**look, "grip": (i, j)}, out, held)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,5 @@
+first_hydrogen.xyz: a taker (41-46) comes straight up to the tool with acetylene on both of its germanium atoms (0, 1), and takes the first
+hydrogen (39) off its carbon (37). The number of a picture is the distance of the hydrogen from the carbon that lets go of it, minus that
+from the taker's end (41), Å. "far" is picture -1.6 with the taker 5 Å further down. Shapes from the learned force field, without heat; five
+carbon atoms of the tool and the taker's last one are held. Energies above "far", eV, broken symmetry, def2-SVP. On the way,
+it climbs by 0.06 at most, and ends 3.1 lower.

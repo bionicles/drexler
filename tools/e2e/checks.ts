@@ -284,14 +284,17 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(slid > 4, `sliding changed the picture by only ${slid}`);
     const offered = () => visit.tab.run<boolean>(`!document.querySelector("#recentre").hidden`);
     expect(await offered(), "there is no way back");
+    // Pictures also differ when a busy computer draws them more coarsely. So the page tells how far aside its camera is.
+    const aside = () => visit.tab.run<number>(`Math.hypot(...[..."xyz"].map((way) => Number(document.querySelector("#trace").textContent.match(new RegExp(" " + way + "=([^ ]+)"))?.[1] ?? 0)))`);
+    expect((await aside()) > 0.05, `the page says that its camera is aside by only ${await aside()}`);
     await visit.click("#recentre");
     // It glides. On a busy computer, that takes longer.
     let back = Infinity;
-    for (let wait = 0; wait < 15 && back >= 1.5; wait++) {
+    for (let wait = 0; wait < 15 && back > 0.01; wait++) {
       await Bun.sleep(2000);
-      back = difference(before, await thumbnail(visit));
+      back = await aside();
     }
-    expect(back < 1.5 && !(await offered()), `it comes back to within ${back}, from ${slid}`);
+    expect(back <= 0.01 && !(await offered()), `it comes back to within ${back}`);
     // On the map: the lowest of the three boxes behind the first chamber.
     await visit.tab.run(`document.querySelector("#boxes button:nth-child(2)").click()`);
     await visit.settle();
@@ -414,6 +417,21 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await seat.said())[0]!.startsWith("None") === false, `on a steep slope: ${(await seat.said()).join(", ")}`);
     await seat.slide(1, 20);
     expect((await seat.said())[0]!.startsWith("None"), `on a gentle slope that rubs: ${(await seat.said()).join(", ")}`);
+  });
+
+  await check("the whole round of a tool runs on its test bench, and a seal holds", { screen: SCREENS.phone }, async (visit) => {
+    const round = await openBench(visit, "layer-computed");
+    await round.choose(0, 1);
+    await round.slide(0, 3);
+    expect((await round.told()).includes("next taker") && (await round.said())[0] === "0.35 eV", `the third step: ${await round.told()} ${(await round.said()).join(", ")}`);
+    await round.choose(0, 0);
+    // The film only runs where one can see it.
+    await round.run(`querySelector(".trial").scrollIntoView()`);
+    await visit.tab.until(`document.querySelector('#roadmap [data-experiment="layer-computed"] .trial .named input').value !== "3"`);
+    const seal = await openBench(visit, "seal-measured");
+    expect((await seal.said())[0]!.includes("second"), `helium: ${(await seal.said()).join(", ")}`);
+    await seal.slide(0, 0.2);
+    expect((await seal.said())[0]!.startsWith("Never"), `a gap too narrow: ${(await seal.said()).join(", ")}`);
   });
 
   await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {

@@ -1,10 +1,3 @@
 second_hydrogen.xyz: a taker (atoms 40-45) pulls the second hydrogen (39) off the loaded tool, while the pair (0, 1) swings over to the
-second germanium (3). Found by passes.py with the learned force field. Energies above picture 0, eV, def2-SVP, broken symmetry:
-
-picture   C-H, A   H-taker, A   r2SCAN    PBE0
-0         1.14     2.25          0         0
-3         1.26     1.94          0.255
-4         1.28     1.90          0.285     0.273
-6 (top)   1.38     1.79          0.349     0.306
-8         1.48     1.68          0.321
-13        2.03     1.23         -1.094    -1.425
+second germanium (3). Found by passes.py with the learned force field. Energies above picture 0, eV: "net" by that force field, and by
+r2SCAN and PBE0 with def2-SVP, broken symmetry. Picture 6 is the top: there the hydrogen is 1.38 from its carbon, and 1.79 from the taker.

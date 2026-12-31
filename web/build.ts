@@ -59,6 +59,7 @@ const assets = {
   joints: await packed("joints", "assets/bench/joints.json"),
   loading: await packed("loading", "assets/bench/loading.json"),
   landing: await packed("landing", "assets/bench/landing.json"),
+  round: await packed("round", "assets/bench/round.json"),
   leaving: await packed("leaving", "assets/bench/leaving.json"),
 };
 const posters = {
