@@ -1,18 +1,21 @@
 // Which experiments one can try on the page.
 
 import { load, type Facts } from "../engine";
-import { blade } from "./blade";
+import { blade, FLAT_FACES, LATCHES } from "./blade";
 import { dirt } from "./dirt";
 import { joints } from "./joints";
 import { landing, type Landing } from "./landing";
 import { leaving, type Hop } from "./leaving";
 import { loading, type Part } from "./loading";
+import { mistakes } from "./mistakes";
 import { motor } from "./motor";
+import { CARBON_ON_SILICON, HYDROGEN_OFF_DIAMOND, places } from "./places";
 import { pocket } from "./pocket";
 import { round, type Step } from "./round";
 import { seal } from "./seal";
 import { seat } from "./seat";
 import { shake } from "./shake";
+import { sliders } from "./sliders";
 import { stack } from "./stack";
 import type { Tearing } from "./tearing";
 
@@ -22,9 +25,14 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "loading-computed": async (facts) => loading(facts, await load<Part[]>("loading")),
   "crystal-cycled": async (facts) => leaving(facts, await load<Hop[]>("leaving")),
   "layer-computed": async (facts) => round(facts, await load<Step[]>("round")),
+  "rare-errors-computed": async (facts) => mistakes(facts),
+  "sliding-marathon": async (facts) => sliders(facts),
+  "joints-torn": async (facts) => blade(facts, LATCHES),
+  "silicon-repeated": async () => places(CARBON_ON_SILICON),
+  "hydrogen-off-diamond": async () => places(HYDROGEN_OFF_DIAMOND),
   "seal-measured": async () => seal(),
   "carbon-on-diamond": async (facts) => landing(facts, await load<Landing>("landing")),
-  "faces-split": async (facts) => blade(facts),
+  "faces-split": async (facts) => blade(facts, FLAT_FACES),
   "dirt-counted": async (facts) => dirt(facts),
   "stack-heated": async (facts) => stack(facts),
   "motor-tested": async (facts) => motor(facts),

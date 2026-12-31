@@ -4,15 +4,54 @@ import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { length, percent, quantity } from "../format";
 import { bench, choice, moving, slider, type Paper } from "./bench";
-import { crack, gap, holds, shine, type Split } from "./splitting";
+import { crack, gap, holds, shine, type Split, strains } from "./splitting";
 
 /** What the plates are made of, how stiffly they bend, Pa, how long they are, m, and the waves of a light that goes through them, m. */
-const PLATES = [
-  { name: "Silicon", modulus: 1.69e11, long: 0.1, wave: 1.1e-6 },
-  { name: "Diamond", modulus: 1.16e12, long: 0.05, wave: 0.55e-6 },
-];
+interface Plates {
+  name: string;
+  modulus: number;
+  long: number;
+  wave: number;
+}
+const SILICON: Plates = { name: "Silicon", modulus: 1.69e11, long: 0.1, wave: 1.1e-6 };
+
+/** What is split, and what one wants to know. Energies are in J/m², and those that one can choose are given as powers of ten. */
+export interface Joint {
+  /** The question on the plan that this answers, and the same in words that fit below the picture. */
+  question: string;
+  asks: string;
+  plates: Plates[];
+  holds: string;
+  energies: { least: number; most: number; usual: number };
+  /** Thickness of the blade, m. */
+  blade: number;
+  open: string;
+}
+
+export const FLAT_FACES: Joint = {
+  question: "adhesion",
+  asks: "Would that hold blocks together every day?",
+  plates: [SILICON, { name: "Diamond", modulus: 1.16e12, long: 0.05, wave: 0.55e-6 }],
+  holds: "The faces hold with",
+  energies: { least: -2.5, most: 0, usual: Math.log10(0.07) },
+  blade: 0.05e-3,
+  open: "How strongly clean diamond faces hold is what the experiment would find out. Here you choose it, and see what one would see.",
+};
+export const LATCHES: Joint = {
+  question: "tough-joints",
+  asks: "Would that survive a hard stop?",
+  plates: [SILICON],
+  holds: "Tearing the joint takes",
+  energies: { least: -1, most: 2, usual: Math.log10(3) },
+  blade: 0.4e-3,
+  open: "How much energy it takes to tear ridges, hooks and dovetails out of each other is what the experiment would find out. Here you choose it. The latches themselves are far too small to be seen in this picture.",
+};
+/** Chips of silicon often break when they are stretched about so hard, Pa. It depends on how well their edges are made. */
+const CHIPS_BREAK = 3e8;
 /** How exactly one can read off the length of the crack. */
 const READ = 0.03;
+/** With a blade of more waves than this, rings are too close to be seen. */
+const RINGS = 100;
 /** The blade goes in within so many seconds, and then rests. */
 const TAKES = 5;
 const RESTS = 3;
@@ -20,11 +59,12 @@ const RESTS = 3;
 const DEEP = 0.22;
 const LEFT = 0.1;
 
-export function blade({ questions }: Facts): HTMLElement {
-  const limit = questions.find(({ id }) => id === "adhesion")!.limit as { AtLeast: number };
-  let plates = PLATES[0]!;
-  let energy = 0.07;
-  let split: Split = { modulus: plates.modulus, plate: 0.5e-3, blade: 0.05e-3 };
+export function blade({ questions }: Facts, joint: Joint): HTMLElement {
+  const limit = questions.find(({ id }) => id === joint.question)!.limit as { AtLeast: number };
+  let plates = joint.plates[0]!;
+  const usual = 10 ** joint.energies.usual;
+  let energy = usual;
+  let split: Split = { modulus: plates.modulus, plate: 0.5e-3, blade: joint.blade };
 
   /** How far the blade is in, m, and how far the crack is open. It cannot open what is not there. */
   const at = (seconds: number) => {
@@ -32,7 +72,7 @@ export function blade({ questions }: Facts): HTMLElement {
     const blade = DEEP * plates.long * turn;
     return { blade, tip: Math.min(plates.long, blade + crack(split, energy)) };
   };
-  const side = moving("Two plates from the side, and a blade that is pushed between them", 0.36, (paper, seconds) => fromSide(paper, split, plates.long, at(seconds)));
+  const side = moving("Two plates from the side, and a blade that is pushed between them", 0.36, (paper, seconds) => fromSide(paper, split, plates.long, at(seconds), usual));
   const above = moving("The plates from above: bright and dark rings where they have opened", 0.42, (paper, seconds) => fromAbove(paper, split, plates, at(seconds)));
 
   const [long, learned, enough, note] = [make("dd", {}), make("dd", {}), make("dd", {}), make("small", {})];
@@ -47,26 +87,31 @@ export function blade({ questions }: Facts): HTMLElement {
       note,
       open > (1 - DEEP) * plates.long
         ? "The plates come apart: they are too short for this blade."
-        : open < 5 * split.plate
-          ? "The crack is so short that these simple sums are no longer right. A thicker blade or thinner plates would help."
-          : "From the side, all gaps are drawn far too wide. From above, light of one colour shows rings: from one to the next, the gap is wider by half a wave.",
+        : plates === SILICON && strains(split, energy) > CHIPS_BREAK
+          ? "Here, the plates themselves would probably break, and not the joint. Thicker plates would help."
+          : open < 5 * split.plate
+            ? "The crack is so short that these simple sums are no longer right. A thicker blade or thinner plates would help."
+            : split.blade > RINGS * plates.wave
+              ? "From the side, all gaps are drawn far too wide. From above, the plates shine where they are open. Rings show with a thinner blade."
+              : "From the side, all gaps are drawn far too wide. From above, light of one colour shows rings: from one to the next, the gap is wider by half a wave.",
     );
+  };
+  const choose = (index: number) => {
+    plates = joint.plates[index]!;
+    renew();
   };
   const box = bench(
     "Rehearsed",
-    "How strongly clean diamond faces hold is what the experiment would find out. Here you choose it, and see what one would see.",
-    choice("Plates", PLATES.map(({ name }) => name), (index) => {
-      plates = PLATES[index]!;
-      renew();
-    }),
+    joint.open,
+    ...(joint.plates.length > 1 ? [choice("Plates", joint.plates.map(({ name }) => name), choose)] : []),
     side,
     above,
     note,
     make(
       "div.mixer.named",
       {},
-      slider("The faces hold with", { least: -2.5, most: 0, step: 0.05, value: Math.log10(energy) }, (value) => quantity((energy = 10 ** value), "J/m²"), () => renew()),
-      slider("The blade is as thick as", { least: -6, most: -3.7, step: 0.05, value: Math.log10(split.blade) }, (value) => length((split = { ...split, blade: 10 ** value }).blade), () => renew()),
+      slider(joint.holds, { least: joint.energies.least, most: joint.energies.most, step: 0.05, value: joint.energies.usual }, (value) => quantity((energy = 10 ** value), "J/m²"), () => renew()),
+      slider("The blade is as thick as", { least: -6, most: Math.log10(joint.blade) + 0.6, step: 0.05, value: Math.log10(split.blade) }, (value) => length((split = { ...split, blade: 10 ** value }).blade), () => renew()),
       slider("Each plate is as thick as", { least: 0.1, most: 1, step: 0.05, value: 1e3 * split.plate }, (value) => length((split = { ...split, plate: value / 1e3 }).plate), () => renew()),
     ),
     make(
@@ -74,7 +119,7 @@ export function blade({ questions }: Facts): HTMLElement {
       { "aria-live": "polite" },
       make("div", {}, make("dt", {}, "The crack runs ahead of the blade by"), long),
       make("div", {}, make("dt", {}, `What one learns, if the length is right to ${percent(READ)}`), learned),
-      make("div", {}, make("dt", {}, "Would that hold blocks together every day?"), enough),
+      make("div", {}, make("dt", {}, joint.asks), enough),
     ),
   );
   renew();
@@ -86,13 +131,13 @@ type State = { blade: number; tip: number };
 /** Where a place along the plates is in the picture. */
 const across = (width: number, long: number) => (metres: number) => width * (LEFT + (metres / long) * (1 - LEFT - 0.03));
 
-function fromSide({ pen, width, height, colour }: Paper, split: Split, long: number, { blade, tip }: State): void {
+function fromSide({ pen, width, height, colour }: Paper, split: Split, long: number, { blade, tip }: State, usual: number): void {
   const x = across(width, long);
   const [middle, thick] = [0.5 * height, 0.17 * height];
   // The widest gap there is, at the edge, fills the same part of the picture, however wide it is.
   const behind = tip - blade;
   const open = (metres: number) => (behind > 0 ? gap(split.blade, behind, tip - metres) : 0);
-  const scale = (0.3 * height) / Math.max(gap(split.blade, crack(split, 0.07), crack(split, 0.07) + DEEP * long), open(0));
+  const scale = (0.3 * height) / Math.max(gap(split.blade, crack(split, usual), crack(split, usual) + DEEP * long), open(0));
   pen.lineWidth = 1.5;
   for (const side of [1, -1]) {
     pen.beginPath();
@@ -128,7 +173,7 @@ function fromSide({ pen, width, height, colour }: Paper, split: Split, long: num
   pen.stroke();
 }
 
-function fromAbove({ pen, width, height, colour }: Paper, split: Split, { long, wave }: (typeof PLATES)[number], { blade, tip }: State): void {
+function fromAbove({ pen, width, height, colour }: Paper, split: Split, { long, wave }: Plates, { blade, tip }: State): void {
   const x = across(width, long);
   const [top, bottom] = [0.06 * height, 0.94 * height];
   const point = 1 / (x(1) - x(0));

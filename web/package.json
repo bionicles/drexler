@@ -1,6 +1,6 @@
 {
   "name": "drexler-web",
-  "version": "9.7",
+  "version": "9.8",
   "private": true,
   "type": "module",
   "scripts": {

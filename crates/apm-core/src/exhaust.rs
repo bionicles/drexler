@@ -12,6 +12,9 @@ use crate::{
 pub const LEAVING: f64 = 1.65 * EV;
 /// See [`LEAVING`].
 pub const TRIES: f64 = 2.7e13;
+/// By how much two hydrogens are better off on one pair of atoms than on two, J: measured, 0.217 ± 0.043 eV
+/// (doi.org/10.1063/1.464078).
+const TOGETHER: f64 = 0.217 * EV;
 /// Edge of a cube of the germanium lattice, m. It holds eight atoms, and its face one pair.
 const CUBE: f64 = 5.658e-10;
 /// Hydrogens that have to leave the factory for each pair of carbon atoms laid: those of the acetylene.
@@ -29,6 +32,42 @@ pub fn climbs(missed: f64) -> f64 {
 /// Seconds at so many kelvin until only this share of the pairs still has its hydrogen.
 pub fn wait(kelvin: f64, missed: f64) -> f64 {
     -missed.ln() / (TRIES * (-LEAVING / (K_B * kelvin)).exp())
+}
+
+/// Seconds at so many kelvin until a crystal with so many pairs of atoms has lost all its hydrogens, but for one crystal in
+/// `1 / missed`. Hydrogens wander from pair to pair, much faster than they leave, and they leave only in twos.
+pub fn clears(pairs: usize, kelvin: f64, missed: f64) -> f64 {
+    let leaves = TRIES * (-LEAVING / (K_B * kelvin)).exp();
+    let rates: Vec<f64> = (0..=pairs).map(|twos| leaves * doubled(pairs, 2 * twos, kelvin)).collect();
+    // How likely it is that so many twos are left, followed in small steps.
+    let step = 0.01 / rates.iter().copied().fold(0.0, f64::max);
+    let mut left = vec![0.0; pairs + 1];
+    left[pairs] = 1.0;
+    let mut time = 0.0;
+    while left[1..].iter().sum::<f64>() > missed {
+        for twos in 0..=pairs {
+            let comes = if twos < pairs { left[twos + 1] * rates[twos + 1] } else { 0.0 };
+            left[twos] += step * (comes - left[twos] * rates[twos]);
+        }
+        time += step;
+    }
+    time
+}
+
+/// How many pairs of atoms hold two hydrogens, on average, if so many hydrogens have spread over so many pairs.
+fn doubled(pairs: usize, hydrogens: usize, kelvin: f64) -> f64 {
+    let ways = |n: usize| (1..=n).map(|k| (k as f64).ln()).sum::<f64>();
+    let (mut all, mut twos) = (0.0, 0.0);
+    for two in hydrogens.saturating_sub(pairs)..=hydrogens / 2 {
+        let one = hydrogens - 2 * two;
+        let none = pairs - two - one;
+        // A single hydrogen may sit on either atom of its pair.
+        let weight = ways(pairs) - ways(two) - ways(one) - ways(none) + one as f64 * 2f64.ln()
+            - one as f64 * 0.5 * TOGETHER / (K_B * kelvin);
+        all += weight.exp();
+        twos += two as f64 * weight.exp();
+    }
+    twos / all
 }
 
 /// How much of the crystal's face has to be hot at a time, m², for so many pairs of carbon atoms laid per second, if every pair of
@@ -83,6 +122,19 @@ mod tests {
         let laid = BLOCK_PAIRS / seconds_per_block(unhurried());
         let share = hot_face(laid, STATIONS[1], MISSED) / (BELT * WIDTH);
         assert!((0.2..0.35).contains(&share), "{share} of one side of a mill");
+    }
+
+    #[test]
+    fn a_small_crystal_is_clear_after_nine_milliseconds() {
+        let one = clears(1, STATIONS[1], MISSED);
+        assert!((one / wait(STATIONS[1], MISSED) - 1.0).abs() < 0.02, "a single pair: {one} s");
+        // As in the film. Two independent sums say 9.1 ms.
+        let two = clears(2, STATIONS[1], MISSED);
+        assert!((8.9e-3..9.3e-3).contains(&two), "{two} s");
+        assert!(
+            clears(8, STATIONS[1], MISSED) > 1.4 * two,
+            "on a large crystal, the last ones have to find each other"
+        );
     }
 
     #[test]

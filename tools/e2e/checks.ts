@@ -434,6 +434,25 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await seal.said())[0]!.startsWith("Never"), `a gap too narrow: ${(await seal.said()).join(", ")}`);
   });
 
+  await check("rare mistakes and a hundred places can be tried on their test benches", { screen: SCREENS.phone }, async (visit) => {
+    const { said, slide } = await openBench(visit, "rare-errors-computed");
+    expect((await said())[3]!.startsWith("No"), `a quarter of an electronvolt: ${(await said()).join(", ")}`);
+    await slide(1, 0.9);
+    expect((await said())[3]!.startsWith("Yes"), `more than half of one: ${(await said()).join(", ")}`);
+    await slide(2, 1500);
+    expect((await said())[3]!.startsWith("No"), `the same in the heat: ${(await said()).join(", ")}`);
+    const torn = await openBench(visit, "joints-torn");
+    expect((await torn.said())[2]!.startsWith("No"), `a weak joint: ${(await torn.said()).join(", ")}`);
+    await torn.slide(0, 2);
+    await torn.slide(2, 0.3);
+    expect((await torn.told()).includes("themselves would probably break"), `a joint stronger than the chips: ${await torn.told()}`);
+    const silicon = await openBench(visit, "silicon-repeated");
+    await silicon.slide(0, 1);
+    expect((await silicon.said())[3] === "nearly always", `if every try works: ${(await silicon.said()).join(", ")}`);
+    await silicon.run(`querySelector(".trial").scrollIntoView()`);
+    await visit.tab.until(`document.querySelectorAll('#roadmap [data-experiment="silicon-repeated"] .trial dd')[2].textContent === "Passed"`);
+  });
+
   await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {
     const { said, told, slide } = await openBench(visit, "crystal-cycled");
     await slide(0, 100);

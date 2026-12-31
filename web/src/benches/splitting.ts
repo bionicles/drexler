@@ -19,6 +19,12 @@ export function holds({ modulus, plate, blade }: Split, long: number): number {
   return (3 * modulus * plate ** 3 * blade ** 2) / (16 * long ** 4);
 }
 
+/** How hard the plates are stretched on their outside where they bend most, Pa. That does not depend on the blade: a strong joint in
+ * thin plates breaks the plates. */
+export function strains({ modulus, plate }: Split, energy: number): number {
+  return Math.sqrt((3 * modulus * energy) / plate);
+}
+
 /** How wide the gap is so far behind the tip of the crack, m: each plate bends like a board that is held at one end, and beyond the
  * blade it goes on straight. */
 export function gap(blade: number, long: number, behind: number): number {

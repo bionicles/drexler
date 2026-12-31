@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { crack, gap, holds, shine } from "./splitting";
+import { crack, gap, holds, shine, strains } from "./splitting";
 
 const SILICON = { modulus: 1.69e11, plate: 0.5e-3, blade: 0.1e-3 };
 
@@ -29,4 +29,12 @@ test("closed faces are dark, and the first bright ring is a quarter of a wave wi
   expect(shine(0, 1e-6, 0)).toBe(0);
   expect(shine(0.25e-6, 1e-6, 0)).toBeCloseTo(1, 9);
   expect(shine(0.25e-6, 1e-6, 1e-6)).toBe(0.5);
+});
+
+test("plates are bent as hard as their crack is short", () => {
+  const split = { modulus: 1.69e11, plate: 0.5e-3, blade: 0.5e-3 };
+  // A board held at one end, pushed aside by half of the blade at the other: its curve at the held end times half its thickness.
+  const long = crack(split, 4.3);
+  expect(strains(split, 4.3)).toBeCloseTo((split.modulus * split.plate * 1.5 * split.blade) / (2 * long ** 2), -3);
+  expect(strains(split, 4.3) / 1e6).toBeCloseTo(66, 0);
 });
