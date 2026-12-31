@@ -6,7 +6,7 @@ import type { Facts } from "../engine";
 import { count, percent, quantity } from "../format";
 import { bench, choice, moving, slider, type Paper } from "./bench";
 import { between } from "./drawing";
-import { type Controller, misses, moves, planned, shaped, takes } from "./steering";
+import { ahead, type Controller, misses, moves, planned, shaped, takes } from "./steering";
 
 /** One movement takes so long in the picture, s. The film goes on for half as long, and then rests. */
 const TAKES = 2.4;
@@ -17,7 +17,7 @@ const CAUGHT = 0.01;
 export function controller({ questions }: Facts): HTMLElement {
   const limit = (questions.find(({ id }) => id === "control")!.limit as { AtMost: number }).AtMost;
   let steering: Controller = { corrections: 0, bits: 12, joints: 4, gate: 1e-17 };
-  let [swings, off, fits] = [1.6, 0.1, false];
+  let [swings, off, fits, leads] = [1.6, 0.1, false, false];
   let way: number[] = [];
   let since = 0;
   let now = 0;
@@ -33,7 +33,7 @@ export function controller({ questions }: Facts): HTMLElement {
   const chart = moving("Where the hand is over time, and where it is meant to be", 0.42, (paper) => record(paper, way, plan, at(now)));
   const [swing, energy, verdict, gates] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
   const renew = () => {
-    way = moves(steering, swings, off, plan);
+    way = moves(steering, swings, off, plan, leads ? ahead(plan, swings) : plan);
     since = now;
     const missed = misses(way);
     const needs = takes(steering);
@@ -49,8 +49,16 @@ export function controller({ questions }: Facts): HTMLElement {
       fits = index === 1;
       renew();
     }),
+    choice("The shoulder goes", ["With the plan", "Ahead by the bending"], (index) => {
+      leads = index === 1;
+      renew();
+    }),
     picture,
-    make("small", {}, "A motion that fits the arm pushes it in three steps, half a swing apart. The swings that they start cancel out, and no computer is needed for that."),
+    make(
+      "small",
+      {},
+      "A motion that fits the arm pushes it in three steps, half a swing apart. The swings that they start cancel out, and no computer is needed for that. Whoever knows the load and the pose can also reckon how far the arm will bend, and let the shoulder go ahead by that much. Both together are better than each alone.",
+    ),
     make(
       "div.mixer.named",
       {},

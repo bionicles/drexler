@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { misses, moves, planned, shaped, takes } from "./steering";
+import { ahead, misses, moves, planned, shaped, takes } from "./steering";
 
 const SMALL = { corrections: 20, bits: 10, joints: 4, gate: 1e-17 };
 
@@ -31,4 +31,16 @@ test("a motion that fits the arm leaves it at rest, even if its load is not quit
     expect(misses(moves(fixed, swings, 0.1, fits))).toBeLessThan(0.03);
   }
   expect(misses(moves(fixed, 1.6, 0.1, (at) => shaped(at, 1.6)))).toBeLessThan(0.3 * misses(moves(fixed, 1.6, 0.1)));
+});
+
+test("an arm whose shoulder goes ahead by its bending does not swing, as far as its load is known", () => {
+  const fixed = { ...SMALL, corrections: 0 };
+  const missed = (off: number, plan: (share: number) => number) => misses(moves(fixed, 1.5, off, plan, ahead(plan, 1.5)));
+  const steps = (share: number) => shaped(share, 1.5);
+  expect(ahead(planned, 1.5)(1.2)).toBe(1);
+  expect(missed(0, planned)).toBeLessThan(1e-3);
+  expect(missed(0.01, planned)).toBeLessThan(0.002);
+  // Both remedies together are better than each of them.
+  expect(missed(0.1, steps)).toBeLessThan(0.2 * misses(moves(fixed, 1.5, 0.1, steps)));
+  expect(missed(0.1, steps)).toBeLessThan(0.2 * missed(0.1, planned));
 });

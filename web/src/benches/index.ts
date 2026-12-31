@@ -21,6 +21,7 @@ import { round, type Step } from "./round";
 import { seal } from "./seal";
 import { seat } from "./seat";
 import { shake } from "./shake";
+import { sides } from "./sides";
 import { sleepers } from "./sleepers";
 import { sliders } from "./sliders";
 import { stack } from "./stack";
@@ -57,4 +58,5 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
 /** What one can look at beside a claim, by its title. */
 export const SIGHTS: Record<string, () => Promise<HTMLElement>> = {
   "The very first layer": async () => beginning(),
+  "Growing a whole block": async () => sides(),
 };

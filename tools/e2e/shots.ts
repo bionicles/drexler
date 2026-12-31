@@ -38,6 +38,16 @@ const benchFrom = (end: "start" | "end", id: string, ...steps: string[]): Scene 
     await visit.tab.run(`${experiment}.querySelector(".trial").scrollIntoView({ block: "${end}" })`);
     await Bun.sleep(2500);
   };
+/** What an entry of the list of gaps shows if one asks it to. */
+const sight = (title: string): Scene =>
+  async (visit) => {
+    await visit.goTo(290);
+    await visit.click("#open-truth");
+    await visit.tab.run(`{ const it = [...document.querySelectorAll("#truth details")].find((it) => it.textContent.includes("${title}")); it.open = true; it.querySelector("button")?.click(); }`);
+    await visit.tab.until(`!!document.querySelector("#truth .trial canvas")`);
+    await visit.tab.run(`document.querySelector("#truth .trial").scrollIntoView()`);
+    await Bun.sleep(2600);
+  };
 const slide = (selector: string, value: number) =>
   `{ const slider = document.querySelector(${JSON.stringify(selector)}); slider.value = ${value}; slider.dispatchEvent(new Event("input", { bubbles: true })); }`;
 
@@ -155,14 +165,8 @@ export const SCENES: Record<string, Scene> = {
   dirt: bench("dirt-counted"),
   stack: bench("stack-heated"),
   round: bench("layer-computed"),
-  beginning: async (visit) => {
-    await visit.goTo(290);
-    await visit.click("#open-truth");
-    await visit.tab.run(`{ const it = [...document.querySelectorAll("#truth details")].find((it) => it.textContent.includes("The very first layer")); it.open = true; it.querySelector("button")?.click(); }`);
-    await visit.tab.until(`!!document.querySelector("#truth .trial canvas")`);
-    await visit.tab.run(`document.querySelector("#truth .trial").scrollIntoView()`);
-    await Bun.sleep(2600);
-  },
+  beginning: sight("The very first layer"),
+  sides: sight("Growing a whole block"),
   machine: async (visit) => {
     await bench("layer-computed", `document.querySelector(".trial > button").click()`)(visit);
     await visit.tab.run(`document.querySelectorAll('#roadmap [data-experiment="layer-computed"] .trial canvas')[3].scrollIntoView()`);

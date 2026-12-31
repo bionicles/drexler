@@ -481,16 +481,29 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(without === 0, `${without} experiments have no bench`);
   });
 
-  await check("one can see how a block begins", { screen: SCREENS.phone }, async (visit) => {
+  // What an entry of the list of gaps shows if one asks it to, and what is said there after its only slider has moved.
+  const sight = async (visit: Visit, title: string) => {
     await visit.goTo(290);
     await visit.click("#open-truth");
-    const entry = `[...document.querySelectorAll("#truth details")].find((it) => it.textContent.includes("The very first layer"))`;
+    const entry = `[...document.querySelectorAll("#truth details")].find((it) => it.textContent.includes("${title}"))`;
     await visit.tab.run(`{ const it = ${entry}; it.open = true; it.querySelector("button").click(); }`);
     await visit.tab.until(`!!${entry}.querySelector(".trial canvas")`);
-    const said = () => visit.tab.run<string[]>(`[...${entry}.querySelectorAll(".trial dd")].map((it) => it.textContent)`);
-    expect((await said())[0]!.startsWith("4 layers"), `eight half rows apart: ${(await said()).join(", ")}`);
-    await visit.tab.run(`{ const it = ${entry}.querySelector(".trial input"); it.value = 16; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
-    expect((await said())[0]!.startsWith("8 layers"), `twice as far: ${(await said()).join(", ")}`);
+    return async (value?: number) => {
+      if (value !== undefined) await visit.tab.run(`{ const it = ${entry}.querySelector(".trial input"); it.value = ${value}; it.dispatchEvent(new Event("input", { bubbles: true })); }`);
+      return visit.tab.run<string>(`${entry}.querySelector(".trial dd").textContent`);
+    };
+  };
+
+  await check("one can see how a block begins", { screen: SCREENS.phone }, async (visit) => {
+    const said = await sight(visit, "The very first layer");
+    expect((await said()).startsWith("4 layers"), `eight half rows apart: ${await said()}`);
+    expect((await said(16)).startsWith("8 layers"), `twice as far: ${await said()}`);
+  });
+
+  await check("one can see why the ends of a block should lean", { screen: SCREENS.phone }, async (visit) => {
+    const said = await sight(visit, "Growing a whole block");
+    expect((await said()) === "25 %", `four layers out, four back: ${await said()}`);
+    expect((await said(1)) === "100 %", `upright: ${await said()}`);
   });
 
   await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {

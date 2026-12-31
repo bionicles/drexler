@@ -6,7 +6,8 @@ import type { Facts } from "../engine";
 import { count, moment, percent, rounded } from "../format";
 import { choice, moving, slider, type Paper } from "./bench";
 import type { Step } from "./round";
-import { all, type Best, chance, landscape, lengthened, type State } from "./valleys";
+import { type Named, states, TOOLS } from "./states";
+import { all, type Best, chance, landscape, lengthened } from "./valleys";
 
 /** Where to search: from -120 to 330 °C, and for so many times from a hundredth of what the film has to the longest there is. */
 const KELVINS = Array.from({ length: 46 }, (_, n) => 153 + 10 * n);
@@ -15,32 +16,9 @@ const ROWS = 20;
 /** The mill of the film, K. */
 const MILL = 348;
 
-/** How firmly a loaded tool holds its acetylene until the first taker comes, eV, by the best of three accurate methods (ωB97M-V, with
- * large basis sets; r2SCAN and PBE0 say 1.26 and 1.28): all that it gains by bonding, for it can let go one end at a time. */
-const HELD = 1.11;
-
-/** Whoever has missed one of these can try once more. It does no harm if it has not: the next try is at a fresh place, where a tool that is
- * done finds nothing to give and no room for what it has. */
-const AGAIN = new Set(["It is loaded", "A taker gives its hydrogen away", "And the next one, too", "The top of a block is closed"]);
-
-interface Named {
-  name: string;
-  state: State;
-}
-
-/** All that has to go by itself in the mill, with `stays` seconds for each step, and the state in which tools wait. Of two methods, we
- * take the one that says the higher pass. */
-export function states(steps: Step[], stays: number, visits: number, wait: { keeps: number; waits: number }): Named[] {
-  const alone = steps.filter(({ drives }) => !drives);
-  const named = alone.map(({ name, climb, second, energy, wrong }) => ({
-    name,
-    state: { right: Math.max(climb, second ?? 0), falls: -energy.at(-1)!, stays, visits: AGAIN.has(name) ? visits : 1, ...(wrong !== undefined && { wrong }) } as State,
-  }));
-  return [named[0]!, { name: "It keeps its molecule", state: wait }, ...named.slice(1)];
-}
-
 export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: Step[]): HTMLElement[] {
-  let [kelvin, power, off, visits, keeps] = [MILL, 0, 0.1, 1, HELD];
+  let [kelvin, power, off, visits, keeps] = [MILL, 0, 0.1, 1, TOOLS[0].keeps as number];
+  let changes: Record<string, number> = TOOLS[0].changes;
   // At a car a day, a drum touches each place for as long as a roller does: a tenth of the time from one step to the next.
   const { waits } = roller;
   // Nor can it touch it for longer, then: more would take more mills.
@@ -50,7 +28,7 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
   let named: Named[] = [];
   let found: ReturnType<typeof landscape>;
   const survey = () => {
-    named = states(steps, stays, visits, { keeps, waits });
+    named = states(steps, stays, visits, { keeps, waits }, changes);
     found = landscape(named.map(({ state }) => state), KELVINS, times, missed, off);
   };
   survey();
@@ -81,13 +59,21 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
     visits = index + 1;
     again();
   });
+  const move = (label: HTMLElement, value: number) => {
+    const input = label.querySelector("input")!;
+    input.value = String(value);
+    input.dispatchEvent(new Event("input"));
+  };
+  const tool = choice("The two atoms that hold the molecule are", TOOLS.map(({ name }) => name), (index) => {
+    ({ changes } = TOOLS[index]!);
+    // Moving this slider reckons everything again.
+    move(firmly, TOOLS[index]!.keeps);
+  });
   const go = make("button.plain", { type: "button" }, "Go to the best place");
   go.addEventListener("click", () => {
-    for (const [label, value] of [[warm, found.best.kelvin], [long, Math.log10(found.best.longer)]] as const) {
-      const input = label.querySelector("input")!;
-      input.value = String(value);
-      input.dispatchEvent(new Event("input"));
-    }
+    const { kelvin, longer } = found.best;
+    move(warm, kelvin);
+    move(long, Math.log10(longer));
   });
   renew();
   return [
@@ -95,6 +81,7 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
     map,
     make("p", {}, "Whoever misses could try again where that does no harm: when tools are loaded, when takers give their hydrogen away, and at the top of a block. How often do tools come there?"),
     twice,
+    tool,
     make("div.mixer.named", {}, warm, long, unsure, firmly),
     go,
     make(
@@ -105,7 +92,7 @@ export function machine({ exhaust: { missed }, stays, roller }: Facts, steps: St
       make("div", {}, make("dt", {}, "Cars that the mills of the film could then feed"), pace),
     ),
     list,
-    make("small", {}, "The darker, the more likely. A ring marks the best place, and a dot where you are. At the upper edge, tools stay as long as they can while the mills of the film feed a car a day. Our tool with two atoms of germanium holds its molecule with 1.11 eV. With one of silicon in place of one of them, that would be about 1.4; its other hills may differ a little, too. For steps without a known wrong pass, only the right pass and the way back count. Errors of different steps are taken as independent, although one method may be wrong in the same way everywhere."),
+    make("small", {}, "The darker, the more likely. A ring marks the best place, and a dot where you are. At the upper edge, tools stay as long as they can while the mills of the film feed a car a day. What an atom of silicon changes is reckoned less accurately than the rest: how firmly it holds by two accurate methods, and two of its hills by a learned force field. For steps without a known wrong pass, only the right pass and the way back count. Errors of different steps are taken as independent, although one method may be wrong in the same way everywhere."),
   ];
 }
 
