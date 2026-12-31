@@ -96,6 +96,8 @@ pub const FETCHES: f32 = 0.115;
 pub const FACE: f32 = GOES[1] + 0.21;
 /// How far to the side of its post a taker puts the hydrogen, along the axis of the wheel.
 pub const ASIDE: f32 = GOES[0];
+/// How far they are from the hydrogen of a tool that closes the top of a block, when that has just fetched it from there.
+pub const FETCHED: f32 = 0.21;
 
 /// A taker on its wheel, seen from the axis of that, in the row through the middle. It points along x if it is straight, and
 /// leans to the back.
@@ -208,9 +210,9 @@ pub fn place(which: usize) -> Vec3 {
     Vec3::new(0.146, [-0.177, 0.177][end], (pair as f32 - 0.5 * (PAIRS - 1) as f32) * APART)
 }
 
-/// A crystal of germanium for one row of takers, with its first so many places filled. The pairs and the two layers below
-/// them are as in the trial. All other bonds that were cut have hydrogen.
-pub fn crystal(filled: usize) -> Vec<Atom> {
+/// A crystal of germanium for one row of takers, with these places filled. The pairs and the two layers below them are as in
+/// the trial. All other bonds that were cut have hydrogen.
+pub fn crystal(filled: std::ops::Range<usize>) -> Vec<Atom> {
     /// Half of a pair, and how far the next layers are below, and to the side.
     const HALF: f32 = 0.127;
     const BELOW: [f32; 3] = [0.127, 0.268, 0.409];
@@ -241,7 +243,7 @@ pub fn crystal(filled: usize) -> Vec<Atom> {
         }
     }
     atoms.extend(paired(PAIRS).map(|z| Atom::new(Vec3::new(-BELOW[2], 0.0, z), Paint::Germanium)));
-    atoms.extend((0..filled).map(|which| Atom::cap(place(which), Paint::Germanium)));
+    atoms.extend(filled.map(|which| Atom::cap(place(which), Paint::Germanium)));
     bake_openness(&mut atoms);
     atoms
 }
@@ -285,7 +287,7 @@ mod tests {
             assert!((0.19..0.23).contains(&far), "{far}");
             assert!((pair.y.abs() - 0.177).abs() < 1e-3);
         }
-        let atoms = crystal(PLACES);
+        let atoms = crystal(0..PLACES);
         let of = |paint: Paint| atoms.iter().filter(move |atom| atom.look[0] == paint as u8);
         for hydrogen in of(Paint::Hydrogen) {
             let at = Vec3::from(hydrogen.position);

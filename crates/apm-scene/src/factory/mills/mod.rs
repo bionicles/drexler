@@ -103,9 +103,9 @@ fn around(beats: f32, far: f32) -> Vec3 {
 /// Angle from one tool to the next, and from one pocket of a roller to the next.
 const STEP: f32 = TAU / TIPS as f32;
 const ROLL_STEP: f32 = TAU / SITES as f32;
-/// Beats from the block to the roller that takes hydrogen off the tools, or puts it on: 266 degrees round the drum, on its
-/// upstream side.
-const GIVEN: f32 = 266.5 / 360.0 * TIPS as f32;
+/// Beats from the block to where the tools that close its top get their hydrogen: three quarters round the drum, on its upstream
+/// side.
+const GIVEN: f32 = 0.75 * TIPS as f32;
 
 /// The stem of a tool: how far from the axis it stands on the drum, and how far from the tool's end it holds that.
 const STEM: [f32; 2] = [DRUM - TOOL - 0.45, TOOL - 0.12];

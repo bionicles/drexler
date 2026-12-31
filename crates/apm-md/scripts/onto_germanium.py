@@ -52,10 +52,21 @@ def distance(x, i, j):
     return np.linalg.norm(x[:, i] - x[:, j], axis=1)
 
 
-def follow(field, name, start, far, goals, hold, look, out):
-    """Relaxes one picture for each goal, and the one far away, and writes them down."""
+def hops(h, leaves, goal):
+    """Holds a hydrogen where its distance from the atom that it leaves, minus that from its goal, is what is wanted."""
+
+    def hold(x, force, wanted):
+        tension = STIFF * (distance(x, h, leaves) - distance(x, h, goal) - wanted)
+        pull(x, force, h, leaves, tension)
+        pull(x, force, h, goal, -tension)
+
+    return hold
+
+
+def follow(field, name, start, far, goals, hold, look, out, held=(*CRYSTAL, *HELD)):
+    """Relaxes one picture for each goal, and the one far away, all with some atoms held, and writes them down."""
     free = np.ones(len(far), bool)
-    free[[*CRYSTAL, *HELD]] = False
+    free[[*held]] = False
     goals = np.array(goals)
 
     def push(x, _):
@@ -87,12 +98,7 @@ def main():
         x[TAKER] += [along, across, -float(options.get("lower", 0))]
     far, over = pictures.pop("far"), pictures.pop("over")
     look = {"C-H": (LETS_GO, HOPS), "H-Ge": (HOPS, goal), "pair": PAIR, "C-Ge": (LETS_GO, HELD[1])}
-
-    def hop(x, force, goals):
-        tension = STIFF * (distance(x, HOPS, LETS_GO) - distance(x, HOPS, goal) - goals)
-        pull(x, force, HOPS, LETS_GO, tension)
-        pull(x, force, HOPS, goal, -tension)
-
+    hop = hops(HOPS, LETS_GO, goal)
     follow(field, "hydrogen goes over", [*pictures.values(), over], far, [*map(float, pictures), 1.3], hop, look, out)
     if "rivals" not in options:
         return

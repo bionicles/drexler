@@ -20,8 +20,6 @@ const RECORDED_FROM: f32 = 26.0;
 pub(super) const NEW: f32 = 1.0;
 /// Room between the floor of the duct and the axis of a roller.
 const CLEAR: f32 = 2.5;
-/// How far the housing beside a roller reaches, from its axis.
-const HOUSING: [f32; 2] = [-0.9, -3.0];
 
 /// One drum of a section.
 pub(super) struct Drum<'a> {
@@ -96,7 +94,7 @@ impl Painter<'_> {
         } else {
             (kit.tools.pair[mill.hand() as usize], TAKEN[1] + takers::SETTLED)
         };
-        self.drum(mill, drum, tools, ready);
+        self.drum(mill, drum, tools, |_| ready);
         // The roller turns against the drum, pocket on tool.
         let axis = gas::Roller::of(drum).axis;
         let roll = MEETING - mill.rolled(drum.step, x);
@@ -111,49 +109,17 @@ impl Painter<'_> {
         }
     }
 
-    /// A drum that puts hydrogen on. The roller beside it carries it from a housing to the tools: some of what the molecules
-    /// lose at the other drums. It gets there through the back.
+    /// A drum that puts hydrogen on. Its tools fetch it from full crystals of germanium that pass beside it.
     fn hydrogen(&mut self, mill: &Mill, drum: &Drum) {
-        let kit = self.kits.mill;
-        self.drum(mill, drum, kit.tools.hydrogen, GIVEN);
-        self.floor(mill, drum.axis.x - 0.5 * GAP, drum.axis.x + 0.5 * GAP, 9000 + 2 * drum.index as u32);
-
-        let axis = drum.axis + around(GIVEN, ROLLER);
-        // Where tools and pockets meet, seen from the roller. It turns the other way than the drum.
-        let meeting = GIVEN * STEP + 0.5 * PI;
-        let place = drum.axis.x + GIVEN * PITCH;
-        let (tool, since) = mill.meets(drum.step, place);
-        let roll = meeting - mill.rolled(drum.step, place);
-        self.part_of_mill(mill, kit.roller[0], drum.number() + 9, turned(roll, axis));
-        self.bearing(mill, drum, axis, 1);
-        let half = ROLL - 0.02;
-        self.housing(mill, axis, [axis.y - half, axis.y + half], 20_000 + drum.index as u32);
-
-        let sharp = self.sharpness(mill, axis);
-        if !mill.is_front || sharp <= MOLECULES_FROM[0] {
-            return;
+        let x = drum.axis.x;
+        self.floor(mill, x - 0.5 * GAP, x + 0.5 * GAP, 9000 + 2 * drum.index as u32);
+        let chain = takers::Chain::beside(drum);
+        let ready = |tool: i64| GIVEN + chain.done(drum.step, tool);
+        self.drum(mill, drum, self.kits.mill.tools.hydrogen, ready);
+        if mill.is_front {
+            let (tool, since) = mill.meets(drum.step, x + GIVEN * PITCH);
+            self.full_chain(mill, drum, &chain, next_time(tool), since);
         }
-        // Half a turn brings them well out of the housing.
-        let half = SITES as i64 / 2;
-        let poses: Vec<_> = (-1 - half..=-1)
-            .flat_map(|n| rows().enumerate().map(move |(row, z)| (n, row, z)))
-            // A tool goes round once more before it meets the block.
-            .filter(|(n, row, _)| mill.has_work(drum.step, next_time(tool - n), *row))
-            .map(|(n, row, z)| {
-                let angle = meeting - (since + n as f32) * ROLL_STEP;
-                let at = axis + POCKET * Vec3::new(angle.cos(), angle.sin(), 0.0) + Vec3::Z * z;
-                (700_000 + gas::seed(tool - n, row as i64, drum.index), Affine3A::from_translation(at))
-            })
-            .collect();
-        self.molecules(mill, kit.hydrogen, sharp, poses);
-    }
-
-    /// What closes off the side of a roller that no tool gets to.
-    fn housing(&mut self, mill: &Mill, axis: Vec3, [low, high]: [f32; 2], number: u32) {
-        let (wall, front) = (0.8 - 0.5 * DEPTH * BAY, axis.z + LONG + 0.3);
-        let housing =
-            crystal(Vec3::new(axis.x + HOUSING[1], low, wall), Vec3::new(axis.x + HOUSING[0], high, front));
-        self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, housing);
     }
 
     /// What holds the journals of something that turns, with this axis, one of several of a drum. Bearings stand on the back
@@ -169,9 +135,9 @@ impl Painter<'_> {
         self.solid(mill, self.kits.mill.bearing, None, number, block);
     }
 
-    /// A drum whose tools look like the first of `tools` until they have met the block, and then like the second for so many
-    /// beats, until they are ready again.
-    fn drum(&mut self, mill: &Mill, drum: &Drum, tools: [AtomsId; 2], beats: f32) {
+    /// A drum whose tools look like the first of `tools` until they have met the block, and then like the second until they are
+    /// ready again. How many beats that takes, `ready` says for the one that then has this number.
+    fn drum(&mut self, mill: &Mill, drum: &Drum, tools: [AtomsId; 2], ready: impl Fn(i64) -> f32) {
         let kit = self.kits.mill;
         let (axis, number) = (drum.axis, drum.number());
         let (paint, solids) = match drum.step.deed {
@@ -221,7 +187,7 @@ impl Painter<'_> {
                 let has_work = mill.has_work(drum.step, count, row);
                 let is_recorded = recorded > 0.0 && row == front && mill.cut.is_none() && has_work;
                 if !(is_recorded && self.at_work(mill, drum, shift, (age, count), pose, recorded)) {
-                    let look = tools[usize::from(ago < beats || !has_work)];
+                    let look = tools[usize::from(!has_work || ago < ready(count))];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
                 }
                 if drum.step.deed == Deed::Close && age < NEW && has_work {
@@ -317,28 +283,7 @@ impl Painter<'_> {
 
 #[cfg(test)]
 mod tests {
-    use apm_geom::mill::DUCT;
-
     use super::*;
-
-    /// It has room between the block, the duct and the next drum, and hands each hydrogen over where the tool holds it.
-    #[test]
-    fn the_roller_beside_a_drum_fits_and_meets_the_tools() {
-        let layer = Layer::planned();
-        for step in &layer.pass(0).steps {
-            assert_eq!(step.deed, Deed::Give);
-            let drum = Drum::new(0, step).axis.with_x(0.0).with_z(0.0);
-            let axis = drum + around(GIVEN, ROLLER);
-            assert!(axis.y - ROLL > WORK + 0.2, "{} nm above the block", axis.y - ROLL - WORK);
-            let below = DUCT[0] - DUCT[1] - axis.y - ROLL;
-            assert!(below > 0.0, "{below} nm below the duct");
-            // The tools of the next drum swing out by their own length.
-            assert!(axis.x + HOUSING[1] > DRUM + 1.0 - GAP);
-            let held = drum + Vec3::from(leaning(GIVEN * STEP, 0.0).translation);
-            let pocket = axis + (drum - axis).normalize() * POCKET;
-            assert!(held.distance(pocket) < 0.25, "{held} {pocket}");
-        }
-    }
 
     /// The tools of every drum come down where its step says.
     #[test]

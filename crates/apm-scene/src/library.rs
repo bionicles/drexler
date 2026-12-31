@@ -198,8 +198,8 @@ pub struct Takers {
     pub arm: AtomsId,
     /// One carbon atom of a tool, a taker, or what they hold.
     pub carbon: [AtomsId; 2],
-    /// Crystals of germanium, by how many of their places are filled.
-    pub crystal: [AtomsId; takers::PLACES + 1],
+    /// Crystals of germanium, by how many of their places have been filled, and by how many of a full one have been emptied.
+    pub crystal: [[AtomsId; takers::PLACES + 1]; 2],
 }
 
 /// The colour of a drum that brings hydrogen. Those that bring carbon are red, like the carbon.
@@ -316,7 +316,11 @@ impl MillKit {
             post: assets.atoms(takers::post()),
             arm: assets.atoms(takers::arm()),
             carbon: [Paint::Coral, Paint::Tool].map(|paint| assets.atoms(vec![Atom::new(Vec3::ZERO, paint)])),
-            crystal: std::array::from_fn(|filled| assets.atoms(takers::crystal(filled))),
+            crystal: [false, true].map(|is_emptied| {
+                std::array::from_fn(|done| {
+                    assets.atoms(takers::crystal(if is_emptied { done..takers::PLACES } else { 0..done }))
+                })
+            }),
         };
         let pair = [0.0, 0.131].map(|up| Atom::new(Vec3::Y * up, Paint::Block));
         let upright = assets.atoms(pair.to_vec());

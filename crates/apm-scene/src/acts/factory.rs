@@ -488,7 +488,10 @@ fn journey(
         // Back along the belt, and never further away than before.
         .along(cues.start("belt") + 1.8, line(0, STEPS - 2, 44.0))
         .along(cues.start("guard") + 2.0, line(0, GIVING, 20.0))
-        .along(cues.end("guard") - 0.5, line(0, GIVING, 18.0))
+        .at(
+            cues.end("guard") - 1.0,
+            mill(v(sights::drum(0, GIVING), 3.4, 5.5), v(7.5, 4.4, 2.5), [14.0, 18.0], [9.0, 11.0]),
+        )
         .along(cues.start("drums") + 2.6, laying(STEPS - 1, 18.0))
         .along(cues.end("drums") - 4.0, laying(ROWS_OF_ATOMS + 3, 18.0))
         .along(cues.end("drums") - 1.0, laying(ROWS_OF_ATOMS, 18.0))

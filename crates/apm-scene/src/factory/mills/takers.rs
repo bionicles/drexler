@@ -1,7 +1,8 @@
 //! What becomes of the hydrogens of acetylene. A tool has taken up the whole molecule. On its way to the block, it passes two
 //! wheels with takers, and each fetches one hydrogen. On the other side of the wheel, a germanium atom loosens the grip of
 //! the taker, and that puts its hydrogen on a crystal of germanium. A chain carries the crystals through the back wall, to
-//! where it is so hot that the hydrogen leaves as a gas, and brings them back empty.
+//! where it is so hot that the hydrogen leaves as a gas, and brings them back empty. On its way, it passes the drums that close
+//! the tops of blocks: their tools take what hydrogen they need from full crystals.
 //!
 //! The atoms are in [`crate::takers`].
 
@@ -14,7 +15,7 @@ use super::{
 };
 use crate::{
     ease::{smoother, window},
-    takers::{APART, ASIDE, DEEP, FACE, FETCHES, Load, PLACES, Taker, place},
+    takers::{APART, ASIDE, DEEP, FACE, FETCHED, FETCHES, Load, PLACES, Taker, place},
 };
 
 /// Beats before and after a hydrogen gets to a crystal in which it goes over.
@@ -46,8 +47,18 @@ struct Wheel {
     axis: Vec3,
     /// Angle at which its takers meet the tools, seen from its axis.
     meeting: f32,
-    /// Beats from there to the crystal, which is on its left.
-    carries: f32,
+    chain: Chain,
+}
+
+/// A chain with crystals, to the left of something that turns: a wheel that fills them, or a drum that empties them.
+pub(super) struct Chain {
+    /// The middle of the face of the crystal for the row through the middle, when its first pair is at work.
+    face: Vec3,
+    /// Beats until what turns gets there, how far it is from its axis then, and by which angle it turns in a beat.
+    after: f32,
+    far: f32,
+    step: f32,
+    is_emptied: bool,
 }
 
 impl Wheel {
@@ -56,24 +67,48 @@ impl Wheel {
         let goal = Load::goal(which, hand);
         let seen = goal - Vec3::Y * (DRUM + FETCHES + TAKING);
         let meeting = turn + 0.5 * PI;
-        Self { axis: drum.axis + Quat::from_rotation_z(turn) * seen, meeting, carries: (meeting - PI) / ROLL_STEP }
+        let axis = drum.axis + Quat::from_rotation_z(turn) * seen;
+        Self {
+            axis,
+            meeting,
+            chain: Chain {
+                face: axis + Vec3::new(-FACE, 0.0, ASIDE - place(0).z),
+                after: (meeting - PI) / ROLL_STEP,
+                far: FACE - place(0).x,
+                step: ROLL_STEP,
+                is_emptied: false,
+            },
+        }
     }
     /// How a taker is turned so many beats after it met a tool.
     fn turned(&self, beats: f32) -> Affine3A {
         turned(self.meeting - beats * ROLL_STEP, self.axis)
     }
-    /// Beats until a taker is where it puts a hydrogen on this place of a crystal.
-    fn until(&self, place: Vec3) -> f32 {
-        self.carries + (place.y / (FACE - place.x)).asin() / ROLL_STEP
+}
+
+impl Chain {
+    /// The one from which the tools of a drum fetch hydrogen: full crystals, on their way to where it is hot. The tools come
+    /// down past them.
+    pub(super) fn beside(drum: &Drum) -> Self {
+        let face = drum.axis - Vec3::new(DRUM + FETCHED, 0.0, place(0).z);
+        Self { face, after: 0.0, far: DRUM, step: -STEP, is_emptied: true }
     }
-    /// How many places on the crystals have been filled, counted from some beginning on, and how far the chain has moved, so many
-    /// beats after a taker met the tool that has this number the next time.
-    fn chain(&self, step: &Step, tool: i64, since: f32) -> (i64, f64) {
-        let there = since - self.carries;
+    /// Beats until a taker or a tool is at this place of a crystal.
+    fn until(&self, place: Vec3) -> f32 {
+        self.after + (place.y / self.far).asin() / self.step
+    }
+    /// Beats until the one with this number has done its work there, if that is how it is counted by what it does to blocks.
+    pub(super) fn done(&self, step: &Step, tool: i64) -> f32 {
+        self.until(at_work(worked(step, tool) - 1)) + HOPS
+    }
+    /// How many places on the crystals have been filled or emptied, counted from some beginning on, and how far the chain has
+    /// moved, so many beats after a taker met the tool that has this number the next time, or after that tool was there.
+    fn moves(&self, step: &Step, tool: i64, since: f32) -> (i64, f64) {
+        let there = since - self.after;
         // The latest taker that got to the crystal, and the ones before and after it.
         let (latest, ago) = (tool + there.floor() as i64, there.rem_euclid(1.0));
         let [before, now, then] = [-1, 0, 1].map(|n| worked(step, latest + n));
-        let is_over = |places: i64, beats: f32| beats > self.until(at_work(places - 1)) - self.carries + HOPS;
+        let is_over = |places: i64, beats: f32| beats > self.until(at_work(places - 1)) - self.after + HOPS;
         let filled = if now > before && !is_over(now, ago) {
             before
         } else if then > now && is_over(then, ago - 1.0) {
@@ -83,10 +118,6 @@ impl Wheel {
         };
         let [from, to] = [now, then].map(|places| moved(places - 1));
         (filled, from + (to - from) * f64::from(ramp(MOVES[0], MOVES[1], ago)))
-    }
-    /// The middle of the face of the crystal for the row through the middle, when its first pair is filled.
-    fn face(&self) -> Vec3 {
-        self.axis + Vec3::new(-FACE, 0.0, ASIDE - place(0).z)
     }
 }
 
@@ -148,7 +179,8 @@ impl Painter<'_> {
         self.bearing(mill, drum, wheel.axis, 2 + which as u32);
 
         let sharp = self.sharpness(mill, wheel.axis);
-        self.chain_of(mill, wheel, number, sharp, wheel.chain(drum.step, next_time(tool), since));
+        let moves = wheel.chain.moves(drum.step, next_time(tool), since);
+        self.crystals(mill, &wheel.chain, number, sharp, moves);
         if sharp < ATOMS_FROM {
             return;
         }
@@ -156,13 +188,13 @@ impl Painter<'_> {
             let beats = since + n as f32;
             let count = next_time(tool - n);
             let place = at_work(worked(drum.step, count) - 1);
-            let hop = wheel.until(place);
+            let hop = wheel.chain.until(place);
             let [near, far] = LOOSENS;
             let taker = Taker::new(window(
-                wheel.carries - far,
-                wheel.carries - near,
-                wheel.carries + near,
-                wheel.carries + far,
+                wheel.chain.after - far,
+                wheel.chain.after - near,
+                wheel.chain.after + near,
+                wheel.chain.after + far,
                 beats,
             ));
             let pose = wheel.turned(beats);
@@ -177,7 +209,7 @@ impl Painter<'_> {
                 self.group(mill, kit.takers.carbon[1], carbon, SOLID);
                 if (0.0..hop + HOPS).contains(&beats) && mill.has_work(drum.step, count, row) {
                     let held = pose.transform_point3(taker.hydrogen);
-                    let face = wheel.face() + Vec3::Z * z;
+                    let face = wheel.chain.face + Vec3::Z * z;
                     // The chain has brought the pair to where the taker is.
                     let given = face + self::place(0) + (place - self::place(0)).with_z(0.0);
                     let at = held.lerp(given, smoother((beats - hop + HOPS) / (2.0 * HOPS)));
@@ -187,10 +219,16 @@ impl Painter<'_> {
         }
     }
 
-    /// The chain with the crystals, when so many of its places have been filled, and it has moved by `gone`.
-    fn chain_of(&mut self, mill: &Mill, wheel: &Wheel, number: u32, sharp: f32, (filled, gone): (i64, f64)) {
+    /// The chain beside a drum that closes the top of blocks, `since` beats after the tool with this number was there.
+    pub(super) fn full_chain(&mut self, mill: &Mill, drum: &Drum, chain: &Chain, tool: i64, since: f32) {
+        let sharp = self.sharpness(mill, chain.face);
+        self.crystals(mill, chain, 100_000 + 10_000 * drum.number(), sharp, chain.moves(drum.step, tool, since));
+    }
+
+    /// A chain with its crystals, when so many places have been filled or emptied, and it has moved by `gone`.
+    fn crystals(&mut self, mill: &Mill, chain: &Chain, number: u32, sharp: f32, (done, gone): (i64, f64)) {
         let kit = self.kits.mill;
-        let face = wheel.face();
+        let face = chain.face;
         let back = face.x - DEEP - BEHIND - LINK[0];
         let (high, low) = (face.y + 0.5 * LINK[1], face.y - 2.0 * TURN - 0.5 * LINK[1]);
         // From far away, the wheel hides it.
@@ -226,11 +264,11 @@ impl Painter<'_> {
         let count = (long / ROW) as i64;
         for link in begin..begin + count {
             let pose = Affine3A::from_translation(face.with_z(0.0)) * link_at(along(link));
-            // As many as there are rows fill up at the same time.
+            // As many as there are rows are at work at the same time.
             let before = link.div_euclid(ROWS as i64) * PLACES as i64;
-            let places = (filled - before).clamp(0, PLACES as i64) as usize;
+            let places = (done - before).clamp(0, PLACES as i64) as usize;
             let tag = number + 700 + link.rem_euclid(97) as u32;
-            self.group(mill, kit.takers.crystal[places], [(tag, pose)], SOLID);
+            self.group(mill, kit.takers.crystal[usize::from(chain.is_emptied)][places], [(tag, pose)], SOLID);
             // Shorter than their share, so that their corners pass each other where the chain turns.
             let size = Vec3::new(LINK[0], LINK[1], ROW - 0.18);
             let body = Affine3A::from_scale_rotation_translation(
@@ -299,24 +337,28 @@ mod tests {
             .collect()
     }
 
-    /// Every hydrogen gets to its place, one after the other, and the chain never moves while one is on its way.
+    /// Every hydrogen gets to its place, one after the other, and the chain never moves while one is on its way. And so it is where
+    /// the crystals are emptied.
     #[test]
     fn crystals_fill_up_place_by_place() {
         const EVERY: f32 = 0.01;
         let layer = Layer::planned();
-        for (step, wheel) in wheels(&layer) {
+        let filled = wheels(&layer).into_iter().map(|(step, wheel)| (step, wheel.chain));
+        let emptied =
+            layer.steps(0).map(|(index, step)| (step, Chain::beside(&Drum::new(index, step)))).step_by(9);
+        for (step, chain) in filled.chain(emptied) {
             let mut last: Option<(i64, f64)> = None;
             for tick in 0..6000 {
                 let beats = 300.0 + tick as f32 * EVERY;
                 let (tool, since) = (beats.floor() as i64, beats.fract());
-                let (filled, gone) = wheel.chain(step, tool, since);
+                let (filled, gone) = chain.moves(step, tool, since);
                 if let Some((before, was)) = last {
                     assert!((0..=1).contains(&(filled - before)), "{before} {filled} at {beats}");
                     assert!((0.0..1.0).contains(&(gone - was)), "it jumps by {} at {beats}", gone - was);
                 }
                 for n in 0..TAKERS as i64 {
                     let place = at_work(worked(step, tool - n) - 1);
-                    let left = wheel.until(place) - since - n as f32;
+                    let left = chain.until(place) - since - n as f32;
                     if has_work(step, tool - n) && left.abs() < HOPS {
                         let ready = moved(worked(step, tool - n) - 1);
                         assert!((gone - ready).abs() < 1e-3, "{gone} instead of {ready} at {beats}");
@@ -350,6 +392,15 @@ mod tests {
             assert!(low > SURFACE + SUNK + 0.1, "{low}");
             let far = beside.x - FACE - DEEP - BEHIND - LINK[0] - 0.05 - PLATE;
             assert!(far - (roller.x - drum.axis.x - GAP) > ROLL + 0.3, "{far}");
+        }
+        for step in &layer.pass(0).steps {
+            let drum = Drum::new(0, step);
+            let face = Chain::beside(&drum).face;
+            let low = face.y - 2.0 * TURN - 0.45;
+            assert!(low > SURFACE + step.at.y + SUNK + 0.1, "{low}");
+            // Where the hydrogen is on the crystal and then on the tool.
+            let goes = drum.axis.x - DRUM - (face.x + place(0).x);
+            assert!((0.05..0.08).contains(&goes), "{goes}");
         }
     }
 

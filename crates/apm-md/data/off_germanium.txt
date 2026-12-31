@@ -1,0 +1,6 @@
+off_germanium.xyz: a tool that closes the top of a block takes a hydrogen (atom 21) off a full pair of germanium atoms (0 and 1), before
+the crystal gets hot. Atoms 0-20 are the crystal, as in onto_germanium.xyz, and 22 is the other hydrogen of the pair. The tool is a
+germanium atom (23) on three carbons (24, 28, 32), which are held where they are if the germanium is 2.3 Å above the hydrogen. The number
+of a picture is the distance of the hydrogen from the crystal's atom minus that from the tool's, Å; in "far", the tool of the first picture
+is 4 Å further up. Shapes from the learned force field (scripts/off_germanium.py), without heat. Energies above "far", eV, by r2SCAN and
+PBE0 with def2-SVP: the highest is 0.02 above "far".
