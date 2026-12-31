@@ -2,7 +2,10 @@
 
 import { load, type Facts } from "../engine";
 import { blade, FLAT_FACES, LATCHES } from "./blade";
+import { chamber } from "./chamber";
+import { controller } from "./controller";
 import { dirt } from "./dirt";
+import { inlet } from "./inlet";
 import { joints } from "./joints";
 import { landing, type Landing } from "./landing";
 import { leaving, type Hop } from "./leaving";
@@ -11,10 +14,13 @@ import { mistakes } from "./mistakes";
 import { motor } from "./motor";
 import { CARBON_ON_SILICON, HYDROGEN_OFF_DIAMOND, places } from "./places";
 import { pocket } from "./pocket";
+import { posts } from "./posts";
+import { rays } from "./rays";
 import { round, type Step } from "./round";
 import { seal } from "./seal";
 import { seat } from "./seat";
 import { shake } from "./shake";
+import { sleepers } from "./sleepers";
 import { sliders } from "./sliders";
 import { stack } from "./stack";
 import type { Tearing } from "./tearing";
@@ -30,6 +36,12 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "joints-torn": async (facts) => blade(facts, LATCHES),
   "silicon-repeated": async () => places(CARBON_ON_SILICON),
   "hydrogen-off-diamond": async () => places(HYDROGEN_OFF_DIAMOND),
+  "idle-tools-computed": async (facts) => sleepers(facts),
+  "pocket-computed": async (facts) => inlet(facts),
+  "one-chamber": async (facts) => chamber(facts),
+  "grips-tested": async (facts) => posts(facts),
+  "controller-designed": async (facts) => controller(facts),
+  "gamma-aged": async (facts) => rays(facts),
   "seal-measured": async () => seal(),
   "carbon-on-diamond": async (facts) => landing(facts, await load<Landing>("landing")),
   "faces-split": async (facts) => blade(facts, FLAT_FACES),

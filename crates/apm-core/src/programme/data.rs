@@ -4,6 +4,7 @@
 //! proving us wrong. Prices are estimates, not quotes.
 
 use super::{Experiment, Kind, Later, Limit, Precedent, Prior, Question, Reading, Stake};
+use crate::strategy::grip::NEEDED;
 use Kind::{Bench, CleanRoom, Computed, Probe};
 use Limit::{AtLeast, AtMost};
 use Prior::{Decades, Plain};
@@ -213,10 +214,10 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How hard can a gripper hold that can also let go?",
         unit: "Pa",
         prior: Decades([1e4, 1e5, 5e6]),
-        limit: AtLeast(6.4e4),
+        limit: AtLeast(NEEDED),
         stake: Redesign,
         otherwise: "Parts are dropped, unless arms move much more slowly or grippers get larger.",
-        basis: "A carpet of coated nanotubes holds 20,000 and lets go. Plain faces hold far more, but don't let go.",
+        basis: "A carpet of coated nanotubes holds 20,000 and lets go. By our sums, narrow rims or strips with charges could hold ten times as much and still lose a part to its joint.",
     },
     Question {
         id: "motors",

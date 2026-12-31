@@ -67,7 +67,7 @@ pub const GAPS: &[Gap] = &[
         chapter: "Factory",
         evidence: Evidence::Assumed,
         shown: "Four arms on rails share the work without touching each other, for the car and for every block it is made of. Tests check 2,400 moments of each cycle.",
-        missing: "Paths are drawn, not driven: vibration, motors and control are not simulated. The garage-sized arms jerk parts of up to 50 kilograms with more than 30 times gravity, for hundredths of a second. That is about as long as such an arm takes to swing once, so it would ring, and the same is true at every size. No motor or grip that is strong enough for it exists at the small sizes. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. With products other than the car, parts and arms can still touch. From the third stage inwards, each block follows the car's surface as a flat cut, not a curved one.",
+        missing: "Paths are drawn, not driven: vibration, motors and control are not simulated. The garage-sized arms jerk parts of up to 50 kilograms with more than 30 times gravity, for hundredths of a second. That is about as long as such an arm takes to swing once, so it would ring, and the same is true at every size. There is a cure that needs no computer: a motion in three steps, half a swing apart, so that the swings cancel out. In our sums for an arm that swings in one way only, that leaves half a percent of the way instead of 14 %, but it needs half again as much time. No motor or grip that is strong enough for it exists at the small sizes. In a few block-building chambers a forearm grazes a shelf by up to 1 % of the chamber's length. With products other than the car, parts and arms can still touch. From the third stage inwards, each block follows the car's surface as a flat cut, not a curved one.",
         closes_with: "Slower, smoother paths and lighter parts, then a dynamics model of one chamber with flexible links, then a chamber on a bench.",
     },
     Gap {
@@ -131,7 +131,7 @@ pub const GAPS: &[Gap] = &[
         chapter: "Microblocks",
         evidence: Evidence::Assumed,
         shown: "Behind the stockroom, three more stages without arms: tongues bring pieces out, presses close them up, pushers send them on. The last chambers are 150 nanometres long.",
-        missing: "The book says that microblocks come from elsewhere, not how. These machines have fixed motions, checked for collisions in a test. Their rods, tongues and walls are as thick as our sums ask: heat shakes them by less than an atom's width, and they come off again if they touch something. But nothing has been simulated atom by atom, nor have friction and wear. Nobody has designed the grips that let go.",
+        missing: "The book says that microblocks come from elsewhere, not how. These machines have fixed motions, checked for collisions in a test. Their rods, tongues and walls are as thick as our sums ask: heat shakes them by less than an atom's width, and they come off again if they touch something. But nothing has been simulated atom by atom, nor have friction and wear. For the grips that let go, we have an answer in sums only: a shelf touches less of a part than a hand, and a hand less than a joint, so that the part goes on by itself.",
         closes_with: "Molecular dynamics of one press, with real walls and a real grip.",
     },
     Gap {

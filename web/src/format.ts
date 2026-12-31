@@ -65,10 +65,12 @@ export function rate(hertz: number): string {
   return `${count(Number(hertz.toPrecision(2)))} cycles a second`;
 }
 
-/** A length of time: "45 seconds", "2 minutes 5 seconds", "390 trillion years". */
+/** A length of time: "45 seconds", "2 minutes 5 seconds", "14 hours", "10 days", "390 trillion years". */
 export function duration(seconds: number): string {
-  const YEAR = 365.25 * 86400;
+  const [HOUR, DAY, YEAR] = [3600, 86400, 365.25 * 86400];
   if (seconds >= YEAR) return `${count(seconds / YEAR)} years`;
+  if (seconds >= 2 * DAY) return `${rounded(seconds / DAY)} days`;
+  if (seconds >= 2 * HOUR) return `${rounded(seconds / HOUR)} hours`;
   if (seconds < 90) return `${rounded(seconds)} seconds`;
   const [minutes, rest] = [Math.floor(seconds / 60), Math.round(seconds % 60)];
   return `${plural(minutes, "minute")}${rest ? ` ${plural(rest, "second")}` : ""}`;

@@ -48,6 +48,8 @@ test("rates, times and masses", () => {
   expect(rate(1e7)).toBe("10 million cycles a second");
   expect(duration(45)).toBe("45 seconds");
   expect(duration(125)).toBe("2 minutes 5 seconds");
+  expect(duration(86400)).toBe("24 hours");
+  expect(duration(9.6 * 86400)).toBe("9.6 days");
   expect(duration(3.9e14 * 365.25 * 86400)).toBe("390 trillion years");
   expect(mass(1053.2)).toBe("1,050 kg");
   expect(mass(0.0123)).toBe("12 g");

@@ -453,6 +453,30 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await visit.tab.until(`document.querySelectorAll('#roadmap [data-experiment="silicon-repeated"] .trial dd')[2].textContent === "Passed"`);
   });
 
+  await check("every experiment on the plan can be tried", { screen: SCREENS.phone }, async (visit) => {
+    const idle = await openBench(visit, "idle-tools-computed");
+    expect((await idle.said())[3]!.startsWith("Yes"), `quick tools: ${(await idle.said()).join(", ")}`);
+    await idle.slide(0, -5);
+    expect((await idle.said())[3]!.startsWith("No"), `slow ones: ${(await idle.said()).join(", ")}`);
+    const grips = await openBench(visit, "grips-tested");
+    expect((await grips.said())[3]!.startsWith("Yes"), `fifteen volts: ${(await grips.said()).join(", ")}`);
+    await grips.slide(1, 30);
+    expect(!(await grips.said())[3]!.startsWith("Yes"), `too wide a gap: ${(await grips.said()).join(", ")}`);
+    const steered = await openBench(visit, "controller-designed");
+    expect((await steered.said())[0]!.includes("too far"), `a smooth motion: ${(await steered.said()).join(", ")}`);
+    await steered.choose(0, 1);
+    expect((await steered.said())[0]!.includes("catches"), `one that fits the arm: ${(await steered.said()).join(", ")}`);
+    const rays = await openBench(visit, "gamma-aged");
+    expect((await rays.said())[3]!.startsWith("Yes"), `few flaws: ${(await rays.said()).join(", ")}`);
+    const chamber = await openBench(visit, "one-chamber");
+    expect((await chamber.said())[3]!.includes("900,000"), `what it tells: ${(await chamber.said()).join(", ")}`);
+    const gas = await openBench(visit, "pocket-computed");
+    await gas.run(`querySelector(".trial").scrollIntoView()`);
+    await visit.tab.until(`document.querySelectorAll('#roadmap [data-experiment="pocket-computed"] .trial dd')[0].textContent !== "0 %"`);
+    const without = await visit.tab.run<number>(`[...document.querySelectorAll("#roadmap [data-experiment]")].filter((it) => !it.querySelector(".trial") && ![...it.querySelectorAll("button")].some((all) => all.textContent === "Try it here")).length`);
+    expect(without === 0, `${without} experiments have no bench`);
+  });
+
   await check("hydrogen goes over to the crystal on its test bench, and leaves when that is hot", { screen: SCREENS.phone }, async (visit) => {
     const { said, told, slide } = await openBench(visit, "crystal-cycled");
     await slide(0, 100);

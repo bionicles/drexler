@@ -5,7 +5,7 @@ use apm_core::{
     mill::{TOOLS_AROUND, tool_rate},
     plan::CAR,
     strategy::{
-        LATCHES, Latch, Placement,
+        GRIPS, Grip, LATCHES, Latch, Placement, grip,
         latch::{BOLT, NEEDED, Trial, trials},
         placement::{Evidence, Tries, ranked},
     },
@@ -35,6 +35,24 @@ fn latch(latch: &dyn Latch, factory: &Factory) -> String {
         margin(&trials, |trial| trial.opens),
         trials.len(),
         latch.doubt()
+    )
+}
+
+fn hand(hand: &dyn Grip, factory: &Factory) -> String {
+    let trials = grip::trials(hand, factory);
+    let least = |of: fn(&grip::Trial) -> f64| trials.iter().map(of).fold(f64::INFINITY, f64::min);
+    let count = |of: fn(&grip::Trial) -> bool| trials.iter().filter(|trial| of(trial)).count();
+    format!(
+        "| **{}**. {} | {:.1} times what it takes | {:.1} times as strong as the hand | {} of {all} | {} of {all} | {} |
+",
+        hand.name(),
+        hand.how(),
+        least(|trial| trial.holds),
+        least(|trial| trial.leaves),
+        count(grip::Trial::builds),
+        count(grip::Trial::takes_apart),
+        hand.doubt(),
+        all = trials.len(),
     )
 }
 
@@ -69,15 +87,17 @@ fn between_drums(factory: &Factory) -> f64 {
 fn page() -> String {
     let factory = Factory::demo();
     let latches: String = LATCHES.iter().map(|it| latch(*it, &factory)).collect();
+    let hands: String = GRIPS.iter().map(|it| hand(*it, &factory)).collect();
     let placements: String = ranked().into_iter().map(placement).collect();
     format!(
         "\
-# Two of the missing inventions
+# Three of the missing inventions
 
 <!-- Generated from crates/apm-core/src/strategy by `just strategies`. Edit those files, not this one. -->
 
-This factory needs many things that nobody has. Two of them decide whether it can work at all: a latch that holds blocks
-together and lets go when it is told to, and a way to lay carbon next to carbon that is already there. For each, this page
+This factory needs many things that nobody has. Three of them decide whether it can work at all: a latch that holds blocks
+together and lets go when it is told to, a hand that holds a part and leaves it where it belongs, and a way to lay carbon next to
+carbon that is already there. For each, this page
 lists rival ideas and puts all of them through the same test. In the code, each idea is a few lines behind a trait. If you have a better one, add it, and the test will say how
 it compares.
 
@@ -107,7 +127,25 @@ holes have to be longer, and the block has to go up, then to the left, and then 
 nanometres each. A test checks that these ways are free for all 27 parts, and that a key can reach the rails. We have not
 simulated it.
 
-## 2. A way to lay carbon
+## 2. A hand that lets go
+
+**The test.** A hand has to hold a part while arms move at full speed: that takes {pull:.0} kilopascals. Then it has to lose the part to
+the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
+recycling, it is the other way round: there, the hand has to be twice as strong as a joint whose bolts are open.
+
+| Idea | Holds with, at worst | A joint is, at worst | Builds at so many sizes | Takes apart at so many sizes | Doubt |
+| --- | --- | --- | --- | --- | --- |
+{hands}
+**No switch is needed to build.** Atoms attract each other wherever clean faces touch, so what counts is how much of them does.
+If each holder touches more of a part than the one before, the part goes on by itself: from the shelf to the hand, and from the
+hand to the joint. That works at every size at once, and nothing in it can fail to switch. It only goes one way, though. To take
+blocks out of open joints, hands need bolts, and the two smallest sizes have no room for them. Those are never taken apart one
+by one: a damaged one goes to the oven as a whole.
+
+These are sums, with the same flaw of a millimetre as for the latches. None of these hands has been simulated atom by atom. How
+the force of the strips was calculated is in `crates/apm-core/scripts/strips.py`.
+
+## 3. A way to lay carbon
 
 **The test.** Two carbon atoms have to end up next to two others that a tool has laid before, each bonded to its own place
 on the diamond, and the tool has to let go. No bond of the diamond below may be lost. First on open ground, and then beside a finished row, for most of a layer is
@@ -121,11 +159,14 @@ not for more. It says nothing about how good the method is. A few tries on a com
 month of work, and nothing more.
 
 **The table compares ideas, and flatters them all.** These trials take shortcuts: in the quantum ones, hydrogen is four times
-as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The leading idea has also been
+as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The order of the film has also been
 tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first are
-right, but none of 5 in the gaps: they stand up, or bonds tear below them. Neither more time nor more pressure solves that, nor
-does a pull to the side. The tool holds the pair turned by some 30 degrees against its place in the crystal. Trials without that
-are running.
+right, but none of 5 in the gaps: they stand up, or bonds tear below them.
+
+**The angle, and two hydrogens.** In those trials, the tool held the pair turned by some 30 degrees against its place in the
+crystal. At the right angle, 5 of 5 pairs find their places in the gaps, but one or two bonds open in the diamond below every
+time. If two atoms of the next groove keep their hydrogen meanwhile, the diamond stays whole: 4 of 4. What accurate methods say about
+the hills on the way is in the [list of gaps](GAPS.md).
 
 **What is hard about it.** On bare ridges, the tool lets go whenever it goes straight up. But on its way, the pair stands up:
 its lower atom holds on to both places at once, and mostly it still does so when the tool is gone. Then nothing keeps it from
@@ -163,6 +204,7 @@ Freitas and Merkle published a whole set of tools in 2008, with 65 reactions cal
 through this test. It would be the obvious next one.
 ",
         needed = NEEDED / 1e6,
+        pull = grip::NEEDED / 1e3,
         force = BOLT.force * 1e9,
         drag = BOLT.drag * 1e9,
         area = BOLT.area * 1e18,

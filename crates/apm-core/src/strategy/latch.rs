@@ -15,7 +15,7 @@ use crate::{
 /// What a joint has to bear in a hard stop, Pa.
 pub const NEEDED: f64 = 4e6;
 /// The widest spot that may have failed to bond, m.
-const FLAW: f64 = 1e-3;
+pub(super) const FLAW: f64 = 1e-3;
 /// Pull at which diamond without flaws breaks within a hard stop, Pa: what the neck of a bolt bore in our molecular
 /// dynamics (`bolt` in `apm-md`), before something else broke.
 const BREAKS: f64 = 76e9;
@@ -100,7 +100,7 @@ struct Plain;
 /// snaps back, and the energy in it is lost to the crack.
 struct Stalks;
 /// Bolts with a head, on rails that slide.
-struct Bolts;
+pub(super) struct Bolts;
 /// Both faces stripped of hydrogen, so that they grow together.
 struct Weld;
 /// The same, but only in a pattern of dots.
@@ -114,7 +114,7 @@ struct Charge;
 pub const LATCHES: &[&dyn Latch] = &[&Plain, &Stalks, &Bolts, &Weld, &Dots, &Chains, &Charge];
 
 /// Clean faces of which only a `share` touches.
-fn touching(share: f64) -> Faces {
+pub(super) fn touching(share: f64) -> Faces {
     let clean = Faces::clean();
     Faces { energy: share * clean.energy, strength: share * clean.strength }
 }

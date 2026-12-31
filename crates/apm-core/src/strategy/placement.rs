@@ -83,6 +83,8 @@ struct OnCoveredRidges;
 struct OnBareRidges;
 /// The way of the film: the same, but every second pair first, and then those in the gaps.
 struct InTwoRounds;
+/// The same with the tool at the right angle, and with hydrogen on part of the groove next to the one that is filled.
+struct WithAFewHydrogens;
 /// The first order, with a tool that holds the pair in a cage.
 struct InACage;
 /// One carbon after the other, with two hydrogens on each.
@@ -90,7 +92,7 @@ struct OneByOne;
 
 /// All ideas so far.
 pub const PLACEMENTS: &[&dyn Placement] =
-    &[&OnTheFlatFace, &OnCoveredRidges, &OnBareRidges, &InTwoRounds, &InACage, &OneByOne];
+    &[&OnTheFlatFace, &OnCoveredRidges, &OnBareRidges, &InTwoRounds, &WithAFewHydrogens, &InACage, &OneByOne];
 
 const fn tries(right: u32, all: u32) -> Tries {
     Tries { right, all }
@@ -192,7 +194,33 @@ impl Placement for InTwoRounds {
         Some([tries(5, 5), tries(0, 5)])
     }
     fn doubt(&self) -> &'static str {
-        "In the gaps, pairs stand up, or bonds tear below them: none of 5 is right without shortcuts. The tool holds the pair at the wrong angle, and that can be changed. It needs the same good vacuum."
+        "In the gaps, bonds tear in the diamond below, even when the tool holds the pair at the right angle. And it needs the same good vacuum."
+    }
+}
+
+impl Placement for WithAFewHydrogens {
+    fn name(&self) -> &'static str {
+        "Every second pair first, beside a covered groove"
+    }
+    fn how(&self) -> &'static str {
+        "The same order. The tool is turned by the right angle, and two atoms of the next groove, which is still empty, keep a hydrogen each while a gap is filled. So the diamond below stays whole."
+    }
+    fn steps(&self) -> f64 {
+        // Two hydrogens go on, and two come off again, for each pair at worst.
+        5.0
+    }
+    fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)> {
+        None
+    }
+    fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
+        // In the gaps, which are the hardest places. Two of them were the last gap of a row.
+        Some((tries(4, 4), Evidence::FastQuantum))
+    }
+    fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
+        OnBareRidges.first_of_a_row()
+    }
+    fn doubt(&self) -> &'static str {
+        "It takes up to four more steps for each pair, and the drums in the film do not do them yet."
     }
 }
 
@@ -266,10 +294,10 @@ mod tests {
     }
 
     #[test]
-    fn the_way_of_the_film_leads() {
+    fn the_film_is_one_step_behind_the_best() {
         let list = ranked();
         println!("{:?}", list.iter().map(|it| (it.name(), it.hardest().expected())).collect::<Vec<_>>());
-        assert_eq!(list[0].name(), InTwoRounds.name());
+        assert_eq!([list[0].name(), list[1].name()], [WithAFewHydrogens.name(), InTwoRounds.name()]);
     }
 
     /// What the doubt about bare faces says: how many open places there are, and for how many steps, until a layer is done.

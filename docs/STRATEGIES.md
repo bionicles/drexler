@@ -1,9 +1,10 @@
-# Two of the missing inventions
+# Three of the missing inventions
 
 <!-- Generated from crates/apm-core/src/strategy by `just strategies`. Edit those files, not this one. -->
 
-This factory needs many things that nobody has. Two of them decide whether it can work at all: a latch that holds blocks
-together and lets go when it is told to, and a way to lay carbon next to carbon that is already there. For each, this page
+This factory needs many things that nobody has. Three of them decide whether it can work at all: a latch that holds blocks
+together and lets go when it is told to, a hand that holds a part and leaves it where it belongs, and a way to lay carbon next to
+carbon that is already there. For each, this page
 lists rival ideas and puts all of them through the same test. In the code, each idea is a few lines behind a trait. If you have a better one, add it, and the test will say how
 it compares.
 
@@ -40,7 +41,30 @@ holes have to be longer, and the block has to go up, then to the left, and then 
 nanometres each. A test checks that these ways are free for all 27 parts, and that a key can reach the rails. We have not
 simulated it.
 
-## 2. A way to lay carbon
+## 2. A hand that lets go
+
+**The test.** A hand has to hold a part while arms move at full speed: that takes 64 kilopascals. Then it has to lose the part to
+the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
+recycling, it is the other way round: there, the hand has to be twice as strong as a joint whose bolts are open.
+
+| Idea | Holds with, at worst | A joint is, at worst | Builds at so many sizes | Takes apart at so many sizes | Doubt |
+| --- | --- | --- | --- | --- | --- |
+| **Narrow rims**. Shelves, hands and joints hold alike, but each touches more of the part than the one before: a shelf less than a hundredth, a hand two hundredths, a joint a tenth. So a part goes on by itself, without a switch. Pins in its slots keep it from sliding sideways. | 1.3 times what it takes | 2.2 times as strong as the hand | 17 of 17 | 0 of 17 | It only goes one way. A dirty joint would lose its part to the hand. |
+| **Strips with charges**. Strips in the hand, 50 nanometres wide, are charged in turn to plus and minus 7.5 volts. Their field pulls at the part across a gap of 10 nanometres, which tiny posts keep open. Without the voltage, little of that is left. | 2.3 times what it takes | 8.3 times as strong as the hand | 17 of 17 | 0 of 17 | Charges that stay behind in the part would go on pulling. It needs wires in every hand. |
+| **Bolts, as in the joints**. The hand has the same rails with bolts as a block, and reaches into the slots of the part. A key of its own opens and shuts them. | 73.9 times what it takes | 2.2 times as strong as the hand | 15 of 17 | 15 of 17 | The rails slide for every single part, thousands of times as often as those in a product. How they wear is not known. |
+| **A carpet of nanotubes**. Coated nanotubes under tension from a voltage. It holds and lets go in the laboratory, on parts of a few millimetres. | 0.3 times what it takes | 906.0 times as strong as the hand | 0 of 17 | 0 of 17 | Arms would have to move only half as fast, and it is too thick for small hands. |
+| **A flat hand**. Clean faces hold each other by the weak attraction between all atoms. | 9.0 times what it takes | 0.3 times as strong as the hand | 0 of 17 | 17 of 17 | It never lets go: the part sticks to the hand more than to its place. |
+
+**No switch is needed to build.** Atoms attract each other wherever clean faces touch, so what counts is how much of them does.
+If each holder touches more of a part than the one before, the part goes on by itself: from the shelf to the hand, and from the
+hand to the joint. That works at every size at once, and nothing in it can fail to switch. It only goes one way, though. To take
+blocks out of open joints, hands need bolts, and the two smallest sizes have no room for them. Those are never taken apart one
+by one: a damaged one goes to the oven as a whole.
+
+These are sums, with the same flaw of a millimetre as for the latches. None of these hands has been simulated atom by atom. How
+the force of the strips was calculated is in `crates/apm-core/scripts/strips.py`.
+
+## 3. A way to lay carbon
 
 **The test.** Two carbon atoms have to end up next to two others that a tool has laid before, each bonded to its own place
 on the diamond, and the tool has to let go. No bond of the diamond below may be lost. First on open ground, and then beside a finished row, for most of a layer is
@@ -48,7 +72,8 @@ like that. The first pair of a row is easier or harder, so it is listed as well.
 
 | Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well, in the hardest of these places | The same without shortcuts | Doubt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **The same, but every second pair first**. The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | not tried | 5 of 8, simulated, with fast, approximate quantum mechanics | 60 % | 5 of 5 laid first, 0 of 5 in the gaps | In the gaps, pairs stand up, or bonds tear below them: none of 5 is right without shortcuts. The tool holds the pair at the wrong angle, and that can be changed. It needs the same good vacuum. |
+| **Every second pair first, beside a covered groove**. The same order. The tool is turned by the right angle, and two atoms of the next groove, which is still empty, keep a hydrogen each while a gap is filled. So the diamond below stays whole. | 5 | 2 of 3, simulated, with fast, approximate quantum mechanics | not tried | 4 of 4, simulated, with fast, approximate quantum mechanics | 83 % | not tried | It takes up to four more steps for each pair, and the drums in the film do not do them yet. |
+| **The same, but every second pair first**. The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | not tried | 5 of 8, simulated, with fast, approximate quantum mechanics | 60 % | 5 of 5 laid first, 0 of 5 in the gaps | In the gaps, bonds tear in the diamond below, even when the tool holds the pair at the right angle. And it needs the same good vacuum. |
 | **A tool that holds the pair flat**. Two bridges of carbon tie the two germanium atoms of the tool together, so that the pair is the third bridge, and lies in a cage. Pair after pair, on the same bare face. | 1 | not tried | not tried | 2 of 3, simulated, with fast, approximate quantum mechanics | 60 % | not tried | One pair stood up after all, and stayed on the tool. How to make such a tool, and how to load it again, is open. |
 | **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | 2 of 3, simulated, with fast, approximate quantum mechanics | 1 of 4, simulated, with fast, approximate quantum mechanics | 33 % | not tried | Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be five times better. |
 | **Pairs on the ridged face, covered**. The same face and the same tool, but hydrogen stays on the face, except in the two places where the pair goes. | 3 | 2 of 2, simulated, with fast, approximate quantum mechanics | 0 of 2, simulated, with fast, approximate quantum mechanics | not tried | 25 % | not tried | The second pair of a row bonded to the first one instead of the diamond. |
@@ -60,11 +85,14 @@ not for more. It says nothing about how good the method is. A few tries on a com
 month of work, and nothing more.
 
 **The table compares ideas, and flatters them all.** These trials take shortcuts: in the quantum ones, hydrogen is four times
-as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The leading idea has also been
+as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The order of the film has also been
 tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first are
-right, but none of 5 in the gaps: they stand up, or bonds tear below them. Neither more time nor more pressure solves that, nor
-does a pull to the side. The tool holds the pair turned by some 30 degrees against its place in the crystal. Trials without that
-are running.
+right, but none of 5 in the gaps: they stand up, or bonds tear below them.
+
+**The angle, and two hydrogens.** In those trials, the tool held the pair turned by some 30 degrees against its place in the
+crystal. At the right angle, 5 of 5 pairs find their places in the gaps, but one or two bonds open in the diamond below every
+time. If two atoms of the next groove keep their hydrogen meanwhile, the diamond stays whole: 4 of 4. What accurate methods say about
+the hills on the way is in the [list of gaps](GAPS.md).
 
 **What is hard about it.** On bare ridges, the tool lets go whenever it goes straight up. But on its way, the pair stands up:
 its lower atom holds on to both places at once, and mostly it still does so when the tool is gone. Then nothing keeps it from
