@@ -3,9 +3,9 @@
 
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { moment, rounded } from "../format";
-import { bench, choice, moving, slider } from "./bench";
-import { barrier, empties, type Way } from "./crossing";
+import { moment, percent, rounded } from "../format";
+import { bench, choice, moving, plot, slider } from "./bench";
+import { barrier, type Way } from "./crossing";
 import { balls, between, type Course, Energies, seen } from "./drawing";
 
 /** One hydrogen on its way, as `bench_germanium.py` writes it: from far away until the crystal has it. */
@@ -24,7 +24,17 @@ const MIDDLE = 1.6;
 /** What is drawn of the way, Å: before that, nothing happens. */
 const NEAR = 3;
 
-export function leaving({ exhaust, paints }: Facts, hops: Hop[]): HTMLElement {
+declare module "../engine" {
+  interface Facts {
+    pressure: number;
+    vacancy: number;
+    sheet: [occupied: number, seconds: number | null][];
+    seals: [gap: number, eV: number][];
+    motor_mass: number;
+  }
+}
+
+export function leaving({ exhaust, paints, pressure, vacancy, sheet }: Facts, hops: Hop[]): HTMLElement {
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
   let hop = hops[0]!;
@@ -32,16 +42,14 @@ export function leaving({ exhaust, paints }: Facts, hops: Hop[]): HTMLElement {
   let celsius = 550;
 
   const step = () => share * (hop.places.length - 1);
-  const picture = moving("A used taker comes down on a pair of germanium atoms, and its hydrogen goes over", 0.8, (paper, seconds) => {
+  const picture = moving("A hydrogen carrier comes down on a pair of germanium atoms, and its hydrogen goes over", 0.8, (paper, seconds) => {
     const { goes, crystal } = hop;
     const fill = (index: number, name: string) =>
       index === goes ? paper.colour("coral") : paint(name === "Ge" ? "Germanium" : name === "H" ? "Hydrogen" : index < crystal ? "Tool" : "Carbon");
     balls(paper, seen(hop, step(), seconds, fill), TALL, MIDDLE);
   });
   const chart = moving("Energy while the hydrogen goes over to the crystal", 0.6, (paper) => {
-    const energies = new Energies(paper, [NEAR, hop.apart.at(-1)!], [-1, 0.6], [-1, -0.5, 0], [3, 2.5, 2], "Distance from the hydrogen to its place");
-    energies.level(exhaust.climbs, "ink", [5, 4]);
-    energies.label("More would be too slow", [2.4, exhaust.climbs], "ink", -9);
+    const energies = new Energies(paper, [NEAR, hop.apart.at(-1)!], [-1, 0.6], [-1, -0.5, 0], [3, 2.5, 2]);
     energies.line(hop.apart.map((apart, index): Way[number] => [apart, hop.energy[index]!]), "coral");
     energies.here([between(hop.apart, step()), between(hop.energy, step())]);
   });
@@ -50,16 +58,18 @@ export function leaving({ exhaust, paints }: Facts, hops: Hop[]): HTMLElement {
   const [climb, gain, leave] = [make("dd", {}), make("dd", {}), make("dd", {})];
   const renew = () => {
     const now = between(hop.apart, step());
-    write(says, now > NEAR ? SAYS.comes : now > 1.8 ? SAYS.goes : hop === hops[0] ? SAYS.first : SAYS.second);
+    const action = now > NEAR ? SAYS.comes : now > 1.8 ? SAYS.goes : hop === hops[0] ? SAYS.first : SAYS.second;
+    write(says, `Red marks the hydrogen being transferred. ${action}`);
     const way = hop.apart.map((apart, index): Way[number] => [apart, hop.energy[index]!]);
     write(climb, `${rounded(barrier(way))} eV`);
     write(gain, `${rounded(-hop.energy.at(-1)!)} eV`);
-    write(leave, moment(empties(exhaust, celsius + 273.15)));
+    const [held, seconds] = sheet[(celsius - 300) / 10]!;
+    write(leave, `${seconds === null ? "Out of reach" : moment(seconds)}. At equilibrium ${percent(held)} of sites hold hydrogen.`);
   };
   const box = bench(
     "Computed",
-    "The atoms were not shaken by heat here, and only a small piece of the crystal was calculated. How the pairs leave has been measured, at 230 to 280 degrees. How many rounds a crystal lasts, nobody knows.",
-    choice("Which hydrogen", ["The first of a pair", "The second"], (index) => {
+    "The atoms were not shaken by heat here, and only a small piece of the crystal was calculated. How the pairs leave has been measured, at 230 to 280 degrees. The estimate assumes rapid hopping, single atoms as well as pairs, and 1 eV binding per molecule. Sheet lifetime is unknown.",
+    choice("Hydrogen transfer", ["First hydrogen", "Second hydrogen"], (index) => {
       hop = hops[index]!;
       renew();
     }),
@@ -68,23 +78,23 @@ export function leaving({ exhaust, paints }: Facts, hops: Hop[]): HTMLElement {
     make(
       "div.mixer.named",
       {},
-      slider("Lower the taker", { least: 0, most: 100, step: 1, value: 100 * share }, (value) => {
+      slider("Lower the hydrogen carrier", { least: 0, most: 100, step: 1, value: 100 * share }, (value) => {
         share = value / 100;
-        return `${value} %`;
+        return `${value}%`;
       }, () => renew()),
     ),
-    chart,
+    plot(chart, "Energy from start (eV)", "Distance to site (Å)", `The dot follows the hydrogen near the crystal. The largest climb from an earlier low point must stay below ${rounded(exhaust.climbs, 3)} eV.`),
     make(
       "div.mixer.named",
       {},
-      slider("Then the crystal is heated to", { least: 300, most: 750, step: 10, value: celsius }, (value) => `${(celsius = value)} °C`, () => renew()),
+      slider("Crystal temperature during release", { least: 300, most: 750, step: 10, value: celsius }, (value) => `${(celsius = value)} °C`, () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, `What the hydrogen has to climb. ${rounded(exhaust.climbs)} eV would do`), climb),
-      make("div", {}, make("dt", {}, "How much lower it is then"), gain),
-      make("div", {}, make("dt", {}, "Until all pairs but one in 30 million have left"), leave),
+      make("div", {}, make("dt", {}, `Transfer barrier (limit ${rounded(exhaust.climbs, 3)} eV)`), climb),
+      make("div", {}, make("dt", {}, "Energy released on transfer"), gain),
+      make("div", {}, make("dt", {}, `Time to ${percent(vacancy)} occupied sites at ${pressure} Pa, with three chances to transfer`), leave),
     ),
   );
   renew();
@@ -92,8 +102,8 @@ export function leaving({ exhaust, paints }: Facts, hops: Hop[]): HTMLElement {
 }
 
 const SAYS = {
-  comes: "A used taker comes down. A germanium atom holds it from the side, and that has loosened its hydrogen, drawn in red.",
-  goes: "The hydrogen lies between the carbon of the taker and an atom of the crystal.",
-  first: "The crystal has it. Beside it, the other atom of the pair waits for the next one.",
+  comes: "A tool lowers a hydrogen atom. A germanium atom on the side weakens the tool’s grip.",
+  goes: "The hydrogen lies between the carrier’s carbon atom and an atom of the crystal.",
+  first: "The first hydrogen has bonded to the crystal. The next site is empty.",
   second: "Now there are two side by side. When the crystal gets hot, they leave together, as gas.",
 };

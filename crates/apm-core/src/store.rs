@@ -3,8 +3,12 @@
 
 use crate::factory::{Factory, PRODUCT_FILL};
 
-/// How deep the rows are for a whole car's worth of blocks, m, rounded up: a test in `apm-geom` counts them.
+/// How deep the rows are for a whole car's worth of blocks, m, on average and rounded up: a test in `apm-geom` counts them.
 pub const DEPTH: f64 = 1.5;
+/// Cars' worth of blocks that fit on all shelves together: those of an old car that is taken apart, and as many to spare.
+pub const CARS: f64 = 2.0;
+/// How deep the shelves are, m, on average.
+pub const DEEP: f64 = CARS * DEPTH;
 /// From one block in a row to the next, in lengths of the chamber that makes them.
 pub const PITCH: f64 = 26.0 / 41.0;
 /// How much room a block takes in its row, in block lengths.
@@ -43,7 +47,7 @@ impl Gate {
         let hatches = f64::from(factory.ratio * factory.ratio);
         let steps_per_second = f64::from(factory.parts()) / hatches / last.period;
         // The parts of a product, in its lengths: as those of the car.
-        let block = [1.0, 0.369, 0.448].map(|side| side * long);
+        let block = crate::plan::BLOCK_PROPORTIONS.map(|side| side * long);
         Self { block, speed: FASTEST * long * ROOM * steps_per_second / MOVING }
     }
 

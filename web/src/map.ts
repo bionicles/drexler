@@ -45,6 +45,7 @@ export class BoxMap {
   private readonly picture = find("#boxes");
   private readonly depth = find("#depth");
   private readonly hint = find("#hint");
+  private readonly inward = find<HTMLButtonElement>("#map-in");
   private readonly out = find<HTMLButtonElement>("#map-out");
   private readonly top = find<HTMLButtonElement>("#map-top");
   private way: Way = [];
@@ -52,6 +53,7 @@ export class BoxMap {
 
   /** `go` leads to a chamber. */
   constructor(private readonly go: (way: Way) => void) {
+    this.inward.addEventListener("click", () => this.go([...this.way, 1]));
     this.out.addEventListener("click", () => this.go(this.way.slice(0, -1)));
     this.top.addEventListener("click", () => this.go([]));
   }
@@ -62,21 +64,27 @@ export class BoxMap {
     if (key === this.shown) return;
     this.way = way;
     write(this.depth, `Stage ${way.length + 1} of ${stages}`);
-    write(this.hint, idle ? "Nothing to do here: the product is hollow at this place." : "Tap a box to go there, here or twice in the picture.");
+    this.inward.disabled = way.length + 1 >= stages;
+    write(this.hint, idle ? "This part of the product is hollow." : "The dot marks this room. Tap a numbered room or double-tap the picture.");
     this.out.disabled = this.top.disabled = way.length === 0;
     const had = this.picture.contains(document.activeElement);
     this.shown = key;
-    const here = way.join();
     this.picture.replaceChildren(
       ...boxes(way, stages).map((box) => {
-        const isHere = box.way.length === way.length && box.way.join() === here;
-        const isTiny = box.way.length >= Math.max(0, way.length - 1) + SHOWN - 1;
-        const element = isTiny ? make("i", {}) : make("button", { type: "button", "aria-label": named(box.way) });
-        if (isHere) element.setAttribute("aria-current", "location");
+        const depth = box.way.length;
+        const tiny = depth > Math.max(0, way.length - 1) + 1;
+        const element = tiny ? make("i", {}) : make("button", { type: "button", "aria-label": named(box.way) }, String(depth + 1));
+        if (box.way.join() === way.join()) element.setAttribute("aria-current", "location");
         for (const [side, value] of [["left", box.x], ["top", (box.y / SIZE) * 100], ["width", box.size], ["height", (box.size / SIZE) * 100]] as const) {
           element.style.setProperty(side, `${value.toFixed(3)}%`);
         }
-        if (!isTiny) element.addEventListener("click", () => this.go(box.way));
+        if (!tiny) element.addEventListener("click", () => {
+          this.go(box.way);
+          if (window.innerWidth < 700) {
+            find("#map").hidden = true;
+            find("#open-map").focus();
+          }
+        });
         return element;
       }),
     );

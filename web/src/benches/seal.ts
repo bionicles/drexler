@@ -3,7 +3,7 @@
 import { make, write } from "../dom";
 import { duration, length, moment } from "../format";
 import { bench, choice, moving, slider, type Paper } from "./bench";
-import { bulges, creeps, fills, type Gas, type Seal } from "./creeping";
+import { activated, bulges, creeps, fills, type Gas, type Seal } from "./creeping";
 
 const GASES: Gas[] = [
   { name: "Helium", weighs: 4.0026, thick: 0.26e-9 },
@@ -18,7 +18,7 @@ const RESTS = 1.5;
 /** Particles of gas in the picture. */
 const PARTICLES = 60;
 
-export function seal(): HTMLElement {
+export function seal(barriers: [number, number][]): HTMLElement {
   let gas = GASES[0]!;
   let faces: Seal = { gap: 0.4e-9, wide: 1e-6 };
 
@@ -28,34 +28,38 @@ export function seal(): HTMLElement {
     return 1 - Math.exp(-3 * Math.min(1, (seconds % (SHOWS + RESTS)) / SHOWS));
   };
   const picture = moving("A well below a thin membrane. Gas creeps in between two faces, and the membrane bulges", 0.5, (paper, seconds) => well(paper, seconds ? full(seconds) : 0.6, seconds));
+  const slow = make("dd", {});
   const [long, high, enough] = [make("dd", {}), make("dd", {}), make("dd", {})];
   const renew = () => {
     const time = fills(gas, faces);
+    const gated = gas === GASES[2] ? activated(time, faces.gap, barriers) : undefined;
+    write(slow, gated === undefined ? "No barrier estimate here" : `${gated.toExponential(2)} s`);
     write(long, Number.isFinite(time) ? (time < 1 ? moment(time) : duration(time)) : "Never: there is no room for it");
     write(high, Number.isFinite(time) ? length(bulges(OUTSIDE)) : "Not at all");
-    write(enough, time < 1 ? "No, one would have to look faster" : time > 3e7 ? "No, nobody would wait that long" : "Yes");
+    write(enough, Number.isFinite(time) ? `Take readings less than ${time < 1 ? moment(time) : duration(time)} apart.` : "No flow through this gap");
   };
   const box = bench(
     "Rehearsed",
-    "How far apart two flat faces are that only touch, and whether single steps on them let gas through, is what the experiment would find out. Here you choose it.",
-    choice("Gas outside, as dense as air", GASES.map(({ name }) => name), (index) => {
+    "The test would measure the gap and check for leaks where the surface is uneven.",
+    choice("Outside gas at one bar", GASES.map(({ name }) => name), (index) => {
       gas = GASES[index]!;
       renew();
     }),
     picture,
-    make("small", {}, "The gap between the faces and the bulge of the membrane are drawn far too large."),
+    make("small", {}, "The animation shows the open path. The gap is between planes of surface hydrogen. For acetylene we also try half the calculated entry barrier."),
     make(
       "div.mixer.named",
       {},
-      slider("Between the faces, there is a gap of", { least: 0.2, most: 2, step: 0.02, value: faces.gap * 1e9 }, (value) => length((faces = { ...faces, gap: value * 1e-9 }).gap), () => renew()),
-      slider("They touch around the well over", { least: -7, most: -5, step: 0.05, value: Math.log10(faces.wide) }, (value) => length((faces = { ...faces, wide: 10 ** value }).wide), () => renew()),
+      slider("Gap between the surfaces", { least: 0.2, most: 2, step: 0.02, value: faces.gap * 1e9 }, (value) => length((faces = { ...faces, gap: value * 1e-9 }).gap), () => renew()),
+      slider("Width of contact around the well", { least: -7, most: -5, step: 0.05, value: Math.log10(faces.wide) }, (value) => length((faces = { ...faces, wide: 10 ** value }).wide), () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "Two thirds of the gas is in after"), long),
-      make("div", {}, make("dt", {}, "In the end, the membrane bulges by"), high),
-      make("div", {}, make("dt", {}, "Could one measure that?"), enough),
+      make("div", {}, make("dt", {}, "Open path, time to two thirds full"), long),
+      make("div", {}, make("dt", {}, "With an entry barrier"), slow),
+      make("div", {}, make("dt", {}, "Final membrane displacement"), high),
+      make("div", {}, make("dt", {}, "How fast must we sample the rise?"), enough),
     ),
   );
   renew();

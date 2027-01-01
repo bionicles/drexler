@@ -3,7 +3,7 @@
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { count, moment, rounded } from "../format";
-import { bench, moving, slider, type Paper } from "./bench";
+import { bench, moving, plot, slider, type Paper } from "./bench";
 import { between } from "./drawing";
 import { crosses, errs, land, margin, type Valley } from "./passing";
 
@@ -19,8 +19,8 @@ interface Traveller {
   since: number;
 }
 
-export function mistakes({ exhaust: { missed } }: Facts): HTMLElement {
-  let valley: Valley = { right: 0.35, wrong: 0.6, kelvin: 348 };
+export function mistakes({ exhaust: { missed }, warm }: Facts): HTMLElement {
+  let valley: Valley = { right: 0.35, wrong: 0.6, kelvin: warm[1] };
   const crowd: Traveller[] = Array.from({ length: CROWD }, () => ({ way: 0, since: 0 }));
   let [right, wrong, before] = [0, 0, 0];
 
@@ -30,19 +30,20 @@ export function mistakes({ exhaust: { missed } }: Facts): HTMLElement {
     // Slowed so that the lower pass is crossed as often as one can watch.
     const often = crosses(valley);
     const slow = GOES / Math.max(often.right, often.wrong);
-    const [goes, strays] = [often.right, often.wrong].map((rate) => 1 - Math.exp(-rate * slow * passed)) as [number, number];
+    const leaves = -Math.expm1(-(often.right + often.wrong) * slow * passed);
+    const wrongShare = errs(valley);
     for (const one of crowd) {
       if (one.way && seconds - one.since > RUNS + 0.4) one.way = 0;
       if (one.way) continue;
       const luck = Math.random();
-      if (luck >= goes + strays) continue;
-      one.way = luck < goes ? -1 : 1;
+      if (luck >= leaves) continue;
+      one.way = luck < leaves * wrongShare ? 1 : -1;
       one.since = seconds;
       if (one.way < 0) right++;
       else wrong++;
     }
     scene(paper, valley, crowd, seconds);
-    write(tally, seconds ? `So far, ${count(right, 9)} went the right way, and ${count(wrong, 9)} the wrong way.` : "");
+    write(tally, seconds ? `Correct reactions so far · ${count(right, 9)}. Errors · ${count(wrong, 9)}.` : "");
   });
   const tally = make("small", {}, "");
   const [share, quick, needs, enough] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
@@ -52,27 +53,27 @@ export function mistakes({ exhaust: { missed } }: Facts): HTMLElement {
     write(share, wrongs > 0.01 ? `${rounded(100 * wrongs)} in 100` : `one in ${count(1 / wrongs)}`);
     write(quick, moment(1 / crosses(valley).right));
     write(needs, `${rounded(margin(valley.kelvin, missed))} eV`);
-    write(enough, `${wrongs <= missed ? "Yes" : "No"}: at most one in ${count(1 / missed)} may go wrong`);
+    write(enough, `${wrongs <= missed ? "Yes" : "No"}. Limit of one error in ${count(1 / missed)}`);
   };
   const box = bench(
     "Rehearsed",
-    "How high the wrong passes are is what the experiment would find out, for every step of the round. Here you choose it. These sums take both passes as equally wide, and leave out that light atoms can tunnel.",
-    picture,
+    "We assume equal attempt rates and ignore tunnelling. The experiment would measure the unwanted barriers for each step.",
+    plot(picture, "Energy above start (eV)", "Reaction progress", "Both routes start in the middle at 0 eV. Each dot crosses one barrier, to the left or right."),
     tally,
     make(
       "div.mixer.named",
       {},
-      slider("The right way climbs", { least: 0.05, most: 0.8, step: 0.01, value: valley.right }, (value) => `${rounded((valley = { ...valley, right: value }).right)} eV`, () => renew()),
-      slider("The wrong way climbs", { least: 0.05, most: 1.4, step: 0.01, value: valley.wrong }, (value) => `${rounded((valley = { ...valley, wrong: value }).wrong)} eV`, () => renew()),
-      slider("Temperature", { least: 100, most: 1500, step: 10, value: valley.kelvin }, (value) => `${(valley = { ...valley, kelvin: value }).kelvin} K`, () => renew()),
+      slider("Energy barrier for the correct reaction", { least: 0.05, most: 0.8, step: 0.01, value: valley.right }, (value) => `${rounded((valley = { ...valley, right: value }).right)} eV`, () => renew()),
+      slider("Energy barrier for the wrong reaction", { least: 0.05, most: 1.4, step: 0.01, value: valley.wrong }, (value) => `${rounded((valley = { ...valley, wrong: value }).wrong)} eV`, () => renew()),
+      slider("Temperature", { least: 100, most: 1500, step: 0.05, value: valley.kelvin }, (value) => `${(valley = { ...valley, kelvin: value }).kelvin} K`, () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "The wrong way is taken by"), share),
-      make("div", {}, make("dt", {}, "Until one goes the right way, it takes"), quick),
-      make("div", {}, make("dt", {}, "So much higher has the wrong pass to be"), needs),
-      make("div", {}, make("dt", {}, "Is that rare enough for a block?"), enough),
+      make("div", {}, make("dt", {}, "Chance of the wrong reaction"), share),
+      make("div", {}, make("dt", {}, "Mean wait for the correct reaction alone"), quick),
+      make("div", {}, make("dt", {}, "Extra barrier needed on the wrong route"), needs),
+      make("div", {}, make("dt", {}, "Does the error rate pass?"), enough),
     ),
   );
   renew();
@@ -83,7 +84,7 @@ export function mistakes({ exhaust: { missed } }: Facts): HTMLElement {
 function scene({ pen, width, height, colour }: Paper, valley: Valley, crowd: Traveller[], seconds: number): void {
   const across = (at: number) => ((at + 1.6) / 3.2) * width;
   const highest = Math.max(valley.right, valley.wrong, 0.5);
-  const up = (energy: number) => 0.92 * height - ((energy + 0.35) / (highest + 0.35)) * 0.78 * height;
+  const up = (energy: number) => 0.92 * height - ((energy + 0.35) / (highest + 0.35)) * 0.69 * height;
   const line = () => {
     for (let n = 0; n <= 120; n++) pen.lineTo(across(-1.6 + (3.2 * n) / 120), up(land(valley, -1.6 + (3.2 * n) / 120)));
   };
@@ -113,6 +114,7 @@ function scene({ pen, width, height, colour }: Paper, valley: Valley, crowd: Tra
   pen.fillStyle = colour("ink");
   pen.textBaseline = "bottom";
   pen.textAlign = "center";
-  pen.fillText("Right", across(-0.8), up(valley.right) - 14);
-  pen.fillText("Wrong", across(0.8), up(valley.wrong) - 14);
+  pen.fillText(`Correct · ${valley.right} eV`, across(-0.8), up(valley.right) - 14);
+  pen.fillText(`Wrong · ${valley.wrong} eV`, across(0.8), up(valley.wrong) - 14);
+  pen.fillText("←  Start · 0 eV  →", across(0), up(0) + 20);
 }

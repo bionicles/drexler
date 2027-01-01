@@ -3,15 +3,19 @@
 use apm_core::{
     Factory,
     ladder::{self, FIRST_ARM, Maker, RUNGS, Rung, Size},
+    mill::DAY,
     plan::CAR,
     programme::{Belief, CHANGES, Change, Design, EXPERIMENTS, LATER, Limit, QUESTIONS, Question},
+    strategy::latch::required_energy,
+    twin::Line,
+    units::YEAR,
 };
-use apm_tools::words::{between, dollars, number, one_in, percent};
+use apm_tools::words::{between, dollars, number, percent};
 
 /// The generated page.
 const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ENGINEERING.md");
 /// Cars that a factory makes before it is worn out: one a day for five years.
-const CARS: f64 = 1826.0;
+const CARS: f64 = 5.0 * YEAR / DAY;
 
 /// A length, as people write it.
 fn length(metres: f64) -> String {
@@ -33,15 +37,10 @@ fn change(number: usize, change: &Change) -> String {
 }
 
 fn asks(question: &Question) -> String {
-    let two = |value: f64| {
-        let size = 10_f64.powf(value.abs().log10().floor() - 1.0);
-        let rounded = (value / size).round() * size;
-        // Without the dust that dividing leaves behind.
-        number(format!("{rounded:.12e}").parse().expect("a number"))
-    };
+    let limit = |value: f64| number(format!("{value:.2e}").parse().expect("a number"));
     match question.limit {
-        Limit::AtMost(most) => format!("at most {} {}", two(most), question.unit),
-        Limit::AtLeast(least) => format!("at least {} {}", two(least), question.unit),
+        Limit::AtMost(most) => format!("at most {} {}", limit(most), question.unit),
+        Limit::AtLeast(least) => format!("at least {} {}", limit(least), question.unit),
         Limit::Yes => "yes".into(),
     }
 }
@@ -86,7 +85,7 @@ fn rung(rung: &Rung) -> String {
         rung.name,
         rung.makes,
         number(rung.atoms),
-        one_in(rung.error()),
+        number(rung.error().recip().ceil()),
         rung.gate
     )
 }
@@ -112,43 +111,41 @@ fn page() -> String {
 
 <!-- Generated from crates/apm-core by `just engineering`. Edit those files, not this one. -->
 
-A simulation can show things that nobody could ever build. This page is the guard against that. It follows the order in
-which engineers work: say what is needed, change the design until it has margins, check for every part who can make it,
-find a way up from what exists, count the cost, and say beforehand what would end the project.
-
 ## In short
 
-- **As drawn, it would fail.** The film shows the book's factory. It hangs on {count} answers that nobody has yet. By our own
-  estimates, it could live with about {holds_drawn:.0} of them, and it needs them all.
-- **{changes_count} changes bring that to about {holds_proposed:.0}.** The two that help most are smaller first blocks, and bolts all over
-  every joint. Taking five minutes for a car instead of thirty seconds costs nothing at all.
-- **The hardest part is aiming.** Heat shakes every tool. What decides is how stiff it is, together with how far it may be
-  off, and with all changes the chance for that is still small. Colder mills or stiffer tools help most.
-- **{today} of the {all} sizes of machine could be built today**, on blocks made in other ways, and {stretch} more would stretch
-  the makers of silicon machines. That is where a company should start, because it can sell something.
-- **A finished factory would be cheap, and a car would cost about {total} to run through it.** The money goes into the
-  way there: {knowledge} to learn whether it can work, and then perhaps {later}, which is little more than a guess.
+- **The film fails the load test.** The arms finish a car every {film:.0} seconds on screen. Our estimates
+  suggest that the design meets about {holds_drawn:.0} of {count} requirements. It needs all of them.
+- **{changes_count} changes bring that to about {holds_proposed:.0}.** Bolts across the whole joint help most.
+  Smaller blocks reduce scrap. Slower arms mean fewer cars per hour from stock.
+- **Aiming is still hard.** Heat shakes the tools. We need to measure how far each tip can miss and still
+  make the right bond. A stiffer support or a colder mill could help.
+- **{today} of the {all} sizes look within reach today.** Another {stretch} would stretch the makers of silicon
+  machines. A workshop could start by testing one chamber with parts made elsewhere.
+- **The costs we can count add up to about {total} per car.** The first experiments could cost {knowledge}.
+  The next steps might cost {later}. We have no construction budget for a working factory.
 
 ## 1. From a drawing to a design with margins
 
-Each line shows how many of the {count} answers would then probably be good enough, with all changes down to that line.
+We count {car} kilograms of new carbon blocks per car. The load calculation gives the arms {period:.0} seconds
+between cars with the blocks in place. Moving blocks between shelves brings that to {transfers:.0} seconds.
+Supplying those blocks takes about a day on one wall of mills. The cold design below is a separate proposal.
+We have yet to show that its extra tools, belts and cooling equipment fit.
+
+Each row includes all the changes above it. The last column adds up the estimated chances of meeting the
+individual requirements. It cannot tell us the chance of meeting them all together.
 
 | | Change | Price | Good enough, of {count} |
 | --- | --- | --- | --- |
 | | The factory as drawn | | {holds_drawn:.1} |
 {changes}
-These numbers add up {count} separate guesses of ours. Read them as a compass and not as a forecast: they show which change is
-worth more than which. We do not say how likely it is that all answers are good. That depends on how they hang together, and
-nobody knows.
+### What the two designs require
 
-What is left after all changes is mostly about chemistry: whether anyone else can place carbon with a tool, whether
-diamond lets go of a chosen hydrogen, and how exactly a tool has to be aimed. No drawing helps there. Only experiments do.
-Should diamond refuse, silicon is worth a try: tools have taken single hydrogens off it and put carbon on it. But that would
-be another factory.
+The [research plan](ROADMAP.md) includes separate tests of a frame joint and a single motor. Here the car's
+skin sets the tear test. The motor must accelerate the whole sled and overcome friction. The grip must carry
+an off-centre load. The chemical limits allow for {pairs} pairs in the tallest piece and a mill as hot as
+{hot:.0} °C before shutdown. The proposed mill runs at {kelvin:.0} K.
 
-### What the new design asks for
-
-| Question | As drawn it needs | Now it needs | Chance before | Chance now |
+| Question | Film design | Proposed design | Chance for film design | Chance for proposal |
 | --- | --- | --- | --- | --- |
 {questions}
 ### How cold should the mills be?
@@ -167,45 +164,44 @@ ones but blocks.
 | Sizes | Chambers | Parts they join | Who could build it | What is missing |
 | --- | --- | --- | --- | --- |
 {sizes}
-So it can be built from both ends:
+Two experiments could bring the ends of the size range closer together.
 
 - **From the top, now.** A chamber that joins 27 parts without glue or screws, checks every joint, and takes the product
-  apart again is useful with blocks of aluminium or silicon. Each smaller size is a product of its own, and pays for the
-  next.
-- **From the bottom, one atom at a time.** This is the part that may turn out to be impossible, and so the first
-  {knowledge} go there.
+  apart again could use blocks of aluminium or silicon.
+- **From the bottom, one atom at a time.** Try to place a pair of carbon atoms on diamond. Even this first step
+  could fail.
 - **They meet at blocks of half a micron.** Until mills exist, blocks of that size can be etched in silicon. They are
   far too dear for a car, and good enough to test every machine that handles them.
 
-### Rules for every part
+### What the estimate assumes
 
-1. **Made of what the factory makes.** Carbon and hydrogen only. The exceptions are bought: water, a coolant for the cold
-   mills, and about {germanium:.1} kilograms of germanium at the tips of all tools.
-2. **Small enough to be checked.** Nothing goes in that has not passed the gauge. What fails is thrown away, not mended.
-3. **Can be taken out again.** Every part is held by latches, so that the machine can replace its own.
-4. **No part does its job alone.** Two mills for every one that is needed, and repairs every week.
+The machines would make their own carbon parts. They would need water, coolant and about {germanium:.1} kilograms
+of germanium for the tool tips across both sets of mills. The strips that carry hydrogen need more germanium.
+Gauges would reject faulty blocks. Arms would replace whole assemblies, since the two smallest sizes have no
+room for bolts. We allow two sets of mills and weekly repairs.
 
 ## 3. The way up from one tool
 
-| With | Make | Atoms | Takes at least | Mistakes allowed | Before the next step gets money |
+| With | Make | Atoms | Takes at least | Mistakes per atom for half yield | Before the next step gets money |
 | --- | --- | --- | --- | --- | --- |
 {rungs}
-The speeds behind the times are what we would ask for. Nobody has reached them. The last step is the one that counts: an
-arm that can make the parts of another arm. It has about {arm} atoms, and at a thousand atoms a second that takes
-{copy:.1} hours. If a tenth of its time goes into placing atoms, {doublings:.0} doublings lead from there to the
-{mills:.0} kilograms of such machines that a car a day needs. That would take about {days:.0} days.
+These are target speeds. The crucial step is an arm that makes parts for another arm. At a thousand atoms a
+second, placing {arm} atoms takes {copy:.1} hours. If the arm spends a tenth of its time placing atoms, a copy
+takes {elapsed:.1} hours. A car a day then needs {mills:.0} kilograms of these machines. Starting from one arm,
+that takes {doublings:.1} doublings, or about {days:.0} days if every copy works.
 
 ## 4. What it costs
 
 | For each car | |
 | --- | --- |
 | Acetylene | {acetylene} |
-| Electricity for bonding | {bonding} |
+| Electricity for the drive, hydrogen, sorting and motion | {bonding} |
 | Electricity for cooling the mills to {kelvin:.0} kelvin | {cooling} |
-| The factory itself: about {mass:.0} kilograms of the same material, worn out after {cars:.0} cars | {own} |
+| Allowance for {mass:.0} kilograms of factory structure spread over {cars:.0} cars | {own} |
 | **Together** | **{total}** |
 
-Rent, people, safety, insurance and profit come on top, and so does paying back what the way there has cost.
+The table charges for the gas the sorter discards. It values the structure at the same price per kilogram as the blocks. It leaves out scrap, fans, water pumps,
+labour, rent, safety, insurance and the cost of developing the machine.
 
 | For the way there | |
 | --- | --- |
@@ -214,14 +210,13 @@ Rent, people, safety, insurance and profit come on top, and so does paying back 
 
 ## 5. When to stop
 
-Each of these ends the project, or at least the part that hangs on it. They are written down now, so that nobody can talk
-them away later.
+Each result below would end the part of the project that depends on it.
 
 - Nobody else can place carbon on silicon with a tool.
 - Fewer than 30 of 100 chosen hydrogen atoms come off diamond after two years, and silicon does no better.
 - Fewer than 20 of 100 chosen places take carbon, with two different tools.
 - In quantum chemistry, no way to lay carbon next to a finished row leaves more than 95 of 100 bonds right.
-- A joint with latches tears at less than {tough:.0} joules per square metre.
+- A latched joint with a millimetre crack at the edge takes less than {tough:.2} joules per square metre to tear.
 - A chamber the size of a matchbox can't work for a day without help.
 ",
         count = QUESTIONS.len(),
@@ -235,13 +230,14 @@ them away later.
         knowledge = between(knowledge),
         later = between(after),
         sizes = sizes(&list),
-        germanium = ladder::germanium([height, width], proposed.queue * proposed.steps / drawn.steps),
+        germanium = ladder::germanium([height, width], proposed.mills * proposed.queue * proposed.steps / drawn.steps),
         rungs = RUNGS.iter().map(rung).collect::<String>(),
         arm = number(FIRST_ARM),
         copy = growth.copy / 3600.0,
+        elapsed = growth.time / growth.doublings / 3600.0,
         doublings = growth.doublings,
         mills = growth.mass,
-        days = growth.time / 86_400.0,
+        days = growth.time / DAY,
         acetylene = dollars(acetylene),
         bonding = dollars(bonding),
         cooling = dollars(cooling),
@@ -249,7 +245,13 @@ them away later.
         mass = (ladder::mass(&factory) / 100.0).round() * 100.0,
         cars = CARS,
         own = dollars(own),
-        tough = 4.3,
+        tough = required_energy(),
+        film = drawn.period,
+        period = proposed.period,
+        transfers = Line::demo().forecast(1.0).arms,
+        pairs = number(drawn.pairs),
+        hot = drawn.temperature - 273.15,
+        car = number(CAR),
     )
 }
 

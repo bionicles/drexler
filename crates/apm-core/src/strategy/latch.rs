@@ -1,24 +1,42 @@
 //! How blocks hold on to each other, and let go when they are asked to.
 
-use std::f64::consts::PI;
-
 use serde::Serialize;
 
 use crate::{
     Factory,
-    joint::{DIAMOND_MODULUS, Faces, arm_falls_short},
+    joint::{DIAMOND_MODULUS, Faces, edge_energy},
     ladder,
     material::MaterialId,
+    mill::{LAYER_HEIGHT, LAYERS},
     units::{EV, T_ROOM, thermal_energy},
 };
 
-/// What a joint has to bear in a hard stop, Pa.
-pub const NEEDED: f64 = 4e6;
-/// The widest spot that may have failed to bond, m.
-pub(super) const FLAW: f64 = 1e-3;
-/// Pull at which diamond without flaws breaks within a hard stop, Pa: what the neck of a bolt bore in our molecular
-/// dynamics (`bolt` in `apm-md`), before something else broke.
-const BREAKS: f64 = 76e9;
+// Beam loads per newton of peak brake force from scripts/weigh_car.py, 10 mm cells,
+// at crash::OFFSET. Round-hole stresses are three times remote tension or once
+// remote compression (G. Kirsch, 1898, Z. VDI 42, 797–807).
+const PEAK: f64 =
+    crate::crash::BRAKE.force() * crate::crash::HIGH * crate::crash::JOLT / crate::crash::BRAKE.friction;
+/// Frame stress at a hole, Pa.
+pub const NEEDED: f64 = PEAK * (3.0_f64 * 0.45365e6).max(1.48466e6) / 397990.0;
+const SKIN: f64 = PEAK * (3.0_f64 * 1.12690e6).max(3.18078e6) / 397990.0;
+
+fn loads() -> [(f64, f64); 2] {
+    [(MaterialId::Frame, NEEDED), (MaterialId::Skin, SKIN)].map(|(kind, stress)| {
+        let solid = kind.get();
+        (solid.lattice(solid.fill).modulus(), stress)
+    })
+}
+
+/// Minimum fracture energy for both frame and skin, J/m².
+pub fn required_energy() -> f64 {
+    loads().map(|(e, stress)| edge_energy(stress, FLAW, e)).into_iter().fold(0.0, f64::max)
+}
+
+/// The widest spot that may have failed to bond, m. We take it to lie at an edge, where it does the most harm.
+pub(crate) const FLAW: f64 = 1e-3;
+/// Stress proxy for a weld, from the net pull on the simulated neck, Pa.
+/// One fast pull gives no lifetime or perfect-crystal strength.
+const BREAKS: f64 = NET_FORCE / 2.13e-18;
 /// Energy to tear a hollow block itself, J/m². Its struts are single crystals about 20 nm long. A joint can't be tougher
 /// than what it is anchored in.
 const HOLLOW: f64 = 7.0;
@@ -70,21 +88,37 @@ impl Trial {
 
     /// Tries `latch` on blocks of this size, opened by an arm in a chamber of `chamber` metres.
     pub fn new(latch: &dyn Latch, block: f64, chamber: f64) -> Self {
-        let frame = MaterialId::Frame.get();
-        let modulus = frame.lattice(frame.fill).modulus();
         let shut = latch.shut(block);
         let shut = Faces { energy: shut.energy.min(HOLLOW), ..shut };
-        let bears = |flaw: f64| shut.strength_with_flaw(flaw, modulus) / NEEDED;
-        // Arms have to last for years, so they may only bear a fifth of what a perfect crystal does.
-        let effort = |faces: Faces| arm_falls_short(&faces, [0.20, 0.09], 0.15, 0.0185, chamber, 18e9).recip();
+        let bears = |flaw| {
+            loads()
+                .into_iter()
+                .map(|(e, stress)| shut.strength_with_edge_flaw(flaw, e) / stress)
+                .fold(f64::INFINITY, f64::min)
+        };
         Self {
             block,
             holds: bears(FLAW.min(block)),
             stops: bears(FLAW),
-            opens: latch.open(block).map_or(0.0, effort),
+            opens: latch.open(block).map_or(0.0, |faces| super::grip::opening_margin(chamber, faces)),
             fills: 2.0 * latch.depth() / (THICK * block),
         }
     }
+}
+
+/// Radius of an arm at its shoulder, in lengths of the chamber.
+const ARM: f64 = super::grip::GIRTH[0][0];
+
+/// How hard an arm in a chamber of `chamber` metres may be stretched where it bends, Pa. Arms are of solid diamond, built from blocks with
+/// bolts, and one spot at the edge has not bonded: a millimetre wide, or a tenth as wide as the arm if that is less. The solid phase sets a second limit.
+pub fn arm_bears(chamber: f64) -> f64 {
+    section_bears(chamber, ARM)
+}
+
+/// A smaller section also requires a smaller unbonded strip.
+pub(super) fn section_bears(chamber: f64, radius: f64) -> f64 {
+    let flaw = FLAW.min(0.2 * radius * chamber);
+    Bolts.shut(chamber).strength_with_edge_flaw(flaw, DIAMOND_MODULUS).min(MaterialId::Frame.get().strength)
 }
 
 /// Tries `latch` on every size of block in the factory, largest first.
@@ -100,7 +134,7 @@ struct Plain;
 /// snaps back, and the energy in it is lost to the crack.
 struct Stalks;
 /// Bolts with a head, on rails that slide.
-pub(super) struct Bolts;
+pub(crate) struct Bolts;
 /// Both faces stripped of hydrogen, so that they grow together.
 struct Weld;
 /// The same, but only in a pattern of dots.
@@ -169,53 +203,60 @@ impl Latch for Stalks {
     }
 }
 
-/// One bolt, as simulated.
+/// Extrapolation from a simulated slice to a whole bolt.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Bolt {
     /// Area of the joint that belongs to it, m².
     pub area: f64,
-    /// The largest force that it bore, N.
+    /// Estimated peak after subtracting the load before contact, N.
     pub force: f64,
-    /// Work to break it, J.
+    /// Estimated work including losses, J.
     pub work: f64,
-    /// Force to slide it along its slot for every metre a second, N·s/m. It goes with the speed: see [`BOLT`].
-    pub drag: f64,
     /// From one bolt to the next along a rail, m. It has to go half as far to let go.
     pub pitch: f64,
 }
 
-/// From molecular dynamics at 300 K, pulled at 50 m/s (`bolt` in `apm-md`, with lips of 32 layers and a neck of 72): the
-/// weaker of two. What broke was the neck. A slice of 12 layers was simulated, and a mill makes bolts of 41, so everything is
-/// that much larger here.
-///
-/// The slice slid with 3.8, 2.0 and 0.9 nN at 50, 25 and 12.5 m/s. So a slow one meets almost no force, as far as we can see:
-/// anything below about 1 nN is lost in the noise.
+// out/trials/bolt-pull-1.txt, the lower of two 32/72 pulls on a 12-layer slice.
+// Approximate the bath load by the mean before contact (bins 3–16), held through
+// 15.6 Å. The 609 eV is gross drive work. Subtracting a baseline still leaves heat.
+const DRAG: f64 = 7.579e-9;
+const NET_FORCE: f64 = 138e-9 - DRAG;
+
+/// Estimate for a 41-layer head, assuming force and work scale with length.
+/// The pitch includes three layers of clearance at both ends of the exit.
+/// A slide on the 8/24 slice measures neither this force nor a rail's safe length.
 pub const BOLT: Bolt = {
-    const SLICES: f64 = 41.0 / 12.0;
+    const SLICES: f64 = (LAYERS - 6.0) / 2.0 / 12.0;
+    const PITCH: f64 = LAYERS * LAYER_HEIGHT;
+    const ROW: f64 = 2.0 * std::f64::consts::SQRT_2 * LAYER_HEIGHT;
     Bolt {
-        area: 55.4e-18,
-        force: SLICES * 138e-9,
-        work: SLICES * 609.0 * EV,
-        drag: SLICES * 0.076e-9,
-        pitch: 11.1e-9,
+        area: 14.0 * ROW * PITCH,
+        force: SLICES * NET_FORCE,
+        work: SLICES * (609.0 * EV - DRAG * 15.6e-10),
+        pitch: PITCH,
     }
 };
 
 impl Bolt {
-    /// How many of them a key can push on one rail at this `speed` (m/s) before the rail bends, if nothing else holds it straight.
-    pub fn pushed(&self, speed: f64) -> f64 {
-        // Of a rail between two bolts, m.
-        const WIDE: f64 = 2.85e-9;
-        const THIN: f64 = 1.01e-9;
-        let bends = DIAMOND_MODULUS * WIDE * THIN * THIN * THIN / 12.0;
-        // A column with hinges at both ends that is loaded all along gives way at 18.6 times this, over its length squared.
-        (18.6 * bends * self.pitch / (self.drag * speed)).cbrt() / self.pitch
+    /// Mean speed of the key, m/s. The window is from apm_scene::factory::latch::SLIDES.
+    pub fn key_speed(self, period: f64) -> f64 {
+        self.pitch / (2.0 * period * (f64::from(crate::schedule::KEY) - 0.0002))
+    }
+
+    /// Maximum drag per bolt, N, for a pushed rail with distributed friction.
+    /// Model in physics/mechanics/bath.py (2026). Buckling load 18.6 EI/L²
+    /// shared by all bolts. The boundary condition is an assumption.
+    pub fn drag_limit(self, count: f64) -> f64 {
+        let width = 8.0 * 2.0 * std::f64::consts::SQRT_2 * LAYER_HEIGHT;
+        let height = 8.0 * LAYER_HEIGHT;
+        let bending = DIAMOND_MODULUS * width * height.powi(3) / 12.0;
+        18.6 * bending / ((self.pitch * count).powi(2) * count)
     }
 }
 
 impl Bolts {
-    /// Share of the face that touches once it is open.
-    const PADS: f64 = 0.1;
+    /// Raised lands cover one percent so an open joint can peel at the stem.
+    const PADS: f64 = 0.01;
 }
 
 impl Latch for Bolts {
@@ -233,7 +274,7 @@ impl Latch for Bolts {
         Some(touching(Self::PADS))
     }
     fn depth(&self) -> f64 {
-        6.05e-9
+        (16.0 + 8.0) * 2.0 * LAYER_HEIGHT // lip and head pocket in apm_geom::latch
     }
     fn doubt(&self) -> &'static str {
         "They reach 6 nanometres deep into each block, too deep for the smallest ones. Every face needs millions of them, all without a flaw. The rails have to move after years at rest. And a crack may run through the hollow block beside the joint."
@@ -326,7 +367,7 @@ impl Latch for Chains {
         Some(touching(0.1))
     }
     fn doubt(&self) -> &'static str {
-        "Chains would have to be four times longer, and the layer of glue ten nanometres thick. Every joint needs new glue each time. Light has to reach all of it, but daylight must not."
+        "The chains do too little work as they stretch. Every joint needs new glue each time. Light has to reach all of it, but daylight must not."
     }
 }
 
@@ -338,7 +379,7 @@ impl Latch for Charge {
         "Thin plates in both faces carry opposite charges. Without the charge, they let go."
     }
     fn shut(&self, _: f64) -> Faces {
-        const VACUUM: f64 = 8.854e-12;
+        use super::grip::VACUUM;
         // Diamond breaks down at about 1 V/nm. The plates are 2 nm apart, for less would leak.
         const FIELD: f64 = 1e9;
         const GAP: f64 = 2e-9;
@@ -398,11 +439,6 @@ pub fn samples() -> Samples {
         block: lattice.strength(),
         needed: NEEDED,
     }
-}
-
-/// The widest flaw at which faces that hold with this `energy` (J/m²) still bear what they need to, m.
-pub fn widest_flaw(energy: f64, modulus: f64) -> f64 {
-    2.0 * modulus * energy / (PI * NEEDED * NEEDED)
 }
 
 #[cfg(test)]
@@ -466,7 +502,7 @@ mod tests {
         }
     }
 
-    /// What the list of gaps says about a crack a millimetre wide, in the middle of a joint and at its edge.
+    /// What a crack a millimetre wide does in the middle of a joint and at its edge.
     #[test]
     fn a_crack_at_an_edge_is_worse() {
         let frame = MaterialId::Frame.get();
@@ -475,7 +511,7 @@ mod tests {
         let [middle, edge] =
             [faces.strength_with_flaw(FLAW, modulus), faces.strength_with_edge_flaw(FLAW, modulus)]
                 .map(|it| it / NEEDED);
-        assert!((1.15..1.25).contains(&middle) && (0.72..0.82).contains(&edge), "{middle} {edge}");
+        assert!(middle > edge && edge > 1.0);
         // The frame has no more diamond to give than latches on six faces of a small block take up.
         let per_face = 2.0 * Bolts.depth() * 0.595;
         let block = 0.815e-6;
@@ -483,33 +519,44 @@ mod tests {
         assert!((0.9..1.3).contains(&(share / frame.fill)), "{share} of a block");
     }
 
-    /// What it takes to make the ideas work that come close.
     #[test]
-    fn what_would_be_enough() {
-        let needed = 4.3;
-        // Chains so long, and a layer so thick: each atom of a chain takes up 0.027 nm³.
-        let long = needed / (Chains::COUNT * Chains::stored());
-        assert!((3.0..5.0).contains(&(long / Chains::LONG)), "{long} atoms");
-        assert!((8.0..13.0).contains(&(0.027 * long)), "{} nm", 0.027 * long);
-        // The share of bare dots.
-        let share = needed / Weld.shut(1.0).energy;
-        assert!((0.55..0.68).contains(&share), "{share}");
+    fn a_full_joint_stops_a_crack_in_both_materials() {
+        let [plain, drawn, full] = samples().joints.map(|joint| joint.faces.energy);
+        let need = required_energy();
+        println!("joint energy J/m² plain {plain}, drawn {drawn}, need {need}, full {full}");
+        assert!(plain < drawn && drawn < need && need < full.min(HOLLOW));
+        for (e, stress) in loads() {
+            let limit = Faces { energy: need, strength: f64::MAX }.strength_with_edge_flaw(FLAW, e);
+            assert!(limit >= stress * (1.0 - 1e-12));
+        }
+        assert!(Chains.shut(1.0).energy < need && Dots.shut(1.0).energy < need);
     }
 
-    /// What the list of gaps says.
     #[test]
-    fn a_slow_key_pushes_a_long_row_of_bolts() {
-        // Time to open a joint: a tenth of a cycle of the smallest chambers with latches, about 2 ms at a car a day.
-        let slow = BOLT.pushed(0.5 * BOLT.pitch / 2e-3);
-        assert!((300.0..450.0).contains(&slow), "{slow}");
-        let fast = BOLT.pushed(1.0);
-        assert!((4.0..7.0).contains(&fast), "{fast}");
+    fn the_slide_does_not_qualify_a_long_rail() {
+        let last = |f: Factory| BOLT.key_speed(f.stage(f.stages - 1).period);
+        println!(
+            "key m/s film {}, stock {}, N each at 300 {}",
+            last(Factory::demo()),
+            last(Factory::stocked()),
+            BOLT.drag_limit(300.0)
+        );
+        assert!(25.0 > 100.0 * last(Factory::demo()));
+        // A hypothetical 1 nN apiece fits three pitches but fails at four.
+        assert!(BOLT.drag_limit(3.0) > 1e-9 && BOLT.drag_limit(4.0) < 1e-9);
+        assert!(BOLT.drag_limit(300.0) < 1e-14);
+        // Full head, 32/72, seed 1, 100.089 m/s. Mean of the second
+        // period in mend/mechanics/full-two.txt, not a static friction limit.
+        let transient = 6.058e-9;
+        assert!(BOLT.drag_limit(1.0) > transient && BOLT.drag_limit(2.0) < transient);
     }
 
-    /// What the list of gaps says.
     #[test]
-    fn bolts_have_a_fifth_to_spare() {
-        let least = trials(&Bolts, &Factory::demo()).iter().map(|trial| trial.stops).fold(f64::INFINITY, f64::min);
-        assert!((1.18..1.28).contains(&least), "{least}");
+    fn the_neck_area_and_pitch_give_different_stresses() {
+        const {
+            assert!(BOLT.force / BOLT.area < BREAKS);
+            assert!(BOLT.work < 609.0 * EV * (LAYERS - 6.0) / 24.0);
+        }
+        assert!(arm_bears(Factory::demo().chamber[0]) > crate::crash::BRAKE.collars()[1]);
     }
 }

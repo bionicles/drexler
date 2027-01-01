@@ -2,7 +2,6 @@
 
 import { make } from "../dom";
 import type { Timeline } from "../engine";
-import { spokenTime, timecode } from "../format";
 import type { Sheet } from "./sheet";
 
 /** Where on the plan each chapter takes place, in units of its view box. */
@@ -42,15 +41,15 @@ export class Contents {
       const [x, y] = PLACES[id] ?? [0, 0];
       const [left, top] = [(100 * x) / SIZE[0], (100 * y) / SIZE[1]];
       const place = make("button.dot", { type: "button", tabindex: "-1", "aria-hidden": "true", title, style: `left:${left}%;top:${top}%` }, number);
-      const time = make("time", {}, timecode(start));
-      const entry = make("button", { type: "button", "aria-label": `${title}, ${spokenTime(start)}` }, make("b", {}, number), make("span", {}, title), time);
+      const time = make("time", { "data-start": String(start) });
+      const entry = make("button", { type: "button" }, make("b", {}, number), make("span", {}, title), time);
       for (const button of [place, entry]) button.addEventListener("click", () => watch(start));
       return [place, entry];
     });
     plan.append(...this.places.map(([place]) => place));
     const list = make("ol.contents", {}, ...this.places.map(([, entry]) => make("li", {}, entry)));
-    const help = make("p.help", {}, "Drag the picture to turn it. Slide it with two fingers, the right mouse button, or Shift and drag. Pinch or scroll to come closer. A double tap brings it back.");
-    sheet.page.replaceChildren(plan, list, help);
+    const help = make("p.help", {}, "Drag to turn. Pinch or scroll to zoom. To move sideways, drag with two fingers, the right mouse button or Shift. Double-tap to reset.");
+    sheet.page.replaceChildren(make("div.map-scroll", {}, plan), list, help);
   }
 
   /** Marks the chapter that is playing. */

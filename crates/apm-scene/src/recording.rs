@@ -1,33 +1,33 @@
-//! Recorded molecular dynamics, played back by moving groups of atoms.
+//! Calculated ways of a tool, played back inside the mill by moving its atoms.
 
 use std::sync::Arc;
 
-use apm_geom::{Atom, Paint, mill::STEPS};
-use apm_md::{build::ridge_tool::Part, element::Element, structure::Role, traj::Trajectory};
+use apm_geom::{
+    Atom, Paint,
+    crystal::CH_BOND,
+    mill::{DRUM, LAYER, PAIRS_PER_TILE, PITCH, ROW},
+};
+use apm_md::{
+    build::ridge_tool::Part, element::Element, metadata::Event, scenario::rounds, structure::Role,
+    traj::Trajectory,
+};
 use glam::{Affine3A, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     ease::ramp,
     frame::{Assets, AtomsId},
-    layer::Hand,
+    layer::{self, Hand},
     library::{capped, mirrored, pair_tool},
 };
 
-/// A molecular dynamics run as the simulator leaves it.
-#[derive(Clone, Debug)]
-pub struct Footage {
-    /// What it shows: `lay` or `etch`.
-    pub name: String,
-    /// Every position at every moment.
-    pub run: Trajectory,
-    /// Named moments, by frame.
-    pub events: Vec<(String, usize)>,
-    /// Where the recording leaves time out: the first frame after each cut, and the time then, ps.
-    pub cuts: Vec<(usize, f32)>,
-}
+/// The pictures of two rounds of a tool on the same piece of diamond.
+const ROUNDS: &str = include_str!("../../apm-md/data/two_rounds.xyz");
+/// The most atoms of an unfinished layer on a tile: two hydrogens on every pair of carbon atoms, as many on the places where the next
+/// ones are to go, and the carbon atoms below.
+pub const ON_TILE: usize = 8 * PAIRS_PER_TILE;
 
-/// A recorded run of a tool that lays a pair next to another, played back inside the mill by moving groups of atoms.
+/// How a tool lays a pair next to another, played back inside the mill by moving groups of atoms.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Recording {
     /// The atoms, three times: tools follow each other so closely that this many can be at work at once.
@@ -39,7 +39,7 @@ pub struct Recording {
     /// Which atoms to show, and what they are: all but those of the surface that are so far from the middle that the drawn ones
     /// take over.
     shown: Vec<(u32, Kind)>,
-    /// How far the tool is above its lowest place in every frame, nm.
+    /// How far the tool is above its lowest place in every picture, nm.
     rise: Vec<f32>,
     /// How far its top has moved sideways since the first one, along the belt and across it, nm.
     aside: Vec<Vec2>,
@@ -51,10 +51,10 @@ pub struct Recording {
 /// What an atom of a recording is in the picture.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 enum Kind {
-    /// One of the block.
-    Block,
-    /// One that changes hands. The drawn tool has it here.
-    Pair(Vec3),
+    /// One of the block, which is drawn here as long as nothing pushes it.
+    Block(Vec3),
+    /// One that changes hands. The drawn tool has it here, and the drawn block there.
+    Pair(Vec3, Vec3),
     /// One of the tool. The drawn one has it here, in this paint.
     Tool(Vec3, Paint),
 }
@@ -73,23 +73,40 @@ pub fn is_in_patch(p: Vec3) -> bool {
 }
 
 impl Recording {
-    pub(crate) fn new(assets: &mut Assets, Footage { name, run, events, .. }: Footage) -> Self {
+    /// Of both rounds.
+    pub(crate) fn both(assets: &mut Assets) -> Vec<Self> {
+        let rounds = rounds::read(ROUNDS).unwrap_or_else(|error| panic!("the two rounds: {error}"));
+        rounds.into_iter().enumerate().map(|(round, run)| Self::new(assets, round, run)).collect()
+    }
+
+    fn new(assets: &mut Assets, round: usize, (run, events): (Trajectory, Vec<Event>)) -> Self {
         let whole = (run.frame_count() - 1) as f32;
-        let events = events.into_iter().map(|(event, frame)| (event, frame as f32 / whole)).collect();
-        let first: Vec<Vec3> = run.frame(0).iter().map(|&p| mirrored(p)).collect();
+        let events = events.into_iter().map(|Event { name, frame }| (name, frame as f32 / whole)).collect();
+        let all = |frame: usize| -> Vec<Vec3> { run.frame(frame).iter().map(|&p| mirrored(p)).collect() };
+        let (first, last) = (all(0), all(run.frame_count() - 1));
+        // Where the block has its atoms in the end, drawn one by one from the hydrogens on the surface upwards.
+        let site = layer::goal(round);
+        let block: Vec<Vec3> =
+            layer::during(round, 1).iter().map(|atom| Vec3::from(atom.position) - site).collect();
+        let belongs = |at: Vec3| {
+            let nearest = block.iter().copied().min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
+            nearest.filter(|_| at.y > 0.5 * CH_BOND).unwrap_or(at)
+        };
         // The drawn tool has its atoms in the same order.
         let drawn = pair_tool();
         let mut drawn = drawn.iter();
         let mut shown = Vec::new();
         for (index, at) in first.iter().enumerate() {
             let kind = match run.roles[index] {
-                Role::Workpiece | Role::Anchor => is_in_patch(*at).then_some(Kind::Block),
+                Role::Workpiece | Role::Anchor => {
+                    Some(belongs(*at)).filter(|place| is_in_patch(*place)).map(Kind::Block)
+                }
                 role => {
                     let atom = drawn.next().expect("the drawn tool has at least as many atoms");
                     match atom.part {
                         Part::Pair => {
-                            assert_eq!(role, Role::Payload, "{name}: the pair comes first");
-                            Some(Kind::Pair(atom.at))
+                            assert_eq!(role, Role::Payload, "the pair comes first");
+                            Some(Kind::Pair(atom.at, belongs(last[index])))
                         }
                         // The drawn tool goes on where the recorded one was cut off.
                         Part::Cut => None,
@@ -101,13 +118,13 @@ impl Recording {
         }
         // Each atom of the one tool has to turn into the same atom of the other, or the change would show.
         let shifts = shown.iter().filter_map(|&(index, kind)| match kind {
-            Kind::Block => None,
-            Kind::Pair(drawn) | Kind::Tool(drawn, _) => Some(first[index as usize] - drawn),
+            Kind::Block(_) => None,
+            Kind::Pair(drawn, _) | Kind::Tool(drawn, _) => Some(first[index as usize] - drawn),
         });
         let shifts: Vec<Vec3> = shifts.collect();
         let shift = shifts.iter().sum::<Vec3>() / shifts.len() as f32;
         let furthest = shifts.iter().map(|other| other.distance(shift)).fold(0.0, f32::max);
-        assert!(furthest < 0.12, "{name}: an atom of the tool starts {furthest} nm from where it is drawn");
+        assert!(furthest < 0.12, "an atom of the tool starts {furthest} nm from where it is drawn");
 
         // The top of the tool goes just where the simulation drove it.
         let top = (0..first.len()).filter(|&n| run.roles[n] == Role::Tool);
@@ -120,10 +137,14 @@ impl Recording {
         let rise = way.iter().map(|at| at.y - lowest).collect();
         let aside = way.iter().map(|at| Vec2::new(at.x - way[0].x, at.z - way[0].z)).collect();
 
-        // Room for the atoms; their positions are filled in as they move.
-        let mut room =
-            |atoms: usize| [0, 1, 2].map(|_| assets.atoms(vec![Atom::new(Vec3::ZERO, Paint::Carbon); atoms]));
-        let (atoms, tiles) = (room(shown.len()), room(2 * STEPS));
+        // Room for the atoms; their positions are filled in as they move. Until then, all are as far away as any of them gets: whether
+        // they are in the picture is decided by that.
+        let mut room = |atoms: usize, furthest: Vec3| {
+            [0, 1, 2].map(|_| assets.atoms(vec![Atom::new(furthest, Paint::Carbon); atoms]))
+        };
+        let highest = first.iter().map(|at| at.length()).fold(0.0, f32::max);
+        let atoms = room(shown.len(), Vec3::Y * highest);
+        let tiles = room(ON_TILE, Vec3::new(PITCH, LAYER, ROW));
         Self { atoms, tiles, events, shown, rise, aside, run: Arc::new(run) }
     }
 
@@ -161,6 +182,12 @@ impl Recording {
         Some((after as f32 - 1.0 + (rise - a) / (b - a)) / whole)
     }
 
+    /// The moment at which this share of what happens when the tool has gone is over.
+    pub fn later(&self, share: f32) -> f32 {
+        let gone = self.event("gone");
+        gone + (1.0 - gone) * share.clamp(0.0, 1.0)
+    }
+
     /// How far the top of the tool has moved sideways at moment `t01` (0–1), nm.
     pub fn aside(&self, t01: f32) -> Vec3 {
         let at = t01.clamp(0.0, 1.0) * (self.aside.len() - 1) as f32;
@@ -170,6 +197,11 @@ impl Recording {
         Vec3::new(moved.x, 0.0, moved.y)
     }
 
+    /// How far a drum turns from where the tool is at its lowest until it is as high as it gets in the recording.
+    pub fn leaves(&self) -> f32 {
+        (1.0 - self.height() / DRUM).acos()
+    }
+
     /// How far the tool comes down in the recording, nm.
     pub fn height(&self) -> f32 {
         self.rise[0].min(self.rise[self.rise.len() - 1])
@@ -177,8 +209,16 @@ impl Recording {
 
     /// The atoms at moment `t01` (0–1), nm, on a block of the given `paint`. The middle of the place where the pair belongs is
     /// above the origin, which is as high as the surface. A drawn tool, given by its pose, turns into the recorded one as the
-    /// share that comes with it goes from 0 to 1.
-    pub fn atoms_at(&self, t01: f32, paint: Paint, hand: Hand, instead: Option<(Affine3A, f32)>) -> Vec<Atom> {
+    /// share that comes with it goes from 0 to 1. Likewise, atoms of the block go from where they are drawn to where they are
+    /// pushed as `pushed` goes from 0 to 1.
+    pub fn atoms_at(
+        &self,
+        t01: f32,
+        paint: Paint,
+        hand: Hand,
+        instead: Option<(Affine3A, f32)>,
+        pushed: f32,
+    ) -> Vec<Atom> {
         let mut positions = Vec::with_capacity(self.run.atom_count());
         self.run.sample(t01, &mut positions);
         let carried = self.carried(t01);
@@ -192,11 +232,15 @@ impl Recording {
                 None => recorded,
             };
             match kind {
-                Kind::Pair(drawn) => Atom::new(turned(drawn, carried), Paint::Coral),
+                Kind::Pair(drawn, laid) => {
+                    let at = turned(drawn, carried).lerp(hand.turn_around(laid), (1.0 - pushed) * (1.0 - carried));
+                    Atom::new(at, Paint::Coral)
+                }
                 Kind::Tool(drawn, paint) => capped(turned(drawn, 1.0), paint, Paint::Tool),
-                Kind::Block => {
+                Kind::Block(drawn) => {
                     let is_hydrogen = self.run.elements[index] == Element::H;
-                    let mut atom = capped(recorded, if is_hydrogen { Paint::Hydrogen } else { paint }, paint);
+                    let at = hand.turn_around(drawn).lerp(recorded, pushed);
+                    let mut atom = capped(at, if is_hydrogen { Paint::Hydrogen } else { paint }, paint);
                     if !is_hydrogen {
                         // As dark as the drawn pattern makes atoms this deep.
                         atom.look[1] = (255.0 * (1.0 + 2.2 * recorded.y).clamp(0.25, 1.0)) as u8;
@@ -211,58 +255,55 @@ impl Recording {
 
 #[cfg(test)]
 mod tests {
-    use apm_geom::mill::LAYER;
-
     use super::*;
 
-    fn recorded() -> Recording {
-        let about = include_str!("../../../web/assets/md/lay.json");
-        let about: apm_md::scenario::laying::About = serde_json::from_str(about).unwrap();
-        let events = about.events.into_iter().map(|event| (event.name, event.frame)).collect();
-        let run = Trajectory::from_bytes(include_bytes!("../../../web/assets/md/lay.apmt")).unwrap();
-        Recording::new(&mut Assets::default(), Footage { name: "lay".into(), run, events, cuts: vec![] })
+    fn recorded() -> Vec<Recording> {
+        Recording::both(&mut Assets::default())
     }
 
-    /// Also while the tool is drawn as it is elsewhere, and not as it was recorded.
+    /// Also while the tool is drawn as it is elsewhere, and not as it was calculated.
     #[test]
     fn the_pair_comes_with_the_tool_and_stays_on_the_surface() {
-        let recording = recorded();
-        let tool = Affine3A::from_translation(Vec3::Y);
-        let heights = |t01: f32, share: f32| -> Vec<f32> {
-            let atoms = recording.atoms_at(t01, Paint::Block, Hand::AsFilmed, Some((tool, share)));
-            let pair = atoms.iter().filter(|atom| atom.look[0] == Paint::Coral as u8);
-            pair.map(|atom| atom.position[1]).collect()
-        };
-        for share in [0.0, 0.5, 1.0] {
-            let end = heights(1.0, share);
-            // It has only just lain down, leans to one side and trembles.
-            assert!(end.len() == 2 && end.iter().all(|y| (y - LAYER).abs() < 0.05), "{share}: {end:?}");
-            // Nor does the tool drag it along on its way up, whichever way that is drawn.
-            let released = heights(recording.event("released"), share);
-            assert!(released.iter().all(|y| *y < 0.3), "{share}: {released:?}");
+        for recording in recorded() {
+            let tool = Affine3A::from_translation(Vec3::Y);
+            let heights = |t01: f32, share: f32| -> Vec<f32> {
+                let atoms = recording.atoms_at(t01, Paint::Block, Hand::AsFilmed, Some((tool, share)), 1.0);
+                let pair = atoms.iter().filter(|atom| atom.look[0] == Paint::Coral as u8);
+                pair.map(|atom| atom.position[1]).collect()
+            };
+            for share in [0.0, 0.5, 1.0] {
+                let end = heights(1.0, share);
+                assert!(end.len() == 2 && end.iter().all(|y| (y - LAYER).abs() < 0.03), "{share}: {end:?}");
+                // Nor does the tool drag it along on its way up, whichever way that is drawn.
+                let released = heights(recording.event("released"), share);
+                assert!(released.iter().all(|y| *y < 0.3), "{share}: {released:?}");
+            }
+            assert!(heights(0.0, 0.0).iter().all(|height| *height > 0.9));
         }
-        assert!(heights(0.0, 0.0).iter().all(|height| *height > 0.9));
     }
 
-    /// Recorded atoms take the place of drawn ones in the top of a block. If they did not lie exactly where those were, there
-    /// would be a gap around them.
+    /// Calculated atoms take the place of drawn ones in the top of a block, one for one, and nearly where those were. If not, there would be
+    /// a gap around them, or some would be there twice.
     #[test]
-    fn recorded_diamond_lies_just_like_drawn_diamond() {
-        let recording = recorded();
-        let layer = crate::layer::Layer::planned();
-        let step = (0..STEPS).find(|step| crate::layer::is_filmed(*step)).expect("one is like the recording");
-        let at = layer.pass(crate::layer::CROWN).steps[step].at.with_y(0.0);
-        let mut found = 0;
-        for &(index, kind) in &recording.shown {
-            if matches!(kind, Kind::Block) && recording.run.elements[index as usize] == Element::C {
-                let p = mirrored(recording.run.frame(0)[index as usize]);
-                let off = crate::layer::off_lattice(at + p, step);
-                // A pair at the open end of a row leans to one side.
-                let most = if p.y > 0.05 { 0.06 } else { 0.03 };
-                assert!(off < most, "{p} is {off} nm from the nearest drawn atom");
-                found += 1;
+    fn calculated_diamond_lies_just_like_drawn_diamond() {
+        for (round, recording) in recorded().into_iter().enumerate() {
+            let on_top = |at: &Vec3| at.y > 0.5 * CH_BOND;
+            let drawn = crate::layer::during(round, 1).into_iter();
+            let drawn = drawn.map(|atom| Vec3::from(atom.position) - crate::layer::goal(round));
+            let mut drawn: Vec<Vec3> = drawn.filter(|at| is_in_patch(at.with_y(0.0))).collect();
+            let last = recording.run.frame(recording.run.frame_count() - 1);
+            for (index, kind) in &recording.shown {
+                let (Kind::Block(place) | Kind::Pair(_, place)) = kind else { continue };
+                if !on_top(place) {
+                    continue;
+                }
+                // Pairs beside a gap lean over it, and hydrogens stand upright here, and lean a little there.
+                let off = mirrored(last[*index as usize]).distance(*place);
+                assert!(off < 0.06, "round {round}: atom {index} is {off} nm from {place}");
+                let found = drawn.iter().position(|at| at == place);
+                drawn.swap_remove(found.unwrap_or_else(|| panic!("round {round}: two atoms belong at {place}")));
             }
+            assert!(drawn.is_empty(), "round {round}: nothing was calculated at {drawn:?}");
         }
-        assert!(found > 12, "only {found} atoms");
     }
 }

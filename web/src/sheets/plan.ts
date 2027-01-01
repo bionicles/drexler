@@ -5,6 +5,14 @@ import { DESIGN, type Design, type Engine, type Energy, type Material, type Plan
 import { capital, count, duration, length, mass, percent, rounded } from "../format";
 import type { Sheet } from "./sheet";
 
+declare module "../engine" {
+  interface Plan {
+    streams: [acetylene: number, hydrogen: number, purge: number];
+    book_ratio: number;
+    max_fill: number;
+  }
+}
+
 const JOULES_PER_KWH = 3.6e6;
 /** An ordinary strong steel, for comparison: kg/m³, Pa, Pa. */
 const STEEL = { density: 7850, modulus: 200e9, strength: 1e9 };
@@ -31,6 +39,7 @@ export class PlanSheet {
   private design: Design = DESIGN.arms;
   /** The product that the sliders are for. */
   private mixed: number | undefined;
+  private readonly total = make("small.total", {});
   private readonly results = make("div", {});
   private readonly mixer = make("div.mixer", {});
   private readonly supplies = make("div", {});
@@ -42,6 +51,7 @@ export class PlanSheet {
   ) {
     this.fills = new Float64Array(materials.length).fill(NaN);
     sheet.page.append(
+      this.total,
       this.results,
       make(
         "section",
@@ -50,7 +60,7 @@ export class PlanSheet {
         make(
           "p",
           {},
-          "A block is mostly empty space, braced by a fine lattice. How much of it is solid is the one number to choose. More makes it heavier, stiffer and stronger.",
+          "A block is mostly empty space, braced by a fine lattice. How much of it is solid is the one number to choose. More makes it heavier, stiffer and stronger. The slider leaves room for the gas pipe.",
         ),
         this.mixer,
       ),
@@ -86,6 +96,8 @@ export class PlanSheet {
     const plan = (this.plan = this.design === DESIGN.line ? line : arms);
     if (this.mixed !== this.product) this.mixer.replaceChildren(...plan.materials.map(({ material }) => this.slider(material)));
     this.mixed = this.product;
+    const changed = plan.materials.some(({ material, fill }) => fill !== this.materials.find((item) => item.id === material)!.fill);
+    write(this.total, `${product.name} · ${mass(plan.mass)} · ${changed ? "Custom mix" : "Standard mix"}`);
     renew(this.results, ...headlines(plan, product), comparison(product, arms, line));
     renew(this.supplies, ...energy(plan), ...feedstock(plan), ...recycling(plan));
     for (const line of plan.materials) {
@@ -107,29 +119,29 @@ export class PlanSheet {
     const input = make("input", {
       type: "range",
       min: "0.01",
-      max: "1",
+      max: String(Math.floor(100 * this.plan!.max_fill) / 100),
       step: "0.01",
       value: String(material.fill),
-      "aria-label": `How solid: ${material.name}`,
+      "aria-label": `Solid fraction of the ${material.name.toLowerCase()}`,
     }) as HTMLInputElement;
     input.addEventListener("input", () => {
       this.fills[index] = input.valueAsNumber;
       this.show();
     });
     const property = (name: string, steel: string) =>
-      make("div", {}, make("dt", {}, name), make("dd", {}, make("span.value", {}), make("small", {}, `steel ${steel}`)));
+      make("div", {}, make("dt", {}, name), make("dd", {}, make("span.value", {}), make("small", {}, `Steel · ${steel}`)));
     return make(
       "details",
       { name: "material", "data-material": id },
       make("summary", {}, make("span.title", {}, material.name), make("span.mass", {})),
-      make("p", {}, `${capital(material.role)}.`),
+      make("p", {}, material.id === "Frame" ? "An open lattice supports the load." : `${capital(material.role)}.`),
       make("label", {}, input, make("output", {})),
       make(
         "dl.properties",
         {},
-        property("Density", rounded(STEEL.density, 3)),
-        property("Stiffness", rounded(STEEL.modulus / 1e9)),
-        property("Strength", rounded(STEEL.strength / 1e6)),
+        property("Density", `${rounded(STEEL.density, 3)} kg/m³`),
+        property("Stiffness", `${rounded(STEEL.modulus / 1e9)} GPa`),
+        property("Strength", `${rounded(STEEL.strength / 1e6)} MPa`),
       ),
     );
   }
@@ -143,7 +155,7 @@ function headlines(plan: Plan, product: Product): HTMLElement[] {
     make(
       "dl.figures",
       {},
-      fact("Time", duration(plan.latency), "from button to finished, with all blocks in stock"),
+      fact("First delivery", duration(plan.latency), "with all blocks in stock"),
       fact("Weight", mass(plan.mass), "all blocks together"),
       fact("Blocks", count(plan.blocks), "each about half a micron across"),
       fact("Atoms", count(plan.atoms), "worked out from the weight"),
@@ -151,7 +163,7 @@ function headlines(plan: Plan, product: Product): HTMLElement[] {
     make(
       "p.aside",
       {},
-      `The ${duration(plan.latency)} are for putting blocks together. Making the blocks takes far longer, and is done ahead of time. Even at the ten million steps a second that the book reckons with, one tool alone would take ${count(plan.one_tip_years)} years, so very many have to share the work.`,
+      `The film allows ${duration(plan.latency)} for the first delivery. The next product can start before the first one leaves. Making the blocks takes much longer. At the book’s ten million steps a second, a single tool would need ${count(plan.one_tip_years)} years.`,
     ),
   ];
 }
@@ -168,20 +180,20 @@ function comparison(product: Product, arms: Plan, line: Plan): HTMLElement {
     make(
       "p",
       {},
-      `In the book, robotic arms put the parts together. That four of them place 27 parts, one after another, is our choice. On a line, our own idea, nine hatches push parts out in rows, and presses close all of them up on the move. If parts can travel just as fast, a ${product.name.toLowerCase()} then comes out ${rounded(takt(arms) / takt(line))} times as often.`,
+      `The book proposes robotic arms. We chose four arms to place 27 parts in sequence. Our alternative uses nine hatches to feed rows of parts to moving presses. In the film, this line could assemble a ${product.name.toLowerCase()} ${rounded(takt(arms) / takt(line))} times as often.`,
     ),
     make(
       "table.versus",
       {},
       make("tr", {}, make("td", {}), make("th", { scope: "col" }, "Arms"), make("th", { scope: "col" }, "Line")),
-      row("One finished every", (plan) => duration(takt(plan))),
-      row("From button to first", (plan) => duration(plan.latency)),
-      row("Heat at the mills, to keep up", (plan) => `${count(plan.mill_power)} W`),
+      row("Between deliveries", (plan) => duration(takt(plan))),
+      row("First delivery", (plan) => duration(plan.latency)),
+      row("Heat if mills kept up", (plan) => `${rounded(plan.mill_power / 1e9, 3)} GW`),
     ),
     make(
       "p.aside",
       {},
-      "The price: heat comes out that much faster too, one bad joint stops the whole line, and it can only make what closes up from the sides. Whether joints and grips bear that pace is not worked out. Nobody has built either.",
+      "These times assume the parts are ready. The film moves the arms faster than our grip calculation allows. The line needs presses that work from the sides, and one bad joint stops it. See the control room for rates that include restocking.",
     ),
   );
 }
@@ -197,7 +209,7 @@ function energy(plan: Plan): HTMLElement[] {
     bar.append(part);
     const kwh = plan.energy[key] / JOULES_PER_KWH;
     list.append(
-      make("li", {}, make(`i.${key}`, {}), name, make("b", {}, kwh < 0.005 ? "almost nothing" : `${rounded(kwh)} kWh`)),
+      make("li", {}, make(`i.${key}`, {}), name, make("b", {}, `${rounded(kwh, 3)} kWh/kg`)),
     );
   }
   return [
@@ -208,21 +220,23 @@ function energy(plan: Plan): HTMLElement[] {
       make(
         "p",
         {},
-        `${rounded(plan.energy_total / JOULES_PER_KWH, 3)} kilowatt-hours in all. For each kilogram, ${rounded(total / JOULES_PER_KWH)} kWh:`,
+        `${rounded(plan.energy_total / JOULES_PER_KWH, 3)} kilowatt-hours in all, or ${rounded(total / JOULES_PER_KWH, 3)} kWh per kilogram. The bar and list show energy per kilogram in the same order. The smallest share may be too narrow to see.`,
       ),
       bar,
       list,
-      make("p", {}, "For bonding, this takes the book’s comparison with burning coal. The steps of our own trials add up to almost twice as much, if none of the work is recovered. Nobody has measured the whole process."),
+      make("p", {}, `Per kilogram of carbon, electricity for bonding, sorting and hydrogen removal is ${rounded(plan.book_ratio)} times the book’s coal comparison. The heat row also counts the reaction. Making other materials remains unpriced.`),
     ),
   ];
 }
 
 function feedstock(plan: Plan): HTMLElement[] {
+  const [feed, hydrogen, purge] = plan.streams;
   return [
     make(
       "section",
       {},
       make("h3", {}, "Raw material"),
+      make("p", {}, `Buy ${mass(feed + purge)} of acetylene. The sorter returns ${mass(purge)} in its reject stream and delivers ${mass(feed)}. ${hydrogen < 0 ? "Supply" : "Collect"} ${mass(Math.abs(hydrogen))} of hydrogen. The table counts atoms retained in the product.`),
       make(
         "table",
         {},
@@ -249,7 +263,7 @@ function recycling({ recycling }: Plan): HTMLElement[] {
       make(
         "p",
         {},
-        `Run backwards, ${percent(recycling.blocks)} of the blocks go back on the shelf. The other ${percent(1 - recycling.blocks)} are broken down into molecules and made again, and we reckon that a tenth of their carbon gets lost on the way. The next one then costs ${percent(recycling.energy / recycling.virgin_energy)} of the energy. How many blocks can be reused, and how much gets lost, are assumptions of ours.`,
+        `We assume the factory can reuse ${percent(recycling.blocks)} of the blocks. It remakes the rest from molecules, losing a tenth of their carbon. On carbon alone, the next build would use ${percent(recycling.energy / recycling.virgin_energy)} of the energy needed to start from scratch. This excludes standby heating.`,
       ),
     ),
   ];

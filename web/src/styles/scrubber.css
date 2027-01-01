@@ -45,7 +45,7 @@
   #chapter { display: none; }
   #time { padding-top: 12px; }
   #scrubber { flex: 1; min-height: 64px; margin: 0; align-items: flex-start; padding-top: 20px; }
-  .segment { min-width: 68px; }
-  .name { display: block; margin-top: 8px; font-size: 12px; line-height: 1.25; color: var(--quiet); }
+  .segment { min-width: 56px; }
+  .name { display: block; text-wrap: balance; margin-top: 8px; font-size: 12px; line-height: 1.25; color: var(--quiet); }
   .current .name { color: var(--ink); }
 }

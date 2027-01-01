@@ -1,7 +1,7 @@
 // What gamma rays do to diamond, and how many years of natural radiation that stands for: the sums behind the test bench.
 
 /** Energy of 100 eV, J. */
-const HUNDRED = 1.602e-17;
+const HUNDRED = 1.602176634e-17;
 /** What a year of natural radiation leaves in each kilogram, J: about a thousandth, from the ground and from space. */
 const YEARLY = 1e-3;
 

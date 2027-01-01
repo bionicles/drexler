@@ -10,7 +10,10 @@ use apm_geom::{
 };
 
 use super::{tests::part_of, *};
-use crate::library::{BlockKit, tests::outline_of_car};
+use crate::library::{
+    BlockKit,
+    tests::{cut_products, outline_of_car},
+};
 
 /// Moments per cycle at which everything is measured. A hand moves 0.02 between two of them at most.
 const MOMENTS: usize = 2400;
@@ -71,7 +74,7 @@ impl Rod {
 }
 
 /// Distance between two boxes; if they overlap, minus the least they would have to move apart.
-fn gap_between_boxes(a: &Aabb, b: &Aabb) -> f32 {
+pub(super) fn gap_between_boxes(a: &Aabb, b: &Aabb) -> f32 {
     let apart = (a.min - b.max).max(b.min - a.max);
     if apart.max_element() < 0.0 { apart.max_element() } else { apart.max(Vec3::ZERO).length() }
 }
@@ -154,17 +157,6 @@ enum Owner {
     Turn(usize),
 }
 
-fn ledges() -> impl Iterator<Item = Thing> {
-    let shrink = 1.0 / RATIO as f32;
-    (0..RATIO * RATIO).flat_map(move |hatch| {
-        [-0.05, 0.05].map(|z| {
-            let root = feeder_center(hatch) + Vec3::new(0.5, TABLE, z) * shrink;
-            let (min, max) = (Vec3::new(-0.02, -0.010, -0.015), Vec3::new(0.38, 0.0, 0.015));
-            ("ledge", Owner::Hatch(hatch), Aabb { min: root + min * shrink, max: root + max * shrink })
-        })
-    })
-}
-
 /// The table, and the rails on the floor and under the ceiling.
 fn furniture() -> impl Iterator<Item = Thing> {
     let rail = |from: f32, y: f32, z: f32| Aabb {
@@ -215,7 +207,7 @@ fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
     let parts: Vec<Option<(Part, Aabb)>> = (0..RATIO.pow(3))
         .map(|cell| {
             let part = part_of(work, cell, mirrored)?;
-            let source = work.cell_at(cell, mirrored)?;
+            let source = work.cell_at(cell, mirrored, Method::Arms)?;
             let kit = match work {
                 Work::Product(kit) => kit.blocks[source].as_ref(),
                 Work::Block(kit) => kit.parts[source].as_ref(),
@@ -235,9 +227,29 @@ fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
     let mut gaps = Gaps::new();
     for moment in 0..MOMENTS {
         let phase = moment as f32 / MOMENTS as f32;
-        let mut things: Vec<Thing> = ledges().chain(furniture()).collect();
+        let mut things: Vec<Thing> = furniture().collect();
         for (turn, task) in tasks.iter().enumerate() {
             let Some((part, filled)) = part(task) else { continue };
+            let kit = work.kit(task.cell, mirrored, Method::Arms);
+            let up = stands::risen(if matches!(work, Work::Product(_)) { 0 } else { 1 }, task.place, phase);
+            if up > 0. && stands::first(work, task.cell, mirrored) {
+                let shift = Vec3::X * SLIDE * ramp(EXIT[0], EXIT[1], phase);
+                stands::pads(part, kit, home(part) + shift, TABLE, up, |pad| {
+                    things.push(("cradle", Owner::Turn(turn), pad));
+                });
+            }
+            let presented = factory.schedule.presented(task);
+            for now in [phase, phase - 1.] {
+                if let Some(tray) = stands::tray(task.hatch, part, now, presented, task.pick) {
+                    things.push(("tray", Owner::Hatch(task.hatch), tray));
+                    if now >= presented {
+                        let up = stands::pickup(task.pick, now);
+                        stands::pads(part, kit, waiting(task.hatch, part), tray.max.y, up, |pad| {
+                            things.push(("hatch seat", Owner::Turn(turn), pad));
+                        });
+                    }
+                }
+            }
             if phase >= task.place {
                 things.push(("placed part", Owner::Turn(turn), moved(filled, home(part))));
             }
@@ -249,7 +261,7 @@ fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
         }
         // The shuttle behind the product, which it touches.
         if let Some((gone, up)) = shuttle(true, true, phase) {
-            let rear = parts.iter().step_by(RATIO).flatten().map(|(part, _)| home(part).x - part.half.x);
+            let rear = parts.iter().flatten().map(|(part, _)| home(part).x - part.half.x);
             let rear = rear.reduce(f32::min).unwrap_or(STAND) + SLIDE * gone;
             let (min, max) = (Vec3::new(rear - 0.018, 0.0, -PUSHER.z), Vec3::new(rear, PUSHER.y * up, PUSHER.z));
             let shuttle = Aabb { min: min + Vec3::Y * TABLE, max: max + Vec3::Y * TABLE };
@@ -309,7 +321,9 @@ fn watch(work: Work<'_>, mirrored: bool) -> Gaps {
                 note("arm", "part in its own hand", body.gap_to_own_part(carried, full));
                 // A part starts out lying on its own ledge.
                 let shelf = Owner::Hatch(tasks[*turn].hatch);
-                for (name, _, thing) in things.iter().filter(|(_, owner, _)| *owner != shelf) {
+                for (name, _, thing) in
+                    things.iter().filter(|(_, owner, _)| *owner != shelf && *owner != Owner::Turn(*turn))
+                {
                     note("carried part", name, gap_between_boxes(carried, thing));
                 }
                 for load in others().filter_map(|(.., load)| load.as_ref()) {
@@ -327,7 +341,7 @@ fn allowed(kind: Kind) -> f32 {
     match kind {
         ["arm", "arm"] => 0.004,
         [_, "part in another's hand" | "carried part"] => 0.002,
-        ["arm", "ledge" | "waiting part"] => -0.005,
+        ["arm", "waiting part"] => -0.005,
         ["arm", "part in its own hand"] => -0.004,
         _ => -0.003,
     }
@@ -359,8 +373,8 @@ fn check(name: &str, slack: f32, runs: impl IntoIterator<Item = Gaps>) {
 
 #[test]
 fn nothing_touches_while_the_car_is_built_or_taken_apart() {
-    let car = outline_of_car();
-    check("car, and car in the recycler", 0.0, [false, true].map(|mirrored| watch(Work::Product(&car), mirrored)));
+    let car = &cut_products()[0];
+    check("car, and car in the recycler", 0.0, [false, true].map(|mirrored| watch(Work::Product(car), mirrored)));
 }
 
 /// Run `2n` is the n-th block of the car, and run `2n + 1` the same in the recycler.
@@ -370,7 +384,10 @@ fn nothing_touches_in_the_feeders_of_the_car() {
     let blocks: Vec<_> = car.blocks.iter().flatten().collect();
     let runs = |block: &&BlockKit| [false, true].map(|mirrored| watch(Work::Block(block), mirrored));
     let runs: Vec<_> = std::thread::scope(|scope| {
-        let workers: Vec<_> = blocks.iter().map(|block| scope.spawn(move || runs(block))).collect();
+        let workers: Vec<_> = blocks
+            .chunks(blocks.len().div_ceil(5))
+            .map(|chunk| scope.spawn(move || chunk.iter().flat_map(runs).collect::<Vec<_>>()))
+            .collect();
         workers.into_iter().flat_map(|worker| worker.join().expect("measured")).collect()
     });
     // Some of these blocks are mostly empty, and their parts have to be held low or by an edge. There a forearm
@@ -386,4 +403,23 @@ pub(super) const PLAIN: [Vec3; 3] =
 fn nothing_touches_in_the_chambers_behind_them() {
     let runs = PLAIN.map(|half| watch(Work::Cube { half, paint: Paint::Frame, parts: Parts::Alike }, false));
     check("plain blocks", 0.0, runs);
+}
+
+/// Test the additional equipment also where the four arms use different
+/// shaped loads. A missing part leaves its seat empty.
+#[test]
+fn carriers_clear_the_other_loads_in_every_product() {
+    let mut bad = Vec::new();
+    for kit in &cut_products()[1..] {
+        let gaps = watch(Work::Product(kit), false);
+        for ([who, what], (gap, phase, turn)) in gaps {
+            if matches!(what, "tray" | "cradle" | "hatch seat") {
+                println!("{} {who} - {what} {gap:.5}", kit.id);
+                if gap < -1e-5 {
+                    bad.push(format!("{} {who} and {what}, {gap} at {phase}, turn {turn}", kit.id));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
 }

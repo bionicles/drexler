@@ -38,29 +38,30 @@ export function sliders({ questions }: Facts): HTMLElement {
     const worst = fails(half, 1 / SLIDERS);
     write(first, kilometres(worst));
     write(long, duration((ENDS * half) / speed));
-    write(heat, `${rounded(heats(resists, speed) / 1e6)} MW`);
+    write(heat, `${rounded(heats(resists, speed) / 1e6)} MW/m²`);
     const far = half / 1e3 >= limits[0].AtLeast;
     const smooth = resists <= limits[1].AtMost;
     write(enough, far && smooth ? "Yes" : `No: ${[far ? "" : `half have to get ${count(limits[0].AtLeast)} km`, smooth ? "" : `they may resist with ${quantity(limits[1].AtMost, "Pa")} at most`].filter(Boolean).join(", and ")}`);
   };
   const box = bench(
     "Rehearsed",
-    "How far they get and how hard they resist is what the experiment would find out. Here you choose it. That sliders alike fail this unevenly is usual for wear, but not known for these.",
+    "We assume similar sliders wear out at different times. The test would measure their lifetimes and friction.",
     picture,
     says,
+    make("small", {}, "Working sliders touch the wheel. Failed sliders move outside the rim. Spokes show rotation."),
     make(
       "div.mixer.named",
       {},
-      slider("Half of the sliders get as far as", { least: 3, most: 8, step: 0.05, value: Math.log10(half) }, (value) => kilometres((half = 10 ** value)), () => renew()),
-      slider("They slide at", { least: 0.5, most: 10, step: 0.5, value: speed }, (value) => `${(speed = value)} m/s`, () => renew()),
-      slider("A square metre resists with", { least: 3.5, most: 7.5, step: 0.05, value: Math.log10(resists) }, (value) => quantity((resists = 10 ** value), "Pa"), () => renew()),
+      slider("Median distance to failure", { least: 3, most: 8, step: 0.05, value: Math.log10(half) }, (value) => kilometres((half = 10 ** value)), () => renew()),
+      slider("Sliding speed", { least: 0.5, most: 10, step: 0.5, value: speed }, (value) => `${(speed = value)} m/s`, () => renew()),
+      slider("Frictional stress", { least: 3.5, most: 7.5, step: 0.05, value: Math.log10(resists) }, (value) => quantity((resists = 10 ** value), "Pa"), () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "The first of twenty fails after about"), first),
-      make("div", {}, make("dt", {}, "Until nearly all have failed, it takes"), long),
-      make("div", {}, make("dt", {}, "Each square metre that slides gives off"), heat),
+      make("div", {}, make("dt", {}, "Distance by which one in twenty fails"), first),
+      make("div", {}, make("dt", {}, "Time to twice the median distance"), long),
+      make("div", {}, make("dt", {}, "Heat per unit area"), heat),
       make("div", {}, make("dt", {}, "Would that do for the factory?"), enough),
     ),
   );

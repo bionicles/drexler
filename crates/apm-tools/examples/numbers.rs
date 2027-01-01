@@ -9,7 +9,7 @@ fn main() {
     let design = Design { name: car.name.clone(), length: f64::from(car.length), volumes };
     let plan = BuildPlan::new(&design, Factory::demo());
     println!("{}: {:.0} kg, {:.2e} atoms, {:.2e} microblocks", car.name, plan.mass, plan.atoms, plan.blocks);
-    let whole = energy::BONDING_PER_KG * plan.mass;
+    let whole = energy::HEAT * plan.mass;
     println!("heat of bonding: {:.2e} J", whole);
     for (name, seconds) in [("30 s", 30.0), ("an hour", 3600.0), ("a day", 86_400.0)] {
         println!("in {name}: {:.3e} W", heat::load(plan.mass, seconds));

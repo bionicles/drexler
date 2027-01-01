@@ -32,8 +32,9 @@ fn main() {
         }
     });
 
-    let laying = library.kits.laying.as_ref().expect("there is a recording of a pair being laid");
-    for (line, atoms) in [("place", &laying.atoms[..]), ("etch", &[library.kits.corner.atoms])] {
+    let [first, second] = &library.kits.rounds[..] else { panic!("the tool goes through two rounds") };
+    let corner = [library.kits.corner.atoms];
+    for (line, atoms) in [("place", &first.atoms[..]), ("order", &second.atoms[..]), ("etch", &corner)] {
         assert!(is_shown(director, line, atoms), "the tour never shows its recording during the line {line}");
     }
     let (most, t) = heaviest(director, &library.assets, step);

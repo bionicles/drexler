@@ -31,6 +31,8 @@ const START: f32 = FIRST - 14.0;
 const RAW: f32 = PURE - SPACING * (WALLS - 1) as f32 - THICK - 33.0;
 /// How far behind their last drum the ducts of all sections end but the last.
 const CLOSED: f32 = 15.0;
+/// Room between the floor of the duct and the axis of a roller.
+const CLEAR: f32 = 2.5;
 /// Half the depth of floors and walls.
 const DEEP: f32 = 0.5 * DEPTH * BAY - 0.8;
 
@@ -49,8 +51,6 @@ pub(super) const SETTLING: f32 = 2.5;
 const ROAMING: f32 = 12.0;
 /// Beats before and after a molecule gets from a pocket to a tool in which it bonds.
 pub(super) const BONDS: f32 = 0.15;
-/// Those that have passed the rotors in the picture are not in the duct for so long.
-const JOINED: f32 = SETTLING + 8.0;
 /// From where to where a molecule gets, seen from the axis of its roller, nm: its chamber is a little wider.
 const CHAMBER: [f32; 2] = [-1.3, 7.6];
 /// Where the opening is that it comes from, seen from there, and how high.
@@ -79,18 +79,19 @@ impl<'a> Roller<'a> {
         Self { index: drum.index, step: drum.step, drum: drum.axis.x, axis }
     }
 
-    /// Whether it hands on molecules that lose their hydrogens. These lie across it. Others lie along it.
-    fn is_across(&self) -> bool {
-        self.step.deed == Deed::Lay
+    /// The first one of a section.
+    pub(super) fn first(layer: &'a Layer, section: usize) -> Self {
+        Self::between(layer, section, [FIRST, LAST]).next().expect("every section lays carbon")
     }
 
-    /// All rollers whose drums are between two places of a section that lays carbon.
+    /// All rollers whose drums are between two places of a section.
     pub(super) fn between(
         layer: &'a Layer,
         section: usize,
         [low, high]: [f32; 2],
     ) -> impl Iterator<Item = Self> + 'a {
-        let rollers = layer.steps(section).map(|(index, step)| Self::of(&Drum::new(index, step)));
+        let laying = layer.steps(section).filter(|(_, step)| step.deed == Deed::Lay);
+        let rollers = laying.map(|(index, step)| Self::of(&Drum::new(index, step)));
         rollers.filter(move |roller| (low - 0.01..=high + 0.01).contains(&roller.drum))
     }
 }
@@ -114,20 +115,16 @@ impl Painter<'_> {
             if !self.sees_around(mill, Vec3::new(roller.axis.x, DUCT[0], 0.0), reach) {
                 continue;
             }
-            let is_fed = roller.index == 0;
             let (met, since) = mill.loads(&roller);
             let last = (HELD + SETTLING + ROAMING + since - 1.0) as i64;
             let each = (0..=last).flat_map(|n| (0..ROWS as i64).map(move |row| (n, row)));
             let wanted = |&(n, row): &(i64, i64)| mill.has_work(roller.step, next_time(met + 1 + n), row as usize);
             for (n, row) in each.filter(wanted) {
                 let (seed, since) = (seed(met + 1 + n, row, roller.index), since - 1.0 - n as f32);
-                if since > -BONDS && roller.is_across() {
+                if since > -BONDS {
                     continue; // The tool has it.
                 }
                 let ago = -since - HELD;
-                if is_fed && file(row).is_some() && ago > JOINED {
-                    continue; // Still on its way through the rotors.
-                }
                 // Most are out of sight. Where a molecule is costs much less to find out than how it lies.
                 if ago < SETTLING || self.eye.sees(mill.point(roaming(roller.axis.x, ago, seed)), radius) {
                     poses.push((seed, bound(&roller, row as usize, since, seed, beats, mill.hand())));
@@ -152,11 +149,20 @@ impl Painter<'_> {
         self.wall(mill, number, Paint::Ivory, [Vec3::new(from, low, -DEEP), Vec3::new(to, high, DEEP)]);
     }
 
-    /// The end of the duct, and what is left of its floor.
-    pub(super) fn closed(&mut self, mill: &Mill) {
-        let last = self.kits.layer.steps(mill.section).map(|(index, _)| drum(index)).last().unwrap_or(LAST);
-        let end = last + CLOSED;
-        self.floor(mill, last + 0.5 * GAP, end, 9998);
+    /// The floor of the duct wherever it is `near`, and the wall at its end. It is in one piece from each opening to the next: where
+    /// two pieces met, their crystals would not.
+    pub(super) fn duct(&mut self, mill: &Mill, near: std::ops::Range<f32>) {
+        let layer = &self.kits.layer;
+        let end = layer.steps(mill.section).map(|(index, _)| drum(index)).last().unwrap_or(LAST) + CLOSED;
+        let mut from = START - 0.8;
+        let openings = Roller::between(layer, mill.section, [f32::MIN, f32::MAX])
+            .map(|roller| [roller.drum - super::takers::BESIDE, roller.axis.x + CLEAR]);
+        for (number, [to, next]) in (9000..).zip(openings.chain([[end, end]])) {
+            if from < near.end && to > near.start {
+                self.floor(mill, from, to, number);
+            }
+            from = next;
+        }
         // It stands on the floor: if it reached into it, their faces would flicker.
         let lid = [Vec3::new(end - 0.8, DUCT[0] + DUCT[1], -DEEP), Vec3::new(end, TALL, DEEP)];
         self.wall(mill, 9999, Paint::Ivory, lid);
@@ -170,12 +176,12 @@ impl Painter<'_> {
         }
         let kit = self.kits.mill;
         let beats = mill.beats.rem_euclid(1e5) as f32;
-        let roller = Roller::between(&self.kits.layer, mill.section, [FIRST; 2]).next();
+        let roller = Roller::first(&self.kits.layer, mill.section);
         for wall in 0..WALLS {
             let x = wall_at(wall);
             let number = 50_000 + 20 * wall as u32;
             self.solid(mill, kit.bulkhead, None, number, Affine3A::from_translation(Vec3::new(x, AXES, 0.0)));
-            let turned_by = roller.as_ref().map_or(0.0, |roller| in_step(mill, roller));
+            let turned_by = in_step(mill, &roller);
             for (z, n) in ROTORS.into_iter().zip(1..) {
                 let axis = Vec3::new(x, AXES, z);
                 let turn = -TAU * turned_by.rem_euclid(POCKETS as f64) as f32 / POCKETS as f32;
@@ -195,16 +201,15 @@ impl Painter<'_> {
         self.wall(mill, 50_110, Paint::Ivory, behind);
         let below = [Vec3::new(START - 0.8, top, -DEEP), Vec3::new(START, DUCT[0] - DUCT[1], DEEP)];
         self.wall(mill, 50_111, Paint::Ivory, below);
-        self.floor(mill, START - 0.8, FIRST - 0.5 * GAP, 50_112);
-        let (mouth, half) = (inlet() + Vec3::Z * 1.2, Vec3::new(3.4, 2.6, 0.12));
-        self.wall(mill, 50_113, Paint::Slate, [mouth - half, mouth + half]);
+        for (number, at) in (50_113..).zip([inlet(), outlet()]) {
+            let (mouth, half) = (at + Vec3::Z * 1.2, Vec3::new(3.4, 2.6, 0.12));
+            self.wall(mill, number, Paint::Slate, [mouth - half, mouth + half]);
+        }
 
         let sharp = self.sharpness(mill, Vec3::new(PURE, AXES, 5.0));
         if sharp > MOLECULES_FROM[0] {
             self.crowd(mill, sharp, beats);
-            if let Some(roller) = roller {
-                self.sorted(mill, &roller, sharp, beats);
-            }
+            self.sorted(mill, &roller, sharp, beats);
         }
     }
 
@@ -231,18 +236,16 @@ impl Painter<'_> {
         }
     }
 
-    /// The molecules on their way through the rotors to the first roller.
+    /// The molecules on their way through the rotors. There is one for every molecule that the first roller takes.
     fn sorted(&mut self, mill: &Mill, roller: &Roller, sharp: f32, beats: f32) {
         let (met, since) = mill.loads(roller);
-        let first = (JOINED + HELD) as i64 - 1;
-        let last = (JOINED + HELD + PASSING) as i64 + 1;
-        let poses = (first..=last)
+        let last = (HELD + PASSING) as i64 + 1;
+        let poses = (0..=last)
             .flat_map(|n| (0..ROWS as i64).filter_map(move |row| Some((n, row, file(row)?))))
             .filter(|(n, row, _)| mill.has_work(roller.step, next_time(met + 1 + n), *row as usize))
             .filter_map(|(n, row, file)| {
                 let (seed, ago) = (seed(met + 1 + n, row, roller.index), 1.0 + n as f32 - since - HELD);
-                let is_here = (JOINED..JOINED + PASSING).contains(&ago);
-                is_here.then(|| (seed, through(roller.axis.x, ago, ROTORS[file], seed, beats)))
+                (0.0..PASSING).contains(&ago).then(|| (seed, through(ago, ROTORS[file], seed, beats)))
             })
             .collect();
         self.molecules(mill, self.kits.mill.acetylene, sharp, poses);
@@ -259,10 +262,15 @@ fn inlet() -> Vec3 {
     Vec3::new(wall_at(0) - 18.0, AXES, -DEEP - 1.2)
 }
 
+/// Where the gas leaves the last room, for the pipe that feeds all rollers.
+fn outlet() -> Vec3 {
+    Vec3::new(PURE + 11.0, AXES, -DEEP - 1.2)
+}
+
 /// By how many pockets the rotors have turned, so that there is one for every molecule.
 fn in_step(mill: &Mill, roller: &Roller) -> f64 {
     // A molecule is in its first pocket, on the left, a whole number of beats after it came in.
-    mill.met(roller.step, roller.drum + LOADED * PITCH) + f64::from(HELD + JOINED + PASSING)
+    mill.met(roller.step, roller.drum + LOADED * PITCH) + f64::from(HELD + PASSING)
 }
 
 /// A molecule that is just wandering about near its home.
@@ -355,13 +363,6 @@ fn curve(mut points: [Vec3; 4], t: f32) -> Vec3 {
     points[0]
 }
 
-/// From where to where molecules pass the front of the wheel above the first drum, seen from the axis of that, how deep in the
-/// mill, how fast, and how many beats they need from there to the others.
-const ROUND: [f32; 2] = [-5.4, 4.0];
-const AROUND: f32 = 11.8;
-const PASSES: f32 = 3.2;
-const LAST_LEG: f32 = 4.0;
-
 /// About where a molecule is in the duct, `ago` beats before a pocket of the roller at `x` takes it: anywhere in the chamber of
 /// that roller, but not in the roller.
 fn roaming(x: f32, ago: f32, seed: u32) -> Vec3 {
@@ -385,7 +386,7 @@ fn roaming(x: f32, ago: f32, seed: u32) -> Vec3 {
 pub(super) fn bound(roller: &Roller, row: usize, since: f32, seed: u32, beats: f32, hand: Hand) -> Affine3A {
     let axis = roller.axis + Vec3::Z * (row as f32 - 0.5 * (ROWS - 1) as f32) * ROW;
     // How it lies when the tool comes.
-    let lies = if roller.is_across() { Load::lies(hand) } else { Quat::from_rotation_y(0.5 * PI) };
+    let lies = Load::lies(hand);
     // Riding round in its pocket. The roller turns clockwise.
     let riding = |since: f32| {
         let angle = MEETING - since * ROLL_STEP;
@@ -409,9 +410,8 @@ pub(super) fn bound(roller: &Roller, row: usize, since: f32, seed: u32, beats: f
     Affine3A::from_rotation_translation(turn, free.lerp(mouth, t))
 }
 
-/// Where a molecule for the first roller, at `x`, is while it is still on its way through the rotors at depth `z`, `ago`
-/// beats before a pocket of the roller takes it.
-fn through(x: f32, ago: f32, z: f32, seed: u32, beats: f32) -> Affine3A {
+/// Where a molecule is on its way through the rotors at depth `z`, `ago` beats before it is out again.
+fn through(ago: f32, z: f32, seed: u32, beats: f32) -> Affine3A {
     let along_axis = Quat::from_rotation_y(0.5 * PI);
     let somewhere = |stream: u32, low: f32, high: f32| low + (high - low) * noise(seed, stream);
     let (low, high) = (PASSAGE[0] + PASSAGE[1] + 1.4, TALL - 1.4);
@@ -423,7 +423,7 @@ fn through(x: f32, ago: f32, z: f32, seed: u32, beats: f32) -> Affine3A {
         Affine3A::from_rotation_translation(turn, curve(points, t) + 0.3 * loose * drift(seed, beats))
     };
     // Beats since it came in.
-    let age = JOINED + PASSING - ago;
+    let age = PASSING - ago;
     if age < WAITING {
         let x = wall_at(0);
         let points = [
@@ -452,34 +452,20 @@ fn through(x: f32, ago: f32, z: f32, seed: u32, beats: f32) -> Affine3A {
         };
         return free([pocket(wall, 1.0), about(40), about(43), pocket(wall + 1, -1.0)], t, (PI * t).sin());
     }
-    // Out of the last pocket, about the last room, and into the duct. The wheel above the first drum is in the way, so they go
-    // round the front of it.
-    let gone = within - RIDE;
-    let loose = ramp(0.0, 0.3 * JOINING, gone);
-    let height = somewhere(54, high - 1.8, high + 0.5);
-    let front = |x: f32| Vec3::new(FIRST + x, height, AROUND + somewhere(55, -1.0, 1.0));
-    let first_leg = JOINING - LAST_LEG - (ROUND[1] - ROUND[0]) / PASSES;
-    if gone < first_leg {
-        let points = [
-            pocket(WALLS - 1, 1.0),
-            Vec3::new(PURE + somewhere(50, 2.0, 8.0), somewhere(51, low + 1.6, high), deep(52)),
-            front(ROUND[0] - PASSES * first_leg / 3.0),
-            front(ROUND[0]),
-        ];
-        return free(points, gone / first_leg, loose);
-    }
-    let left = JOINING - gone;
-    if left > LAST_LEG {
-        return free([front(ROUND[1] - PASSES * (left - LAST_LEG)); 4], 0.0, loose);
-    }
-    let end = roaming(x, JOINED, seed);
-    let points = [front(ROUND[1]), front(ROUND[1] + PASSES * LAST_LEG / 3.0), end.with_y(end.y.max(height)), end];
-    free(points, 1.0 - left / LAST_LEG, loose)
+    // Out of the last pocket, about the last room, and out through the back wall.
+    let t = (within - RIDE) / JOINING;
+    let mouth = outlet() + Vec3::new(somewhere(57, -2.0, 2.0), somewhere(58, -1.2, 1.2), 0.0);
+    let about = |stream: u32, front: f32| {
+        let (x, y) = (somewhere(stream, 3.0, 13.0), somewhere(stream + 1, low, high));
+        Vec3::new(PURE + x, y, somewhere(stream + 2, 2.0 - DEEP, front))
+    };
+    free([pocket(WALLS - 1, 1.0), about(50, DEEP - 1.4), about(53, 6.0 - DEEP), mouth], t, ramp(0.0, 0.3, t))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layer;
 
     /// A row of tools that gets its molecules from the rotors in the picture.
     const FED: usize = ROWS / 2;
@@ -492,8 +478,7 @@ mod tests {
     }
 
     fn first(layer: &Layer) -> Roller<'_> {
-        let roller =
-            Roller::between(layer, sights::LAYING, [FIRST; 2]).next().expect("the first drum lays carbon");
+        let roller = Roller::first(layer, sights::LAYING);
         Roller { axis: roller.axis.with_z(0.0), ..roller }
     }
 
@@ -514,17 +499,15 @@ mod tests {
         }
     }
 
-    /// Every place on the way of the molecules for the first roller, from when they come in to when they join the others:
-    /// when, how deep the axis of their rotors is, and where they are then and a moment later.
+    /// Every place on the way of the molecules through the rotors: when, how deep the axis of their rotors is, and where they are then and a moment later.
     fn ways() -> impl Iterator<Item = (f32, f32, [Vec3; 2])> {
         const STEP: f32 = 0.01;
-        let first = first(&Layer::planned()).axis;
         (0..300u32).flat_map(move |seed| {
             let z = ROTORS[seed as usize % 3];
             (0..(PASSING / STEP) as u32).map(move |tick| {
-                let ago = JOINED + PASSING - tick as f32 * STEP;
-                let places = [ago, (ago - STEP).max(JOINED)];
-                (ago, z, places.map(|ago| through(first.x, ago, z, seed, 90.0 - ago).translation.into()))
+                let ago = PASSING - tick as f32 * STEP;
+                let places = [ago, (ago - STEP).max(0.0)];
+                (ago, z, places.map(|ago| through(ago, z, seed, 90.0 - ago).translation.into()))
             })
         })
     }
@@ -533,16 +516,6 @@ mod tests {
     fn molecules_pass_the_rotors_without_a_jump() {
         for (ago, _, [here, there]) in ways() {
             assert!(here.distance(there) < 0.25, "jumped {} at {ago}: {here} {there}", here.distance(there));
-        }
-        let layer = Layer::planned();
-        let roller = first(&layer);
-        for seed in 0..40 {
-            let ends = [
-                through(roller.axis.x, JOINED, ROTORS[0], seed, 3.0),
-                bound(&roller, FED, -JOINED - HELD, seed, 3.0, Hand::AsFilmed),
-            ];
-            let [end, begin] = ends.map(|pose| Vec3::from(pose.translation));
-            assert!(end.distance(begin) < 0.05, "{end} is not {begin}");
         }
     }
 
@@ -578,7 +551,7 @@ mod tests {
         for Wanderer { home, .. } in CROWD.iter() {
             assert!(!is_in_a_wall(*home, &[]), "{home} is in a wall");
         }
-        for index in 0..STEPS {
+        for index in layer::calculated() {
             for (seed, ago) in (0..40).flat_map(|seed| (0..245).map(move |n| (seed, 0.5 * n as f32))) {
                 let x = drum(index) + around(LOADED, ROLLER).x;
                 let at = roaming(x, ago, seed);
@@ -593,11 +566,10 @@ mod tests {
     /// Nothing sweeps the gas along in a line: those between the last wall and the duct are all over the room.
     #[test]
     fn sorted_gas_fills_its_room() {
-        let first = first(&Layer::planned()).axis;
         let places: Vec<Vec3> = (0..300u32)
             .map(|seed| {
                 let left = (0.35 + 0.5 * noise(seed, 60)) * JOINING;
-                through(first.x, JOINED + left, ROTORS[seed as usize % 3], seed, 0.0).translation.into()
+                through(left, ROTORS[seed as usize % 3], seed, 0.0).translation.into()
             })
             .collect();
         let middle = places.iter().sum::<Vec3>() / places.len() as f32;

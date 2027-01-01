@@ -12,6 +12,10 @@ pub const EXIT: [f32; 2] = [0.88, 1.0];
 /// Where a finished product stops, just outside the exit: its centre, from the chamber's, in chamber lengths.
 pub const EXIT_AT: f64 = 0.825;
 
+/// Fraction of a chamber cycle reserved for one key stroke. The film lets
+/// the joint settle for 0.0002 first (apm_scene::factory::latch::SLIDES).
+pub const KEY: f32 = 0.002;
+
 /// Which arm fetches each part, and from which hatch, in the order the parts are placed. Arms 0 and 1 stand on
 /// the floor at the back and at the window; 2 and 3 hang above them. Hatches are numbered `k + 3j`, with `j` up
 /// and `k` towards the window.
@@ -32,6 +36,11 @@ pub const CREW: [(usize, usize); 27] = [
     (2, 6), (0, 0), (1, 2),
     (3, 7), (0, 4), (1, 5),
 ];
+
+/// Open and close cycles of the busiest hand per chamber cycle.
+pub fn busiest_hand() -> usize {
+    CREW.iter().map(|(arm, _)| CREW.iter().filter(|(who, _)| who == arm).count()).max().unwrap()
+}
 
 /// How long an arm takes over each part of a task, in *slots*: the time between two parts snapping home.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,6 +87,28 @@ pub struct Schedule {
 }
 
 impl Schedule {
+    /// Same loaded paths as the film. Arrive one key stroke early to lock
+    /// the pads. After placement lock the joint, then unlock the pads.
+    /// Spend one stroke less in the empty return. The spare time between
+    /// tasks covers the other two strokes.
+    pub fn stocked() -> Self {
+        let mut plan = Self::new(3, &CREW, |arm| {
+            if arm < 2 {
+                Pace { reach: 0.446, carry: 1.365, back: 1.030 }
+            } else {
+                Pace { reach: 0.443, carry: 1.408, back: 0.983 }
+            }
+        });
+        for task in &mut plan.tasks {
+            task.start -= KEY;
+            task.end += KEY;
+        }
+        for phase in &mut plan.offsets {
+            *phase -= KEY;
+        }
+        plan
+    }
+
     /// Builds the schedule that every chamber of a factory follows.
     ///
     /// * `ratio`: the factory's shrink ratio: `ratio³` cells and `ratio²` hatches. Cells are numbered
@@ -181,6 +212,17 @@ mod tests {
         cells.sort_unstable();
         assert_eq!(cells, (0..27).collect::<Vec<_>>());
         assert!(schedule.tasks.iter().all(|t| t.start >= 0.0 && t.end <= EXIT[0] + 0.01), "{schedule:?}");
+    }
+
+    #[test]
+    fn both_handoffs_fit_between_deliveries() {
+        let plan = Schedule::stocked();
+        for (n, task) in plan.tasks.iter().enumerate() {
+            assert!(plan.presented(task) <= task.pick - KEY + 1e-6);
+            assert!(task.start < task.pick - KEY && task.place + 2.0 * KEY < task.end);
+            let next = plan.tasks[n + 1..].iter().find(|next| next.arm == task.arm);
+            assert!(task.end < next.map_or(EXIT[0], |next| next.start));
+        }
     }
 
     #[test]

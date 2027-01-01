@@ -4,7 +4,10 @@
 //! The recycler is the same factory in mirror image, sharing the dock, and it runs backwards. Places in it are given as
 //! if it were not mirrored; only the finished shot is reflected.
 
-use apm_core::Factory as Model;
+use apm_core::{
+    Factory as Model,
+    recycle::{OVEN, burns},
+};
 use glam::Vec3;
 
 use super::{
@@ -47,7 +50,7 @@ pub const UNDONE: Shot =
     Shot::new(Vec3::new(1.80, -0.03, 0.0), Vec3::new(0.58, 0.22, 0.26), [-34.0, -56.0], [14.0, 17.0]);
 /// Both machines, from the front.
 pub const BOTH: Shot =
-    Shot::new(Vec3::new(DOCKED, 0.0, 0.0), Vec3::new(1.35, 0.30, 0.30), [18.0, 42.0], [16.0, 24.0]);
+    Shot::new(Vec3::new(DOCKED, 0.0, 0.0), Vec3::new(1.35, 0.30, 0.30), [18.0, 64.0], [16.0, 22.0]);
 
 /// When the camera sets out into it.
 pub fn enters(cues: &Cues) -> f32 {
@@ -233,15 +236,12 @@ impl Recycler {
                 ("Factory and recycler".into(), clock)
             };
         };
-        // What we see of the corner takes minutes, and all of the block hours.
-        for ([from, to], deep) in [
-            (self.wearing, wearing::DEEP),
-            (self.shrinking, self.half.min_element() * crate::journey::WORKS as f32),
-        ] {
+        // What we see of the corner takes seconds, and all of the block the better part of an hour.
+        for ([from, to], deep) in
+            [(self.wearing, worn_off()), (self.shrinking, self.half.min_element() * crate::journey::WORKS as f32)]
+        {
             if within([from, to]) {
-                /// How much a face loses in an hour, nm: in experiments, between 3 and 100.
-                const PACE: f32 = 10.0;
-                return ("Oven".into(), f64::from(3600.0 * deep / PACE / (to - from)));
+                return ("Oven".into(), f64::from(deep) * 1e-9 / burns(OVEN) / f64::from(to - from));
             }
         }
         if within(self.oven) {
@@ -285,6 +285,14 @@ impl Recycler {
             ..moment
         }
     }
+}
+
+/// How deep its three faces are worn by then, nm, on average: the room that these atoms took up, shared among them.
+fn worn_off() -> f32 {
+    /// Atoms in a cubic nanometre of diamond.
+    const DENSE: f32 = 176.2;
+    let Vec3 { x, y, z } = wearing::SIZE;
+    wearing::LEAVE as f32 / DENSE / (x * y + y * z + z * x)
 }
 
 /// When atoms leave the corner of the block that we follow: until it is too far away for anyone to see them.
@@ -351,6 +359,13 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_clock_at_the_corner_counts_the_atoms_that_leave() {
+        assert_eq!(wearing::Wearing::simulated().leaving(1.0, 1.0).count(), wearing::LEAVE);
+        assert_eq!(apm_md::wear::OVEN, OVEN, "the corner is as hot as the clock says");
+        assert!((0.3..0.45).contains(&worn_off()), "{} nm", worn_off());
+    }
 
     #[test]
     fn a_reflection_undoes_itself() {

@@ -16,7 +16,7 @@ FRAME, NU = 5.83e9, 0.3
 # Distance between bolts, m; force at the peak, N; area of a tile, m²; work to pull one bolt off, J.
 APART, PEAK, TILE, WORK = 11.1e-9, 471e-9, 55.4e-18, 3.33e-16
 # What a hard stop asks for, Pa; and the energy to tear the hollow blocks themselves, J/m².
-DESIGN, HOLLOW = 4e6, 7.0
+DESIGN, HOLLOW = 1.5e6, 7.0
 PLANE = FRAME / (1 - NU**2)
 
 
@@ -57,7 +57,7 @@ def main():
             print(f"peak at {stiff_at * 1e9:.1f} nm, {missing:5} missing: bears {pull / 1e6:7.0f} MPa, resists with {tough:6.1f} J/m² (rest {left:.0e})")
         for flaw, edge, where in ((0.5e-3, 1.0, "1 mm inside"), (1e-3, 1.12, "1 mm from an edge")):
             row, block = (np.sqrt(energy * PLANE / (np.pi * flaw)) / edge / 1e6 for energy in (tough, HOLLOW))
-            print(f"   {where}: the row bears {row:.1f} MPa, the blocks {block:.1f}, wanted {DESIGN / 1e6:.0f}")
+            print(f"   {where}: the row bears {row:.1f} MPa, the blocks {block:.1f}, wanted {DESIGN / 1e6:.1f}")
 
 
 if __name__ == "__main__":

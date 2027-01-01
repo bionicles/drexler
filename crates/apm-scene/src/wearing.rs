@@ -1,22 +1,25 @@
-//! The corner of a block that wears away in the oven, atom by atom: a simulation of its own, see [`apm_md::wear`]. It is
+//! The corner of a block that burns away in the oven, atom by atom: a simulation of its own, see [`apm_md::wear`]. It is
 //! worked out anew whenever a library is loaded, which takes less time than reading it would.
 
-use apm_geom::{Atom, Paint, crystal::CH_BOND};
+use apm_geom::{Atom, Paint};
 use apm_md::{
     build::Carve,
     wear::{Wear, wear},
 };
 use glam::{DVec3, Vec3};
 
-use crate::library::capped;
-
 /// How much of the block is followed atom by atom, from its upper corner at the front: along *x* to the left, down, and to
 /// the back, nm.
 pub const SIZE: Vec3 = Vec3::new(9.0, 5.0, 6.5);
 /// So many atoms leave while we watch.
-const LEAVE: usize = 9000;
-/// How deep faces are worn by then, nm, away from the corner.
-pub const DEEP: f32 = 1.5;
+pub const LEAVE: usize = 9000;
+/// From a carbon atom to an oxygen that it holds by one bond, or by two, nm.
+const OXYGEN: [f32; 2] = [0.143, 0.121];
+/// Oxygen uses a single bond or fills two vacancies with a double bond.
+fn oxygen_order(vacancies: usize) -> usize {
+    vacancies.min(2)
+}
+
 /// How many rows there are from afar, down and to the back.
 const ROWS: [usize; 2] = [7, 9];
 /// Room for the atoms that can be seen at one time.
@@ -53,7 +56,13 @@ impl Wearing {
             let below = below(p);
             below.min_element() > 0.0 && below.cmplt(SIZE).all()
         });
-        Self(wear(&piece, |p| below(p).cmpge(SIZE - NEAR).any(), LEAVE, 1))
+        Self(wear(
+            &piece,
+            |p| below(p).cmpge(SIZE - NEAR).any(),
+            LEAVE,
+            1,
+            apm_core::units::thermal_energy(apm_core::recycle::OVEN) / apm_core::units::EV,
+        ))
     }
 
     /// The atoms that can be seen when so much of the time is over, 0–1, nm from the corner of the block: always [`ROOM`], of
@@ -62,13 +71,13 @@ impl Wearing {
         let mut atoms = vec![];
         for atom in self.0.atoms.iter().filter(|atom| atom.gone > over) {
             let at = place(atom.position);
-            let mut bare = atom.bonds.iter().filter(|(_, gone)| *gone <= over).peekable();
-            if bare.peek().is_some() {
-                atoms.push(Atom::new(at, paint));
-            }
-            for (towards, _) in bare {
-                let up = (place(*towards) - at).normalize_or_zero();
-                atoms.push(capped(at + CH_BOND * up, Paint::Hydrogen, paint));
+            let bare = atom.bonds.iter().filter(|(_, gone)| *gone <= over);
+            let ways: Vec<Vec3> = bare.map(|(towards, _)| (place(*towards) - at).normalize_or_zero()).collect();
+            // Oxygen uses up to two free bonds. A carbonyl leaves no surface dimer.
+            if !ways.is_empty() {
+                let up = ways.iter().sum::<Vec3>().normalize_or(Vec3::Y);
+                let far = OXYGEN[oxygen_order(ways.len()) - 1];
+                atoms.extend([Atom::new(at, paint), Atom::covers(at + far * up, Paint::Oxygen, paint)]);
             }
         }
         debug_assert!(atoms.len() < ROOM, "{} atoms to be seen", atoms.len());
@@ -127,21 +136,31 @@ mod tests {
 
     /// Nothing sticks out of the block, and what is cut from it is still whole in the end.
     #[test]
-    fn it_wears_away_from_the_corner() {
+    fn oxidation_advances_from_exposed_faces_into_the_block() {
         let wearing = Wearing::simulated();
         let highest = |over: f32| {
             let atoms = wearing.atoms(over, Paint::Block);
             atoms.iter().map(|atom| Vec3::from(atom.position).max_element()).fold(f32::MIN, f32::max)
         };
-        assert!(highest(0.0) < 0.12 && highest(1.0) < 0.12);
+        assert!(highest(0.0) < OXYGEN[0] && highest(1.0) < OXYGEN[0]);
         let gone: Vec<Vec3> = wearing.leaving(1.0, 1.0).map(|(_, at, _)| -at).collect();
         assert_eq!(gone.len(), LEAVE);
         // Those next to the rest of the block may go, but hardly any does before the corner is gone.
         assert!(gone.iter().all(|below| below.cmplt(SIZE).all()));
         let at_the_cut = gone.iter().filter(|below| below.cmpgt(SIZE - 0.3).any()).count();
         assert!(at_the_cut < LEAVE / 20, "{at_the_cut} atoms went from the cut");
-        let mean = |atoms: &[Vec3]| atoms.iter().map(|below| below.length()).sum::<f32>() / atoms.len() as f32;
-        assert!(mean(&gone[..LEAVE / 3]) < mean(&gone[LEAVE * 2 / 3..]), "it begins at the corner");
+        // A carbon on a flat (100) face can have the same two neighbours as an edge atom.
+        // Depth is distance to the nearest free face, regardless of distance to the corner.
+        let depth =
+            |atoms: &[Vec3]| atoms.iter().map(|below| below.min_element()).sum::<f32>() / atoms.len() as f32;
+        let (first, last) = (depth(&gone[..LEAVE / 3]), depth(&gone[LEAVE * 2 / 3..]));
+        assert!(first < last, "mean depth {first} to {last} nm");
+        for atom in wearing.0.atoms.iter().filter(|a| a.gone.is_finite()) {
+            let carbon = atom.bonds.iter().filter(|(_, time)| *time > atom.gone).count();
+            assert!(carbon < 4);
+            let oxygen = oxygen_order(4 - carbon);
+            assert!(carbon + oxygen <= 4);
+        }
     }
 
     /// From afar, as much is missing as atoms have left.

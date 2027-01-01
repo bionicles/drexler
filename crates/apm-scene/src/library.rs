@@ -13,14 +13,14 @@ use apm_geom::{
     shape::layered,
 };
 use apm_md::build::ridge_tool::{self, Kind, Part as ToolPart, ridge_tool};
-use glam::{IVec3, Quat, UVec3, Vec3};
+use glam::{IVec3, UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::cut::{Fill, Layers};
 use crate::factory::latch::KEY;
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
-use crate::layer::{Grown, Hand, Layer};
-use crate::recording::{Footage, Recording};
+use crate::layer::{Hand, Layer};
+use crate::recording::Recording;
 use crate::surface::relaxed;
 use crate::takers;
 use crate::wearing::Wearing;
@@ -56,7 +56,7 @@ pub struct Fixtures {
     pub mosaic: [MeshId; 2],
     /// Closes a chamber off from what is behind it.
     pub shutter: MeshId,
-    /// A press for a line: its rod, and one of its pads.
+    /// A travelling crossbeam and one of its shoes.
     pub press: [MeshId; 2],
     /// Where the product grows.
     pub table: MeshId,
@@ -121,8 +121,10 @@ pub struct BlockKit {
     pub span: [[u8; 2]; 3],
     /// For a block of the outermost product: its own 27 parts, in units of the feeder chamber.
     pub parts: Vec<Option<BlockKit>>,
-    /// Its lowest point, relative to `center`: there a post holds it up if nothing else does.
-    pub foot: Vec3,
+    /// Centres of the cradle pads at first contact, relative to the cell centre.
+    pub feet: Vec<Vec3>,
+    /// Highest point under the travelling shoe.
+    pub crown: Vec3,
     /// If it consists of loose pieces: from where to where bolts hold them together while it is on its way.
     pub locks: Vec<[Vec3; 2]>,
     /// What turns in it. That is not part of `mesh`.
@@ -175,10 +177,6 @@ pub struct Tools {
     pub pair: [[AtomsId; 2]; 2],
     /// Of the same tool, what goes on above the end that has been simulated.
     pub holder: [AtomsId; 2],
-    /// The tool for pairs without one, turned for whole acetylene, and that.
-    pub turned: AtomsId,
-    /// See above.
-    pub handed: AtomsId,
 }
 
 /// What fetches the hydrogens of what a tool has been given: see [`takers`]. Everything points down.
@@ -208,8 +206,8 @@ pub struct MillKit {
     pub sprocket: Part,
     /// One of its tools, as a solid.
     pub tool: MeshId,
-    /// With pockets for molecules that lie along the roller, and across it.
-    pub roller: [Part; 2],
+    /// With pockets for molecules that lie across it.
+    pub roller: Part,
     pub tools: Tools,
     pub takers: Takers,
     pub bulkhead: MeshId,
@@ -223,9 +221,9 @@ pub struct MillKit {
     pub needle: Part,
     /// Two carbon atoms where one should stand on the other's place. The lower is at the origin.
     pub upright: AtomsId,
-    /// What there is in the oven, besides single atoms of hydrogen.
-    pub dihydrogen: AtomsId,
-    pub methane: AtomsId,
+    /// What there is in the oven, and what leaves a block there.
+    pub oxygen: AtomsId,
+    pub monoxide: AtomsId,
     /// Things that are not acetylene.
     pub impurities: [AtomsId; 3],
 }
@@ -236,8 +234,7 @@ impl MillKit {
             mill::rotor(),
             mill::axle(),
             mill::drum(),
-            mill::roller(false),
-            mill::roller(true),
+            mill::roller(),
             mill::hub(),
             mill::sprocket(),
             mill::needle(),
@@ -257,15 +254,15 @@ impl MillKit {
             [fine, rough, tiny]
         });
         const DRUM: usize = 2;
-        const ROLLERS: [usize; 2] = [3, 4];
-        const HUB: usize = 5;
+        const ROLLER: usize = 3;
+        const HUB: usize = 4;
         meshes[DRUM][2] = mill::drum_afar();
-        ROLLERS.into_iter().for_each(|roller| meshes[roller][2] = mill::roller_afar());
+        meshes[ROLLER][2] = mill::roller_afar();
         meshes[HUB] = [Some(5), Some(3), None].map(mill::hub_afar);
         // From afar, the sockets are hidden under the tools.
         meshes[DRUM][1] = mesh_of(mill::drum()[..1].to_vec(), levels[1]);
         mill::rows().for_each(|z| meshes[DRUM][1].append(&mill::tools(z, 4)));
-        const NEEDLE: usize = 7;
+        const NEEDLE: usize = 6;
         meshes[NEEDLE] = [0; 3].map(|_| mill::needle_afar());
         let tool = assets.plain(mill::tool());
         let meshes = meshes.map(|levels| levels.map(|mesh| assets.plain(mesh)));
@@ -275,12 +272,12 @@ impl MillKit {
         let mesh = Mesh::cuboid(Aabb::centered(Vec3::ZERO, half), Paint::Ivory, &[]);
         let slab = assets.mesh(MeshAsset { mesh, half, structure: Structure::None });
         let mut groups = groups.into_iter();
-        let [rotor, axle, drum, lengthwise, across, hub, sprocket, needle] = meshes
+        let [rotor, axle, drum, roller, hub, sprocket, needle] = meshes
             .map(|meshes| Part { atoms: assets.atoms(groups.next().expect("a group for each part")), meshes });
         let mut molecule = |kind: Molecule| assets.atoms(kind.atoms());
         let (acetylene, hydrogen) = (molecule(Molecule::Acetylene), molecule(Molecule::Hydrogen));
         let impurities = [Molecule::CarbonDioxide, Molecule::Nitrogen, Molecule::Water].map(&mut molecule);
-        let [dihydrogen, methane] = [Molecule::Dihydrogen, Molecule::Methane].map(&mut molecule);
+        let [oxygen, monoxide] = [Molecule::Dioxygen, Molecule::CarbonMonoxide].map(&mut molecule);
         let mut of_pair_tool = |hand: Hand, wanted: &dyn Fn(ToolPart) -> bool| {
             let atoms = pair_tool().into_iter().filter(|atom| wanted(atom.part));
             assets.atoms(atoms.map(|atom| ToolAtom { at: hand.turn_around(atom.at), ..atom }.drawn()).collect())
@@ -293,8 +290,6 @@ impl MillKit {
                 ]
             }),
             holder: Hand::BOTH.map(|hand| of_pair_tool(hand, &|part| part == ToolPart::Rest)),
-            turned: assets.atoms(turned_tool().map(|atom| atom.drawn()).collect()),
-            handed: assets.atoms(handed()),
         };
         let takers = Takers {
             post: assets.atoms(takers::post()),
@@ -315,7 +310,7 @@ impl MillKit {
             tool,
             hub,
             sprocket,
-            roller: [lengthwise, across],
+            roller,
             tools,
             takers,
             bulkhead,
@@ -323,8 +318,8 @@ impl MillKit {
             bearing,
             acetylene,
             hydrogen,
-            dihydrogen,
-            methane,
+            oxygen,
+            monoxide,
             needle,
             upright,
             impurities,
@@ -373,40 +368,10 @@ pub(crate) fn pair_tool() -> Vec<ToolAtom> {
     ridge_tool().into_iter().map(atom).collect()
 }
 
-/// Both kinds of tools as they come from the rollers, with their names.
+/// The tool as it meets the block.
 #[cfg(test)]
-pub(crate) fn tools_of_drums() -> [(&'static str, Vec<Atom>, f32); 3] {
-    let pair = pair_tool().iter().filter(|atom| atom.part != ToolPart::Cut).map(ToolAtom::drawn).collect();
-    let whole = || turned_tool().map(|atom| atom.drawn()).chain(handed()).collect();
-    [
-        ("the tool for pairs", pair, 0.0),
-        ("the tool for the rear", whole(), mill::LEAN),
-        ("the tool for the front", whole(), -mill::LEAN),
-    ]
-}
-
-/// The tool for pairs, turned so that what it holds lies along a row.
-fn turned_tool() -> impl Iterator<Item = ToolAtom> {
-    let along =
-        |end: usize| pair_tool().iter().filter(|atom| atom.part == ToolPart::Pair).nth(end).map(|atom| atom.at);
-    let pair = along(1).expect("a pair has two atoms") - along(0).expect("a pair has two atoms");
-    let turn = Quat::from_rotation_arc(pair.with_y(0.0).normalize(), Vec3::Z);
-    let tool = pair_tool().into_iter().filter(|atom| !matches!(atom.part, ToolPart::Cut | ToolPart::Pair));
-    tool.map(move |atom| ToolAtom { at: turn * atom.at, ..atom })
-}
-
-/// Acetylene between a tool and the end of a block, by the quantum trials: its hydrogens point down as the tool holds it, and
-/// it can turn about the line between its carbon atoms.
-fn handed() -> Vec<Atom> {
-    /// From the middle to a carbon along that line, and to a hydrogen along it and downwards, nm.
-    const CARBON: f32 = 0.067;
-    const HYDROGEN: [f32; 2] = [0.1325, 0.083];
-    let ends = [-1.0, 1.0].into_iter();
-    ends.flat_map(|side| {
-        let hydrogen = Vec3::new(0.0, -HYDROGEN[1], side * HYDROGEN[0]);
-        [Atom::new(Vec3::Z * side * CARBON, Paint::Coral), Atom::cap(hydrogen, Paint::Coral)]
-    })
-    .collect()
+pub(crate) fn loaded_tool() -> Vec<Atom> {
+    pair_tool().iter().filter(|atom| atom.part != ToolPart::Cut).map(ToolAtom::drawn).collect()
 }
 
 /// An atom; if it is a hydrogen, it takes on some of the paint of what it caps.
@@ -459,8 +424,8 @@ pub struct Kits {
     pub layer: Layer,
     /// Distance from the origin to the farthest point of each atom group, by [`AtomsId`].
     pub reach: Vec<f32>,
-    /// A tool that lays a pair, as recorded.
-    pub laying: Option<Recording>,
+    /// A tool that lays two pairs on the same piece of diamond, round by round, as calculated.
+    pub rounds: Vec<Recording>,
     /// The corner of a block in the oven.
     pub corner: Corner,
     /// Products, the car first.
@@ -486,7 +451,7 @@ impl Kits {
 
     /// Every recorded run, in the order in which the library's file has them.
     pub(crate) fn runs(&mut self) -> impl Iterator<Item = &mut std::sync::Arc<apm_md::traj::Trajectory>> {
-        self.laying.iter_mut().map(|recording| &mut recording.run)
+        self.rounds.iter_mut().map(|recording| &mut recording.run)
     }
 }
 
@@ -500,9 +465,8 @@ pub struct Library {
 }
 
 impl Library {
-    /// Builds everything from scratch, around footage of a tool at work, if there is any, and of a `layer` that grows.
-    /// Native only: it uses threads.
-    pub fn build(laying: Option<Footage>, layer: &Grown) -> Self {
+    /// Builds everything from scratch. Native only: it uses threads.
+    pub fn build() -> Self {
         let mut assets = Assets::default();
         let arms = [
             Detail::light(0.0030),
@@ -517,13 +481,13 @@ impl Library {
         let sharp = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Block, &[]);
         let cubes = [machines::block(), sharp].map(|mesh| Cubes::build(&mut assets, &mesh));
         let mill = MillKit::build(&mut assets);
-        let layer = Layer::build(&mut assets, layer);
+        let layer = Layer::build(&mut assets);
         let corner = Corner::new(&mut assets);
-        let laying = laying.map(|footage| Recording::new(&mut assets, footage));
+        let rounds = Recording::both(&mut assets);
         let products =
-            Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make())).collect();
+            Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make(), true)).collect();
         let reach = assets.atoms.iter().map(|group| reach(group)).collect();
-        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, layer, reach, laying, corner, products } }
+        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, layer, reach, rounds, corner, products } }
     }
 }
 
@@ -555,13 +519,22 @@ impl Fixtures {
         let whole = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Ivory, &[]);
         let front = assets.plain(whole.facing(&[Vec3::Z]));
         let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
+        let slot = machines::tray_slot();
+        let slotted = |mut solids: Vec<Solid>| {
+            for solid in &mut solids {
+                if matches!(solid.paint, Paint::Floor | Paint::Ivory) {
+                    solid.shape = solid.shape.clone().minus(Shape::span(slot.min, slot.max, 0.));
+                }
+            }
+            solids
+        };
         Self {
-            shell: [false, true].map(|rails| plain(machines::shell(rails), 0.006)),
+            shell: [false, true].map(|rails| plain(slotted(machines::shell(rails)), 0.006)),
             room: plain(machines::room(), 0.006),
-            frame: plain(machines::frame(), 0.006),
+            frame: plain(slotted(machines::frame()), 0.006),
             mosaic: machines::mosaic().map(|solids| plain(solids, 0.006)),
             shutter: plain(machines::shutter(), 0.006),
-            press: machines::press().map(|solids| plain(solids, 0.006)),
+            press: machines::press().map(|solids| plain(solids, 0.05)),
             table: plain(machines::table(), 0.006),
             ledge: plain(machines::ledge(), 0.006),
             passed: machines::frame_in_pieces().map(|solids| plain(solids, 0.006)),
@@ -588,8 +561,13 @@ impl Cubes {
     }
 }
 
+/// Material accounting grid, in metres.
+pub(crate) fn volume_step(product: &Product) -> f32 {
+    product.length() / 200.
+}
+
 impl ProductKit {
-    fn build(assets: &mut Assets, product: &Product) -> Self {
+    fn build(assets: &mut Assets, product: &Product, feeders: bool) -> Self {
         let size = product.bounds.size();
         let (solids, grid, scale) = fitted(product);
         let length = size.max_element() * scale;
@@ -604,6 +582,9 @@ impl ProductKit {
         let whole = |at: UVec3| cutter.cut(&grid, at, Detail::light(BLOCK_DETAIL * length), false);
         let blocks: Vec<_> = parallel(grid.cells().collect(), |at| {
             let piece = whole(at)?;
+            if !feeders {
+                return Some((piece, Vec::new()));
+            }
             let inner = BlockGrid::even(piece.cell, 3);
             let parts: Vec<_> = inner
                 .cells()
@@ -627,7 +608,7 @@ impl ProductKit {
             length: size.max_element(),
             chamber: scale.recip(),
             size: size * scale,
-            volumes: apm_geom::blocks::volumes(&product.solids, product.length() / 200.0)
+            volumes: apm_geom::blocks::volumes(&product.solids, volume_step(product))
                 .into_iter()
                 .map(|(material, volume)| (material as u8, volume))
                 .collect(),
@@ -674,7 +655,8 @@ struct Piece {
     grip: Vec3,
     cells: Vec<Option<Paint>>,
     cuts: Vec<(u8, Layers)>,
-    foot: Vec3,
+    feet: Vec<Vec3>,
+    crown: Vec3,
     locks: Vec<[Vec3; 2]>,
     wheel: Option<(Mesh, Wheel)>,
 }
@@ -694,6 +676,15 @@ impl BlockKit {
             true => span(|cell| self.fill(cell) != Fill::Empty),
             false => span(|cell| self.parts[cell].is_some()),
         };
+        // A narrow lip can miss the material samples. The seats and the
+        // highest point must still fit on the tray when the part is shifted.
+        for &p in self.feet.iter().chain([&self.crown]) {
+            for (range, x) in self.span.iter_mut().zip((p / self.half).to_array()) {
+                let cell = ((x + 1.) * 1.5).clamp(0., 2.) as u8;
+                range[0] = range[0].min(cell);
+                range[1] = range[1].max(cell);
+            }
+        }
         self
     }
 
@@ -704,13 +695,91 @@ impl BlockKit {
     }
 }
 
+/// The cradle can raise one pad in each square of its bed.
+pub(crate) const BED: i32 = 6;
+
+/// Clip a triangle to a pad in plan. The first point a rising pad meets is a corner of this polygon.
+/// Include the tyres. A pad under an arch must stop at the tyre if it gets there first.
+fn contacts<'a>(surfaces: impl Iterator<Item = &'a Mesh>, half: Vec3) -> (Vec<Vec3>, Vec3) {
+    let mut bed = [f32::INFINITY; (BED * BED) as usize];
+    let mut crown = Vec3::NEG_INFINITY;
+    let step = 2.0 * half / BED as f32;
+    for mesh in surfaces {
+        for tri in mesh.indices.as_chunks::<3>().0 {
+            let points = tri.map(|i| Vec3::from(mesh.vertices[i as usize].position));
+            for p in points {
+                if p.y > crown.y || (p.y == crown.y && p.length_squared() < crown.length_squared()) {
+                    crown = p;
+                }
+            }
+            let range = |axis: usize| {
+                let cells = points.map(|p| (((p[axis] + half[axis]) / step[axis]) as i32).clamp(0, BED - 1));
+                *cells.iter().min().unwrap()..=*cells.iter().max().unwrap()
+            };
+            for i in range(0) {
+                for k in range(2) {
+                    let lowest = &mut bed[(k * BED + i) as usize];
+                    if points.iter().all(|p| p.y >= *lowest) {
+                        continue;
+                    }
+                    let mut polygon = points.to_vec();
+                    for (axis, cell) in [(0, i), (2, k)] {
+                        for side in [-1.0, 1.0] {
+                            let edge = (cell as f32 + 0.5 + 0.5 * side) * step[axis] - half[axis];
+                            let Some(mut last) = polygon.last().copied() else { break };
+                            for p in std::mem::take(&mut polygon) {
+                                let inside = |q: Vec3| side * (q[axis] - edge) <= 0.0;
+                                if inside(last) != inside(p) {
+                                    polygon.push(last.lerp(p, (edge - last[axis]) / (p[axis] - last[axis])));
+                                }
+                                if inside(p) {
+                                    polygon.push(p);
+                                }
+                                last = p;
+                            }
+                        }
+                    }
+                    for p in polygon {
+                        *lowest = lowest.min(p.y);
+                    }
+                }
+            }
+        }
+    }
+    // Spread the supports over the underside, including the edges of narrow feet.
+    let mut feet = Vec::new();
+    for (n, y) in bed.into_iter().enumerate().filter(|(_, y)| y.is_finite()) {
+        let (i, k) = (n as i32 % BED, n as i32 / BED);
+        feet.push(Vec3::new((i as f32 + 0.5) * step.x - half.x, y, (k as f32 + 0.5) * step.z - half.z));
+    }
+    let mut seats = Vec::new();
+    for (x, z) in [(-1., -1.), (1., 1.), (-1., 1.), (1., -1.)] {
+        let score = |p: &Vec3| x * p.x / half.x + z * p.z / half.z;
+        if let Some(p) = feet.iter().max_by(|a, b| score(a).total_cmp(&score(b)))
+            && !seats.contains(p)
+        {
+            seats.push(*p);
+        }
+    }
+    (seats, crown)
+}
+
 impl Cutter<'_> {
     /// Cuts out one cell of `grid`. With `layers`, finds out how the surface runs through its own cells.
     fn cut(&self, grid: &BlockGrid, at: UVec3, detail: Detail, layers: bool) -> Option<Piece> {
         let cell = grid.cell(at);
         // Only whole blocks of the product have wheels that turn. Smaller parts are put together before that.
         let wheel = self.wheels.iter().find(|wheel| !layers && cell.distance(wheel.axle) <= 0.0);
-        let mesh = |solids: &[Solid]| Some(grid.block(solids, at, detail, self.gap)?.mesh);
+        // Contouring can round a sharp lip past the cut. Keep the mating planes
+        // flat so the shoe and the adjacent part see the same boundary.
+        let mesh = |solids: &[Solid]| {
+            let mut mesh = grid.block(solids, at, detail, self.gap)?.mesh;
+            let limit = 0.5 * cell.size() - self.gap;
+            for vertex in &mut mesh.vertices {
+                vertex.position = Vec3::from(vertex.position).clamp(-limit, limit).into();
+            }
+            Some(mesh)
+        };
         let (mesh, wheel) = match wheel {
             None => (mesh(self.solids)?, None),
             Some(wheel) => {
@@ -723,30 +792,12 @@ impl Cutter<'_> {
             }
         };
         let (cells, cuts) = self.contents(cell, layers);
-        let (grip, foot, mut locks) = (self.grip(cell), self.foot(cell), self.locks(cell));
+        let (grip, mut locks) = (self.grip(cell), self.locks(cell));
+        let surfaces = std::iter::once(&mesh).chain(wheel.iter().map(|(mesh, _)| mesh));
+        let (feet, crown) = contacts(surfaces, 0.5 * cell.size());
         // Made of blocks, it has nothing where a cell is almost empty: no bolt is needed there.
         locks.retain(|ends| ends.iter().all(|end| has(&cells, &cuts, *end / cell.size())));
-        Some(Piece { mesh, cell, grip, cells, cuts, foot, locks, wheel })
-    }
-
-    fn is_solid(&self, p: Vec3) -> bool {
-        self.solids.iter().any(|solid| solid.shape.bounds().distance(p) < 0.0 && solid.shape.distance(p) < 0.0)
-    }
-
-    /// The lowest point of the piece, and of several, the one nearest to its middle.
-    fn foot(&self, cell: Aabb) -> Vec3 {
-        const N: u32 = 15;
-        let (center, step) = (cell.center(), cell.size() / N as f32);
-        let height = |p: Vec3| ((p.y - cell.min.y) / step.y).floor();
-        let across = |p: Vec3| (p - center).with_y(0.0).length();
-        let lowest = samples(cell, N)
-            .filter(|&p| self.is_solid(p))
-            .min_by(|a, b| height(*a).total_cmp(&height(*b)).then(across(*a).total_cmp(&across(*b))));
-        lowest.map_or(Vec3::NEG_Y * 0.5 * cell.size().y, |p| {
-            let down = (1..=16).map(|n| p - Vec3::Y * step.y * n as f32 / 16.0);
-            let last = down.take_while(|&p| self.is_solid(p) && p.y > cell.min.y).last();
-            last.unwrap_or(p) - center
-        })
+        Some(Piece { mesh, cell, grip, cells, cuts, feet, crown, locks, wheel })
     }
 
     /// Bolts between the loose pieces of what is in a cell, each across the narrowest gap: two for every piece, if it is not tiny.
@@ -891,7 +942,8 @@ impl Piece {
             radius: wheel.radius,
         });
         BlockKit {
-            foot: self.foot * zoom,
+            feet: self.feet.into_iter().map(|p| p * zoom).collect(),
+            crown: self.crown * zoom,
             locks: self.locks.iter().map(|lock| lock.map(|end| end * zoom)).collect(),
             wheel,
             mesh: assets.mesh(MeshAsset { mesh, half, structure }),
@@ -949,6 +1001,17 @@ pub(crate) mod tests {
         CAR.clone()
     }
 
+    /// Actual cut faces, including wheels, for the carrier clearance tests.
+    pub(crate) fn cut_products() -> &'static [ProductKit] {
+        static PRODUCTS: std::sync::LazyLock<Vec<ProductKit>> = std::sync::LazyLock::new(|| {
+            Product::catalogue()
+                .into_iter()
+                .map(|make| ProductKit::build(&mut Assets::default(), &make(), false))
+                .collect()
+        });
+        &PRODUCTS
+    }
+
     /// The same for any product.
     pub(crate) fn outline_of(product: &Product) -> ProductKit {
         let (solids, grid, scale) = fitted(product);
@@ -966,7 +1029,8 @@ pub(crate) mod tests {
                     cuts,
                     span: Default::default(),
                     parts: vec![],
-                    foot: cutter.foot(cell) * zoom,
+                    feet: vec![Vec3::NEG_Y * half.y],
+                    crown: Vec3::Y * half.y,
                     locks: cutter.locks(cell).iter().map(|lock| lock.map(|end| end * zoom)).collect(),
                     wheel: None,
                 }
@@ -993,6 +1057,11 @@ pub(crate) mod tests {
 
     /// A library in which every mesh is a plain block, quick enough for tests.
     pub(crate) fn outline() -> Library {
+        static SMALL: std::sync::LazyLock<Library> = std::sync::LazyLock::new(make_outline);
+        SMALL.clone()
+    }
+
+    fn make_outline() -> Library {
         let mut assets = Assets::default();
         let id = assets.mesh(MeshAsset {
             mesh: machines::block(),
@@ -1029,7 +1098,7 @@ pub(crate) mod tests {
             mill,
             layer: Layer::default(),
             reach: vec![],
-            laying: None,
+            rounds: vec![],
             corner: Corner::default(),
             products: vec![outline_of_car()],
         };

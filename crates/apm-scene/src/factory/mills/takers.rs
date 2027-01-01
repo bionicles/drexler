@@ -1,12 +1,12 @@
 //! What becomes of the hydrogens of acetylene. A tool has taken up the whole molecule. On its way to the block, it passes two
 //! wheels with takers, and each fetches one hydrogen. On the other side of the wheel, a germanium atom loosens the grip of
-//! the taker, and that puts its hydrogen on a crystal of germanium. A chain carries the crystals through the back wall, to
-//! where it is so hot that the hydrogen leaves as a gas, and brings them back empty. On its way, it passes the wheels that close
+//! the taker, and that puts its hydrogen on a crystal of germanium. A chain carries the crystals through the back wall, where they
+//! hand it on: it leaves as a gas in a hot room far behind (see `exhaust` in `apm-core`). On its way, the chain passes the wheels that close
 //! the tops of blocks: their takers fetch what hydrogen they need from full crystals. Above the block, germanium loosens that, too.
 //!
 //! The atoms are in [`crate::takers`].
 
-use apm_geom::mill::{DUCT, LONG, ROW, ROWS, TAKERS, TAKING, TALL, leaning, rows};
+use apm_geom::mill::{DUCT, LONG, ROW, ROWS, TAKERS, TAKING, TALL, rows, tool_at};
 
 use super::{
     drums::Drum,
@@ -33,7 +33,7 @@ const BEHIND: f32 = 0.05;
 const PLATE: f32 = 0.25;
 /// Where the chain turns: how far it is there from the middle of the mill, and half the way between its two tracks.
 const FRONT: f32 = LONG + 0.9;
-const TURN: f32 = 1.05;
+const TURN: f32 = 0.98;
 /// The walls beside the wheel above a drum, seen from the axis of that: from where to where they are, and how far down they
 /// reach.
 const SCREENS: [[f32; 3]; 2] = [[-3.95, -3.65, DUCT[0] - DUCT[1]], [2.35, 2.60, DRUMS + 3.7]];
@@ -49,6 +49,8 @@ struct Wheel {
     axis: Vec3,
     /// Angle at which its takers meet the tools, seen from its axis.
     meeting: f32,
+    /// How far its takers lean along its axis there, in line with the bond that they break.
+    leans: f32,
     chain: Chain,
 }
 
@@ -68,13 +70,15 @@ pub(super) struct Chain {
 impl Wheel {
     fn new(drum: &Drum, which: usize, hand: Hand) -> Self {
         let turn = TAKEN[which] * STEP;
-        let goal = Load::goal(which, hand);
+        let [goal, carbon] = Load::goal(which, hand);
+        let bond = goal - carbon;
         let seen = goal - Vec3::Y * (DRUM + FETCHES + TAKING);
         let meeting = turn + 0.5 * PI;
         let axis = drum.axis + Quat::from_rotation_z(turn) * seen;
         Self {
             axis,
             meeting,
+            leans: f32::atan2(bond.z, -bond.y),
             chain: Chain {
                 face: axis + Vec3::new(-FACE, 0.0, ASIDE - place(0).z),
                 after: (meeting - PI) / ROLL_STEP,
@@ -85,18 +89,30 @@ impl Wheel {
             },
         }
     }
-    /// How a taker is turned so many beats after it met a tool.
+    /// How a taker is turned so many beats after it met a tool. While it is there, it leans, and that about the end that reaches for the
+    /// hydrogen.
     fn turned(&self, beats: f32) -> Affine3A {
-        turned(self.meeting - beats * ROLL_STEP, self.axis)
+        /// Beats before and after they meet in which it straightens up.
+        const LEANS: [f32; 2] = [0.3, 0.7];
+        let since = beats.min(TAKERS as f32 - beats).abs();
+        let leans = self.leans * (1.0 - ramp(LEANS[0], LEANS[1], since));
+        let end = Vec3::X * (TAKING + FETCHES);
+        let lean = Affine3A::from_rotation_translation(Quat::from_rotation_y(leans), end)
+            * Affine3A::from_translation(-end);
+        turned(self.meeting - beats * ROLL_STEP, self.axis) * lean
     }
 }
 
 impl Chain {
-    /// The one from which a wheel that closes tops fetches hydrogen: full crystals, on their way to where it is hot. The takers come
-    /// down past them.
+    /// The one beside a wheel that serves the block. If that gives hydrogen, its takers fetch it from full crystals, on their way
+    /// out. The takers come down past them.
     fn beside(wheel: &Drum) -> Self {
-        let face = wheel.axis - Vec3::new(HOLDS + FETCHED, 0.0, place(0).z);
-        Self { face, after: 0.0, far: HOLDS, step: -ROLL_STEP, is_emptied: true, back: 1.0 }
+        if wheel.step.deed == Deed::Give {
+            let face = wheel.axis - Vec3::new(HOLDS + FETCHED, 0.0, place(0).z);
+            return Self { face, after: 0.0, far: HOLDS, step: -ROLL_STEP, is_emptied: true, back: 1.0 };
+        }
+        let face = wheel.axis + Vec3::new(-FACE, 0.0, ASIDE - place(0).z);
+        Self { face, after: 0.0, far: FACE - place(0).x, step: -ROLL_STEP, is_emptied: false, back: 1.0 }
     }
     /// Beats until a taker is at this place of a crystal.
     fn until(&self, place: Vec3) -> f32 {
@@ -219,8 +235,9 @@ impl Painter<'_> {
         }
     }
 
-    /// A wheel that closes the top of blocks, and the chain from which its takers fetch hydrogen.
-    pub(super) fn giving(&mut self, mill: &Mill, wheel: &Drum) {
+    /// A wheel whose takers serve the block. They fetch hydrogens from where new atoms are to go, and put them on the crystals of a chain,
+    /// or fetch some from there, and cover new atoms with them.
+    pub(super) fn serving(&mut self, mill: &Mill, wheel: &Drum) {
         let number = 100_000 + 10_000 * wheel.number();
         // Counted by the places on the block that the takers meet.
         let (met, since) = mill.meets(wheel.step, wheel.axis.x);
@@ -230,8 +247,10 @@ impl Painter<'_> {
         if !mill.is_front {
             return;
         }
+        let gives = wheel.step.deed == Deed::Give;
         let chain = Chain::beside(wheel);
-        let next = |taker: i64| taker + TAKERS as i64;
+        // Crystals count the takers by what those do next, or have just done, to the block.
+        let next = |taker: i64| if gives { taker + TAKERS as i64 } else { taker };
         let (there, ago) = mill.meets(wheel.step, wheel.axis.x + AGAIN * PITCH);
         let sharp = self.sharpness(mill, wheel.axis);
         self.crystals(mill, &chain, number, sharp, chain.moves(wheel.step, next(there), ago));
@@ -241,24 +260,34 @@ impl Painter<'_> {
         for n in 0..TAKERS as i64 {
             // Beats since it was above the block, or until it is there the next time.
             let beats = since + n as f32;
+            let is_back = beats >= if gives { AGAIN - 1.0 } else { AGAIN + 1.0 };
             let (age, count) =
-                if beats < AGAIN - 1.0 { (beats, met - n) } else { (beats - TAKERS as f32, next(met - n)) };
+                if is_back { (beats - TAKERS as f32, met - n + TAKERS as i64) } else { (beats, met - n) };
+            // Germanium loosens its hydrogen where it puts that down: on the block, or on a crystal.
             let [near, far] = LOOSENS;
-            let taker = Taker::new(window(-far, -near, near, far, age));
+            let loosened = |at: f32| window(at - far, at - near, at + near, at + far, age);
+            let taker = Taker::new(if gives {
+                loosened(0.0)
+            } else {
+                loosened(AGAIN).max(loosened(AGAIN - TAKERS as f32))
+            });
             let pose = turned(angle(age), wheel.axis);
-            // It has its hydrogen from when it has emptied a place on a crystal until it is above the block.
             let place = at_work(worked(wheel.step, count) - 1);
-            let fetched = AGAIN - TAKERS as f32 + chain.done(wheel.step, count);
+            let served = chain.done(wheel.step, count);
             let tag = number + 100 * count.rem_euclid(TAKERS as i64) as u32;
             for (row, z) in rows().enumerate() {
                 let (tag, pose) = (tag + row as u32, Affine3A::from_translation(Vec3::Z * z) * pose);
                 self.taker(mill, &taker, pose, tag);
-                if (fetched..0.0).contains(&age) && mill.has_work(wheel.step, count, row) {
+                // It has a hydrogen from when it has emptied a place on a crystal until it is above the block, or from there until it has filled one.
+                let has = if gives { AGAIN - TAKERS as f32 + served..0.0 } else { 0.0..AGAIN + served };
+                if has.contains(&age) && mill.has_work(wheel.step, count, row) {
                     let held = pose.transform_point3(taker.hydrogen);
-                    let came = (chain.face + Vec3::Z * z + self::place(0) + (place - self::place(0)).with_z(0.0))
-                        .lerp(held, smoother((age - fetched) / (2.0 * HOPS)));
-                    let goal = wheel.axis + Vec3::new(age * PITCH, -OVER, z + ASIDE);
-                    let at = came.lerp(goal, smoother(1.0 + age / (2.0 * HOPS)));
+                    let crystal = chain.face + Vec3::Z * z + self::place(0) + (place - self::place(0)).with_z(0.0);
+                    let block = wheel.axis + Vec3::new(age * PITCH, -OVER, z + ASIDE);
+                    let (from, to) = if gives { (crystal, block) } else { (block, crystal) };
+                    let at = from
+                        .lerp(held, smoother((age - has.start) / (2.0 * HOPS)))
+                        .lerp(to, smoother(1.0 + (age - has.end) / (2.0 * HOPS)));
                     self.group(mill, self.kits.mill.hydrogen, [(tag + 80, Affine3A::from_translation(at))], SOLID);
                 }
             }
@@ -350,7 +379,7 @@ impl Painter<'_> {
                 continue;
             }
             let count = next_time(met - n);
-            let pose = leaning((ago - TIPS as f32) * STEP, 0.0);
+            let pose = tool_at((ago - TIPS as f32) * STEP);
             let load = Load::after(TAKEN.map(|taken| ago - taken), hand);
             // On its way from the pocket.
             let bonds = smoother((ago - LOADED + BONDS) / (2.0 * BONDS));
@@ -442,7 +471,7 @@ mod tests {
             );
             // The chain beside a drum hangs down behind its wheel.
             let low = beside.y + drum.axis.y - 2.0 * TURN - 0.45;
-            assert!(low > SURFACE + SUNK + 0.1, "{low}");
+            assert!(low > WORK + RIM + 0.1, "{low} is not above {}", WORK + RIM);
             let far = beside.x - FACE - DEEP - BEHIND - LINK[0] - 0.05 - PLATE;
             assert!(far - (roller.x - drum.axis.x - GAP) > ROLL + 0.3, "{far}");
         }
@@ -452,10 +481,10 @@ mod tests {
             assert!(face.y - 0.45 > SURFACE + step.at.y + SUNK + 0.1, "{}", face.y);
             // Its way back is above, below the duct.
             let high = face.y + 2.0 * TURN + 0.45;
-            assert!(high < DUCT[0] - DUCT[1] - 0.1, "{high}");
-            // Where the hydrogen is on the crystal and then on the taker.
+            assert!(high < DUCT[0] - DUCT[1] - 0.1, "{high} of {}", DUCT[0] - DUCT[1]);
+            // Where the hydrogen is on a full crystal and then on the taker that fetches it.
             let goes = drum.axis.x - HOLDS - (face.x + place(0).x);
-            assert!((0.05..0.08).contains(&goes), "{goes}");
+            assert!(step.deed != Deed::Give || (0.05..0.08).contains(&goes), "{goes}");
         }
     }
 
@@ -482,8 +511,8 @@ mod tests {
     #[test]
     fn takers_bring_hydrogen_to_the_block() {
         let layer = Layer::planned();
-        for section in 0..CROWN {
-            for (index, step) in layer.pass(section).steps.iter().enumerate() {
+        for section in 0..2 {
+            for (index, step) in layer.steps(section).filter(|(_, step)| step.deed == Deed::Give) {
                 let wheel = Drum::new(index, step);
                 let held = turned(-0.5 * PI, wheel.axis).transform_point3(Taker::new(1.0).hydrogen);
                 let goal = Vec3::new(wheel.axis.x, SURFACE + step.at.y, step.at.z - 0.5 * ROW);
@@ -504,8 +533,8 @@ mod tests {
         let drum = Drum::new(0, step);
         for (hand, which) in Hand::BOTH.into_iter().flat_map(|hand| [(hand, 0), (hand, 1)]) {
             let wheel = Wheel::new(&drum, which, hand);
-            let tool = leaning((TAKEN[which] - TIPS as f32) * STEP, 0.0);
-            let goal = drum.axis + tool.transform_point3(Load::goal(which, hand));
+            let tool = tool_at((TAKEN[which] - TIPS as f32) * STEP);
+            let goal = drum.axis + tool.transform_point3(Load::goal(which, hand)[0]);
             let taker = Taker::new(0.0);
             let [_, last] = taker.carbon.map(|at| wheel.turned(0.0).transform_point3(at));
             assert!((goal.distance(last) - FETCHES).abs() < 1e-3, "{}", goal.distance(last));

@@ -1,9 +1,13 @@
 //! What a bad piece costs behind a hatch: 729 mills feed one shelf through three stages of presses. No press can close before
 //! all of its pieces are there, so a mill that waits for a spare holds up all the others.
+//!
+//! Behind most shelves, a pipe for gas takes the place of 64 mills. No press waits for these: every block has an empty channel there,
+//! from end to end. See [`piped`]. What is worked out here is the harder case, a shelf without a pipe.
 
 use std::sync::OnceLock;
 
 use super::dice::Dice;
+use crate::supply::{PIPE, PLACES};
 
 /// A press takes in so many rows, of so many pieces each.
 pub(super) const ROWS: usize = 9;
@@ -17,6 +21,23 @@ pub const FETCHING: f64 = 14.0;
 
 /// Gates behind every mill, as the film shows them.
 pub const GATES: usize = 3;
+
+/// The film repeats two failures every FAULTY pieces. Our choice: nobody knows how many it would be. The twin works out its own
+/// share, from mistakes that get more frequent the warmer the mills are, and from stray molecules.
+pub const FAULTY: u32 = 108;
+/// Offset of the second reject, in pieces.
+pub const SECOND: u32 = 5;
+
+/// Share of the lanes behind a shelf that a pipe takes up, if there is one behind it. There are no mills in them, so every block has
+/// to be empty there.
+pub fn piped() -> f64 {
+    PIPE.serves / (PLACES as f64 - 2.0) / MILLS as f64
+}
+
+/// Share of the shelves that have a pipe behind them, one that brings gas or one that leads it back.
+pub fn with_pipe() -> f64 {
+    2.0 / PLACES as f64 / piped()
+}
 
 /// How the works are laid out, and how often a piece is bad.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -170,8 +191,33 @@ mod tests {
             [(1, 0), (2, 1)].map(|(gates, waiting)| Works { scrap: 0.02, gates, waiting }.share(60, 7));
         assert!((0.42..0.52).contains(&one), "{one}");
         assert!((0.95..0.99).contains(&better), "{better}");
-        let film = Works { scrap: 1.0 / 74.0, gates: GATES, waiting: 0 }.share(60, 7);
-        assert!((0.95..1.0).contains(&film), "{film}");
+        // Replay the film at one gate bank. The second reject needs a different spare.
+        let film = Works { scrap: 0.0, gates: GATES, waiting: 0 };
+        let mut mill = Node::new(0, GATES);
+        for n in 0..2 * FAULTY {
+            let scrap = f64::from(n % FAULTY == 0 || n % FAULTY == SECOND);
+            let time = mill.make(0.0, &Works { scrap, ..film }, &mut Dice(7));
+            assert_eq!(time, f64::from(n + 1));
+            if n == SECOND {
+                assert_eq!(mill.spares.iter().filter(|t| **t > time).count(), 2);
+            }
+        }
         assert!((share(0.02, 1, 0) / one - 1.0).abs() < 0.05, "the table says {}", share(0.02, 1, 0));
+    }
+
+    /// What the list of gaps says about pipes.
+    #[test]
+    fn every_kind_of_block_has_room_for_an_empty_channel() {
+        assert!((0.085..0.09).contains(&piped()), "{}", piped());
+        assert!((0.8..1.0).contains(&with_pipe()), "no shelf has two: {}", with_pipe());
+        let fullest = crate::material::MATERIALS.iter().map(|kind| kind.fill).fold(0.0, f64::max);
+        assert!(fullest <= 1.0 - piped(), "{fullest}");
+    }
+
+    /// The film, the works and the list of gaps have the same number.
+    #[test]
+    fn the_list_of_gaps_knows_how_many_blocks_fail_in_the_film() {
+        let scrap = crate::gaps::GAPS.iter().find(|gap| gap.title == "Scrap").expect("it is there");
+        assert!(scrap.missing.contains(&format!("two blocks in {FAULTY},")));
     }
 }

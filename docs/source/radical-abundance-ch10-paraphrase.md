@@ -6,7 +6,7 @@
 >
 > **What this is.** A close paraphrase in our own words, made from ten screenshots and kept in
 > page order. It is not the book's text. Every number, ratio, ordering and caveat on the
-> pages is retained; wording is not. Buy the book for the real thing.
+> pages is retained; wording is not. [Buy the book](https://www.amazon.com/dp/1610391136) for the real thing.
 >
 > **Reading order of the scans.** `signal-2026-12-15-011902` (pp. 147–148), then
 > `IMG_9324` (149) → `9325`, `9326` (150) → `9327` (151) → `9328` (152) → `9329` (153) →

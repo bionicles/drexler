@@ -1,7 +1,7 @@
-//! The ride along the shelves behind the hatches. They are more than a metre deep, and only their two ends are drawn: all
+//! The ride along the shelves behind the hatches. They are three metres deep on average, and only their two ends are drawn: all
 //! that is in between looks alike, and goes by in a blur.
 
-use apm_core::store::DEPTH;
+use apm_core::store::DEEP as DEPTH;
 
 use crate::{ease::ramp, factory::STOCK_BAYS};
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { bulges, creeps, fills } from "./creeping";
+import { activated, bulges, creeps, fills } from "./creeping";
 
 const HELIUM = { name: "Helium", weighs: 4.0026, thick: 0.26e-9 };
 const ARGON = { name: "Argon", weighs: 39.95, thick: 0.34e-9 };
@@ -20,4 +20,11 @@ test("a sheet of graphene over such a well bulges by a tenth of a micron at the 
   expect(bulges(1e5)).toBeGreaterThan(0.09e-6);
   expect(bulges(1e5)).toBeLessThan(0.14e-6);
   expect(bulges(8e5) / bulges(1e5)).toBeCloseTo(2, 9);
+});
+
+test("the entrance barrier vanishes continuously and never speeds up flow", () => {
+  const table: [number, number][] = [[1, 1], [2, 0]];
+  expect(activated(5, 2, table)).toBe(5);
+  expect(activated(5, 1.5, table)!).toBeGreaterThan(5);
+  expect(activated(5, 3, table)).toBeUndefined();
 });

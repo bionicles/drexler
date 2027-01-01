@@ -22,7 +22,7 @@ impl Element {
     /// Every element, in atomic-number order.
     pub const ALL: [Self; 2] = [Self::H, Self::C];
 
-    /// Standard atomic weight, Da.
+    /// Standard atomic weight, Da. CIAAW (2021), https://ciaaw.org/abridged-atomic-weights.htm
     pub const fn weight(self) -> f64 {
         match self {
             Self::H => 1.008,
@@ -33,7 +33,8 @@ impl Element {
     /// Commercial-grade source for the element, following the page (C29).
     pub const fn feedstock(self) -> &'static str {
         match self {
-            Self::H | Self::C => "light hydrocarbons",
+            Self::H => "acetylene and, if needed, extra hydrogen",
+            Self::C => "acetylene",
         }
     }
 }

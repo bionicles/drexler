@@ -19,8 +19,8 @@ const NEWS: [News, name: string][] = [
 ];
 
 const STAKES: Record<Question["stake"], string> = {
-  Everything: "We know no way round it.",
-  Redesign: "It would take a redesign.",
+  Everything: "We know of no other way to make the factory work.",
+  Redesign: "We would need a different design.",
   Slower: "It would cost speed or money.",
 };
 
@@ -44,7 +44,7 @@ export class RoadmapSheet {
       make(
         "p.lead",
         {},
-        "Nobody can say what this factory would cost: too much is unknown. But one can say what to find out first. Set a budget, and see what it buys.",
+        "What should we test first? Set a research budget to see which experiments could tell us the most.",
       ),
       make("div.mixer", {}, make("label", {}, this.input, this.amount)),
       this.figures,
@@ -106,10 +106,10 @@ export class RoadmapSheet {
     const fact = (name: string, value: string, note: string) =>
       make("div", {}, make("dt", {}, name), make("dd", {}, value, make("small", {}, note)));
     this.figures.replaceChildren(
-      fact("Buys", count(plan.steps.length, "experiment"), `for ${dollars(plan.spent)}, in ${count(Math.round(plan.months), "month")}`),
-      fact("Clears up", percent(plan.cleared), "of what is uncertain, on average"),
-      fact("Something has to change", chance(plan.bad), "chance to find that out"),
-      fact("No way round it", chance(plan.fatal), "chance to find that out"),
+      fact("Research plan", count(plan.steps.length, "experiment"), `for ${dollars(plan.spent)}, in ${count(Math.round(plan.months), "month")}`),
+      fact("Expected reduction in uncertainty", percent(plan.cleared), "about which design limits we can meet. Bigger risks carry more weight."),
+      fact("Chance of bad news", chance(plan.bad), "at least one limit looks out of reach"),
+      fact("Chance of a dead end", chance(plan.fatal), "bad news with no known alternative"),
     );
     this.supposed.replaceChildren(...this.results(plan));
     const open = new Set([...this.steps.querySelectorAll("details[open]")].map((it) => it.getAttribute("data-experiment")));
@@ -117,7 +117,7 @@ export class RoadmapSheet {
       make("h3", {}, this.news.length ? "What to do now" : "What to do first"),
       ...(plan.steps.length
         ? plan.steps.map((step) => this.step(step, plan, open.has(step.experiment)))
-        : [make("p", {}, "This buys nothing that is worth knowing. Try more money.")]),
+        : [make("p", {}, "No further tests fit this budget.")]),
       ...this.others(plan, open),
     );
   }
@@ -146,7 +146,7 @@ export class RoadmapSheet {
     };
     const dropped = plan.dropped.map((id) => this.experiment(id).name);
     return [
-      make("h3", {}, "Supposed results"),
+      make("h3", {}, "Assumed results"),
       make("ul.supposed", {}, ...this.news.map(line)),
       dropped.length > 0 && make("p.aside", {}, `No longer worth doing: ${dropped.join("; ")}.`),
     ].filter((element) => element !== false);
@@ -163,14 +163,15 @@ export class RoadmapSheet {
       return button;
     });
     const [begin, end] = step.when.map(Math.round);
+    const schedule = begin === 0 ? `Start now and finish by month ${end}` : `Start in month ${begin} and finish by month ${end}`;
     const element = make(
       "details",
       { "data-experiment": experiment.id },
       make("summary", {}, make("span.title", {}, experiment.name), make("span.mass", {}, dollars(step.price))),
       make("p", {}, experiment.how),
-      make("p", {}, make("small", {}, `${between(experiment.cost)}. Months ${begin} to ${end}. Chance of bad news: ${chance(step.bad)}.`)),
+      make("p", {}, make("small", {}, `${between(experiment.cost)}. ${schedule}. Test outcomes · ${chance(step.bad)} bad news, ${chance(experiment.chance - step.bad)} good news, ${chance(1 - experiment.chance)} no answer.`)),
       ...asked.map(({ question, holds }) => belief(question, holds)),
-      make("div.what-if", {}, make("small", {}, "What if it brought"), ...buttons),
+      make("div.what-if", {}, make("small", {}, "Try a possible result"), ...buttons),
     ) as HTMLDetailsElement;
     element.open = open;
     if (experiment.id in BENCHES) element.append(this.bench(experiment.id));
@@ -195,14 +196,14 @@ export class RoadmapSheet {
 function belief(question: Question, holds: number): HTMLElement {
   const { ask, unit, prior, limit, stake, otherwise } = question;
   const needs =
-    limit === "Yes" ? "It has to be yes." : "AtMost" in limit ? `At most ${quantity(limit.AtMost, unit)}.` : `At least ${quantity(limit.AtLeast, unit)}.`;
+    limit === "Yes" ? "Yes." : "AtMost" in limit ? `At most ${quantity(limit.AtMost, unit, 4)}.` : `At least ${quantity(limit.AtLeast, unit, 4)}.`;
   return make(
     "div.belief",
     {},
     make("p", {}, ask),
     "Yes" in prior ? false : range("Decades" in prior ? prior.Decades : prior.Plain, "Decades" in prior, limit, unit),
-    make("small", {}, `The design needs: ${needs.charAt(0).toLowerCase()}${needs.slice(1)} Chance that it holds: ${chance(holds)}.`),
-    make("small", {}, `If not: ${otherwise} ${STAKES[stake]}`),
+    make("small", {}, `Required answer — ${needs} We estimate a ${chance(holds)} chance that the design meets this requirement.`),
+    make("small", {}, `If it falls short — ${otherwise} ${STAKES[stake]}`),
   );
 }
 
@@ -223,7 +224,8 @@ function range(values: [number, number, number], decades: boolean, limit: Questi
   };
   const inside = Math.min(high, Math.max(low, edge));
   const [good, bad] = most ? [[low, inside], [inside, high]] : [[inside, high], [low, inside]];
-  const said = `Plausible today: ${quantity(values[0], unit)} to ${quantity(values[2], unit)}, most likely about ${quantity(values[1], unit)}.`;
+  const said = `The outline spans the initial estimate from ${quantity(values[0], unit, 4)} to ${quantity(values[2], unit, 4)}. The dot marks the middle estimate of ${quantity(values[1], unit, 4)}. The line marks the limit. Filled values qualify.`;
+  const tick = (point: number) => quantity(decades ? 10 ** point : point, unit, 4);
   return make(
     "figure",
     {},
@@ -235,14 +237,16 @@ function range(values: [number, number, number], decades: boolean, limit: Questi
       mark("middle", mid),
       mark("limit", edge),
     ),
+    make("small.ticks", {}, make("span", {}, tick(left)), decades && "Log scale", make("span", {}, tick(right))),
     make("figcaption", {}, make("small", {}, said)),
   );
 }
 
 /** A chance, never quite certain. */
 function chance(share: number): string {
-  if (share > 0.99) return "over 99 %";
-  return share < 0.01 ? "under 1 %" : `${rounded(Math.round(share * 100))} %`;
+  if (share === 0 || share === 1) return percent(share);
+  if (share > 0.99) return "over 99%";
+  return share < 0.01 ? "under 1%" : `${rounded(Math.round(share * 100))}%`;
 }
 
 function count(amount: number, unit: string): string {

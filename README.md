@@ -1,26 +1,35 @@
-# Could a factory put a car together in thirty seconds?
+# Could a factory assemble a car every thirty seconds?
 
-An interactive, narrated simulation of the factory in chapter 10 of K. Eric Drexler's *Radical Abundance*
-(2013): a machine the size of a one-car garage that builds a car from blocks, made of blocks, made of blocks,
-all the way down to single atoms. It runs in a browser, on a phone, with WebGPU.
+In chapter 10 of [*Radical Abundance*](https://www.amazon.com/dp/1610391136) (2013), K. Eric Drexler
+imagines a factory that builds a car from blocks. Smaller rooms make those blocks from smaller blocks,
+all the way down to single atoms. You can explore the factory in a browser with WebGPU.
 
-Thirty seconds is how long it would take to put blocks together that were made before. The mills behind them would need a day for the
-blocks of a car.
+**The film delivers its first car after 49 seconds, then one every 30 seconds while stocks last.**
+The arms fail the load test at that speed. With blocks ready, our [calculations](docs/STRATEGIES.md)
+allow five minutes between cars. Moving new blocks to the right shelves brings that to about seven minutes.
+Making a whole set of new blocks takes about a day on one wall of mills. For that estimate we count
+1,300 kg of carbon per car. The motors, grips and closest passes still need tests.
 
 ![Six moments of the tour: arms putting the car together, smaller chambers feeding larger ones, blocks in stock, a tool pulling a hydrogen atom off diamond, water carrying heat away, and a damaged block turning into gas](docs/images/tour.webp)
 
-Nobody has built this factory, and we cannot show yet that it would work. It is a proposal that is being tested on a computer, piece by
-piece. What we have so far:
+Nobody has built this factory. We can test parts of the idea on a computer. The hardest step comes at the
+smallest scale, where a tool has to add two carbon atoms to a growing diamond and let go.
 
-- **Holds up in calculation:** a tool with two germanium atoms holds acetylene firmly (1.5 to 1.7 electronvolts, by three methods). In
-  short simulations with heat, it lays pairs of carbon beside a finished row of diamond, and into gaps if hydrogen protects the
-  groove next door. These are single trials on surfaces that were prepared for them, 1 to 5 of each kind.
-- **Holds up without heat:** one tool goes through its [whole round](crates/apm-md/data/whole_round.txt) without a break, in a learned force
-  field. It picks up acetylene, loses both hydrogens to two takers, lays the pair with all four bonds right, and is empty again with the
-  bonds that it had before.
-- **Not shown:** the same round with heat, twice in a row, and by a more accurate method at every step. A row that is laid pair by pair, the
-  first layer, the corners of a block, and how rare mistakes are.
-- **No recipe at all:** anything but solid diamond, such as motors, batteries or tyres.
+**One placement with heat.** Three calculations put the energy that binds acetylene to a germanium tip
+between 1.4 and 1.6 electronvolts. In short simulations the tip can lay a pair beside a finished row
+and fill a gap if hydrogen protects the next groove. Each trial starts with a prepared surface.
+With only one to five trials of each kind, we cannot tell how often a tool would fail.
+
+**Two placements without heat.** One tool runs [twice without a break](crates/apm-md/data/two_rounds.txt)
+on the same piece of diamond. Each time, it picks up acetylene, gives its two hydrogens to other tools
+and lays the carbon pair. All 165 atoms are present throughout. The tool ends with the bonds it started with.
+For the second pair, two bonds close after the tool leaves. We helped the atoms past an energy barrier.
+We still need to measure its height. On bare carbon the model can miss by as much as 1.3 electronvolts.
+
+**What remains.** Try both placements together with heat. Check the energy at each step with a more
+accurate method. Then try a whole row, including the removal and return of hydrogen, the first layer
+and the sloping ends of a block. Even success would give us only solid diamond. We have no recipe
+for the materials in the motors, batteries or tyres.
 
 **We build on others.** The idea to join parts into larger parts, stage by stage, was worked out by
 [Merkle (1997)](https://doi.org/10.1088/0957-4484/8/1/005). Tools with germanium that lay pairs of carbon on this very face of diamond
@@ -35,22 +44,23 @@ with a microscope by [Bobrov and others (2003)](https://doi.org/10.1016/S0039-60
 **Look at the failures.** All [trials with heat](crates/apm-md/data/trials) are here, good and bad, with their settings and a script that
 judges them.
 
-Every part of the simulation says how sure we are of it, in [What's real?](docs/GAPS.md), which the app shows too. What to measure first,
-what that costs and when to stop is in [What would it take?](docs/ROADMAP.md) How the design has to change to have margins, and who could
-build which part today, is in [Can it be made?](docs/ENGINEERING.md) Rival ideas for a latch and for a way to lay carbon go through the same
-tests in [Two of the missing inventions](docs/STRATEGIES.md). If you find an error, please open an issue: that helps more than praise.
+[What's real?](docs/GAPS.md) describes what each calculation shows and what still needs a test.
+[What would it take?](docs/ROADMAP.md) ranks the experiments by what we expect to learn per dollar.
+[Can it be made?](docs/ENGINEERING.md) compares the film with a design that puts less strain on the machines.
+[Three of the missing inventions](docs/STRATEGIES.md) compares ways to join blocks, hold them and lay carbon.
 
 ## What you can do
 
-- **Take the tour.** Fifteen minutes and not a single cut: from the garage along a shelf of blocks down to one acetylene
-  molecule and back, and then through the recycler until a worn-out block is acetylene again. It has a voice, captions that follow it word by
-  word, and a timeline you can drag. The map leads to every chapter. Turn the picture with a finger or the mouse, and slide it with
-  two fingers or the right button.
-- **Build something else.** A car, a drone, a cabin, a rocket, a chip for artificial intelligence, a humanoid robot, or another factory. Look closer, up to the last of its
-  fourteen or so nested stages. Tap a box twice, or once on the map, and you are in it. Run it backwards to recycle what you made.
-- **Compare two factories.** Next to the book's, whose arms place 27 parts one after another, stands our own design,
-  a line that joins them all at once while they move. At the same part speed it finishes a car every 3.8 seconds
-  instead of 30. The plan says what that costs.
+- **Take the tour.** Follow one continuous shot from the garage down to an acetylene molecule and back.
+  Then watch the recycler turn a worn block into acetylene. Allow about 11 minutes at the default speed
+  of 1.5×, or just over 16 minutes at normal speed. Drag the timeline or jump to a chapter. Turn the view
+  with a finger or the mouse. Slide it with two fingers or the right button.
+- **Build something else.** Choose a car, a drone, a cabin, a rocket, a chip, a humanoid robot or another factory.
+  Double-tap a room in the picture or use **In** and **Out** on the stage map. Run the machine backwards to recycle the product.
+- **Compare two factories.** Four arms place 27 parts in succession. On screen, loaded hands average 3.6 m/s.
+  Half the moves peak below 7.3 m/s and half above. The fastest reach 10.3 m/s. In the second design,
+  sliding shoes on nine beams bring the parts together in layers on a line moving at 1.1 m/s.
+  The film shows 3.8 seconds between cars on the line. Both schedules assume ready parts and grips that hold.
 - **Change what it is made of.** Blocks are mostly empty lattice. How much is solid sets weight, stiffness and
   strength, and the plan shows what that does to time, energy and raw material.
 - **Plan the research.** Set a budget, and see which experiments tell most for the money. Suppose that one brings good
@@ -65,16 +75,16 @@ tests in [Two of the missing inventions](docs/STRATEGIES.md). If you find an err
 
 | Scale | What happens | Where it comes from |
 |---|---|---|
-| 6 m to 3 µm | 14 nested stages of chambers, each a third the size of the one before | One schedule for 27 parts and four arms, solved once and used at every scale (`apm-core`) |
+| 6.4 m to 4 µm | Four arms share 27 moves. Each of nine hatches can deliver three pieces in succession. A tray supports each piece until pickup. Fitted pads support the bottom layer | The same schedule runs at 14 scales. Each room has a third of the length and a third of the time of the room it feeds. The [load table](docs/STRATEGIES.md) covers all 14 stages |
 | 6 m | In the end, two machines take turns at one dock. Each builds a car, then takes an old one apart, and builds the next from the same shelf. So nobody has to carry blocks back | Our design. Tests check that the two are never in each other's way, and that even the smallest rooms are at rest when a machine turns around. For another product, blocks would have to be sorted first |
-| 1.3 µm to 150 nm | Three stages without arms make the microblocks: tongues, presses, pushers | Our design. Tests check that nothing collides, and that rods, tongues and walls are stiff enough by calculation |
-| 50 nm | Blocks grow on a belt 0.07 mm long. Every drum of tools does one thing in one place of each tile: it lays two carbons, or closes the finished top with a hydrogen. Takers on two wheels beside each drum pull the hydrogens off the acetylene, and leave them on crystals of germanium. 36 drums make a layer, 6 more close its sides, and 88 layers make a block. Behind each layer, needles feel for mistakes, and at the end, blocks that have one are taken out; wheels sort the molecules | Drawn to scale on the lattice of diamond. Wheels, drums and rollers are cut from one crystal each, and relaxed in the force field of our simulations (`apm-md`), so that every atom has its bonds and its room. Flat walls show the pattern of an ideal crystal |
-| 2 nm | A tool with two germanium atoms lays a pair of carbon atoms into the gap between two others | Fast, approximate quantum mechanics (GFN2-xTB) at 300 K, `crates/apm-md/scripts/lay_pair.py`, judged by `audit_trials.py`. Beside a finished row, 5 of 5 pairs that are laid first are right. In the gaps between them, the tool has to be turned by the right angle. Then 6 of 6 are right without heat. With heat, a bare face does not work on the larger piece of diamond: 5 of 5 pairs find their places, but each time a bond opens below. On a smaller piece, 1 of 1 went well. With hydrogen on two atoms of the next, empty groove, 5 of 5 pairs are right, and all bonds between carbons stay whole. In two of these, a hydrogen at the rim moved. If all of the face keeps its hydrogen, and only the groove that is being filled is cleared, 2 of 2 are right. Other places have only been tried with shortcuts, such as heavy hydrogen and fast tools. With these, most places at the ends of rows work, but 1 of 4 in the gaps: see [What's real?](docs/GAPS.md) The film shows that one, on a drum that does this job. The last frame stays for a moment, until the pair counts as part of the block |
-| 2 nm | A whole layer of diamond on one tile: 36 pairs of carbon atoms on bare ridges | Reactive molecular dynamics in this repository (`apm-md`), checked against LAMMPS and published tables. Each pair is put in its place and left to settle at 300 K. In 13 of the 36 states in between, some atoms at the open end of a row have a wrong bond, and it ends in diamond. It does not show that tools can do it |
-| 20 µm to 20 m | Heat leaves with a film of water behind the mills. Outside, it helps filters to give up the carbon dioxide that they have caught from the air, and two fans blow the rest away | Conduction and flow, in closed form and simulated, and sums for the fans, the filters and the electricity (`apm-core`). What turns the carbon dioxide into acetylene is not designed |
-| 10 nm | Bolts on rails latch blocks of 0.3 µm or more together, in the factory. Mills make them: slots where tools come empty, and rails that a chain slides into the blocks. In the recycler, a key pushes the rails aside, and the block comes off | Our design. One bolt was pulled until it broke, and slid out of its slot, in molecular dynamics (`cargo run --release -p apm-md --example bolt`). A whole row with some bolts missing is a calculation (`crates/apm-md/scripts/latch_row.py`) |
-| 2 nm | Two blocks snap together, and are pulled apart again, straight and from one edge | Molecular dynamics. Larger joints open as cracks (`apm-core`): most arms are strong enough for that, but without latches such joints are too weak for a car |
-| 800 nm to 1 nm | Damaged blocks wear away in glowing hydrogen, from their corners and edges, atom by atom | Kinetic Monte Carlo on the lattice for one corner: the fewer neighbours hold an atom, the sooner it leaves. The order in which atoms leave comes from that rule. The pace is a choice within what experiments show, 3 to 100 nm an hour |
+| 1.3 µm to 150 nm | In three stages, moving beams hold the pieces from above and lower them into place. Pushers send the blocks on | Tests sample the paths of parts, shoes and beams, compare loads with grip strength and estimate how much heat shakes a beam. The sliding joints still need tests |
+| 50 nm | Wheels clear hydrogen from a groove. Drums lay pairs of carbon atoms. More wheels cover the new row. Each layer takes 198 operations. Needles flag visible defects and three gates exchange flagged blocks for spares | The film shows 88 layers on a belt about 0.3 mm long. The tallest car piece needs 116 layers and a 0.394 mm belt. Its gates need extra clearance |
+| 50 nm | Sorting wheels supply acetylene. Two tools take its hydrogen atoms in turn and leave them on germanium. Cold strips carry the surplus to separate locks for heating and pumping | The film shows three sorting rows. The calculation needs five stages with gas returned between stages. The design needs a seal that keeps stray molecules away from bare diamond |
+| 2 nm | A tool with two germanium atoms lays a pair of carbon atoms into the gap between two others, and then the next one | Two rounds of one tool without a break, in a learned force field (OrbMol) without heat: `crates/apm-md/scripts/two_rounds.py`. The film plays both landings at the drums that do this job. In [short simulations with heat](crates/apm-md/data/trials), five pairs landed on bare diamond and all five damaged it. One trial on a smaller sample did no harm. With two hydrogens in the next groove, all four trials kept the carbon bonds intact, though a hydrogen moved at the rim in two. With only the working groove bare and the rim held still, both trials succeeded |
+| 20 µm to 20 m | A water film takes heat from the mills. A heat pump can use some of it to free carbon dioxide from filters. Fans blow the rest away | At one new car a day the water warms from 45 to 48.4 °C. The hottest mill reaches 70 °C. We draw one pair of cooling fans. Allow six pairs for mill equipment and two for acetylene synthesis. The synthesis plant still needs a design |
+| 10 nm | A key slides rails of bolts under the lips of slots. To release a block it must slide them back | Two short slices broke at the neck in simulated pulls. In a [separate slide](crates/apm-md/examples/bolt.rs), a full head moved only a fraction of the distance needed to unlock it and stayed under continuous lips. Run `BOLT_PERIODS=2 cargo run --release -p apm-md --example bolt -- slide 32 72 1 100` |
+| 2 nm | Two blocks snap together and are pulled apart, straight and from one edge | Molecular dynamics for small blocks. In a hard stop, a millimetre crack at the edge of the car’s skin needs 3.86 J/m² to stop it. The film’s bolts give an estimated 0.67. Bolts across the whole face could give 5.29. The proposed crash brake still needs room for 1.59 m of travel |
+| 800 nm to 1 nm | Oxygen burns damaged blocks at 700 °C. The oven design needs insulation and a small window. The film cuts away the insulation | The model counts the neighbours left after oxygen opens surface bonds. Extrapolating [height loss at 600 °C](https://arxiv.org/abs/1104.5075) with the [measured temperature dependence](https://doi.org/10.1557/JMR.1990.2320) gives about 108 nm/h per face if two faces share the loss. Both measurements were in air. The rate in oxygen needs a test |
 
 The numbers in the app (times, rates, energy, atoms, error limits) come from `apm-core`, whose tests refer to the
 book's claims by number: C1 to C46 in [our paraphrase of the chapter](docs/source/radical-abundance-ch10-paraphrase.md).
@@ -142,7 +152,14 @@ the `Act` trait in `crates/apm-scene/src/acts/`.
 
 ## Credits
 
-After K. Eric Drexler, *Radical Abundance* (PublicAffairs, 2013), chapter 10. The page scans are not in this
-repository; the paraphrase is ours. The look owes much to David Goodsell's paintings of molecules and David Macaulay's
+After K. Eric Drexler, [*Radical Abundance*](https://www.amazon.com/dp/1610391136) (PublicAffairs, 2013), chapter 10. Buy the book: it says far
+more than our [paraphrase](docs/source/radical-abundance-ch10-paraphrase.md) of ten of its pages. The page scans are not in this repository. The look owes much to David Goodsell's paintings of molecules and David Macaulay's
 cutaway drawings. The voice is synthetic (ElevenLabs). Sources for the chemistry are listed in the
 [recordings' notes](web/assets/md) and in `apm-md`.
+
+**How it was made.** AI wrote most of the code and the texts, worked out much of the design, and ran the calculations, on the ideas and
+under the direction of a human. No laboratory has checked any of it. If you find a mistake, please open an issue.
+
+## Licence
+
+[Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), whichever you prefer. The book belongs to its author and publisher.

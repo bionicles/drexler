@@ -5,8 +5,8 @@ import { calm } from "../calm";
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { rounded } from "../format";
-import { bench, choice, moving, slider, type Paper } from "./bench";
-import { balls, between, type Course, Energies, seen } from "./drawing";
+import { bench, choice, moving, plot, slider, type Paper } from "./bench";
+import { balls, between, colours, type Course, Energies, seen } from "./drawing";
 import { machine } from "./machine";
 
 /** One step, as the script writes it. */
@@ -44,6 +44,7 @@ export function round(facts: Facts, steps: Step[]): HTMLElement {
   let [since, shown] = [0, 0];
 
   const step = () => steps[now]!;
+  const relative = () => step().energy.map((value) => value - step().energy[0]!);
   /** Between which pictures it is. Those who want no movement see the middle of the way. */
   const at = () => {
     const last = step().places.length - 1;
@@ -56,20 +57,16 @@ export function round(facts: Facts, steps: Step[]): HTMLElement {
       if (goesOn) turnTo((now + 1) % steps.length);
     }
     const { kinds, tall } = step();
-    const fill = (index: number) => (kinds[index] === "*" ? paper.colour("coral") : paint(names[kinds[index]!]!));
+    const fill = (index: number, atom: string) => atom === "H" ? paint("Hydrogen") : (kinds[index] === "*" ? paper.colour("coral") : paint(names[kinds[index]!]!));
     balls(paper, seen(step(), at(), seconds, fill), tall + ROOM, 0);
   });
   const chart = moving("Energy from the beginning to the end of this step", 0.5, (paper) => {
-    const { energy, drives } = step();
+    const energy = relative();
     const lowest = Math.min(...energy);
     const [low, high] = [lowest - 0.08 * (1 - lowest), Math.max(0.75, 1.1 * Math.max(...energy))];
     const unit = [0.2, 0.5, 1, 2].find((size) => (high - low) / size <= 6) ?? 2;
     const lines = Array.from({ length: 13 }, (_, n) => Number(((n - 6) * unit).toFixed(1))).filter((line) => line > low && line < high);
-    const energies = new Energies(paper, [0, energy.length - 1], [low, high], lines, [], "From the beginning to the end of this step");
-    if (!drives) {
-      energies.level(climbs, "ink", [5, 4]);
-      energies.label("More would be too slow", [0.7 * (energy.length - 1), climbs], "ink", -9);
-    }
+    const energies = new Energies(paper, [0, energy.length - 1], [low, high], lines, []);
     energies.line(energy.map((value, index) => [index, value]), "coral");
     energies.here([at(), between(energy, at())]);
   });
@@ -78,14 +75,15 @@ export function round(facts: Facts, steps: Step[]): HTMLElement {
   const [name, says] = [make("b", {}, ""), make("small", {}, "")];
   const [asks, climb, second, ends, end] = [make("dt", {}), make("dd", {}), make("dd", {}), make("dt", {}), make("dd", {})];
   const renew = () => {
-    const { drives, energy } = step();
+    const { drives } = step();
+    const energy = relative();
     write(name, `${now + 1}. ${step().name}`);
     write(says, step().says);
-    write(asks, drives === "machine" ? "The machine puts in" : drives === "heat" ? "Heat has to bring, as we calculate it" : `It has to climb. ${rounded(climbs)} eV would do`);
+    write(asks, drives === "machine" ? "Calculated drive work" : drives === "heat" ? "Calculated heat barrier" : `Energy barrier (limit ${rounded(climbs, 3)} eV)`);
     write(climb, `${rounded(step().climb)} eV`);
-    write(second, drives === "machine" ? "The machine is strong enough" : step().second === null ? "Not calculated yet" : `${rounded(step().second!)} eV`);
+    write(second, step().second === null ? "Not calculated yet" : `${rounded(step().second!)} eV`);
     const last = energy.at(-1)!;
-    write(ends, last < 0 ? "In the end, the energy is lower by" : "In the end, the energy is higher by");
+    write(ends, last < 0 ? "Net energy decrease" : "Net energy increase");
     write(end, `${rounded(Math.abs(last))} eV`);
   };
   const pick = slider("Step of the round", { least: 1, most: steps.length, step: 1, value: 1 }, (value) => {
@@ -100,22 +98,22 @@ export function round(facts: Facts, steps: Step[]): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "These are separate calculations, one for each step. A learned force field has also taken one tool through the whole round without a break and without heat, with the tool turned by 65 degrees before it lays its pair. A layer takes thousands of such rounds, and how its edges are laid is open. The atoms were not shaken by heat in these films, and only small pieces were calculated.",
+    "Each step models a small group of atoms without thermal motion. The paths may miss barriers between frames. For a simulation of two cycles with one tool, see “Growing a whole block” under “What’s real?”.",
     make("p", {}, name),
     picture,
+    colours("Teal is the tool, and grey is a ‘taker’, which carries away one hydrogen atom."),
     says,
     make("div.mixer.named", {}, pick),
-    choice("Show", ["The whole round", "Only this step"], (index) => (goesOn = !index)),
-    chart,
+    choice("Playback", ["Play all steps", "Repeat this step"], (index) => (goesOn = !index)),
+    plot(chart, "Energy from start (eV)", "Progress through this step", "The dot follows the picture. Progress counts sampled frames. A barrier is the largest climb from any earlier low point."),
     make(
       "dl.figures",
       {},
       make("div", {}, asks, climb),
-      make("div", {}, make("dt", {}, "A second accurate method says"), second),
+      make("div", {}, make("dt", {}, "Second method"), second),
       make("div", {}, ends, end),
     ),
-    make("p", {}, "The whole round at a glance: what each step has to climb by itself. Full dots are by one accurate method, and rings by another."),
-    glance,
+    plot(glance, "Barrier (eV)", "Step number", "Dots and rings show two calculation methods. The dashed line marks the largest barrier allowed at this speed. Blank steps need a mechanical drive or external heat."),
     ...machine(facts, steps),
   );
   renew();
@@ -125,7 +123,8 @@ export function round(facts: Facts, steps: Step[]): HTMLElement {
 /** For each step that has to go by itself, how high its hill is by both methods. */
 function hills({ pen, width, height, colour }: Paper, steps: Step[], now: number, climbs: number): void {
   const [left, right, top, bottom] = [46, width - 8, 12, height - 24];
-  const up = (energy: number) => bottom - (energy / 0.6) * (bottom - top);
+  const ceiling = Math.max(0.6, climbs, ...steps.filter((step) => !step.drives).map((step) => Math.max(step.climb, step.second ?? 0))) * 1.05;
+  const up = (energy: number) => bottom - (energy / ceiling) * (bottom - top);
   const across = (index: number) => left + ((index + 0.5) / steps.length) * (right - left);
   pen.font = `12px ${getComputedStyle(pen.canvas).fontFamily}`;
   pen.textBaseline = "middle";
@@ -149,7 +148,7 @@ function hills({ pen, width, height, colour }: Paper, steps: Step[], now: number
   pen.setLineDash([]);
   pen.fillStyle = colour("ink");
   pen.textAlign = "left";
-  pen.fillText("More would be too slow", left + 4, up(climbs) - 9);
+
   steps.forEach(({ climb, second, drives }, index) => {
     const x = across(index);
     pen.fillStyle = colour(index === now ? "ink" : "quiet");

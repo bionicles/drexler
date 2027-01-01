@@ -13,4 +13,5 @@ picture 1 to 12, and all paired before and after, whichever is lower.
 17-25    pictures 0.27 to 1.20 of landing.xyz: the third bond (29-26) and the fourth (29-14)
 
 The highest climbs: 0.54 eV before the first bond (0.31 from picture 1), 0.10 before the second (0.20 if the electrons stay loose), and 0.16 before the fourth.
-What such methods get wrong is often 0.1 to 0.2 eV, and mostly in the direction of hills that are too low.
+On average over 76 reactions with known hills, r2SCAN puts them 0.31 eV too low (arXiv:2008.03374).
+Another way to lay the pair, with the tool turned by 65 degrees, is in turned_landing.xyz.

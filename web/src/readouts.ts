@@ -31,7 +31,7 @@ export class Readouts {
     this.bar.style.width = `${pixels.toFixed(1)}px`;
     write(this.size, label);
     write(this.place, status.place);
-    write(this.rate, status.hertz ? capital(rate(status.hertz)) : "");
+    write(this.rate, status.hertz ? `Machine · ${rate(status.hertz)}` : "");
     write(this.parallel, chambers(status.parallel));
     write(this.pace, capital(pace(status.clock * speed)));
     this.explain(status.legend);

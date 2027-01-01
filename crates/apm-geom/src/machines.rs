@@ -2,6 +2,7 @@
 //!
 //! Axes: x is the flow direction (feeder wall at −½, exit at +½), y is up, z points to the window.
 
+use apm_core::strategy::grip;
 use glam::{Mat3, Vec3};
 
 use crate::{
@@ -24,9 +25,10 @@ pub const STAND: f32 = 0.155;
 /// Shoulder height above an arm's mounting plate.
 pub const SHOULDER: f32 = 0.062;
 /// Lengths of upper arm and forearm.
-pub const LINKS: [f32; 2] = [0.239, 0.182];
+pub const LINKS: [f32; 2] = [grip::LINKS[0] as f32, grip::LINKS[1] as f32];
 /// Radii of the upper arm at the shoulder and at the elbow, and of the forearm at the elbow and at the wrist.
-pub const GIRTH: [[f32; 2]; 2] = [[0.0185, 0.0150], [0.0145, 0.0095]];
+pub const GIRTH: [[f32; 2]; 2] =
+    [[grip::GIRTH[0][0] as f32, grip::GIRTH[0][1] as f32], [grip::GIRTH[1][0] as f32, grip::GIRTH[1][1] as f32]];
 /// Distance from the centre line of the rails that carry the arms: on the floor, and under the ceiling.
 pub const RAILS: [f32; 2] = [0.235, 0.066];
 /// Length of the receiving dock: just enough for one product and the gates at both ends.
@@ -38,20 +40,13 @@ pub const ROAD: f32 = 2.4;
 /// Half the size of that platform.
 pub const PLATFORM: Vec3 = Vec3::new(0.29, 0.0012, 0.15);
 /// Wrist axis to gripper face. Short, so that a tall part can be taken from a hatch right under the ceiling.
-pub const HAND: f32 = 0.020;
+pub const HAND: f32 = grip::DROP as f32;
 
 /// Half-size of the gripper, seen from above.
-pub const GRIPPER: Vec3 = Vec3::new(0.030, 0.0, 0.014);
+pub const GRIPPER: Vec3 = Vec3::new((grip::SPACING + grip::WIDTH / 2.0) as f32, 0.0, (grip::DEPTH / 2.0) as f32);
 
 /// How thick, how high, and half how wide a pusher is.
 pub const PUSHER: Vec3 = Vec3::new(0.012, 0.027, 0.115);
-/// The rod of a press: half its thickness, half its height, and how far it reaches to the front from the middle.
-pub const ROD: Vec3 = Vec3::new(0.0058, 0.013, 0.262);
-/// Half the size of what carries a rod at either end. Those of the next rows come as close as the flattest parts are high.
-pub const CARRIAGE: Vec3 = Vec3::new(0.016, 0.022, 0.011);
-/// Half the size of the pads that hold the bars on a line.
-pub const PAD: Vec3 = Vec3::new(0.0052, 0.018, 0.036);
-
 const HALF: Vec3 = Vec3::new(0.5, 0.5 * HEIGHT, 0.5 * DEPTH);
 
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -207,19 +202,25 @@ pub fn stripes() -> impl Iterator<Item = [Vec3; 2]> {
 /// How deep the stand-in for a wall of feeder chambers is, as a fraction of their real depth.
 pub const FLAT: f32 = 0.18;
 
-/// A press: a rod across the chamber between two carriages, and one of the pads that slide along it and hold bars by their
-/// rear ends. One carriage runs along the back wall, the other along that of the next chamber, which is cut away. Origin:
-/// on the rod, halfway between front and back.
+/// Recess for the bottom trays. Keep half the floor under them, leave
+/// the uprights intact and stop where the arm rails begin.
+pub fn tray_slot() -> Aabb {
+    let edge = HALF.z - 2. * WALL;
+    Aabb { min: v(-0.5 - BEAM, -HALF.y + 0.5 * WALL, -edge), max: v(-0.26, TABLE, edge) }
+}
+
+/// Width of the beam between the two sliding ends, relative to them.
+pub const WEB: f32 = 0.7;
+
+/// The sliding crossbeam and one telescoping shoe, each in a unit box.
+/// The wide ends run in the walls. The yellow face carries the grip.
 pub fn press() -> [Vec<Solid>; 2] {
-    let slab = |min: Vec3, max: Vec3| Shape::span(min, max, 0.0);
-    let back = -HALF.z + WALL;
-    let rod = slab(v(-ROD.x, -ROD.y, back), ROD).painted(Paint::Ivory);
-    let carriage = |from: f32| {
-        let low = v(-CARRIAGE.x, -CARRIAGE.y, from);
-        slab(low, low + 2.0 * CARRIAGE).painted(Paint::Slate)
-    };
-    let pad = slab(-PAD, PAD).painted(Paint::Mustard);
-    [vec![rod, carriage(back - 0.002), carriage(ROD.z)], vec![pad]]
+    let bar = |a, b, paint| Shape::span(a, b, 0.0).painted(paint);
+    let end = |z| bar(v(-0.5, -0.5, z), v(0.5, 0.5, z + 0.04), Paint::Slate);
+    let beam = bar(v(-0.5 * WEB, -0.5, -0.46), v(0.5 * WEB, 0.5, 0.46), Paint::Ivory);
+    let stem = bar(v(-0.33, 0.05, -0.32), v(0.33, 0.5, 0.32), Paint::Slate);
+    let rim = bar(v(-0.5, -0.5, -0.5), v(0.5, 0.05, 0.5), Paint::Mustard);
+    [vec![end(-0.5), beam, end(0.46)], vec![stem, rim]]
 }
 
 /// The shuttle that pushes a finished product out of the chamber, or pulls it in when the factory runs backwards: a
@@ -347,12 +348,13 @@ pub fn forearm() -> Vec<Solid> {
 /// Wrist and gripper: wrist axis at the origin, gripping face at −[`HAND`] along y.
 pub fn hand() -> Vec<Solid> {
     let wrist = Shape::ball(0.0100);
-    let stem = Shape::rod(Vec3::Y, 0.0065, 0.006, 0.001).at(v(0.0, -0.008, 0.0));
+    let stem = Shape::rod(Vec3::Y, grip::STEM as f32, 0.006, 0.001).at(v(0.0, -0.008, 0.0));
     let palm = Shape::span(v(-0.030, -HAND + 0.003, -0.012), v(0.030, -HAND + 0.009, 0.012), 0.002);
-    let pads = Shape::union(
-        [-0.021, 0.021]
-            .map(|x| Shape::span(v(x - 0.009, -HAND, -0.014), v(x + 0.009, -HAND + 0.005, 0.014), 0.0015)),
-    );
+    let pads = Shape::union([-1.0, 1.0].map(|side| {
+        let x = side * grip::SPACING as f32;
+        let half = grip::WIDTH as f32 / 2.0;
+        Shape::span(v(x - half, -HAND, -GRIPPER.z), v(x + half, -HAND + 0.005, GRIPPER.z), 0.0)
+    }));
     layered(vec![
         Shape::union([wrist, stem]).painted(Paint::Slate),
         palm.painted(Paint::Mustard),
@@ -688,5 +690,19 @@ mod tests {
             let mesh = Mesh::of(&solids, Detail::light(0.004));
             assert!(mesh.indices.len() >= 36, "{name}: {}", mesh.indices.len());
         }
+    }
+}
+
+#[cfg(test)]
+mod hand_tests {
+    use super::*;
+
+    #[test]
+    fn stem_fits_the_wrist_and_gripper_clearance_volumes() {
+        // The scene checks a sphere around the wrist and a box up to the palm.
+        let rise = HAND - 0.009;
+        let radius = grip::STEM as f32;
+        assert!(radius.hypot(rise) < 0.0145);
+        assert!(radius < GRIPPER.x.min(GRIPPER.z));
     }
 }

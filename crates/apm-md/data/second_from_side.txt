@@ -1,0 +1,8 @@
+second_from_side.xyz: the next taker (atoms 40-45) pulls the second hydrogen (39) off its carbon (38), from the shape that the first one leaves: the
+carbon that still has its hydrogen sits at the side of one germanium (1). The number of a picture is the distance of the hydrogen from the carbon that
+lets go of it, minus that from the taker's end (40), Å. "far" is picture -1.6 with the taker further down.
+
+Shapes: learned force field, with no loose electrons or two, each relaxed at its number, without heat. The top of the tool and the taker's last carbon
+are held.
+Energies: r2SCAN with def2-SVP, two loose electrons that point in opposite directions, and paired ones in the last picture. They count, eV, from the tool and the taker, each by
+itself in its lowest state (-4812.990939 and -115.772927 hartree). Pictures without a number have not been calculated that way. In those that have, it goes down all the way.

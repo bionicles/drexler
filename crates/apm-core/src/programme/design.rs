@@ -1,17 +1,20 @@
 //! From the factory as drawn to one with margins.
 //!
-//! The drawing follows the book: a car in 30 seconds, at room temperature. Many of its limits are knife-edges. An engineer
-//! would not wait for the answers, but change the design until it can live with most of them, and count what that costs.
+//! The film gives the arms 30 seconds per car. Size the error allowance for the tallest piece
+//! and the hottest mill. Compare that with smaller pieces, slower arms and colder mills.
 //! A [`Design`] says how the factory is run and built; [`Design::questions`] works out what it then asks of nature.
 
 use serde::Serialize;
 
 use super::{Belief, Limit, Prior, QUESTIONS, Question, data::LOADING};
 use crate::{
-    energy::{BONDING_PER_KG, HAND_SPEED},
+    energy::{EnergyLedger, HEAT},
     factory::{Factory, GARAGE_PERIOD},
-    mill::{BLOCK_PAIRS, mistakes_allowed},
-    strategy::latch::BOLT,
+    mill::{MAX_PAIRS, mistakes_allowed},
+    strategy::{
+        grip,
+        latch::{BOLT, required_energy},
+    },
     units::{EV, KWH, T_ROOM, thermal_energy},
 };
 
@@ -19,8 +22,6 @@ use crate::{
 const COOLING: f64 = 0.35;
 /// Dollars for a kilowatt-hour.
 const PER_KWH: f64 = 0.0914;
-/// Stages whose arms are large enough for ordinary motors, which can hold a load against gravity.
-const LARGE: i32 = 3;
 
 /// How a factory is built and run.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -69,10 +70,10 @@ pub struct Change {
 /// The changes that we propose, in the order in which we would make them.
 pub const CHANGES: &[Change] = &[
     Change {
-        name: "Take five minutes, not thirty seconds",
-        how: "The mills make one car a day, so a car in thirty seconds helps nobody. At a tenth of the speed, small arms need a fortieth of the force, and friction, steering and motors have ten times as much time.",
-        price: "None.",
-        make: |design| design.period *= 10.0,
+        name: "Allow five minutes per car",
+        how: "Keep the order of the moves. At a tenth of the speed, acceleration takes a hundredth of the force. The hand still has to hold the weight. Give it a flat seat over the centre of mass wherever the pads fit. Use a solid stem 48 millimetres in radius in the garage, scaled down with the hand.",
+        price: "Fewer cars per hour from stock.",
+        make: |design| design.period = Factory::stocked().stage(0).period,
     },
     Change {
         name: "Steer a thousand small arms with one computer",
@@ -82,8 +83,8 @@ pub const CHANGES: &[Change] = &[
     },
     Change {
         name: "Make the first blocks 27 times smaller",
-        how: "Every block is checked, and a flawed one is thrown away. A smaller block has fewer chances for a flaw, so each step may go wrong 27 times as often. And each pair may take thirty steps instead of ten.",
-        price: "One more stage of presses, and three times as many drums.",
+        how: "Divide each block into 27 pieces and check each one. For the same yield, a pair can go wrong about 27 times as often. Share that allowance among 30 steps per pair, up from 13.",
+        price: "One more stage of beams and sliding shoes, and more than twice as many drums.",
         make: |design| {
             design.pairs /= 27.0;
             design.steps = 30.0;
@@ -91,19 +92,19 @@ pub const CHANGES: &[Change] = &[
     },
     Change {
         name: "Put bolts all over every joint",
-        how: "As drawn, one mill in 27 makes slots, so bolts hold a ninth of a joint. With slots in all blocks along a joint, tearing it takes nine times as much energy: by our simulation of single bolts, more than a hard stop has. Faces touch only on raised pads, so most dust falls between them.",
+        how: "As drawn, one mill in 27 makes slots, so bolts hold a ninth of a joint. Put slots across the whole face. Once the bolts open, raised pads touch one percent of the face. An arm lifts one edge to start a crack.",
         price: "Nine times as many mills for slots and rails, and moving parts in every block.",
         make: |design| design.bolted = 1.0,
     },
     Change {
         name: "Give each tool a queue",
-        how: "Tools ride on a belt of their own, as in the community's drawing of Drexler's arm: they are filled, checked and calmed far from the diamond, a thousand times longer than on a drum. Empty ones go round again.",
-        price: "A thousand times as many tools. They weigh little.",
+        how: "Give tools a separate belt. That allows a thousand times as long to load them, check them and let them settle. Empty tools go round again.",
+        price: "A thousand times as many tools, plus space for the belts.",
         make: |design| design.queue = 1000.0,
     },
     Change {
         name: "Stand the tools on a wide base",
-        how: "By our quantum chemistry, the last atoms of a tool give way by 13 N/m at worst, whether they are held by one germanium atom or two. All the rest should be so stiff that it does not add to that.",
+        how: "The tip alone can reach a stiffness of 13 N/m in our calculations. Make its support stiff enough to keep most of that advantage.",
         price: "None.",
         make: |design| design.braced = true,
     },
@@ -115,16 +116,16 @@ pub const CHANGES: &[Change] = &[
     },
     Change {
         name: "Pull parts into place with tapered keys",
-        how: "Cones that slide into cones, as in ordinary machines. They only have to catch.",
+        how: "A cone slides into a matching hole and guides the part home. The arm need only bring the tip to the opening.",
         price: "None.",
         make: |design| design.keys = 2e-6,
     },
     Change {
         name: "Roll, and repair every week",
-        how: "Rollers slide a hundred times less far than sliders. And the factory makes its own spare parts.",
+        how: "Allow one percent slip on rollers. On small sleds, two motors pull from opposite sides. Four sets of teeth take turns pushing. Provide a second set of mills and make spare parts on site.",
         price: "More parts, and a small arm for repairs.",
         make: |design| {
-            design.sliding = 0.01;
+            design.sliding = grip::SLIP;
             design.repairs = 1.0;
             design.waste = 0.1;
             design.mills *= 2.0;
@@ -137,9 +138,9 @@ impl Design {
     pub const fn drawn() -> Self {
         Self {
             period: GARAGE_PERIOD,
-            temperature: T_ROOM,
-            pairs: BLOCK_PAIRS,
-            steps: 10.0,
+            temperature: crate::mill::MILLS_AT[1],
+            pairs: MAX_PAIRS,
+            steps: crate::mill::STEPS_PER_PAIR,
             mills: 1.0,
             queue: 1.0,
             bolted: 1.0 / 9.0,
@@ -174,14 +175,11 @@ impl Design {
         mistakes_allowed(self.pairs) / self.steps
     }
 
-    /// How much force small arms need, as a share of what they need in the drawing: speed counts twice, and gravity does not
-    /// care.
-    fn force(&self) -> f64 {
-        const GRAVITY: f64 = 9.81;
-        let slower = GARAGE_PERIOD / self.period;
-        // Up to full speed and back within half the length of the chamber.
-        let push = HAND_SPEED.powi(2) / (0.25 * Factory::demo().chamber[0]) * 3f64.powi(LARGE);
-        slower.powi(2) + (1.0 - slower.powi(2)) * GRAVITY / push
+    /// Horizontal sled thrust per square metre. Carry the whole arm and include
+    /// the assumed shear of sliding bearings in energy.rs, reduced by rolling.
+    fn drive(&self) -> f64 {
+        let small = Factory::demo().stage(grip::SMALL);
+        grip::load(small.chamber[0], self.period).drive + self.sliding * grip::SLIDING
     }
 
     /// What it costs to cool the mills, dollars for each kilogram of product that gives off `heat` J/kg.
@@ -211,6 +209,9 @@ impl Design {
         // Whatever this design asks for, compared to the drawing.
         let (scale, prior) = self.compared(&drawn, question);
         new.limit = match question.limit {
+            Limit::AtLeast(_) if question.id == "tough-joints" => Limit::AtLeast(required_energy()),
+            Limit::AtLeast(_) if question.id == "motors" => Limit::AtLeast(self.drive()),
+            Limit::AtLeast(_) if question.id == "grip" => Limit::AtLeast(grip::required(self.period)),
             Limit::AtMost(limit) => Limit::AtMost(limit * scale),
             Limit::AtLeast(limit) => Limit::AtLeast(limit * scale),
             Limit::Yes => Limit::Yes,
@@ -242,13 +243,13 @@ impl Design {
             // Empty ones are found in the queue, and go round again. There just must not be too many.
             "empty-pockets" => (ratio(&|design| design.pairs.cbrt().recip()) * self.queue.cbrt(), None),
             "loading" => {
-                // Heat is not what limits it: tools are filled at room temperature.
+                // Estimate the gain from a longer wait at room temperature.
                 let more = thermal_energy(T_ROOM) / EV * self.queue.ln();
                 (1.0 + more / LOADING, None)
             }
             "heat-per-kilogram" => (ratio(&|design| design.mills), None),
             "tough-joints" => {
-                // One bolt was simulated. A crack that runs along a row of them may find it easier.
+                // A crack can cross a row more easily than a pull test on a single slice suggests.
                 let simulated = self.bolted * BOLT.work / BOLT.area;
                 (1.0, Some(Prior::Decades([0.3 * simulated, 0.8 * simulated, 1.2 * simulated])))
             }
@@ -259,7 +260,6 @@ impl Design {
             "seating" => (ratio(&|design| design.keys), None),
             "friction" => (ratio(&pace) / self.sliding.max(0.1), None),
             "wear" => (self.sliding, None),
-            "grip" | "motors" => (self.force(), None),
             "control" => (ratio(&pace) * self.in_step, None),
             "failures" => (ratio(&|design| 1.0 / design.repairs), None),
             "radiation" => (ratio(&|design| design.waste), None),
@@ -273,10 +273,21 @@ impl Design {
         self.questions().iter().map(|question| Belief::new(question).chance()).sum()
     }
 
-    /// What a car of this `mass` costs to run through the factory, dollars: acetylene, electricity for bonding, and cooling.
+    /// Work for stocked assembly, J/kg. In the zero-speed limit of the
+    /// generic ledger only sliding remains. Count it once, at the chosen slip.
+    pub fn motion(&self) -> f64 {
+        let mut factory = Factory::demo();
+        factory.speed = 0.0;
+        let sliding = EnergyLedger::from_blocks(&factory).motion * self.sliding;
+        factory.speed = crate::factory::REFERENCE_SPEED * GARAGE_PERIOD / self.period;
+        factory.arm_work() + sliding
+    }
+
+    /// Acetylene, electricity including assembly, and mill cooling, dollars.
     pub fn running(&self, mass: f64) -> [f64; 3] {
         let [electricity, acetylene] = crate::energy::price(mass);
-        [acetylene, electricity, mass * self.cooling(BONDING_PER_KG)]
+        let assembly = (self.motion() - EnergyLedger::demo().motion) * mass * PER_KWH / KWH;
+        [acetylene, electricity + assembly, mass * self.cooling(HEAT)]
     }
 }
 
@@ -292,7 +303,15 @@ mod tests {
     fn nothing_changes_without_a_change() {
         assert_eq!(Design::with(0), Design::drawn());
         for (ours, theirs) in Design::drawn().questions().iter().zip(QUESTIONS) {
-            assert_eq!(ours.limit, theirs.limit, "{}", ours.id);
+            match (ours.id, ours.limit) {
+                ("tough-joints" | "motors", Limit::AtLeast(need)) => {
+                    // The generic catalogue lists a frame test and a motor test.
+                    // A whole car also loads the skin and moves the sled.
+                    let Limit::AtLeast(component) = theirs.limit else { unreachable!() };
+                    assert!(need >= component);
+                }
+                _ => assert_eq!(ours.limit, theirs.limit, "{}", ours.id),
+            }
             // The question is about the best latch, and the drawing has fewer of them.
             assert!(ours.prior == theirs.prior || ours.id == "tough-joints", "{}", ours.id);
         }

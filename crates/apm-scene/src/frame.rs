@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use apm_geom::{Atom, Mesh, Paint};
+use apm_geom::{Atom, Mesh, Paint, crystal::DIAMOND};
 use bytemuck::{Pod, Zeroable};
 use glam::{Affine3A, Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
@@ -192,10 +192,17 @@ impl Instance {
         self.extent = [place(from), place(to)];
         self.cells(pack(x) | pack(y) << 13)
     }
-    /// A block from a mill with so many finished layers. While it grows, its top is `bare`: there is no hydrogen on it. See
-    /// [`crate::layer`].
-    pub fn surface(mut self, layers: usize, bare: bool) -> Self {
-        self.extent = [0, ((layers % 2) as u16) << 14 | u16::from(bare) << 15];
+    /// A block from a mill with so many finished layers, and so many still `missing`. While it grows, its top is `bare`: there is
+    /// no hydrogen on it. See [`crate::layer`].
+    pub fn surface(mut self, layers: usize, missing: usize, bare: bool) -> Self {
+        self.extent = [layers as u16, (((layers + missing) % 2) as u16) << 14 | u16::from(bare) << 15];
+        self
+    }
+    /// Only a piece of such a block: it lies on so many layers (`below`), the block has so many in all (`of`), and the piece ends so far
+    /// from a place where a tile does (`along`, nm). So its atoms are those of the whole block.
+    pub fn piece(mut self, below: usize, of: usize, along: f32) -> Self {
+        self.extent[0] = (of | below << 8) as u16;
+        self.extent[1] |= ((along / DIAMOND).rem_euclid(1.0) * f32::from(1u16 << 14)) as u16;
         self
     }
     /// Showing only some sub-cells.

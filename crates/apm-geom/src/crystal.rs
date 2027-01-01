@@ -26,7 +26,7 @@ const OCCLUSION_REACH: f32 = 0.55;
 pub struct Atom {
     /// Position, nm.
     pub position: [f32; 3],
-    /// Paint index; openness to the outside (0–255); facing, see `facing`; for a hydrogen, one more than the paint
+    /// Paint index; openness to the outside (0–255); facing, see `facing`; for what covers a surface, one more than the paint
     /// of what it belongs to, or 0 if that is nothing.
     pub look: [u8; 4],
 }
@@ -38,7 +38,11 @@ impl Atom {
     }
     /// A hydrogen that caps something painted like `owner`, and takes on some of that paint.
     pub fn cap(position: Vec3, owner: Paint) -> Self {
-        let mut atom = Self::new(position, Paint::Hydrogen);
+        Self::covers(position, Paint::Hydrogen, owner)
+    }
+    /// The same for an atom of another element.
+    pub fn covers(position: Vec3, paint: Paint, owner: Paint) -> Self {
+        let mut atom = Self::new(position, paint);
         atom.look[3] = 1 + owner as u8;
         atom
     }

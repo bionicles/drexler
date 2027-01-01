@@ -60,6 +60,8 @@ export class Workshop {
     find("#design").addEventListener("change", (event) => {
       this.design = Number((event.target as HTMLInputElement).value) as Design;
       this.zoom.disabled = this.design === DESIGN.both;
+      if (this.zoom.disabled) find("#map").hidden = true;
+      find<HTMLButtonElement>("#open-map").disabled = this.zoom.disabled;
       this.planSheet.build(this.design);
       this.describeZoom();
       this.recentre();
@@ -143,7 +145,7 @@ export class Workshop {
   private describeZoom(): void {
     const stage = this.planSheet.plan?.stages[this.zoom.disabled ? 0 : Math.round(this.zoom.valueAsNumber)];
     if (!stage) return;
-    const text = `Chambers ${length(stage.chamber[0])} long`;
+    const text = this.zoom.disabled ? "Fixed in Compare" : `Chamber · ${length(stage.chamber[0])}`;
     write(this.chamber, text);
     this.zoom.setAttribute("aria-valuetext", text);
   }

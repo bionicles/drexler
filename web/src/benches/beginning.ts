@@ -21,14 +21,14 @@ export function beginning(): HTMLElement {
   let since = 0;
   let now = 0;
 
-  const picture = moving("Rows of atoms from their ends. The rail is below, and the block grows on its ridges", 0.62, (paper, seconds) => {
+  const picture = moving("Rows of atoms from their ends. The rail is below, and the block grows on its ridges", 0.48, (paper, seconds) => {
     now = seconds;
     const last = full(ridges) + MORE;
     const grows = last * EACH;
     const turn = calm.matches ? 0.55 * grows : (seconds - since) % (grows + LOOK + LIFT + 0.6);
     const lifted = Math.max(0, Math.min(1, (turn - grows - LOOK) / LIFT));
     scene(paper, ridges, Math.min(last, turn / EACH), lifted, last);
-    write(says, lifted > 0 ? "It tears where the block has only one bond for each pair." : turn < grows ? `Layer ${Math.max(1, Math.ceil(Math.min(last, turn / EACH)))}` : "From here on, the block grows as before.");
+    write(says, lifted > 0 ? "It tears where the block has only one bond for each pair." : turn < grows ? `Layer ${Math.max(1, Math.ceil(Math.min(last, turn / EACH)))}` : "The ridges have joined. Growth can continue across the whole surface.");
   });
   const says = make("small", {}, "");
   const [closes, holds, force, share] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
@@ -45,14 +45,14 @@ export function beginning(): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "Whether every pair stands on something was checked atom by atom, and where the block tears, by molecular dynamics. The step with which a layer reaches half a row further out was only tried without heat, with a learned force field: a pair is set on its foot alone, and then bonds to the end of its row.",
+    "We checked the bonds atom by atom and simulated where the block tears. At the growing edge, each pair starts with one bond and then joins the row. We tested that step only without heat, using an approximate model.",
     picture,
     says,
-    make("small", {}, "Yellow: the rail. Blue-green: pairs that stand on two feet. Red: those that stand on one. Grey: hydrogen that stays."),
+    make("small", {}, "The yellow rail supports the block. Blue-green pairs have two bonds below them. Red pairs have one. Small grey dots are hydrogen."),
     make(
       "div.mixer.named",
       {},
-      slider("From one ridge to the next", { least: 4, most: 16, step: 2, value: ridges.apart }, (value) => {
+      slider("Ridge spacing", { least: 4, most: 16, step: 2, value: ridges.apart }, (value) => {
         ridges = { apart: value, count: value > 10 ? 2 : value > 6 ? 3 : 4 };
         return length((value * CUBE) / 2);
       }, () => renew()),
@@ -62,8 +62,8 @@ export function beginning(): HTMLElement {
       { "aria-live": "polite" },
       make("div", {}, make("dt", {}, "The face is full after"), closes),
       make("div", {}, make("dt", {}, "Bonds that hold a whole block"), holds),
-      make("div", {}, make("dt", {}, "To tear them all at once takes"), force),
-      make("div", {}, make("dt", {}, "That is, of the bonds in the full face"), share),
+      make("div", {}, make("dt", {}, "Force to break all bonds at once"), force),
+      make("div", {}, make("dt", {}, "Rail bonds as a fraction of bonds across a full layer"), share),
     ),
   );
   renew();
@@ -79,7 +79,7 @@ function scene({ pen, width, height, colour }: Paper, ridges: Ridges, grown: num
   const gap = 1.6 * lifted * lifted * (3 - 2 * lifted);
   const at = (place: number, layer: number): [number, number] => [
     0.5 * width + (place - 0.5 * (low + high)) * scale,
-    0.98 * height - (layer + RAIL + 0.5) * flat * scale - (layer > 0 ? gap * scale : 0),
+    0.5 * (height + (grown - RAIL + 1) * flat * scale + gap * scale) - (layer + RAIL + 0.5) * flat * scale - (layer > 0 ? gap * scale : 0),
   ];
   const ball = ([x, y]: [number, number], radius: number, fill: string) => {
     pen.beginPath();

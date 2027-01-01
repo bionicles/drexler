@@ -10,7 +10,13 @@ use apm_geom::{
     crystal::{Atom, CH_BOND, bake_openness},
     mill::{HUB, TAKING},
 };
-use apm_md::{build::Tool, element::Element};
+use apm_md::{
+    build::{
+        Tool,
+        ridge_tool::{self, Part},
+    },
+    element::Element,
+};
 use glam::{Affine3A, DVec3, Mat3, Quat, Vec3};
 
 use crate::{
@@ -45,39 +51,41 @@ pub struct Load {
     pub hydrogen: [Option<Vec3>; 2],
 }
 
-/// Ångström, in the axes of the trials: acetylene on both atoms of germanium.
-const WHOLE: [[f32; 3]; 4] =
-    [[0.266, 0.603, -0.098], [-0.225, -0.597, -0.107], [0.477, 1.162, -0.998], [-0.445, -1.147, -1.017]];
-/// The same without the first hydrogen. The rest stands upright.
-const UPRIGHT: [[f32; 3]; 3] = [[0.026, 0.006, 0.202], [0.032, 0.016, -1.044], [0.036, 0.016, -2.182]];
-/// The same without any: the pair lies across the tool.
-const PAIR: [[f32; 3]; 2] = [[0.225, 0.567, 0.018], [-0.225, -0.567, -0.018]];
-
 impl Load {
+    /// Places from the trials: the two carbon atoms, and then the hydrogens that are left.
+    fn placed(when: Part, hand: Hand) -> Vec<Vec3> {
+        ridge_tool::carried(when).iter().map(|at| hand.turn_around(mirrored(at.as_vec3().to_array()))).collect()
+    }
+
     /// Acetylene that has just bonded.
     pub fn whole(hand: Hand) -> Self {
-        let [a, b, first, second] = WHOLE.map(|at| hand.turn_around(mirrored(at)));
+        let [a, b, first, second] = Self::placed(Part::Whole, hand)[..] else { panic!("it has four atoms") };
         Self { carbon: [a, b], hydrogen: [Some(first), Some(second)] }
+    }
+
+    /// What is left of it after the first taker: both carbon atoms, and the second hydrogen.
+    fn left(hand: Hand) -> [Vec3; 3] {
+        Self::placed(Part::Left, hand).try_into().expect("three atoms are left")
     }
 
     /// Acetylene so many beats after both of its hydrogens were taken, one after the other. Before, these are negative.
     pub fn after(taken: [f32; 2], hand: Hand) -> Self {
         /// Beats until what is left has come to rest.
         const SWINGS: f32 = 0.4;
-        let whole = Self::whole(hand);
-        let place = |at: [f32; 3]| hand.turn_around(mirrored(at));
-        let [stood, lain] = taken.map(|ago| smoother(linstep(0.0, SWINGS, ago)));
-        let carbon = |n: usize| whole.carbon[n].lerp(place(UPRIGHT[n]), stood).lerp(place(PAIR[n]), lain);
-        let second = whole.hydrogen[1].map(|at| at.lerp(place(UPRIGHT[2]), stood));
+        let (whole, left, pair) = (Self::whole(hand), Self::left(hand), Self::placed(Part::Pair, hand));
+        let [fell, lain] = taken.map(|ago| smoother(linstep(0.0, SWINGS, ago)));
+        let carbon = |n: usize| whole.carbon[n].lerp(left[n], fell).lerp(pair[n], lain);
+        let second = whole.hydrogen[1].map(|at| at.lerp(left[2], fell));
         Self {
             carbon: [carbon(0), carbon(1)],
             hydrogen: [whole.hydrogen[0].filter(|_| taken[0] < 0.0), second.filter(|_| taken[1] < 0.0)],
         }
     }
 
-    /// Where the hydrogen is that a taker fetches first or second.
-    pub fn goal(which: usize, hand: Hand) -> Vec3 {
-        hand.turn_around(mirrored(if which == 0 { WHOLE[2] } else { UPRIGHT[2] }))
+    /// Where the hydrogen is that a taker fetches first or second, and the carbon that it is bonded to.
+    pub fn goal(which: usize, hand: Hand) -> [Vec3; 2] {
+        let (whole, left) = (Self::whole(hand), Self::left(hand));
+        if which == 0 { [whole.hydrogen[0].expect("it has one"), whole.carbon[0]] } else { [left[2], left[1]] }
     }
 
     /// How acetylene lies that a tool takes up, as a turn of one that lies along x.
@@ -318,8 +326,13 @@ mod tests {
                     assert!((0.08..0.13).contains(&bond), "{beats}: {bond}");
                 }
             }
-            // The second one is fetched from below.
-            assert!(Load::goal(1, hand).with_y(0.0).length() < 0.01);
+            // Takers come from below, and stand in line with the bond that they break: they lean along the axis of their wheel, and hardly
+            // the way that it turns.
+            for which in 0..2 {
+                let [hydrogen, carbon] = Load::goal(which, hand);
+                let bond = (hydrogen - carbon).normalize();
+                assert!((0.8..0.95).contains(&-bond.y) && bond.x.abs() < 0.2, "{which}: {bond}");
+            }
         }
     }
 

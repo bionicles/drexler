@@ -1,8 +1,8 @@
-//! The tool that lays pairs of carbon atoms on bare ridges: diamond that ends in a ridge, with two germanium atoms that hold
-//! one atom of the pair each.
+//! The tool that lays pairs of carbon atoms: diamond that ends in a ridge, with two germanium atoms that hold one atom of the
+//! pair each. It stands as it does when it lays them: turned by 65 degrees against the pose in which its end was first calculated.
 //!
-//! The end is as quantum mechanics relaxes it (GFN2-xTB, `scripts/lay_pair.py`). The diamond above it is that of the crystal
-//! which the end was cut from. `scripts/ridge_tool.py` puts them together.
+//! The end, and what it carries, are as `scripts/two_rounds.py` has them. The diamond above it is that of the crystal which the end was
+//! cut from. `scripts/turned_tool.py` puts them together.
 
 use glam::DVec3;
 
@@ -26,6 +26,10 @@ pub enum Part {
     Cut,
     /// The rest.
     Rest,
+    /// Acetylene that has just been loaded, seen from the same place.
+    Whole,
+    /// What is left of it after the first taker.
+    Left,
 }
 
 /// An atom of the tool.
@@ -39,10 +43,19 @@ pub struct ToolAtom {
     pub at: DVec3,
 }
 
+fn all() -> impl Iterator<Item = ToolAtom> {
+    let lines = include_str!("../../data/turned_tool.txt").lines().filter(|line| !line.starts_with('#'));
+    lines.map(|line| read(line).unwrap_or_else(|| panic!("not an atom: {line}")))
+}
+
 /// The atoms, first those that were simulated, in the order of the simulation.
 pub fn ridge_tool() -> Vec<ToolAtom> {
-    let lines = include_str!("../../data/ridge_tool.txt").lines().filter(|line| !line.starts_with('#'));
-    lines.map(|line| read(line).unwrap_or_else(|| panic!("not an atom: {line}"))).collect()
+    all().filter(|atom| !matches!(atom.part, Part::Whole | Part::Left)).collect()
+}
+
+/// What it carries earlier: the two carbon atoms, and then the hydrogens that are left.
+pub fn carried(when: Part) -> Vec<DVec3> {
+    all().filter(|atom| atom.part == when).map(|atom| atom.at).collect()
 }
 
 fn read(line: &str) -> Option<ToolAtom> {
@@ -58,6 +71,8 @@ fn read(line: &str) -> Option<ToolAtom> {
         "end" => Part::End,
         "cut" => Part::Cut,
         "rest" => Part::Rest,
+        "whole" => Part::Whole,
+        "left" => Part::Left,
         _ => return None,
     };
     let mut number = || words.next()?.parse().ok();

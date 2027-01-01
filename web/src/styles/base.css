@@ -10,7 +10,7 @@
   --paper: #EDE6D8;
   --ink: #232A33;
   /* Words not yet said, and small print. */
-  --quiet: #63665F;
+  --quiet: #565951;
   --line: #C9C2B3;
   --teal: #2F8F8B;
   --coral: #DE6E58;
@@ -32,8 +32,8 @@
   :root {
     --paper: #1B232D;
     --ink: #EDE6D8;
-    --quiet: #A3A49D;
-    --line: #3D4650;
+    --quiet: #BDC0BC;
+    --line: #525D67;
     --outline: #0B0F14;
     --teal: #4FA9A3;
   }
@@ -80,7 +80,7 @@ button, select {
 
 svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-.icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
 .icon[aria-pressed="false"] { color: var(--quiet); }
 
 .round {
@@ -95,7 +95,7 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColo
 }
 .round svg { width: 28px; height: 28px; }
 
-.plain, .solid { min-height: 44px; font-weight: 500; white-space: nowrap; }
+.plain, .solid { min-width: 44px; min-height: 44px; font-weight: 500; white-space: nowrap; }
 .plain { padding: 0 2px; text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 1.5px; text-underline-offset: 0.35em; }
 .solid { padding: 0 20px; border-radius: 22px; background: var(--ink); color: var(--paper); }
 

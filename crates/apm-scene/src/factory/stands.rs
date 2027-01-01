@@ -1,27 +1,19 @@
-//! What holds things that cannot do it by themselves yet: posts under parts that would hang in the air, and bolts between loose
-//! pieces of a part.
-//!
-//! A car stands on its wheels, but its nose is put in place before them. So posts come up out of the table, exactly as high as
-//! each lower part needs. In the garage, they sink before the car leaves. In smaller chambers, they go out with the part, and
-//! hold it until an arm takes it.
-//!
-//! If one cuts a wheel arch into small parts, some hold a piece of the arch and a piece of the tyre, with a gap between them.
-//! Bolts bridge that until the block is finished, and its wheel hangs on an axle. Then they are drawn back.
+//! A bed of lifting pads supports a piece where there is nothing below it.
+//! Each pad rises to the first surface above it. In a feeder the bed rides
+//! out on a tray, which slides home once the next hand has the part.
+//! Short bolts bridge loose pieces inside a cell until the joints close.
 
-use glam::{Affine3A, Quat, Vec3};
-
-use super::{EXIT, LIFT, Painter, Place, RATIO, Work, feeder_center, mills, slide, slot, split, waiting};
+use super::{
+    EXIT, EXIT_AT, LIFT, Method, Painter, Part, Place, RATIO, Work, feeder_center, home, mills, slide, slot,
+    split, waiting,
+};
 use crate::{
     ease::ramp,
-    library::{BlockKit, ProductKit},
+    library::{BED, BlockKit, Cubes},
 };
-use apm_geom::{Paint, machines::TABLE};
+use apm_geom::{Aabb, Paint, machines::TABLE};
+use glam::{Affine3A, Quat, Vec3};
 
-/// Half the width of a post, and of the pad on top of it, in lengths of the chamber.
-const POST: f32 = 0.0045;
-const PAD: [f32; 2] = [0.011, 0.003];
-/// Parts that are closer to the table than this need none.
-const LOW: f32 = 0.008;
 /// Half the width of a bolt.
 const BOLT: f32 = 0.006;
 /// How far the bolts are out that hold loose pieces together: until everything is in its place.
@@ -30,63 +22,150 @@ pub(super) fn locked(phase: f32) -> f32 {
 }
 
 /// How far the posts under a product are up. The one for a part comes just before that.
-fn risen(stage: i32, placed_at: f32, phase: f32) -> f32 {
-    let rising = ramp(placed_at - 3.0 * LIFT, placed_at - 2.0 * LIFT, phase);
-    let sinking = if stage == 0 { ramp(EXIT[0] - 2.0 * LIFT, EXIT[0] - LIFT, phase) } else { 0.0 };
+pub(super) fn risen(stage: i32, placed_at: f32, phase: f32) -> f32 {
+    // Let the preceding hand pass before exposing this cradle.
+    let rising = ramp(placed_at - LIFT, placed_at, phase);
+    let sinking = if stage == 0 { ramp(EXIT[0] - LIFT, EXIT[0], phase) } else { 0.0 };
     rising * (1.0 - sinking)
 }
 
+/// The first piece above each spot on the bench needs its own seat.
+pub(super) fn first(work: Work<'_>, cell: usize, mirror: bool) -> bool {
+    (1..=split(cell)[1]).all(|n| work.part(cell - RATIO * n, Cubes::NONE, mirror).is_none())
+}
+
+pub(super) fn pickup(pick: f32, phase: f32) -> f32 {
+    1. - ramp(pick, pick + 0.25 * LIFT, phase)
+}
+
+/// A tray in the receiving room. The nose reaches the far edge of the load.
+/// The rails are flush with the table, so the pads and the tray move as one.
+pub(super) fn tray(hatch: usize, part: &Part, phase: f32, presented: f32, pick: f32) -> Option<Aabb> {
+    let extend = (EXIT[1] - EXIT[0]) / RATIO as f32;
+    // First lower the pads, then retract the tray under them.
+    let out =
+        ramp(presented - extend, presented, phase) * (1. - ramp(pick + LIFT * 0.25, pick + LIFT * 0.5, phase));
+    if out <= 0. {
+        return None;
+    }
+    let root = feeder_center(hatch) + Vec3::new(0.5, TABLE, 0.) / RATIO as f32;
+    let reach = (EXIT_AT as f32 - 0.5) / RATIO as f32 + part.half.x;
+    let width = part.half.z;
+    Some(Aabb {
+        min: root - Vec3::new(0., 0.010 / RATIO as f32, width),
+        max: root + Vec3::new(reach * out, 0., width),
+    })
+}
+
+impl Part {
+    /// Highest or lowest point on a flat cut, even on a sliver too
+    /// narrow to hit with a sample grid. At a given height y, n·p ranges
+    /// from n.y*y - reach to n.y*y + reach.
+    pub(super) fn surface(&self, side: f32) -> Vec3 {
+        let Some(layers) = self.layers else {
+            return Vec3::Y * side * self.half.y;
+        };
+        let n = layers.across;
+        let reach = n.x.abs() + n.z.abs();
+        let points = layers.solid().filter_map(|(_, [low, high])| {
+            if low >= high {
+                return None;
+            }
+            let y = if n.y == 0. {
+                side
+            } else {
+                let (a, b) = ((low - reach) / n.y, (high + reach) / n.y);
+                if a.min(b) > 1. || a.max(b) < -1. {
+                    return None;
+                }
+                side * (side * a).max(side * b).min(1.)
+            };
+            let level = n.y * y;
+            let across = level.clamp(low, high) - level;
+            if across.abs() > reach + 1e-6 {
+                return None;
+            }
+            let t = across / reach.max(f32::EPSILON);
+            let p = Vec3::new(n.x.signum() * t, y, n.z.signum() * t);
+            Some(self.home.transform_vector3(0.5 * p))
+        });
+        points.max_by(|a, b| (a.y * side).total_cmp(&(b.y * side))).unwrap_or(self.half.y * side * Vec3::Y)
+    }
+}
+
+/// Pad and stem share one footprint. They telescope vertically inside the cell.
+pub(super) fn pads(
+    part: &Part,
+    kit: Option<&BlockKit>,
+    at: Vec3,
+    table: f32,
+    up: f32,
+    mut draw: impl FnMut(Aabb),
+) {
+    let half = (part.half / BED as f32).with_y(0.);
+    let mut lift = |p: Vec3| {
+        let foot = at + p;
+        let height = (foot.y - table) * up;
+        if height > 1e-5 {
+            let base = foot.with_y(table);
+            draw(Aabb { min: base - half, max: base + half + Vec3::Y * height });
+        }
+    };
+    if let Some(kit) = kit {
+        for &p in &kit.feet {
+            lift(part.home.transform_vector3(p));
+        }
+    } else {
+        let limit = part.half - half;
+        let foot = part.surface(-1.).clamp(-limit, limit);
+        lift(foot);
+    }
+}
+
 impl Painter<'_> {
-    /// The posts under the product on the table, and under the parts that wait at the hatches.
     pub(super) fn posts(&mut self, stage: i32, place: &Place, work: Work<'_>, phase: f32, width: f32, haze: f32) {
-        if !matches!(work, Work::Product(_) | Work::Block(_)) || width * POST < 0.3 {
+        if width <= self.eye.least.joints {
             return;
         }
         let gone = Vec3::X * slide(stage) * ramp(EXIT[0], EXIT[1], phase);
         for task in &self.factory.schedule.tasks {
-            let cubes = self.kits.cubes(width);
-            let parts = work.kit(task.cell, place.mirrored).zip(work.part(task.cell, cubes, place.mirrored));
-            let Some((kit, part)) = parts else { continue };
-            if part.center.y - part.half.y < LOW {
-                let foot = ProductKit::STAND + part.home.transform_point3(kit.foot);
-                self.post(place, foot + gone, TABLE, risen(stage, task.place, phase), haze);
-            }
-            // Those under a part that waits came with it, and stay until it is lifted.
-            let up = 1.0 - ramp(task.pick, task.pick + LIFT, phase);
-            if phase < self.factory.schedule.presented(task) || up <= 0.0 {
+            let presented = self.factory.schedule.presented(task);
+            let up = risen(stage, task.place, phase);
+            let seat = up > 0. && !matches!(work, Work::Cube { .. }) && first(work, task.cell, place.mirrored);
+            if !seat && !(presented - (EXIT[1] - EXIT[0]) / RATIO as f32..task.pick + LIFT).contains(&phase) {
                 continue;
             }
-            let ledge = feeder_center(task.hatch).y + TABLE / RATIO as f32;
-            let lowest = usize::from(kit.span[1][0]);
-            let bottom = kit.parts.iter().enumerate().filter(|(cell, _)| split(*cell)[1] == lowest);
-            for inner in bottom.filter_map(|(_, inner)| inner.as_ref()) {
-                // What a feeder makes is measured from the middle of its floor.
-                let at = (inner.center + inner.foot) / RATIO as f32 - Vec3::Y * part.half.y;
-                let foot = waiting(task.hatch, &part) + part.home.transform_vector3(at);
-                self.post(place, foot, ledge, up, haze);
+            let Some(part) = work.part(task.cell, Cubes::NONE, place.mirrored) else { continue };
+            let kit = work.kit(task.cell, place.mirrored, Method::Arms);
+            if seat {
+                self.nest(place, &part, kit, home(&part) + gone, TABLE, up, haze);
+            }
+            let Some(bed) = tray(task.hatch, &part, phase, presented, task.pick) else { continue };
+            let pose = mills::span(bed.min, bed.max);
+            self.out.draw(self.kits.mill.slab, place.instance(slot::LEDGE, pose).paint(Paint::Slate).haze(haze));
+            if phase >= presented {
+                let up = pickup(task.pick, phase);
+                self.nest(place, &part, kit, waiting(task.hatch, &part), bed.max.y, up, haze);
             }
         }
     }
 
-    /// A post from the `table` to a `foot` above it, if there is room for one.
-    fn post(&mut self, place: &Place, foot: Vec3, table: f32, up: f32, haze: f32) {
-        let high = foot.y - table;
-        if high < LOW || up <= 0.0 {
-            return;
-        }
-        let top = foot - Vec3::Y * high * (1.0 - up);
-        let slab = self.kits.mill.slab;
-        // It sinks into the table, which is thick enough only for a short piece: it folds like a telescope.
-        let post = [
-            Vec3::new(top.x - POST, table - 0.001, top.z - POST),
-            Vec3::new(top.x + POST, top.y - PAD[1], top.z + POST),
-        ];
-        let pad = [top - Vec3::new(PAD[0], PAD[1].min(high * up), PAD[0]), top + Vec3::new(PAD[0], 0.0, PAD[0])];
-        for (paint, [low, high]) in [(Paint::Slate, post), (Paint::Mustard, pad)] {
-            if low.y < high.y {
-                self.out.draw(slab, place.instance(slot::STANDS, mills::span(low, high)).paint(paint).haze(haze));
-            }
-        }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn nest(
+        &mut self,
+        place: &Place,
+        part: &Part,
+        kit: Option<&BlockKit>,
+        at: Vec3,
+        table: f32,
+        up: f32,
+        haze: f32,
+    ) {
+        pads(part, kit, at, table, up, |pad| {
+            let pose = mills::span(pad.min, pad.max);
+            self.out
+                .draw(self.kits.mill.slab, place.instance(slot::STANDS, pose).paint(Paint::Mustard).haze(haze));
+        });
     }
 
     /// The bolts between the loose pieces of a part whose middle is where `pose` puts the origin.
@@ -115,23 +194,97 @@ mod tests {
     use super::*;
     use crate::{factory::Factory, library::tests::outline_of_car};
 
-    /// Whatever is put on the table touches it, or has a post under it by then, which is gone when the car leaves.
+    /// Cut just the tip off a cube with an inclined plane. The top of the
+    /// remaining wedge lies on the plane even when no sample hits it.
     #[test]
-    fn nothing_hangs_in_the_air() {
-        let (car, factory) = (outline_of_car(), Factory::default());
-        let mut held = 0;
-        for task in &factory.schedule.tasks {
-            let Some(kit) = &car.blocks[task.cell] else { continue };
-            if kit.center.y - kit.half.y > LOW {
-                continue;
-            }
-            let high = kit.center.y + kit.foot.y;
-            held += usize::from(high >= LOW);
-            assert!(risen(0, task.place, task.place) == 1.0 && risen(0, task.place, EXIT[0]) == 0.0);
-            assert!(task.place > 3.0 * LIFT, "it would have to rise while the last car leaves");
+    fn a_shoe_finds_a_thin_corner() {
+        use crate::cut::Layers;
+        let n = Vec3::ONE.normalize();
+        let layers = Layers { across: n, borders: [-1.731, 0.], paints: [Some(Paint::Frame), None, None] };
+        let half = Vec3::new(0.1, 0.05, 0.04);
+        let wedge = Work::Cut { half, layers, parts: super::super::Parts::Alike };
+        let p = wedge.block(half, Vec3::ZERO, Vec3::ZERO, Cubes::NONE).unwrap();
+        let top = p.surface(1.) / half;
+        assert!((n.dot(top) - layers.borders[0]).abs() < 1e-6);
+        assert!(top.x < -0.99 && top.z < -0.99);
+        assert!((p.surface(-1.).y + half.y).abs() < 1e-6);
+    }
+
+    #[test]
+    fn every_seat_is_ready_on_arrival_and_clears_before_departure() {
+        for task in &Factory::default().schedule.tasks {
+            assert_eq!(risen(0, task.place, 0.), 0.);
+            assert_eq!(risen(0, task.place, task.place), 1.);
+            assert_eq!(risen(0, task.place, EXIT[0]), 0.);
+            assert_eq!(risen(1, task.place, EXIT[1]), 1.);
         }
-        // The four with wheels stand by themselves.
-        assert_eq!(held, 5, "posts under a car");
+    }
+
+    #[test]
+    fn wheels_legs_and_camera_have_seats_on_both_axes() {
+        for kit in
+            crate::library::tests::cut_products().iter().filter(|kit| matches!(kit.id.as_str(), "car" | "drone"))
+        {
+            let work = Work::Product(kit);
+            for (cell, block) in kit.blocks.iter().enumerate() {
+                let Some(block) = block else { continue };
+                if split(cell)[1] != 0 {
+                    continue;
+                }
+                let part = work.part(cell, Cubes::NONE, false).unwrap();
+                let mut points = Vec::new();
+                pads(&part, Some(block), home(&part), TABLE, 1., |pad| {
+                    assert!(pad.min.y == TABLE && pad.max.y <= home(&part).y + part.half.y);
+                    points.push(pad.center().with_y(0.));
+                });
+                // Three collinear contacts still leave a pivot.
+                assert!(
+                    points
+                        .iter()
+                        .any(|p| points.iter().any(|q| (*p - points[0]).cross(*q - points[0]).length() > 1e-6)),
+                    "{} {cell}: {points:?}",
+                    kit.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_tray_takes_the_whole_footprint_then_leaves_before_the_next_delivery() {
+        let factory = Factory::default();
+        for kit in crate::library::tests::cut_products() {
+            for task in &factory.schedule.tasks {
+                let Some(part) = Work::Product(kit).part(task.cell, Cubes::NONE, false) else { continue };
+                let arrives = factory.schedule.presented(task);
+                let bed = |phase| tray(task.hatch, &part, phase, arrives, task.pick);
+                let base = waiting(task.hatch, &part) - part.aside - Vec3::Y * part.half.y;
+                // The tray must lead the load as it comes through the wall.
+                for n in 1..=32 {
+                    let time = n as f32 / 32.;
+                    let now = arrives - (1. - time) * (EXIT[1] - EXIT[0]) / RATIO as f32;
+                    let nose =
+                        base.x + part.half.x - (1. - ramp(0., 1., time)) * super::super::SLIDE / RATIO as f32;
+                    assert!(nose <= bed(now).unwrap().max.x + 1e-6);
+                }
+                for now in [arrives, task.pick] {
+                    let deck = bed(now).expect("load has a tray");
+                    if task.hatch < RATIO {
+                        let slot = apm_geom::machines::tray_slot();
+                        assert!(slot.distance(deck.min) < 1e-6 && slot.distance(deck.max) < 1e-6);
+                    }
+                    let block = kit.blocks[task.cell].as_ref().unwrap();
+                    pads(&part, Some(block), waiting(task.hatch, &part), deck.max.y, 1., |pad| {
+                        assert!(deck.distance(pad.min) < 1e-6 && deck.distance(pad.max.with_y(deck.max.y)) < 1e-6);
+                    });
+                    let ends = part.half.with_y(0.);
+                    for p in [base - ends, base + ends] {
+                        assert!(deck.distance(p) < 1e-6, "{} {:?}: {p} at {now}", kit.id, task);
+                    }
+                }
+                let next = arrives + EXIT[0] / RATIO as f32;
+                assert!(bed(next).is_none());
+            }
+        }
     }
 
     /// In each part of the car, bolts connect as many loose pieces as there are.

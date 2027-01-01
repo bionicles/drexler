@@ -4,9 +4,9 @@
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { moment, rounded } from "../format";
-import { bench, moving, slider } from "./bench";
+import { bench, moving, plot, slider } from "./bench";
 import { barrier, enough, takes, type Way } from "./crossing";
-import { balls, between, type Course, Energies, seen } from "./drawing";
+import { balls, between, colours, type Course, Energies, seen } from "./drawing";
 
 /** The landing, as `bench_landing.py` writes it. */
 export interface Landing extends Course {
@@ -24,7 +24,7 @@ const TALL = 15;
 const MIDDLE = 5;
 /** What there is to say, by the number of bonds between the pair and the diamond, and in the end. */
 const SAYS = [
-  "The tool brings a pair of carbon atoms, drawn in red, down between two pairs that lie there already. One end of it has to let go of the germanium, and swings over to the diamond.",
+  "The tool lowers the red carbon pair between two pairs on the diamond. One carbon must leave the germanium and swing toward the surface.",
   "The first of four bonds to the diamond is there, and the tool goes on down.",
   "The second bond is there. Now one of the two atoms sits where it belongs.",
   "The other one has bonded to its neighbour.",
@@ -48,9 +48,9 @@ export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Land
     balls(paper, seen(way, step(), seconds, fill(paper.colour("coral"))), TALL, MIDDLE),
   );
   const chart = moving("Energy while the tool comes down", 0.6, (paper) => {
-    const energies = new Energies(paper, [0, down.length - 1], [-8.4, 1], [-8, -6, -4, -2, 0], [], "From the loaded tool to the finished place");
+    const energies = new Energies(paper, [0, down.length - 1], [-8.4, 1], [-8, -6, -4, -2, 0], []);
     energies.line(down, "coral");
-    energies.here([Math.min(step(), down.length - 1), between(way.energy, step())]);
+    if (step() <= down.length - 1) energies.here([step(), between(way.energy, step())]);
   });
 
   const says = make("small", {}, "");
@@ -65,15 +65,16 @@ export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Land
     "The atoms were not shaken by heat here, and only a small piece of the diamond and the tool was calculated. Such energies are often off by 0.1 or 0.2 electronvolts. Nobody has done it with a real tool on diamond yet.",
     picture,
     says,
+    colours("Teal is the tool, and grey is the diamond."),
     make(
       "div.mixer.named",
       {},
-      slider("Go along the way", { least: 0, most: 100, step: 1, value: 100 * share }, (value) => {
+      slider("Reaction progress including withdrawal", { least: 0, most: 100, step: 1, value: 100 * share }, (value) => {
         share = value / 100;
-        return `${value} %`;
+        return `${value}%`;
       }, () => renew()),
     ),
-    chart,
+    plot(chart, "Energy from start (eV)", "Progress down to diamond", "The dot follows the descent. Withdrawal is outside this graph."),
     make(
       "div.mixer.named",
       {},
@@ -82,10 +83,10 @@ export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Land
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "What the pair has to climb on the way down"), make("dd", {}, `${rounded(climb)} eV`)),
-      make("div", {}, make("dt", {}, "On average, that takes"), long),
+      make("div", {}, make("dt", {}, "Energy barrier during descent"), make("dd", {}, `${rounded(climb)} eV`)),
+      make("div", {}, make("dt", {}, "Mean time to cross"), long),
       make("div", {}, make("dt", {}, "Is that fast enough?"), time),
-      make("div", {}, make("dt", {}, "What it takes to pull the tool off"), make("dd", {}, `${rounded(way.energy.at(-1)! - down.at(-1)![1])} eV`)),
+      make("div", {}, make("dt", {}, "Energy to remove the tool"), make("dd", {}, `${rounded(way.energy.at(-1)! - down.at(-1)![1])} eV`)),
     ),
   );
   renew();

@@ -3,8 +3,8 @@
 
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { length, percent, quantity, rounded } from "../format";
-import { bench, choice, moving, slider, type Paper } from "./bench";
+import { duration, length, percent, quantity, rounded } from "../format";
+import { bench, choice, moving, plot, slider, type Paper } from "./bench";
 import { bearsFlaw, charged, field, latched, type Post, stays } from "./pulling";
 
 /** The hand comes down, is told what to do, and is pulled up, s. Then it is the other way's turn. */
@@ -15,8 +15,8 @@ const ROUND = DOWN + PULLS + RESTS;
 /** Clean faces lose electrons in fields of some 10¹⁰ V/m. One stays far below, V/m. */
 const STRONGEST = 1e9;
 
-export function posts({ questions, samples: { joints, modulus } }: Facts): HTMLElement {
-  const needed = (questions.find(({ id }) => id === "grip")!.limit as { AtLeast: number }).AtLeast;
+export function posts({ hands, samples: { joints, modulus } }: Facts): HTMLElement {
+  let needed = hands[0]![1];
   const bolts = joints.at(-1)!.faces;
   let post: Post = { volts: 15, gap: 10e-9, touches: 5e-4, pitch: 100e-9 };
   let [hasBolts, broken, flaw] = [true, 0, 1e-3];
@@ -30,20 +30,20 @@ export function posts({ questions, samples: { joints, modulus } }: Facts): HTMLE
     const force = (Math.min(Math.max(turn - DOWN, 0), PULLS) / PULLS) * largest;
     return { on, turn, force, holds: force < strength(on), largest };
   };
-  const picture = moving("A hand on a spring holds a block of diamond, until it is pulled too hard", 0.7, (paper, seconds) => pulling(paper, hasBolts ? null : post, at(seconds)));
-  const chart = moving("The pull on the hand over time, told to hold and told to let go", 0.42, (paper, seconds) => record(paper, at(seconds), strength, needed));
+  const picture = moving("A hand on a spring holds a block of diamond, until it is pulled too hard", 0.7, (paper, seconds) => pulling(paper, hasBolts ? null : post, at(seconds), flaw));
+  const chart = moving("Breaking stress while holding and after release", 0.5, (paper) => record(paper, strength, needed));
 
   const [on, off, between, does, note] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {}), make("small", {})];
   const renew = () => {
     const [most, least] = [strength(true), strength(false)];
-    write(on, quantity(most, "Pa"));
-    write(off, quantity(least, "Pa"));
-    write(between, quantity(needed, "Pa"));
+    write(on, quantity(most, "Pa", 3));
+    write(off, quantity(least, "Pa", 3));
+    write(between, quantity(needed, "Pa", 4));
     write(does, most < needed ? "No, it is too weak" : most < 2 * least ? "It holds, but hardly lets go" : `Yes: ${rounded(most / least)} times as strong as when it lets go`);
     write(
       note,
       hasBolts
-        ? "Drawn far too large, and cut through the middle: a bolt goes down where its slot is wide, and slides under the lips. In truth, there is one every 11 nanometres."
+        ? "The enlarged bolts slide under the edges of their slots. Their actual spacing is 11 nanometres."
         : field(post) > STRONGEST
           ? "In such a field, sparks may fly from one strip to the next."
           : "The gap and the strips are drawn far too large.",
@@ -52,7 +52,7 @@ export function posts({ questions, samples: { joints, modulus } }: Facts): HTMLE
   const latch = make(
     "div.mixer.named",
     {},
-    slider("Of its bolts, so many are broken", { least: 0, most: 0.95, step: 0.01, value: broken }, (value) => percent((broken = value)), () => renew()),
+    slider("Broken bolts", { least: 0, most: 0.95, step: 0.01, value: broken }, (value) => percent((broken = value)), () => renew()),
   );
   const strips = make(
     "div.mixer.named",
@@ -62,11 +62,15 @@ export function posts({ questions, samples: { joints, modulus } }: Facts): HTMLE
   );
   const box = bench(
     "Rehearsed",
-    "One bolt was pulled until it broke in a simulation of its atoms, and all else is calculated from that, and from the field of the charges. How a hand holds after a million times is what the experiment would find out.",
-    choice("The hand holds with", ["Bolts, as in the joints", "Charged strips"], (index) => {
+    "We simulated one bolt breaking and calculated the pull of charged strips. How well either grip works after a million uses remains unknown.",
+    choice("Grip mechanism", ["Sliding bolts", "Charged strips"], (index) => {
       hasBolts = !index;
       latch.hidden = !hasBolts;
       strips.hidden = hasBolts;
+      renew();
+    }),
+    choice("Time for a car", hands.map(([seconds]) => duration(seconds)), (index) => {
+      needed = hands[index]![1];
       renew();
     }),
     picture,
@@ -74,17 +78,17 @@ export function posts({ questions, samples: { joints, modulus } }: Facts): HTMLE
     make(
       "div.mixer.named",
       {},
-      slider("At the edge, a spot does not touch, so wide", { least: -8, most: -2, step: 0.1, value: Math.log10(flaw) }, (value) => length((flaw = 10 ** value)), () => renew()),
+      slider("Width of the unbonded edge", { least: -8, most: -2, step: 0.1, value: Math.log10(flaw) }, (value) => length((flaw = 10 ** value)), () => renew()),
     ),
     latch,
     strips,
-    chart,
+    plot(chart, "Breaking stress (Pa)", "Gripper state", "Each tick is ten times the last. The dashed line marks the required grip."),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "Told to hold, it bears"), on),
-      make("div", {}, make("dt", {}, "Told to let go, it still bears"), off),
-      make("div", {}, make("dt", {}, "Arms need, for a car in 30 seconds"), between),
+      make("div", {}, make("dt", {}, "Holding strength"), on),
+      make("div", {}, make("dt", {}, "Residual grip after release"), off),
+      make("div", {}, make("dt", {}, "Required at this pace"), between),
       make("div", {}, make("dt", {}, "Does it hold, and let go?"), does),
     ),
   );
@@ -95,7 +99,7 @@ export function posts({ questions, samples: { joints, modulus } }: Facts): HTMLE
 type State = { on: boolean; turn: number; force: number; holds: boolean; largest: number };
 
 /** With charged strips, or with bolts if there is no `post`. */
-function pulling({ pen, width, height, colour }: Paper, post: Post | null, { on, turn, force, holds, largest }: State): void {
+function pulling({ pen, width, height, colour }: Paper, post: Post | null, { on, turn, force, holds, largest }: State, flaw: number): void {
   const middle = 0.5 * width;
   const table = 0.93 * height;
   const block = 0.24 * height;
@@ -181,52 +185,51 @@ function pulling({ pen, width, height, colour }: Paper, post: Post | null, { on,
   pen.textAlign = "left";
   pen.fillStyle = colour("ink");
   pen.fillText(on ? "Hold" : "Let go", 8, 14);
+  const edge = middle - 0.5 * wide;
+  pen.strokeStyle = colour("ink");
+  pen.beginPath();
+  pen.moveTo(4, face - 5);
+  pen.lineTo(edge, face);
+  pen.lineTo(edge - 6, face - 4);
+  pen.stroke();
+  pen.fillText("Edge gap", 3, face - 26, edge - 6);
+  pen.fillText(length(flaw), 3, face - 11, edge - 6);
 }
 
-/** What the scale shows: both pulls side by side, up to where the post came off. */
-function record({ pen, width, height, colour }: Paper, now: State, strength: (on: boolean) => number, needed: number): void {
-  const [left, right, top, bottom] = [70, width - 8, 12, height - 22];
-  const most = 1.15 * Math.max(now.largest / 1.15, needed);
-  const up = (pull: number) => bottom - (pull / most) * (bottom - top);
-  pen.font = `12px ${getComputedStyle(pen.canvas).fontFamily}`;
-  pen.textBaseline = "middle";
-  pen.lineWidth = 1;
-  pen.strokeStyle = colour("line");
-  pen.beginPath();
-  pen.moveTo(left, bottom);
-  pen.lineTo(right, bottom);
-  pen.stroke();
-  pen.fillStyle = colour("quiet");
+/** Compare both limits even before the animated pull reaches either one. */
+function record({ pen, width, height, colour }: Paper, strength: (on: boolean) => number, needed: number): void {
+  const values = [strength(true), strength(false)];
+  const low = Math.floor(Math.log10(Math.min(...values, needed)));
+  const high = Math.ceil(Math.log10(Math.max(...values, needed)));
+  const bottom = height - 25;
+  const up = (value: number) => bottom - (Math.log10(value) - low) / (high - low) * (bottom - 22);
+  pen.font = `13px ${getComputedStyle(pen.canvas).fontFamily}`;
   pen.textAlign = "right";
-  pen.fillText("0", left - 6, bottom);
-  pen.fillText(quantity(needed, "Pa"), left - 6, up(needed));
-  pen.strokeStyle = colour("ink");
+  pen.lineWidth = 1;
+  for (let power = low; power <= high; power++) {
+    const y = up(10 ** power);
+    pen.fillStyle = colour("quiet");
+    pen.fillText(quantity(10 ** power, ""), 68, y + 4, 65);
+    pen.fillStyle = colour("line");
+    pen.fillRect(75, y, width - 75, 1);
+  }
   pen.setLineDash([5, 4]);
+  pen.strokeStyle = colour("ink");
   pen.beginPath();
-  pen.moveTo(left, up(needed));
-  pen.lineTo(right, up(needed));
+  pen.moveTo(75, up(needed));
+  pen.lineTo(width, up(needed));
   pen.stroke();
   pen.setLineDash([]);
-  const each = (right - left) / 2;
-  [true, false].forEach((on, n) => {
-    const start = left + n * each + 0.06 * each;
-    const across = (pull: number) => start + (pull / now.largest) * 0.86 * each;
-    // While one is tried, the other shows what it did the last time.
-    const shown = now.on === on ? Math.min(now.force, strength(on)) : strength(on);
-    pen.globalAlpha = now.on === on ? 1 : 0.45;
-    pen.strokeStyle = colour("coral");
-    pen.lineWidth = 2.5;
+  pen.textAlign = "center";
+  values.forEach((value, index) => {
+    const x = 75 + (index + 0.5) * (width - 75) / 2;
+    pen.fillStyle = colour(index ? "teal" : "coral");
+    pen.fillRect(x - 16, up(value), 32, bottom - up(value));
     pen.beginPath();
-    pen.moveTo(start, bottom);
-    pen.lineTo(across(shown), up(shown));
-    if (now.on !== on || !now.holds) pen.lineTo(across(shown), bottom);
+    pen.arc(x, up(value), 5, 0, 2 * Math.PI);
+    pen.fill();
     pen.stroke();
-    pen.globalAlpha = 1;
-    pen.fillStyle = colour(now.on === on ? "ink" : "quiet");
-    pen.textAlign = "center";
-    pen.fillText(on ? "Hold" : "Let go", left + (n + 0.5) * each, bottom + 13);
+    pen.fillStyle = colour("ink");
+    pen.fillText(index ? "Let go" : "Hold", x, bottom + 18);
   });
-  pen.fillStyle = colour("ink");
-  pen.textAlign = "right";
-  pen.fillText("Arms need this", right, up(needed) - 9);
 }

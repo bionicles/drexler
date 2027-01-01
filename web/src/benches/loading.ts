@@ -3,9 +3,9 @@
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { moment, rounded } from "../format";
-import { bench, moving, slider, type Paper } from "./bench";
+import { bench, moving, plot, slider, type Paper } from "./bench";
 import { barrier, enough, pressed, takes, type Way } from "./crossing";
-import { balls, between, type Course, Energies, seen } from "./drawing";
+import { balls, between, colours, type Course, Energies, seen } from "./drawing";
 
 /** One part of the way, as the scripts write it. */
 export interface Part extends Course {
@@ -23,14 +23,15 @@ const RESTS = 1;
 const TALL = 14.4;
 const MIDDLE = -0.9;
 
-export function loading({ roller: { missed }, stays, paints }: Facts, parts: Part[]): HTMLElement {
+export function loading({ pocket: [grip], roller: { missed }, stays, paints, warm }: Facts, parts: Part[]): HTMLElement {
   const comes = parts[0]!;
   const way: Way = comes.checked.map(([step, energy]) => [comes.apart[step]!, energy]);
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
   let force = 0;
+  let penalty = grip;
   // The coldest place of a mill.
-  let kelvin = 320;
+  let kelvin = warm[0];
 
   /** Which step of which part is on show, and how far away what comes or goes is, 0–1. */
   const lengths = parts.map((part, index) => (index ? 2 * COMES : RESTS) + (part.places.length - 1) / STEPS);
@@ -47,42 +48,46 @@ export function loading({ roller: { missed }, stays, paints }: Facts, parts: Par
 
   const picture = moving("Acetylene comes to the end of a tool, bonds to two atoms of germanium, and loses both hydrogens", 0.8, (paper, seconds) => {
     const now = at(seconds || 10.5 / STEPS);
+    position = now;
     atoms(paper, parts, now, seconds, paint);
     write(says, SAYS[now.part]!);
   });
+  let position: ReturnType<typeof at> | undefined;
   const chart = moving("Energy of the acetylene on its way to the tool", 0.6, (paper, seconds) => {
-    const now = at(seconds || 10.5 / STEPS);
+    const now = position ?? at(seconds || 10.5 / STEPS);
     energies(paper, way, pressed(way, force), now.part ? undefined : now.step);
   });
   const says = make("small", {}, "");
   const [left, long, time] = [make("dd", {}), make("dd", {}), make("dd", {})];
   const renew = () => {
-    const climb = barrier(pressed(way, force));
-    write(left, `${rounded(climb)} eV`);
+    const climb = barrier(pressed(way, force)) + penalty;
+    write(left, `${rounded(climb, 3)} eV`);
     write(long, moment(takes(climb, kelvin)));
     // All but one in so many have to be on when the roller lets go.
     write(time, `${enough(climb, kelvin, { seconds: stays, missed }) ? "Yes" : "No"}: the roller touches a tool for ${moment(stays)}, and hardly any may stay empty`);
   };
   const box = bench(
     "Computed",
-    "Its energies are often off by 0.1 or 0.2 electronvolts, and a better way over the barrier may be lower. What takes the hydrogens off in a real machine is not decided.",
+    "The graph follows a free molecule. We still need to calculate how the pocket opens.",
     picture,
     says,
-    chart,
+    colours("Teal is the tool."),
+    plot(chart, "Energy from start (eV)", "Distance to tool (Å)", "Acetylene loading only. The solid curve includes the selected push. Dashes show the unpressed path when they differ. The dot follows loading. The results add the cost of opening the pocket to the largest climb on the solid curve."),
     make(
       "div.mixer.named",
       {},
-      slider("The roller presses with", { least: 0, most: 1.5, step: 0.05, value: 0 }, (value) => {
+      slider("Roller force", { least: 0, most: 1.5, step: 0.05, value: 0 }, (value) => {
         force = value;
         return `${rounded(value)} nN`;
       }, () => renew()),
-      slider("Temperature", { least: 100, most: 500, step: 5, value: kelvin }, (value) => `${(kelvin = value)} K`, () => renew()),
+      slider("Energy to open the pocket before the peak", { least: 0, most: 1.1, step: 0.01, value: penalty }, (value) => `${rounded((penalty = value), 3)} eV`, () => renew()),
+      slider("Temperature", { least: 100, most: 500, step: 0.05, value: kelvin }, (value) => `${(kelvin = value)} K`, () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "What it has to climb"), left),
-      make("div", {}, make("dt", {}, "That takes about"), long),
+      make("div", {}, make("dt", {}, "Combined energy barrier"), left),
+      make("div", {}, make("dt", {}, "Mean loading time"), long),
       make("div", {}, make("dt", {}, "Is that fast enough?"), time),
     ),
   );
@@ -91,9 +96,9 @@ export function loading({ roller: { missed }, stays, paints }: Facts, parts: Par
 }
 
 const SAYS = [
-  "Acetylene comes from below, and bonds to both atoms of germanium.",
-  "Another molecule with an open bond takes the first hydrogen, and there is nothing to climb.",
-  "The next one takes the second. Now the tool holds a pair of carbon atoms, and is ready.",
+  "Acetylene approaches from below and bonds to both germanium atoms.",
+  "A second tool removes one hydrogen atom. The sampled energies fall, but the transfer itself is untested.",
+  "A third tool removes the other hydrogen. Two carbon atoms remain.",
 ];
 
 /** The end of the tool and what comes to it, from the side. */
@@ -119,11 +124,12 @@ function atoms(
 
 /** The energy on the way, as it is and when it is pressed, and where the molecule is now. */
 function energies(paper: Paper, way: Way, pushed: Way, step: number | undefined): void {
-  const chart = new Energies(paper, [way[0]![0], way.at(-1)![0]], [-2, 1], [-2, -1, 0, 1], [4, 3, 2], "Distance to the tool");
+  const low = Math.floor(Math.min(-1, ...pushed.map(([, energy]) => energy)));
+  const lines = Array.from({ length: 2 - low }, (_, n) => low + n);
+  const chart = new Energies(paper, [way[0]![0], way.at(-1)![0]], [low, 1], lines, [4, 3, 2]);
   const isPressed = pushed.some(([, energy], index) => energy !== way[index]![1]);
   if (isPressed) chart.line(way, "quiet");
   chart.line(pushed, "coral");
-  if (isPressed) chart.label("Not pressed", way.reduce((best, point) => (point[1] > best[1] ? point : best)), "quiet", -11);
   // Whether it is on its way.
   if (step === undefined) return;
   const at = Math.min(step, pushed.length - 1);

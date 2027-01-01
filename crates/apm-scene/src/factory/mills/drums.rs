@@ -2,16 +2,15 @@
 
 use apm_geom::{
     crystal::Atom,
-    mill::{BEARING, LEAN, LONG, ROW, ROWS, leaning, rows},
+    mill::{BEARING, LONG, ROW, ROWS, rows, tool_at},
 };
 
 use super::*;
 use crate::{
-    ease::{linstep, smoother},
     factory::CASTS,
     layer,
     library::SUNK,
-    recording::{HOLE, PATCH, is_in_patch},
+    recording::{HOLE, ON_TILE, PATCH, is_in_patch},
     takers::{ASIDE, OVER},
 };
 
@@ -19,8 +18,6 @@ use crate::{
 const RECORDED_FROM: f32 = 26.0;
 /// Beats after which what a tool has brought counts as part of the block.
 pub(super) const NEW: f32 = 1.0;
-/// Room between the floor of the duct and the axis of a roller.
-const CLEAR: f32 = 2.5;
 
 /// One drum of a section.
 pub(super) struct Drum<'a> {
@@ -34,8 +31,8 @@ pub(super) struct Drum<'a> {
 impl<'a> Drum<'a> {
     pub(super) fn new(index: usize, step: &'a Step) -> Self {
         let (high, aside) = match step.deed {
-            Deed::Lay | Deed::Close => (ABOVE + DRUM, 0.0),
-            Deed::Give => (OVER, ASIDE),
+            Deed::Lay => (ABOVE + DRUM, 0.0),
+            Deed::Clear | Deed::Give => (OVER, ASIDE),
         };
         Self {
             index,
@@ -46,34 +43,10 @@ impl<'a> Drum<'a> {
     pub(super) fn number(&self) -> u32 {
         10 * self.index as u32
     }
-    /// Where a molecule is that goes from a tool to the end of a block, which it meets at `age` 0: with the tool, which has this
-    /// `pose` on its drum, and then with the block. In between, it turns its hydrogens outwards and up. `row` is where the axis
-    /// of the drum is in its row.
-    fn handing_over(&self, age: f32, pose: Affine3A, row: Affine3A) -> Affine3A {
-        /// Beats before and after they meet in which it goes over.
-        const GOING: f32 = 0.07;
-        let out = -self.step.at.x.signum();
-        let place = Vec3::from(row.translation).with_y(SURFACE + self.step.at.y + layer::CLOSED[2]);
-        let place = place + Vec3::X * (age * PITCH + out * layer::CLOSED[1]);
-        let gone = smoother(linstep(-GOING, GOING, age));
-        // The angle of its hydrogens about the pair, from straight down, towards the outside.
-        let held = out * f32::atan2(pose.x_axis.y, pose.x_axis.x);
-        let angle = held + (layer::RISEN - held) * gone;
-        let at = Vec3::from((row * pose).translation).lerp(place, gone);
-        Affine3A::from_rotation_translation(Quat::from_rotation_z(out * angle), at)
-    }
-    /// How far its tools lean, about its axis. Those for the ends of a block lean over it, so that the hydrogens of what they
-    /// bring point away from it.
-    fn lean(&self) -> f32 {
-        match self.step.deed {
-            Deed::Close => -LEAN * self.step.at.x.signum(),
-            Deed::Lay | Deed::Give => 0.0,
-        }
-    }
 }
 
 impl Painter<'_> {
-    /// The drums of a section, the rollers that feed them, and the floor of the duct above.
+    /// The drums of a section, the rollers that feed them, and the duct above.
     pub(super) fn drums(&mut self, mill: &Mill) {
         let layer = &self.kits.layer;
         let [low, high] = self.in_sight(mill.row).map(|x| x - mill.origin);
@@ -84,44 +57,31 @@ impl Painter<'_> {
             let drum = Drum::new(index, step);
             self.bearing(mill, &drum, drum.axis, 0);
             match step.deed {
-                Deed::Lay | Deed::Close => self.carbon(mill, &drum),
-                Deed::Give => self.hydrogen(mill, &drum),
+                Deed::Lay => self.carbon(mill, &drum),
+                Deed::Clear | Deed::Give => self.hydrogen(mill, &drum),
             }
         }
-        self.closed(mill);
+        self.duct(mill, near);
     }
 
     /// A drum that lays pairs of carbon atoms, the roller beside it that brings acetylene, and what takes its hydrogens away.
-    /// Those that close the ends of blocks lay the molecule as it is.
     fn carbon(&mut self, mill: &Mill, drum: &Drum) {
         let kit = self.kits.mill;
         let x = drum.axis.x;
-        let is_whole = drum.step.deed == Deed::Close;
-        let (tools, ready) = if is_whole {
-            ([kit.tools.turned; 2], LOADED)
-        } else {
-            (kit.tools.pair[mill.hand() as usize], TAKEN[1] + takers::SETTLED)
-        };
-        self.drum(mill, drum, tools, |_| ready);
+        self.drum(mill, drum, kit.tools.pair[mill.hand() as usize], |_| TAKEN[1] + takers::SETTLED);
         // The roller turns against the drum, pocket on tool.
         let axis = gas::Roller::of(drum).axis;
         let roll = MEETING - mill.rolled(drum.step, x);
-        self.part_of_mill(mill, kit.roller[usize::from(!is_whole)], drum.number() + 8, turned(roll, axis));
+        self.part_of_mill(mill, kit.roller, drum.number() + 8, turned(roll, axis));
         self.bearing(mill, drum, axis, 1);
-        let left = if is_whole { axis.x - CLEAR } else { x - takers::BESIDE };
-        for (n, [from, to]) in [[x - 0.5 * GAP, left], [axis.x + CLEAR, x + 0.5 * GAP]].into_iter().enumerate() {
-            self.floor(mill, from, to, 9000 + 2 * drum.index as u32 + n as u32);
-        }
-        if mill.is_front && !is_whole {
+        if mill.is_front {
             self.takers(mill, drum);
         }
     }
 
-    /// Where hydrogen is put on: a wheel of takers instead of a drum.
+    /// Where hydrogen is fetched or put on: a wheel of takers instead of a drum.
     fn hydrogen(&mut self, mill: &Mill, drum: &Drum) {
-        let x = drum.axis.x;
-        self.floor(mill, x - 0.5 * GAP, x + 0.5 * GAP, 9000 + 2 * drum.index as u32);
-        self.giving(mill, drum);
+        self.serving(mill, drum);
     }
 
     /// What holds the journals of something that turns, with this axis, one of several of a drum. Bearings stand on the back
@@ -166,8 +126,8 @@ impl Painter<'_> {
         // How much the tools there look as they were recorded: all of it, if they are close and in the middle of the view.
         let close = ramp(RECORDED_FROM, 1.3 * RECORDED_FROM, self.sharpness(mill, nearest));
         let aside = (self.looks_at(mill, nearest) - axis.x).abs() / GAP;
-        let is_filmed = drum.step.deed == Deed::Lay && layer::is_filmed(drum.index);
-        let recorded = if is_filmed { close * (1.0 - ramp(0.7, 0.9, aside)) } else { 0.0 };
+        let round = (mill.section == 0).then(|| layer::round_of(drum.index)).flatten();
+        let recorded = if round.is_some() { close * (1.0 - ramp(0.7, 0.9, aside)) } else { 0.0 };
         for tool in 0..TIPS as i64 {
             // Beats since it met the block. From when it is loaded, those until it meets it again count.
             let ago = since + tool as f32;
@@ -175,7 +135,7 @@ impl Painter<'_> {
             let (age, count) =
                 if ago < LOADED { (ago, met - tool) } else { (ago - TIPS as f32, next_time(met - tool)) };
             let tag = number + 97 * count.rem_euclid(TIPS as i64) as u32;
-            let pose = leaning(age * STEP, drum.lean());
+            let pose = tool_at(age * STEP);
             for (row, z) in rows().enumerate() {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
                 self.stem(mill, age * STEP, shift, pose, 40_000 + tag + 11 * row as u32);
@@ -184,14 +144,12 @@ impl Painter<'_> {
                     continue;
                 }
                 let has_work = mill.has_work(drum.step, count, row);
-                let is_recorded = recorded > 0.0 && row == front && mill.cut.is_none() && has_work;
-                if !(is_recorded && self.at_work(mill, drum, shift, (age, count), pose, recorded)) {
+                let round = round.filter(|_| recorded > 0.0 && row == front && mill.cut.is_none() && has_work);
+                if !round
+                    .is_some_and(|round| self.at_work(mill, drum, (round, recorded), (age, count), shift, pose))
+                {
                     let look = tools[usize::from(!has_work || ago < ready(count))];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
-                }
-                if drum.step.deed == Deed::Close && age < NEW && has_work {
-                    let molecule = drum.handing_over(age, pose, shift);
-                    self.group(mill, kit.tools.handed, [(50_000 + tag + 11 * row as u32, molecule)], SOLID);
                 }
             }
         }
@@ -219,27 +177,28 @@ impl Painter<'_> {
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, rod);
     }
 
-    /// Shows a tool of a drum as it was filmed, together with the surface under it. It met the block `age` beats ago, and is the
-    /// one numbered `count`; `row` is where the axis of the drum is in its row. False if that is not when it is at work. Over
+    /// Shows a tool of a drum as it was calculated in the first or second `round`, together with the surface under it. It met the block
+    /// `age` beats ago, and is the one numbered `count`; `row` is where the axis of the drum is in its row. False if that is not when it is at work. Over
     /// the first part of its way down, and the last of its way up, it turns from the drawn tool, which is at `pose`, into
     /// the filmed one and back; and so it does as `recorded` goes from 0 to 1.
     fn at_work(
         &mut self,
         mill: &Mill,
         drum: &Drum,
-        row: Affine3A,
+        (round, recorded): (usize, f32),
         (age, count): (f32, i64),
+        row: Affine3A,
         pose: Affine3A,
-        recorded: f32,
     ) -> bool {
         // Around its lowest point, a tool on a drum hardly moves up or down. That is when the recorded one rests.
         const REST: f32 = 0.05;
         let kits = self.kits;
-        let Some(recording) = &kits.laying else { return false };
+        let Some(recording) = kits.rounds.get(round) else { return false };
         let rise = DRUM * (1.0 - ((age.abs() - REST).max(0.0) * STEP).cos());
         let dwell = (age + REST) / (2.0 * REST);
         // Until it counts as part of the block, a new pair stays as the recording leaves it.
-        let after = (0.0..NEW).contains(&age).then_some(1.0);
+        let gone = recording.leaves() / STEP + REST;
+        let after = (0.0..NEW).contains(&age).then(|| recording.later((age - gone) / (0.8 * NEW - gone)));
         let Some(moment) = recording.moment(rise, age < 0.0, dwell).or(after) else { return false };
         let site = Vec3::from(row.translation).with_y(SURFACE) + Vec3::X * age * PITCH;
         // Blocks are counted along the whole belt, and not from the section that the drum is in.
@@ -254,19 +213,25 @@ impl Painter<'_> {
         let atoms = recording.atoms[copy];
         let share = recorded * (1.0 - ramp(0.6 * recording.height(), recording.height(), rise));
         let instead = (site.inverse() * row * pose, share);
-        self.out.atom_updates.push((atoms, recording.atoms_at(moment, paint, mill.hand(), Some(instead))));
+        // The block gives way as the tool comes, and is at rest when the pair counts as part of it.
+        let pushed = if age < 0.0 { share } else { recorded * (1.0 - ramp(0.85 * NEW, NEW, age)) };
+        self.out.atom_updates.push((atoms, recording.atoms_at(moment, paint, mill.hand(), Some(instead), pushed)));
         // The other atoms of the unfinished layer there. Those that are not to be seen are deep in the block.
-        let grown = kits.layer.grown(drum.index).iter().map(|at| mill.hand().turn(*at));
-        let others = grown.filter(|at| !is_in_patch((*at - drum.step.at).with_y(0.0)));
-        let mut others: Vec<Atom> = others.map(|at| Atom::new(at, Paint::Block)).collect();
-        others.resize(2 * STEPS, Atom::new(Vec3::NEG_Y, Paint::Block));
+        let floor = if block.is_close { layer::below_rounds() } else { &[] };
+        let others = layer::around(round)
+            .iter()
+            .chain(floor)
+            .filter(|atom| !is_in_patch((Vec3::from(atom.position) - drum.step.at).with_y(0.0)));
+        let mut others: Vec<Atom> = others.copied().collect();
+        others.resize(ON_TILE, Atom::new(Vec3::NEG_Y, Paint::Block));
         self.out.atom_updates.push((recording.tiles[copy], others));
         self.recorded.push((on_belt, recording.tiles[copy]));
         if self.out.holes.len() < crate::Frame::MOST_HOLES {
-            self.out.holes.push((mill.point(site.transform_point3(Vec3::Y * SUNK)), HOLE));
+            // In the top of what is drawn of the block there.
+            let top = if block.is_close { SUNK - LAYER } else { SUNK };
+            self.out.holes.push((mill.point(site.transform_point3(Vec3::Y * top)), HOLE));
         }
-        // The recording trembles by itself.
-        self.group(mill, atoms, [(1, site)], 0.0);
+        self.group(mill, atoms, [(1, site)], SOLID);
         // What holds the end of the tool goes where that has been driven.
         let holder =
             Affine3A::from_translation(share * mill.hand().turn_around(recording.aside(moment))) * row * pose;
@@ -288,48 +253,39 @@ mod tests {
     #[test]
     fn tools_reach_the_atoms_that_are_their_job() {
         let layer = Layer::planned();
-        for section in 0..CROWN + 2 {
+        for section in 0..layer::PERIOD {
             for (index, step) in layer.pass(section).steps.iter().enumerate() {
                 let drum = Drum::new(index, step);
                 for (row, z) in rows().enumerate() {
                     let corner = row as f32 * ROW - 0.5 * ROWS as f32 * ROW;
-                    let aside = if step.deed == Deed::Give { ASIDE } else { 0.0 };
+                    let aside = if step.deed == Deed::Lay { 0.0 } else { ASIDE };
                     assert!((drum.axis.z + z + aside - corner - step.at.z).abs() < 1e-4, "step {index}");
                 }
                 // As far above its place as in the trials.
                 let above = drum.axis.y - SURFACE - step.at.y;
-                let wanted = if step.deed == Deed::Give { OVER } else { DRUM + ABOVE };
+                let wanted = if step.deed == Deed::Lay { DRUM + ABOVE } else { OVER };
                 assert!((above - wanted).abs() < 1e-5, "step {index}");
             }
         }
     }
 
-    /// Atoms that stand on other tiles are drawn as ever, so none of them may be where recorded ones take over.
+    /// Atoms that stand on other tiles are drawn as ever, so none of them may be where calculated ones take over.
     #[test]
-    fn filmed_steps_have_their_surroundings_for_themselves() {
-        /// From the middle of a pair to its ends, one way round or the other, nm.
-        const ENDS: [Vec3; 4] = [
-            Vec3::new(0.0446, 0.0, 0.0631),
-            Vec3::new(-0.0446, 0.0, 0.0631),
-            Vec3::new(0.0446, 0.0, -0.0631),
-            Vec3::new(-0.0446, 0.0, -0.0631),
-        ];
+    fn calculated_steps_have_their_surroundings_for_themselves() {
         /// Atoms have to be further out than the rim by at least this share.
         const CLEAR: f32 = 0.015;
         let layer = Layer::planned();
-        let at = |step: usize| layer.pass(sights::LAYING).steps[step].at.with_y(0.0);
-        let filmed: Vec<_> = (0..STEPS).filter(|step| layer::is_filmed(*step)).collect();
-        for step in &filmed {
-            for other in 0..*step {
+        for (round, step) in layer::calculated().into_iter().enumerate() {
+            let (at, atoms) = (layer.pass(sights::LAYING).steps[step].at, layer::around(round));
+            for atom in atoms {
                 let tiles = (0..9).filter(|tile| *tile != 4).map(|tile| (tile % 3 - 1, tile / 3 - 1));
                 for (x, z) in tiles {
-                    let away = at(other) + Vec3::new(x as f32 * PITCH, 0.0, z as f32 * ROW) - at(*step);
-                    let is_clear = ENDS.iter().all(|end| !is_in_patch((away + end) * (1.0 - CLEAR)));
-                    assert!(is_clear, "{step}: {other} is {away} away on the next tile");
+                    let away = Vec3::from(atom.position) + Vec3::new(x as f32 * PITCH, 0.0, z as f32 * ROW) - at;
+                    assert!(!is_in_patch(away.with_y(0.0) * (1.0 - CLEAR)), "{away} is on the next tile");
                 }
             }
+            assert!(atoms.len() > 100, "{}", atoms.len());
         }
-        assert!(filmed.len() > 5, "{filmed:?}");
     }
 
     /// Atoms with how large they are drawn.
@@ -356,20 +312,20 @@ mod tests {
         let z = apm_geom::mill::rows().nth(3).expect("there are six");
         let drum = apm_geom::Crystal::carve(&apm_geom::mill::drum()).visible().into_iter();
         let drum = sized(drum.filter(|atom| (atom.position[2] - z).abs() < 1.2));
-        for (name, tool, lean) in crate::library::tools_of_drums() {
-            let tool = sized(tool);
+        {
+            let tool = sized(crate::library::loaded_tool());
             let put = |angle: f32, back: f32| -> Vec<(Vec3, f32)> {
-                let pose = turned(back, Vec3::ZERO) * leaning(angle, lean);
+                let pose = turned(back, Vec3::ZERO) * tool_at(angle);
                 tool.iter().map(|(at, size)| (pose.transform_point3(*at) + Vec3::Z * z, *size)).collect()
             };
             for step in -60..60 {
                 let angle = step as f32 * PI / 60.0;
                 // Seen from the drum, on which the first tool points along x.
                 let free = between(&put(angle, 0.5 * PI - angle), &drum);
-                assert!(free > 0.0, "{name}: {free} nm from the drum at {angle}");
+                assert!(free > 0.0, "{free} nm from the drum at {angle}");
                 let next = (angle + STEP + PI).rem_euclid(TAU) - PI;
                 let free = between(&put(angle, 0.0), &put(next, 0.0));
-                assert!(free > 0.0, "{name}: {free} nm from the next one at {angle}");
+                assert!(free > 0.0, "{free} nm from the next one at {angle}");
             }
         }
     }

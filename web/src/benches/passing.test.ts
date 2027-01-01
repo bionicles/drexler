@@ -3,7 +3,7 @@ import { crosses, errs, land, margin } from "./passing";
 
 const MILL = { right: 0.35, wrong: 0.87, kelvin: 348 };
 
-test("half an electronvolt between both passes makes mistakes as rare as a block needs", () => {
+test("the required barrier difference gives the requested error probability", () => {
   expect(margin(348, 3.5e-8)).toBeCloseTo(0.515, 2);
   expect(errs(MILL)).toBeLessThan(3.5e-8);
   expect(errs({ ...MILL, wrong: 0.35 + margin(348, 3.5e-8) }) / 3.5e-8).toBeCloseTo(1, 6);

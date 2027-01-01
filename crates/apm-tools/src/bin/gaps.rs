@@ -43,7 +43,11 @@ fn page() -> String {
         }
         page += &format!(
             "\n### {}\n\n**{:?}.** {}\n\n- **Missing:** {}\n- **Closes with:** {}\n",
-            gap.title, gap.evidence, gap.shown, gap.missing, gap.closes_with
+            gap.title,
+            gap.evidence,
+            (gap.shown)(),
+            gap.missing,
+            gap.closes_with
         );
     }
     page
@@ -55,6 +59,15 @@ fn main() -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_app_and_page_give_the_same_figures() {
+        let app = serde_json::to_value(super::GAPS).unwrap();
+        let page = super::page();
+        for entry in app.as_array().unwrap() {
+            assert!(page.contains(entry["shown"].as_str().unwrap()), "{}", entry["title"]);
+        }
+    }
+
     #[test]
     fn the_page_is_up_to_date() {
         assert_eq!(std::fs::read_to_string(super::PAGE).unwrap(), super::page(), "run `just gaps`");

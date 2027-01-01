@@ -2,12 +2,16 @@
 
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { count, length, percent, quantity, rounded } from "../format";
-import { bench, moving, slider, type Paper } from "./bench";
+import { count, length, quantity, rounded } from "../format";
+import { bench, moving, plot, slider, type Paper } from "./bench";
 import { conducts, resists, steps, type Stack } from "./stacking";
 
 /** What the laser brings in, W/m²: a kilowatt on a square centimetre. */
 const LASER = 1e7;
+
+function rise({ layers, contacts }: ReturnType<typeof resists>): string {
+  return `${rounded((layers + contacts) * LASER, 3)} K`;
+}
 
 export function stack({ questions }: Facts): HTMLElement {
   const limit = questions.find(({ id }) => id === "conduction")!.limit as { AtLeast: number };
@@ -20,27 +24,27 @@ export function stack({ questions }: Facts): HTMLElement {
     const sum = held.layers + held.contacts;
     const conducted = conducts(state);
     write(whole, quantity(conducted, "W/(m·K)"));
-    write(blame, percent(held.contacts / sum));
-    write(warmer, `${rounded(sum * LASER)} degrees`);
+    write(blame, `${rounded(100 * held.contacts / sum, 4)}%`);
+    write(warmer, rise(held));
     write(enough, `${conducted >= limit.AtLeast ? "Yes" : "No"}: it takes ${quantity(limit.AtLeast, "W/(m·K)")}`);
   };
   const box = bench(
     "Rehearsed",
-    "How much heat crosses faces that only touch is what the experiment would find out. Here you choose it. The layers are of silicon.",
-    picture,
+    "The test would measure how much heat crosses each contact between silicon layers.",
+    plot(picture, "Depth", "Temperature above base (K)", `A laser supplies ${rounded(LASER / 1e6)} MW/m² at the top. Each step shows the drop across one contact. Gaps are enlarged.`, "↓"),
     make(
       "div.mixer.named",
       {},
-      slider("A square metre of contact lets through, for each degree", { least: 4.5, most: 8, step: 0.05, value: Math.log10(state.contact) }, (value) => `${rounded((state = { ...state, contact: 10 ** value }).contact / 1e6)} MW`, () => renew()),
-      slider("Each layer is as thick as", { least: -8, most: -5, step: 0.05, value: Math.log10(state.thick) }, (value) => length((state = { ...state, thick: 10 ** value }).thick), () => renew()),
+      slider("Heat flow per square metre per degree", { least: 4.5, most: 8, step: 0.05, value: Math.log10(state.contact) }, (value) => `${rounded((state = { ...state, contact: 10 ** value }).contact / 1e6)} MW/(m²·K)`, () => renew()),
+      slider("Layer thickness", { least: -8, most: -5, step: 0.05, value: Math.log10(state.thick) }, (value) => length((state = { ...state, thick: 10 ** value }).thick), () => renew()),
       slider("Layers", { least: 1, most: 12, step: 1, value: state.layers }, (value) => count((state = { ...state, layers: value }).layers), () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "The stack conducts like a material with"), whole),
-      make("div", {}, make("dt", {}, "Of what holds up the heat, the contacts are"), blame),
-      make("div", {}, make("dt", {}, "Under a strong laser, the top gets warmer by"), warmer),
+      make("div", {}, make("dt", {}, "Effective thermal conductivity"), whole),
+      make("div", {}, make("dt", {}, "Share of thermal resistance at contacts"), blame),
+      make("div", {}, make("dt", {}, "Temperature rise at the top"), warmer),
       make("div", {}, make("dt", {}, "Would that do for our mills?"), enough),
     ),
   );
@@ -102,7 +106,8 @@ function layers({ pen, width, height, colour }: Paper, stack: Stack, seconds: nu
   pen.fillStyle = colour("quiet");
   pen.textBaseline = "middle";
   pen.textAlign = "left";
-  pen.fillText("Cool", across(0), top - 10);
+  pen.fillText("0 K", across(0), top - 10);
   pen.textAlign = "right";
-  pen.fillText("Warm", across(1), top - 10);
+  pen.fillText(rise(resists(stack)), across(1), top - 10);
+  pen.fillText(`Depth ↓ ${length(stack.layers * stack.thick)}`, split, bottom + 10);
 }

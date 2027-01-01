@@ -6,6 +6,7 @@
 //! * [`peel`]: the same two blocks are taken apart again, from one edge or all at once.
 //! * [`etch`]: a damaged nanoblock comes apart into small molecules in hot hydrogen.
 //! * [`layer`]: one whole layer of diamond, one pair of atoms after the other.
+//! * [`rounds`]: a tool that lays two pairs, one after the other, calculated elsewhere.
 //!
 //! In every one, the only things prescribed are the starting structure, the temperature and,
 //! where there is a tool or a grip, the path of its handle. All bond making and breaking follows
@@ -15,10 +16,9 @@
 pub mod abstraction;
 pub mod etch;
 pub mod layer;
-pub mod laying;
 pub mod peel;
 pub mod placement;
-pub mod ridges;
+pub mod rounds;
 pub mod snap;
 pub mod stiffness;
 

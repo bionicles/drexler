@@ -7,8 +7,8 @@ import { make, write } from "../dom";
 export type Standing = "Computed" | "Rehearsed";
 
 const STANDINGS: Record<Standing, string> = {
-  Computed: "Calculated from known forces.",
-  Rehearsed: "The result is made up. It shows what one would do, and see.",
+  Computed: "Simulation.",
+  Rehearsed: "Hypothetical experiment. Results depend on your assumptions.",
 };
 
 /** What there is to draw with: the size of the picture in CSS pixels, and the page's colours. */
@@ -48,6 +48,11 @@ export function moving(label: string, tall: number, draw: (paper: Paper, seconds
     request = requestAnimationFrame(next);
   }).observe(canvas);
   return canvas;
+}
+
+/** Name both axes and keep the key next to the plot, even on narrow screens. */
+export function plot(canvas: HTMLCanvasElement, vertical: string, horizontal: string, key: string, direction: "↑" | "↓" = "↑"): HTMLElement {
+  return make("figure.plot-key", {}, make("small", {}, `${direction} ${vertical} · → ${horizontal}`), canvas, make("figcaption", {}, make("small", {}, key)));
 }
 
 /** A choice between a few things, side by side. */
@@ -111,6 +116,6 @@ export function bench(standing: Standing, open: string, ...parts: HTMLElement[])
     "div.trial",
     {},
     ...parts,
-    make("p", {}, make("small", {}, make("b", {}, `${standing}. `), STANDINGS[standing], ` ${open}`)),
+    make("p", {}, make("small", {}, make("b", {}, STANDINGS[standing]), ` ${open}`)),
   );
 }

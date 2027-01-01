@@ -23,8 +23,9 @@ interface Ray {
   when: number;
 }
 
-export function rays({ questions }: Facts): HTMLElement {
-  const limit = (questions.find(({ id }) => id === "radiation")!.limit as { AtMost: number }).AtMost;
+export function rays({ motor_mass }: Facts): HTMLElement {
+  const exposure = flaws(1, 15 / years(1), motor_mass);
+  const limit = -Math.log1p(-0.02) / exposure;
   let [each, grays, hours] = [0.1, 1000, 24];
   const all: Ray[] = Array.from({ length: RAYS }, (_, n) => ({ from: Math.random(), to: Math.random(), when: (n + Math.random()) / RAYS }));
   // Where flaws would be, and which ray left them.
@@ -34,7 +35,7 @@ export function rays({ questions }: Facts): HTMLElement {
     const turn = seconds ? Math.min(1, (seconds % (SHOWS + RESTS)) / SHOWS) : 1;
     const shown = marks.filter(({ luck, ray }) => luck < each && ray.when < turn);
     block(paper, all, shown, turn);
-    write(says, `After ${duration(turn * hours * 3600)}: as much as in ${count(years(dose(grays, turn * hours)))} years of natural radiation.`);
+    write(says, `So far, ${duration(turn * hours * 3600)} of exposure equals ${count(years(dose(grays, turn * hours)))} years of natural radiation.`);
   });
   const says = make("small", {}, "");
   const [ages, found, seen, verdict] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
@@ -44,27 +45,28 @@ export function rays({ questions }: Facts): HTMLElement {
     write(ages, `${count(years(energy))} years`);
     write(found, count(number));
     write(seen, number < SEEN ? `Too few: it takes about ${count(SEEN)}` : `Yes, to ${percent(Math.max(0.05, Math.sqrt(SEEN / number)))} or so`);
-    write(verdict, `${each <= limit ? "Yes" : "No"}: at most ${rounded(limit)} for every 100 eV`);
+    write(verdict, `${each <= limit ? "Yes" : "No"}. ${percent(-Math.expm1(-each * exposure))} fail in 15 years if one flaw disables a motor block. The limit is 2%.`);
   };
   const box = bench(
     "Rehearsed",
-    "How many flaws the rays leave is what the experiment would find out. Here you choose it. Whether a flaw does any harm depends on where it is: small resonators from the same diamond would show that.",
+    "The test would count defects. Their location matters. Small vibrating parts made of the same diamond could reveal damage.",
     picture,
     says,
+    make("small", {}, "Lines trace rays through the diamond lattice. Large dots mark defects."),
     make(
       "div.mixer.named",
       {},
       slider("Flaws for every 100 eV", { least: -3, most: 0, step: 0.05, value: Math.log10(each) }, (value) => rounded((each = 10 ** value)), () => renew()),
-      slider("The source gives", { least: 0, most: 4, step: 0.1, value: Math.log10(grays) }, (value) => `${count((grays = 10 ** value))} grays an hour`, () => renew()),
-      slider("The diamond stays there for", { least: 1, most: 100, step: 1, value: hours }, (value) => `${(hours = value)} h`, () => renew()),
+      slider("Radiation dose rate", { least: 0, most: 4, step: 0.1, value: Math.log10(grays) }, (value) => `${count((grays = 10 ** value))} grays an hour`, () => renew()),
+      slider("Total exposure time", { least: 1, most: 100, step: 1, value: hours }, (value) => `${(hours = value)} h`, () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "Nature would take"), ages),
+      make("div", {}, make("dt", {}, "Natural equivalent of full exposure"), ages),
       make("div", {}, make("dt", {}, "Flaws in a gram of powder"), found),
       make("div", {}, make("dt", {}, "Can one count them?"), seen),
-      make("div", {}, make("dt", {}, "Few enough for blocks that last?"), verdict),
+      make("div", {}, make("dt", {}, "Few enough for motor blocks?"), verdict),
     ),
   );
   renew();
@@ -96,13 +98,18 @@ function block({ pen, width, height, colour }: Paper, all: Ray[], shown: { along
   for (const ray of all) {
     const since = turn - ray.when;
     if (since < 0 || since > 0.035) continue;
-    pen.globalAlpha = 1 - since / 0.035;
+    pen.globalAlpha = 1 - since / 0.07;
     pen.strokeStyle = colour("mustard");
     pen.lineWidth = 2.5;
     pen.beginPath();
     pen.moveTo(0, at(ray, 0)[1]);
     pen.lineTo(...at(ray, 0));
     pen.lineTo(...at(ray, 1));
+    pen.strokeStyle = colour("outline");
+    pen.lineWidth = 4;
+    pen.stroke();
+    pen.strokeStyle = colour("mustard");
+    pen.lineWidth = 2;
     pen.stroke();
   }
   pen.globalAlpha = 1;

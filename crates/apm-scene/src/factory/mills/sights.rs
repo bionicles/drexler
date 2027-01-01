@@ -4,18 +4,18 @@ use apm_geom::mill::{AXES, DUCT, ROTORS, ROW, ROWS, TALL};
 use glam::Vec3;
 
 use super::{
-    BAY, CROWN, DRUMS, FIRST, FLOOR, HELD, LAYER, LAYERS, LOADED, PITCH, SECTION, SURFACE,
+    BAY, DRUMS, FLOOR, HELD, LAYER, LAYERS, LOADED, PITCH, SECTION, SURFACE,
     gas::{self, Roller, SETTLING, bound},
     has_work, latches, met, next_time, scrap,
 };
-use crate::layer::{Hand, Layer, Step};
+use crate::layer::{Hand, Layer, Step, first_to_lay, in_the_open};
 
 /// Depth of the front row of tools, from the middle of the drum.
 const FRONT: f32 = 0.5 * (ROWS - 1) as f32 * ROW;
 /// The section in which the last layer is laid.
-pub(super) const LAYING: usize = CROWN;
+pub(super) const LAYING: usize = 0;
 
-/// Where a certain drum of a section is. Sections are counted from the hatch, and the last ones give hydrogen.
+/// Where a certain drum of a section is. Sections are counted from the hatch.
 pub fn drum(section: usize, step: usize) -> f32 {
     super::drum(step) - SECTION * section as f32
 }
@@ -100,10 +100,14 @@ fn corner_at(layer: &Layer, step: usize) -> f32 {
     drum(LAYING, step) - layer.pass(LAYING).steps[step].at.x
 }
 
-/// One of the first drums of the last layer, with its roller and the wheels with takers: the third, which stands between two
-/// posts.
+/// The first drum of the last layer that lays carbon and stands between two posts, with its roller and the wheels with takers.
 pub fn roller() -> Vec3 {
-    Vec3::new(drum(LAYING, 2), DRUMS + 2.6, FRONT)
+    Vec3::new(drum(LAYING, in_the_open()), DRUMS + 2.6, FRONT)
+}
+
+/// The one that stands next to the sorting rotors.
+pub fn first_roller() -> Vec3 {
+    roller().with_x(drum(LAYING, first_to_lay()))
 }
 
 /// A molecule in the duct, on its way to a drum: the number of the tool that will take it, and its row.
@@ -123,6 +127,7 @@ impl Molecule {
         /// How many tools ahead to look, and how far from the first drum. The rest is too far away.
         const TOOLS: i64 = 40;
         const NEAR: f32 = 60.0;
+        let first = Roller::first(layer, LAYING).axis.x;
         let of_drum = |roller: Roller| {
             let next = met(pitches - f64::from(LOADED), corner_at(layer, roller.index)).ceil() as i64
                 + (HELD + SETTLING) as i64;
@@ -136,7 +141,7 @@ impl Molecule {
                 let post = ((at.x / BAY).rem_euclid(1.0) - 0.5).abs() * BAY;
                 let is_open = (DUCT[0] + DUCT[1] + 0.9..TALL - 0.9).contains(&at.y)
                     && post > CLEAR
-                    && (at.x - drum(LAYING, 0)).abs() < NEAR;
+                    && (at.x - first).abs() < NEAR;
                 if is_open { at.z } else { at.z - 100.0 }
             };
             [0.0, 0.25, 0.5]
@@ -144,7 +149,7 @@ impl Molecule {
                 .into_iter()
                 .fold(f32::MAX, f32::min)
         };
-        Roller::between(layer, LAYING, [FIRST, FIRST + 2.0 * NEAR])
+        Roller::between(layer, LAYING, [first, first + 2.0 * NEAR])
             .flat_map(of_drum)
             .max_by(|a, b| worth(a).total_cmp(&worth(b)))
             .expect("there are always some")

@@ -11,7 +11,6 @@ import { Gestures, type Slide } from "./gestures";
 import { notify } from "./notice";
 import { Picture } from "./picture";
 import { PriceList } from "./pricelist";
-import { warmingCard } from "./warming";
 import { Readouts } from "./readouts";
 import { Scrubber } from "./scrubber";
 import { Contents } from "./sheets/contents";
@@ -54,7 +53,6 @@ class Page {
   private readonly scrubber: Scrubber;
   private readonly captions: Captions;
   private readonly prices: PriceList;
-  private readonly warming: (t: number, touring: boolean) => void;
   private readonly readouts: Readouts;
   private readonly stage: Stage;
   private readonly picture: Picture;
@@ -86,7 +84,6 @@ class Page {
       chapters.flatMap((chapter) => chapter.lines),
     );
     this.prices = new PriceList(facts);
-    this.warming = warmingCard(find("#warming"), facts);
     this.readouts = new Readouts(facts.paints);
     this.stage = new Stage(canvas, find("#label"), [...document.querySelectorAll<HTMLElement>(".foot, .sheet")], () => {
       this.scrubber.refresh();
@@ -94,15 +91,23 @@ class Page {
     });
     this.picture = new Picture(
       canvas,
-      (share) => write(this.ready, `Getting ready, ${Math.round(share * 100)} %`),
+      (share) => write(this.ready, `Getting ready, ${Math.round(share * 100)}%`),
       (engine) => this.use(engine),
     );
     this.listen();
     this.playingChanged();
     const start = find<HTMLButtonElement>("#start");
-    const tell = () => write(this.ready, `${minutes(duration / this.clock.speed)}, with sound`);
+    const tell = () => {
+      write(this.ready, `${minutes(duration / this.clock.speed)}, with sound`);
+      write(find("#tour-speed"), ` at ${this.clock.speed}×`);
+    };
     speedMenu(find<HTMLSelectElement>("#speed"), (speed) => {
       this.clock.speed = speed;
+      this.scrubber.refresh();
+      this.scrubber.update(this.clock.time);
+      for (const stamp of document.querySelectorAll<HTMLElement>("[data-start]")) {
+        write(stamp, minutes(Number(stamp.dataset.start) / speed));
+      }
       if (!start.disabled) tell();
     });
     void this.picture.start().then(() => {
@@ -124,7 +129,7 @@ class Page {
 
   private listen(): void {
     const truth = new Sheet("truth");
-    fillTruth(truth, this.facts.gaps);
+    fillTruth(truth, this.facts);
     find("#open-truth").addEventListener("click", () => truth.toggle());
     const roadmap = new Sheet("roadmap");
     new RoadmapSheet(roadmap, this.facts);
@@ -147,8 +152,7 @@ class Page {
     const contents = new Sheet("contents");
     this.contents = new Contents(contents, this.facts.timeline, watch);
     const map = find("#map");
-    // Where there is room, it is there from the start.
-    map.hidden = window.innerWidth < 700 || window.innerHeight < 600;
+    map.hidden = true;
     this.recentre.addEventListener("click", () => {
       this.gestures.home();
       // It is about to go away.
@@ -195,6 +199,7 @@ class Page {
   private go(mode: Mode): void {
     if (mode === "tour" && this.clock.over) mode = "ending";
     if (mode === this.mode) return;
+    find<HTMLButtonElement>("#open-map").disabled = mode === "workshop" && find<HTMLInputElement>("#zoom").disabled;
     this.mode = mode;
     document.body.dataset.mode = mode;
     Sheet.closeAll();
@@ -257,7 +262,6 @@ class Page {
     else this.stage.quality.rest();
     this.captions.update(t);
     this.prices.update(t, this.mode === "tour");
-    this.warming(t, this.mode === "tour");
     if (this.mode === "tour" || this.mode === "ending") this.scrubber.update(t);
     const chapter = this.scrubber.chapterAt(t);
     if (chapter !== this.chapter) this.stage.quality.cut();

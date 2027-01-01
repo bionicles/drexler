@@ -27,29 +27,29 @@ export function seat({ questions }: Facts): HTMLElement {
   const renew = () => {
     const share = found(key, spread);
     const hangs = rests(key, 0.5 * key.half) !== "place";
-    write(good, hangs ? "None: they rub too hard, and stay on the slope" : share > 0.9999 ? "nearly all" : percent(share));
-    write(quick, hangs ? "for ever" : moment(takes(key, spread)));
+    write(good, hangs ? "None. Friction stops them on the slope." : share > 0.9999 ? "nearly all" : percent(share));
+    write(quick, hangs ? "Stuck" : moment(takes(key, spread)));
     write(exact, length(shifted(key, speck)));
     write(enough, `${!hangs && shifted(key, speck) <= limit.AtMost ? "Yes" : "No"}: it takes ${length(limit.AtMost)}`);
   };
   const box = bench(
     "Rehearsed",
-    "How hard real faces rub, and what lies between them, is what the experiment would find out. Here you choose it.",
+    "We need to measure friction and dust on real surfaces.",
     picture,
     make(
       "div.mixer.named",
       {},
-      slider("The arm lets go beside the place by about", { least: 1, most: 60, step: 1, value: 1e6 * spread }, (value) => length((spread = value / 1e6)), () => renew()),
-      slider("The sides are as steep as", { least: 15, most: 75, step: 1, value: key.steep }, (value) => `${(key = { ...key, steep: value }).steep} degrees`, () => renew()),
-      slider("To slide, a face needs, of what presses on it", { least: 0.02, most: 1.2, step: 0.02, value: key.rubs }, (value) => percent((key = { ...key, rubs: value }).rubs), () => renew()),
-      slider("What lies between the faces is as large as", { least: -8, most: -5, step: 0.05, value: Math.log10(speck) }, (value) => length((speck = 10 ** value)), () => renew()),
+      slider("Typical placement error at release", { least: 1, most: 60, step: 1, value: 1e6 * spread }, (value) => length((spread = value / 1e6)), () => renew()),
+      slider("Groove angle above horizontal", { least: 15, most: 75, step: 1, value: key.steep }, (value) => `${(key = { ...key, steep: value }).steep} degrees`, () => renew()),
+      slider("Friction as a share of the force pressing the faces together", { least: 0.02, most: 1.2, step: 0.02, value: key.rubs }, (value) => percent((key = { ...key, rubs: value }).rubs), () => renew()),
+      slider("Dust particle size between faces", { least: -8, most: -5, step: 0.05, value: Math.log10(speck) }, (value) => length((speck = 10 ** value)), () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
       make("div", {}, make("dt", {}, "Parts that find their place"), good),
-      make("div", {}, make("dt", {}, "They slide for"), quick),
-      make("div", {}, make("dt", {}, "In the end, they are off by"), exact),
+      make("div", {}, make("dt", {}, "Sliding time for a typical offset"), quick),
+      make("div", {}, make("dt", {}, "Final offset from dust"), exact),
       make("div", {}, make("dt", {}, "Is that exact enough?"), enough),
     ),
   );

@@ -3,7 +3,7 @@
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { count, moment, rounded } from "../format";
-import { bench, moving, slider, type Paper } from "./bench";
+import { bench, moving, plot, slider, type Paper } from "./bench";
 import { excited, idle, slowest } from "./calming";
 
 const TOOLS = 100;
@@ -16,51 +16,53 @@ export function sleepers({ exhaust: { missed }, stays }: Facts): HTMLElement {
   let [energy, kelvin, calms] = [0.21, 350, 1e-7];
   let lasts = draw();
   let begun = 0;
+  let shown = 0;
 
   /** How long each stays excited, in average times. */
   function draw(): number[] {
     return Array.from({ length: TOOLS }, () => -Math.log(1 - Math.random()));
   }
   const picture = moving("A hundred tools from below. Excited ones are red, and those that have calmed down are blue-green", 0.34, (paper, seconds) => {
+    shown = seconds;
     if (seconds - begun > ROUND) [lasts, begun] = [draw(), seconds];
     const passed = seconds ? (seconds - begun) / SHOWN : 1;
     crowd(paper, lasts, passed);
     const left = lasts.filter((lasts) => lasts > passed).length;
-    write(says, `After ${moment(passed * calms)}, ${left} of ${TOOLS} are still excited.`);
+    write(says, `All ${TOOLS} start excited. After ${moment(passed * calms)}, ${left} remain excited (large dots).`);
   });
   const says = make("small", {}, "");
   const chart = moving("The share of idle tools, against the time that they stay", 0.6, (paper) => decay(paper, excited(energy, kelvin), calms, stays, missed));
   const [arrive, leave, may, verdict] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
-  const rare = (share: number) => (share > 0.01 ? `${rounded(100 * share)} in 100` : share < 1e-15 ? "none" : `one in ${count(1 / share)}`);
+  const rare = (share: number) => (share > 0.01 ? `${rounded(100 * share)} in 100` : share < 1e-15 ? "less than one in a quadrillion" : `one in ${count(1 / share)}`);
   const renew = () => {
-    [lasts, begun] = [draw(), begun + 1e-9];
+    [lasts, begun] = [draw(), shown];
     const share = excited(energy, kelvin);
     const left = idle(share, stays, calms);
     const longest = slowest(share, stays, missed);
     write(arrive, rare(share));
     write(leave, rare(left));
-    write(may, Number.isFinite(longest) ? moment(longest) : "for ever: too few are excited");
+    write(may, Number.isFinite(longest) ? moment(longest) : "No limit at this temperature");
     write(verdict, `${left <= missed ? "Yes" : "No"}: at most one in ${count(1 / missed)} may stay idle`);
   };
   const box = bench(
     "Rehearsed",
-    `How much energy excites a tool, and how fast it calms down, is what the calculation would find out. Here you choose it. A tool stays where it has work to do for ${moment(stays)}.`,
+    `An excited tool cannot react. Each contact lasts ${moment(stays)}. The excitation energy and average time to recover need measurement.`,
     picture,
     says,
     make(
       "div.mixer.named",
       {},
-      slider("Tools calm down within", { least: -10, most: -3, step: 0.1, value: Math.log10(calms) }, (value) => moment((calms = 10 ** value)), () => renew()),
-      slider("Exciting one takes", { least: 0, most: 1, step: 0.01, value: energy }, (value) => `${rounded((energy = value))} eV`, () => renew()),
+      slider("Mean time to lose excess energy", { least: -10, most: -3, step: 0.1, value: Math.log10(calms) }, (value) => moment((calms = 10 ** value)), () => renew()),
+      slider("Energy to excite one tool", { least: 0, most: 1, step: 0.01, value: energy }, (value) => `${rounded((energy = value))} eV`, () => renew()),
       slider("Temperature", { least: 80, most: 600, step: 10, value: kelvin }, (value) => `${(kelvin = value)} K`, () => renew()),
     ),
-    chart,
+    plot(chart, "Share of all tools still excited", "Time since arrival", `Both axes use logarithmic scales. The vertical line marks departure. The horizontal limit is one in ${count(1 / missed)}.`),
     make(
       "dl.figures",
       { "aria-live": "polite" },
       make("div", {}, make("dt", {}, "Excited when they arrive"), arrive),
       make("div", {}, make("dt", {}, "Still excited when they leave"), leave),
-      make("div", {}, make("dt", {}, "They may take, to calm down"), may),
+      make("div", {}, make("dt", {}, "Longest allowed mean recovery time"), may),
       make("div", {}, make("dt", {}, "Is that rare enough for a block?"), verdict),
     ),
   );
@@ -105,7 +107,7 @@ function decay({ pen, width, height, colour }: Paper, share: number, calms: numb
   }
   pen.textAlign = "center";
   for (const [power, name] of [[-9, "1 ns"], [-6, "1 µs"], [-3.3, "0.5 ms"]] as const) pen.fillText(name, across(10 ** power), bottom + 12);
-  pen.fillText("Time after they arrive", 0.5 * (left + right), bottom + 27);
+  pen.fillText("Time since arrival", 0.5 * (left + right), bottom + 27);
   const dashed = (from: [number, number], to: [number, number]) => {
     pen.strokeStyle = colour("ink");
     pen.setLineDash([5, 4]);
@@ -128,7 +130,7 @@ function decay({ pen, width, height, colour }: Paper, share: number, calms: numb
   pen.stroke();
   pen.fillStyle = colour("ink");
   pen.textAlign = "left";
-  pen.fillText("Rare enough below", left + 4, up(missed) + 10);
+  pen.fillText("Limit", left + 4, up(missed) + 10);
   pen.textAlign = "right";
   pen.fillText("They leave", across(stays) - 5, top + 8);
 }

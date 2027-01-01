@@ -46,8 +46,7 @@ pub fn names(library: &Library) -> Vec<String> {
         (&mill.rotor, "rotor"),
         (&mill.axle, "axle"),
         (&mill.drum, "drum"),
-        (&mill.roller[0], "roller"),
-        (&mill.roller[1], "roller"),
+        (&mill.roller, "roller"),
         (&mill.hub, "wheel for takers"),
         (&mill.sprocket, "sprocket"),
     ];

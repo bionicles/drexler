@@ -3,10 +3,11 @@
 /** Boltzmann's constant, J/K, and in eV/K. */
 const BOLTZMANN = 1.380649e-23;
 const IN_EV = 8.617333e-5;
-/** What a molecule of acetylene weighs, kg, how large the mouth of a pocket is, m², and how often a molecule in it tries to leave, 1/s. */
+/** What a molecule of acetylene weighs, kg, how large the mouth of a pocket is, m², and how often a molecule in it tries to leave, 1/s. In a tight pocket, it can neither
+ * fly nor turn, and has much to gain outside. So it tries far more often than it shakes: from the balance with a gas, 10¹⁴ to 8 · 10¹⁵ times. */
 const WEIGHS = 26.04 * 1.66054e-27;
 const MOUTH = 1.6e-19;
-const TRIES = 1e13;
+const TRIES = 2e15;
 
 /** Gas around pockets: its pressure, Pa, how warm it is, K, and how firmly a pocket holds a molecule, eV. */
 export interface Gas {

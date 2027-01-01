@@ -23,7 +23,7 @@ export class DayCurve {
     this.box = make(
       "div.day",
       {},
-      make("p.measure", {}, "Blocks on the shelves, in cars"),
+      make("p.measure", {}, "Stored blocks, measured in whole cars’ worth. Shading marks the repair. The line marks your selected time."),
       make("div.scale", {}, this.top, make("span", {}, "0")),
       this.plot,
       make("div.hours", { "aria-hidden": "true" }, ...ticks),
@@ -53,11 +53,11 @@ export class DayCurve {
     const most = Math.max(...day.shelves, 1e-9);
     const points = day.shelves.map((cars, n) => `${((HOURS * n) / (day.shelves.length - 1)).toFixed(2)},${(1 - cars / most).toFixed(4)}`).join(" ");
     this.plot.innerHTML = `<svg viewBox="0 0 ${HOURS} 1" preserveAspectRatio="none" aria-hidden="true">
-      <rect class="broken" x="${BREAKS}" y="0" width="${repair}" height="1"/>
+      <rect class="broken" x="${BREAKS}" y="0" width="${repair}" height="1"/><line x1="${BREAKS + repair}" x2="${BREAKS + repair}" y2="1" stroke="currentColor" stroke-dasharray="4 3"/>
       <polygon points="0,1 ${points} ${HOURS},1"/><polyline points="${points}"/></svg>
-      <span style="left:${(100 * BREAKS) / HOURS}%">broken</span><i></i>`;
+      <i></i>`;
     write(this.top, rounded(most));
-    write(this.told, story(day));
+    write(this.told, `Repair ends at ${clock(BREAKS + repair)} (dashed line). ${story(day)}`);
     this.look(this.hour);
   }
 
@@ -66,7 +66,7 @@ export class DayCurve {
     if (!this.day) return;
     const n = Math.round((clamp(hour, 0, HOURS) / HOURS) * (this.day.shelves.length - 1));
     this.hour = (HOURS * n) / (this.day.shelves.length - 1);
-    const text = `${clock(this.hour)}: blocks for ${rounded(this.day.shelves[n]!)} cars on the shelves, ${rounded(this.day.cars[n]!)} cars made`;
+    const text = `At ${clock(this.hour)} the shelves hold enough blocks for ${rounded(this.day.shelves[n]!, 3)} cars. Output so far is ${rounded(this.day.cars[n]!, 3)} cars.`;
     write(this.reading, text);
     this.plot.setAttribute("aria-valuenow", String(this.hour));
     this.plot.setAttribute("aria-valuetext", text);

@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::{
     Factory,
     material::{Element, MaterialId},
-    mill::{ATOMS_PER_MONOMER, BLOCK_PAIRS, LAYERS, PAIRS_PER_TILE, TILES, TOOLS_AROUND, mills},
+    mill::{ATOMS_PER_MONOMER, BLOCK_PAIRS, MAX_LAYERS, PAIRS_PER_TILE, TILES, TOOLS_AROUND, mills},
     units::DALTON,
 };
 
@@ -126,7 +126,7 @@ impl Rung {
 
     /// How often an atom may be put in the wrong place, if half of the pieces are to be right.
     pub fn error(&self) -> f64 {
-        std::f64::consts::LN_2 * self.pieces / self.atoms
+        crate::mill::error_budget(self.atoms / self.pieces, 0.5)
     }
 }
 
@@ -139,7 +139,7 @@ pub const RUNGS: &[Rung] = &[
         makes: "A small block, three layers high",
         atoms: 100.0,
         pieces: 1.0,
-        gate: "72 of 100 pairs stay where they were put, in each of two laboratories. If four in five do, both see that 19 times in 20.",
+        gate: "Demonstrate placement in two labs with 72 successes in 100 each. Half yield over 50 independent pairs needs 98.63% per pair rounded up. One way to show that before funding a block build is a fixed test of 218 fresh placements with no failures. That gives a one-sided 95% lower bound.",
     },
     Rung {
         name: "One tool, moved by a program, with tools that are filled again",
@@ -199,7 +199,7 @@ pub fn growth(per_day: f64) -> Growth {
     const BUSY: f64 = 0.1;
     let arm = RUNGS[RUNGS.len() - 1];
     let copy = arm.time();
-    let mass = per_day * copy / DAY;
+    let mass = per_day * copy / (DAY * BUSY);
     let doublings = (mass / (FIRST_ARM * Element::C.weight() * DALTON)).log2();
     Growth { copy, mass, doublings, time: doublings * copy / BUSY }
 }
@@ -228,7 +228,7 @@ pub fn share_of_factory(factory: &Factory, per_kilogram: f64, products: f64) -> 
 pub fn germanium(wall: [f64; 2], times: f64) -> f64 {
     const ATOMS_PER_TOOL: f64 = 2.0;
     const GERMANIUM: f64 = 72.63;
-    let tools = mills(wall) * LAYERS * PAIRS_PER_TILE * TOOLS_AROUND * TILES[1];
+    let tools = mills(wall) * MAX_LAYERS * PAIRS_PER_TILE * TOOLS_AROUND * TILES[1];
     tools * times * ATOMS_PER_TOOL * GERMANIUM * DALTON
 }
 
@@ -259,7 +259,17 @@ mod tests {
     fn one_arm_becomes_a_factory_within_months() {
         let growth = growth(crate::plan::CAR);
         println!("{growth:?}");
-        assert!((60.0..80.0).contains(&growth.doublings));
+        assert!((growth.mass * 0.1 * crate::mill::DAY / growth.copy - crate::plan::CAR).abs() < 1e-9);
+        let block = RUNGS[0];
+        let pairs = block.atoms / ATOMS_PER_MONOMER;
+        let required = 1.0 - crate::mill::error_budget(pairs, 0.5);
+        assert!((required.powf(pairs) - 0.5).abs() < 1e-12);
+        assert!(0.80_f64.powf(pairs) < 0.001);
+        let rounded = (required * 1e4).ceil() / 1e4;
+        let attempts = (0.05_f64.ln() / rounded.ln()).ceil();
+        assert!(block.gate.contains(&format!("{:.2}%", rounded * 100.0)));
+        assert!(block.gate.contains(&format!("{attempts} fresh")));
+        assert!(rounded.powf(attempts) <= 0.05 && rounded.powf(attempts - 1.0) > 0.05);
         assert!((30.0..120.0).contains(&(growth.time / 86_400.0)));
     }
 

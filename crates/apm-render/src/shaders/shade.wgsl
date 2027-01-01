@@ -93,7 +93,7 @@ fn shade(s: Screen) -> @location(0) vec4f {
   let glow = albedo.a * 2.0 - 1.0;
   let heat = smoothstep(0.01, 1.0, -glow);
   let look = Look(
-    albedo.rgb, max(glow - 0.01, 0.0), G.palette[min(paint, 25u)].a, paint,
+    albedo.rgb, max(glow - 0.01, 0.0), G.palette[min(paint, 24u)].a, paint,
     unpack_normal(detail.xy), normalize(-position), position,
     mix(1.0, light.x, G.look.y), light.y,
     edge.x * (1.0 - haze) * (1.0 - fade), edge.y * (1.0 - haze) * (1.0 - fade), s.uv, s.pixel.xy,

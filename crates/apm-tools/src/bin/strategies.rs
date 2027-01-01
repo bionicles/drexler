@@ -2,15 +2,18 @@
 
 use apm_core::{
     Factory,
-    mill::{TOOLS_AROUND, tool_rate},
-    plan::CAR,
+    factory::GARAGE_PERIOD,
+    gaps,
+    mill::overcome,
+    schedule::busiest_hand,
     strategy::{
         GRIPS, Grip, LATCHES, Latch, Placement, grip,
-        latch::{BOLT, NEEDED, Trial, trials},
+        latch::{BOLT, NEEDED, Trial, arm_bears, required_energy, samples, trials},
         placement::{Evidence, Tries, ranked},
     },
+    units::EV,
 };
-use apm_tools::words::percent;
+use apm_tools::words::{grouped, percent};
 
 /// The generated page.
 const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/STRATEGIES.md");
@@ -20,7 +23,8 @@ fn margin(trials: &[Trial], of: impl Fn(&Trial) -> f64) -> String {
     let least = trials.iter().map(of).fold(f64::INFINITY, f64::min);
     match least {
         0.0 => "never".into(),
-        least => format!("{least:.2} times what it takes"),
+        least if least < 0.005 => "under 0.005".into(),
+        least => format!("{least:.2}"),
     }
 }
 
@@ -43,12 +47,12 @@ fn hand(hand: &dyn Grip, factory: &Factory) -> String {
     let least = |of: fn(&grip::Trial) -> f64| trials.iter().map(of).fold(f64::INFINITY, f64::min);
     let count = |of: fn(&grip::Trial) -> bool| trials.iter().filter(|trial| of(trial)).count();
     format!(
-        "| **{}**. {} | {:.1} times what it takes | {:.1} times as strong as the hand | {} of {all} | {} of {all} | {} |
-",
+        "| **{}**. {} | {:.2} | {:.2} | {:.2} | {} of {all} | {} of {all} | {} |\n",
         hand.name(),
         hand.how(),
         least(|trial| trial.holds),
         least(|trial| trial.leaves),
+        least(|trial| trial.fetches),
         count(grip::Trial::builds),
         count(grip::Trial::takes_apart),
         hand.doubt(),
@@ -76,16 +80,40 @@ fn placement(placement: &dyn Placement) -> String {
     )
 }
 
-/// Time that a tile takes from one drum to the next, s, if a factory makes a car a day.
-fn between_drums(factory: &Factory) -> f64 {
-    /// Three drums stand in every bay, 49.56 nanometres long, and tools are 2.14 apart.
-    const PITCHES: f64 = 49.56 / 3.0 / 2.14;
-    let [_, height, width] = factory.chamber;
-    PITCHES / (tool_rate([height, width], CAR, 86_400.0) * TOOLS_AROUND)
+fn stages(factory: &Factory) -> String {
+    let value = |v: f64| {
+        if v < 0.01 {
+            format!("{v:.3e}")
+        } else {
+            let decimals = (3 - v.log10().floor() as i32).max(0) as usize;
+            format!("{v:.decimals$}")
+        }
+    };
+    factory
+        .arm_loads()
+        .map(|(stage, load)| {
+            let row = [stage.period, load.mass, load.force, load.pull, load.capacity, load.stem / 1e6].map(value);
+            format!("| {} | {} |\n", stage.index, row.join(" | "))
+        })
+        .collect()
 }
 
 fn page() -> String {
-    let factory = Factory::demo();
+    let next = gaps::between_drums();
+    // Half the pairs cross in the time to the next drum. Eyring (1935), doi.org/10.1063/1.1749604.
+    let halfway = overcome(next, 0.5, 260.0 + 273.15) / EV;
+    let factory = Factory::stocked();
+    let garage = factory.stage(0);
+    let feeder = factory.stage(1);
+    let motor = factory.stage(grip::SMALL);
+    let cycles = gaps::rail_cycles(&factory);
+    let transfer = gaps::garage_transfer(&factory);
+    let [_, film, full] = samples().joints;
+    let load = grip::load(garage.chamber[0], garage.period);
+    // Isolate lift at zero speed, then subtract it from the work at each pace.
+    let first = Factory { stages: 1, ..factory };
+    let lift = Factory { speed: 0.0, ..first }.arm_work();
+    let limit = factory.all_stages().map(|s| grip::car_period(&s)).fold(0.0, f64::max);
     let latches: String = LATCHES.iter().map(|it| latch(*it, &factory)).collect();
     let hands: String = GRIPS.iter().map(|it| hand(*it, &factory)).collect();
     let placements: String = ranked().into_iter().map(placement).collect();
@@ -95,28 +123,36 @@ fn page() -> String {
 
 <!-- Generated from crates/apm-core/src/strategy by `just strategies`. Edit those files, not this one. -->
 
-This factory needs many things that nobody has. Three of them decide whether it can work at all: a latch that holds blocks
-together and lets go when it is told to, a hand that holds a part and leaves it where it belongs, and a way to lay carbon next to
-carbon that is already there. For each, this page
-lists rival ideas and puts all of them through the same test. In the code, each idea is a few lines behind a trait. If you have a better one, add it, and the test will say how
-it compares.
+A latch must hold a car together in a crash. A hand must let go of a part without pulling the joint apart.
+And a tool must lay carbon beside other carbon without disturbing it. Here we compare designs for each job.
 
 ## 1. A latch
 
-**The test.** The joint has to stop a crack one millimetre wide when the car brakes hard, at {needed:.0} megapascals. When
-told to open, it must need less force than the arm has that takes the block away. And it has to do both at every size of
-block in the factory, from more than a metre down to 30 nanometres.
+**The test.** When the front brake takes a blow, the wheels load their mounts but do nothing to stiffen the body.
+Near a round hole we estimate {frame:.2} MPa in the frame and {skin:.2} MPa in the skin
+(`crates/apm-core/scripts/weigh_car.py`). The skin sets the limit. To stop a crack a millimetre deep at an edge,
+the joint must take at least {needed:.2} joules per square metre to tear. Stresses at the mounts are still open.
 
-| Idea | Stops the crack with, at worst | Opens with, at worst | Sizes passed | Doubt |
+To open the joint, an arm must support the part and lift one edge without overloading the stem or either link.
+The table gives the smallest ratios of strength to load across all sizes. A ratio below one fails.
+The latch must also fit inside the block.
+
+| Idea | Crack margin | Opening margin | Sizes passed | What could fail |
 | --- | --- | --- | --- | --- |
 {latches}
-The bolts were simulated atom by atom (`cargo run --release -p apm-md --example bolt`), as slices of 12 layers. A whole bolt of
-41 layers would bear {force:.0} nanonewtons before its neck breaks. To slide, it takes {drag:.2} nanonewtons for every metre a
-second, so a slow one meets next to nothing. Each takes up {area:.0} square nanometres of the joint.
+**Pulling a bolt.** Two simulated slices broke at the neck. Each had 12 layers of a 41-layer head.
+In one pull the drive supplied 609 electronvolts, including drag. Subtract the drag measured before contact
+and scale by length. That gives {force:.0} nanonewtons per bolt and {full:.2} joules per square metre for a face
+covered in bolts. Some of the work could be heat. A crack might also run through the hollow block.
 
-**The table is about joints that are full of bolts.** As the factory is drawn, only one mill in 27 makes slots, so bolts hold a
-ninth of a joint at most, and it would bear two fifths of the load. For the strength above, all mills along a face have to
-make them. And one bolt that breaks does not show how a crack runs along a whole row.
+In the film, slots cover only a ninth of a face. That gives {film:.2} joules per square metre, enough for
+about {fraction:.0}% of the stress at the crack. The table assumes bolts across the whole face.
+
+**Sliding a bolt.** At 25 and 50 metres a second a short slice gave mean forces of −0.010 and +0.003 nanonewtons.
+Even the stationary control gave −0.038. A full head gave 6.058 nanonewtons at 100.09 metres a second over
+one repeat after startup. Continuous lips kept it engaged. We still need to measure the force to unlock it
+and the drag at working speed. Try pulling the rail. With one nanonewton of drag per bolt, a pushed rail
+buckles at {pitches:.1} spacings. For 300 bolts it needs less than {drag:.2} femtonewtons per bolt.
 
 **Perhaps the best answer is a mix.** Nobody ever takes the smallest blocks apart: a damaged one goes to the oven as a whole.
 So the pieces inside them could grow together for good, where they are pressed, and only blocks that arms handle would need
@@ -129,29 +165,53 @@ simulated it.
 
 ## 2. A hand that lets go
 
-**The test.** A hand has to hold a part of 50 kilograms, more than any other weighs, while a car takes 30 seconds, with a flaw of a
-millimetre at the edge of its pads. There, a part tears hardest when it is pushed, for it hangs off the middle: with {pull:.1}
-megapascals, by the sums for an elastic arm in all 27 moves (`crates/apm-core/scripts/carry.py`). Then it has to lose the part to the joint where it belongs, although the bolts there are not shut yet: the joint has to be twice as strong as the hand. In
-recycling, it is the other way round: there, the hand has to be twice as strong as a joint whose bolts are open.
+**The film is too fast.** Three stages in, a motor piece can weigh {mass:.1} grams. Five separate moves
+would need at least 100 milliseconds in a slot of 43. Even with smooth turns the estimated pull at the edge
+of the pad reaches 15 MPa on that path. Across all sizes the design must allow for {film_edge:.1} MPa
+at {film_time:.0} seconds per car.
 
-| Idea | Holds with, at worst | A joint is, at worst | Builds at so many sizes | Takes apart at so many sizes | Doubt |
-| --- | --- | --- | --- | --- | --- |
+**From stock.** The slowest motor needs a car period of at least {limit:.1} seconds under our assumptions.
+Round up to {period:.0} seconds. Each room gets a third of the time of the room it feeds. The first feeder
+now asks the most of the pads, {edge:.2} MPa. The smallest sleds need thrust throughout the stroke.
+
+**The test.** Allow a flaw at each pad edge up to a millimetre wide or a tenth of the pad width, whichever
+is smaller. Count the weight of the load and the twist from carrying it off centre. Lock the receiving joint,
+then peel off both pads. To take the car apart, unlock the joint and lift its nearer edge.
+
+For carrying, take the smaller margin of the pads and the arm. It must reach one. Both transfers must reach
+two, including the turning load on the stem. A zero for pickup means the pads cannot even support the weight.
+
+| Idea | Carry | Release | Pickup | Builds | Takes apart | What could fail |
+| --- | --- | --- | --- | --- | --- | --- |
 {hands}
-**Two kinds of hands do for all sizes.** Hands with bolts are strong enough at every size that has room for them, and they alone can
-also take a car apart. The two smallest sizes have no room, but there a flaw is small, too, and hands with narrow rims are strong
-enough. These need no switch: atoms attract each other wherever clean faces touch, so if each holder touches more of a part than the
-one before, the part goes on by itself. Such small parts are never taken apart one by one. A damaged one goes to the oven as a whole.
+**The bolted hand passes both ways at all {count} arm stages.** In the garage it takes {force_garage} newtons
+to carry the part. With the twist, the load on the pads is equivalent to a straight pull of {pull} newtons.
+We estimate they bear {capacity}. Peeling off the pads takes {release:.0} newtons. Opening the joint takes
+{peel:.0} newtons and can turn the hand with a moment of {moment:.0} newton metres. The smaller stages with
+beams and sliding shoes need separate tests.
 
-**The rails of a hand hardly slide.** To open and shut, they go 11 nanometres, for a large part as for a small one. The smallest hands
-work the most often. In five years at a car a day, that adds up to some 200 metres, while the feet of arms slide 78 kilometres.
+**Loads by stage.** Stage zero is the garage. In the feeders we allow for a solid motor piece filling the largest cell.
+The last column gives the stress in the stem during the move.
 
-**So the arms can keep the pace of the film.** With 150 kilopascals on the pads on average, and 9 metres a second at most, all 27 moves
-fit into 30 seconds, and no part runs into a shelf or into another. The arm bends on the way. Its shoulder goes ahead by as much,
-which can be reckoned once for every move and stored. If load, stiffness and mount are known to a hundredth, the hand then still
-swings by 0.3 % of its way at worst, or 7 millimetres in the largest chamber. If they are known to a thousandth, it is 0.7.
+| Stage | Seconds per room | Mass limit (kg) | Force (N) | Pull with twist (N) | Pad capacity (N) | Stem (MPa) |
+| --- | --- | --- | --- | --- | --- | --- |
+{loads}
+Give each arm two tapered links of solid diamond and a narrow tip. The round stem has a radius of {stem:.0} mm
+in the garage and shrinks with the room. The highest stem stress is {peak:.1} MPa against {allow:.1} allowed there.
+The paths clear the sampled boxes for the car and six sizes of feeder (`crates/apm-core/scripts/carry.py`).
+Real bearings, motors and joints flex. Test the closest passes and the final approach with loaded fixtures.
 
-These are sums, with the same flaw of a millimetre as for the latches. None of these hands has been simulated atom by atom. How
-the force of the strips was calculated is in `crates/apm-core/scripts/strips.py`.
+**Work and wear.** Count every rise in energy, including empty moves. Give no credit for braking or lowering.
+In the garage alone, speeding up the moving parts takes about {faster:.0} joules per kilogram at film speed and
+{slower:.2} at stock speed. Lifting still takes about {lift:.0}. Across the arm stages we get {work:.0} joules per
+kilogram before friction.
+
+Opening and closing moves a rail {pitch:.1} nanometres. The busiest hand takes {tasks} turns per cycle.
+At a car a day for five years the busiest small hand makes {turns:.1} billion moves. Its rails travel
+{travel:.0} metres. A foot on the floor travels about 77 kilometres.
+
+The pad estimates assume two flat contacts and a crack. No simulation has tested a whole hand atom by atom.
+The calculation for charged strips is in `crates/apm-core/scripts/strips.py`.
 
 ## 3. A way to lay carbon
 
@@ -162,19 +222,26 @@ like that. The first pair of a row is easier or harder, so it is listed as well.
 | Idea | Steps per pair | First pair of a row | Next to another pair | Beside a finished row | Chance that the next one goes well, in the hardest of these places | The same without shortcuts | Doubt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 {placements}
-The chance is Laplace's rule: one more success than we saw, out of two more tries. So eight of eight would count for 90 %, and
-not for more. It says nothing about how good the method is. A few tries on a computer are a hint which idea deserves the next
-month of work, and nothing more.
+To estimate the chance of success we add one success and one failure to the trials in the hardest place.
+That gives four successes in four trials a score of five in six. These scores help choose what to try next.
+They tell us little about a real mill.
 
-**The table compares ideas, and flatters them all.** These trials take shortcuts: in the quantum ones, hydrogen is four times
-as heavy as it is, friction calms all atoms, and tools move at up to 200 metres a second. The order of the film has also been
-tried with light hydrogen, no friction near the pair, and a tool half as fast. There, 5 of 5 pairs that are laid first are
-right, but none of 5 in the gaps: they stand up, or bonds tear below them.
+**The shortcuts matter.** In the fast quantum calculations, hydrogen has four times its normal mass.
+Friction slows every atom and the tool moves at up to 200 metres a second. We also tried bare diamond
+with ordinary hydrogen, no friction near the pair and half the tool speed. All five pairs laid first sat
+correctly. All five in the gaps stood up or tore bonds below them.
 
-**The angle, and two hydrogens.** In those trials, the tool held the pair turned by some 30 degrees against its place in the
-crystal. At the right angle, 5 of 5 pairs find their places in the gaps, but one or two bonds open in the diamond below every
-time. If two atoms of the next groove keep their hydrogen meanwhile, the diamond stays whole: 4 of 4. What accurate methods say about
-the hills on the way is in the [list of gaps](GAPS.md).
+**The angle and the next groove.** We turned the tool about 30 degrees to line up the pair.
+On bare diamond five of five pairs landed, but a bond underneath broke each time. A smaller sample
+survived one trial. The table counts four trials with two hydrogens in the next groove. All four kept
+the carbon bonds intact. In the last gap of a row a hydrogen moved at the rim in both trials.
+With the rim held still and only the working groove bare, both trials succeeded.
+See the [trial records](../crates/apm-md/data/trials) and the [list of gaps](GAPS.md).
+
+**A row is covered last.** So all of the face keeps its hydrogen, except in the groove that is being filled. But the pairs of the new row
+have to stay bare until it is complete. If those on both sides of a gap have hydrogen already, it reaches into the gap: in a learned force
+field, without heat, the next pair then has to be pushed against 3 electronvolts, and still finds no place. Between bare ones, it goes in
+and has all four of its bonds.
 
 **What is hard about it.** On bare ridges, the tool lets go whenever it goes straight up. But on its way, the pair stands up:
 its lower atom holds on to both places at once, and mostly it still does so when the tool is gone. Then nothing keeps it from
@@ -186,18 +253,19 @@ them, one is bonded to places that belong to others, and one still stands uprigh
 harder, it does not lie down either. That is a hint and not a result: of six pulls and four presses, only one pull was
 followed to its end.
 
-**A warmer mill is not enough.** From where most of them lean, a pair gains 1.3 electronvolts by lying down in its place, but
-at least 1.15 are needed to get there. At room temperature, a pair would need weeks, and at 180 °C more than half a second,
-while the next drum comes after {next:.0} milliseconds. Only above about 260 °C would it be fast enough. In trials at 180 °C,
-beside a finished row, one of three pairs lies down in its place, and two lean on their neighbour. That is no better than at
-room temperature.
+**Can heat help a misplaced pair lie down?** A leaning pair would give up 1.3 electronvolts by lying down,
+but needs at least 1.15 to start. At one car a day the next drum arrives in {delay:.2} milliseconds.
+Even at 260 °C, only half the pairs would get over a barrier of {halfway:.2} electronvolts in that time.
+In three trials at 180 °C beside a finished row, one pair lay down and two leaned on their neighbour.
 
 **Every second pair first.** A pair can only lean on a pair that is already there. So every second pair is laid first, and then
-one into each gap between two others. With shortcuts, that works in four of four trials of each step, beside a finished row.
+one into each gap between two others. On bare diamond beside a finished row, four of four first pairs
+succeed with shortcuts. Only one of four in the gaps leaves the diamond intact.
 The last row of a tile goes into a trench between two finished ones, and there it works in one of one for each step. Where
 the block ends, the last pair of a row has a neighbour on one side only, but no open ridge on the other. There, it works in
 two of two. The mill in the film lays its pairs in this order. A tile has six pairs in a row, for an odd number would always
-leave one of them with a single neighbour. Nine tools sit side by side on a drum, and a layer takes 36 drums.
+leave one of them with a single neighbour. Nine tools sit side by side on a drum, and a layer takes 36
+such drums, and 162 wheels that clear the grooves and cover the rows.
 
 **A tool that keeps the pair flat.** Two bridges of carbon can tie the two germanium atoms together, so that the pair is the
 third bridge and lies in a cage. By our sums, it would rather lie than stand on this tool, by 0.4 electronvolts, while on the
@@ -211,12 +279,39 @@ flaw.
 Freitas and Merkle published a whole set of tools in 2008, with 65 reactions calculated one by one. We have not put it
 through this test. It would be the obvious next one.
 ",
-        needed = NEEDED / 1e6,
-        pull = grip::NEEDED / 1e6,
+        frame = NEEDED / 1e6,
+        skin = gaps::skin_stress() / 1e6,
+        needed = required_energy(),
         force = BOLT.force * 1e9,
-        drag = BOLT.drag * 1e9,
-        area = BOLT.area * 1e18,
-        next = between_drums(&factory) * 1e3,
+        full = full.faces.energy,
+        film = film.faces.energy,
+        fraction = 100.0 * (film.faces.energy / required_energy()).sqrt(),
+        pitches = (BOLT.drag_limit(1.0) * 1e9).cbrt(),
+        drag = BOLT.drag_limit(300.0) * 1e15,
+        mass = grip::load(motor.chamber[0], GARAGE_PERIOD).mass * 1e3,
+        film_edge = grip::NEEDED / 1e6,
+        film_time = GARAGE_PERIOD,
+        period = garage.period,
+        edge = grip::required(garage.period) / 1e6,
+        count = factory.stages,
+        force_garage = grouped(load.force),
+        pull = grouped(load.pull),
+        capacity = grouped(load.capacity),
+        release = transfer.release,
+        peel = transfer.peel,
+        moment = transfer.moment,
+        loads = stages(&factory),
+        stem = grip::STEM * garage.chamber[0] * 1e3,
+        peak = grip::load(feeder.chamber[0], garage.period).stem / 1e6,
+        allow = arm_bears(feeder.chamber[0]) / 1e6,
+        faster = Factory { stages: 1, ..Factory::demo() }.arm_work() - lift,
+        slower = first.arm_work() - lift,
+        work = factory.arm_work(),
+        pitch = BOLT.pitch * 1e9,
+        tasks = busiest_hand(),
+        turns = cycles * 1e-9,
+        travel = cycles * BOLT.pitch,
+        delay = next * 1e3,
     )
 }
 

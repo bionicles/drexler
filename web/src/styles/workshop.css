@@ -3,8 +3,8 @@
 #workshop { padding-top: 0; }
 .bench, .aside-row { display: flex; align-items: center; gap: 12px; }
 
-#products { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; }
-#products label { position: relative; cursor: pointer; }
+#products { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: thin; padding-right: 22px; mask-image: linear-gradient(to left, transparent, black 20px); }
+#products label { flex: none; min-width: 44px; text-align: center; position: relative; cursor: pointer; }
 #products input, .switch input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
 #products span { display: block; padding: 9px 0; font: 500 19px/26px var(--serif); color: var(--quiet); white-space: nowrap; border-bottom: 2px solid transparent; }
 #products :checked + span { color: var(--ink); border-color: var(--coral); }
@@ -12,20 +12,20 @@
 
 #design { width: max-content; margin-top: 10px; }
 .magnify { display: grid; grid-template-columns: auto 1fr; margin-top: 6px; font-size: 14px; }
-.magnify output { grid-column: 2; text-align: right; white-space: nowrap; color: var(--quiet); }
+.magnify output { grid-column: 2; padding-left: 6px; text-align: right; white-space: nowrap; color: var(--quiet); }
 .magnify input { grid-column: 1 / -1; }
 
 input[type="range"] { appearance: none; width: 100%; height: 44px; background: none; cursor: pointer; touch-action: none; }
 input[type="range"]:disabled { opacity: 0.4; cursor: default; }
-input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 1px; background: var(--line); }
-input[type="range"]::-moz-range-track { height: 4px; border-radius: 1px; background: var(--line); }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 1px; background: color-mix(in srgb, var(--quiet) 70%, var(--line)); }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 1px; background: color-mix(in srgb, var(--quiet) 70%, var(--line)); }
 input[type="range"]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--coral); border: 1.5px solid var(--outline); }
 input[type="range"]::-moz-range-thumb { width: 19px; height: 19px; border-radius: 50%; background: var(--coral); border: 1.5px solid var(--outline); }
 
 .bench { min-height: 56px; }
 .bench .solid { margin-left: auto; }
 .switch { display: flex; flex: none; box-shadow: inset 0 0 0 1px var(--line); border-radius: 22px; }
-.switch label { position: relative; }
+.switch label { flex: none; position: relative; min-width: 44px; }
 .switch span { display: block; padding: 0 15px; font: 500 15px/44px var(--sans); border-radius: 22px; color: var(--quiet); }
 .switch :checked + span { background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--ink); }
 
@@ -42,15 +42,16 @@ input[type="range"]::-moz-range-thumb { width: 19px; height: 19px; border-radius
   [data-mode="workshop"] #workshop { display: grid; }
   #products { grid-area: products; }
   .aside-row { grid-area: aside; justify-content: flex-end; gap: 24px; margin: 0; }
+  .aside-row > * { flex: none; }
   .bench { grid-area: bench; }
   #design { grid-area: design; align-self: center; margin: 0; }
-  .magnify { grid-area: magnify; margin: 0; }
+  .magnify { grid-area: magnify; margin: 0; grid-template-columns: 1fr; }
+  .magnify output { grid-column: 1; text-align: left; white-space: normal; padding: 0; }
   .magnify input { margin-top: -6px; }
 }
 @media (min-aspect-ratio: 1/1) and (max-width: 900px) {
   #workshop.foot { column-gap: 14px; }
-  /* The slider still goes by this name when read aloud. */
-  .magnify > span { position: absolute; clip-path: inset(50%); }
+  .aside-row { gap: 14px; }
   .switch span { padding: 0 11px; }
 }
 /* Beside an open sheet there is less room. */

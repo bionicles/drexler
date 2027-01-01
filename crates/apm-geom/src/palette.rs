@@ -33,20 +33,18 @@ pub enum Paint {
     Tool,
     Block,
     Germanium,
-    /// Hydrogen that glows. Its colour is worked out from its lines: see [`apm_core::glow`].
-    Plasma,
 }
 
 impl Paint {
     /// Number of paints.
-    pub const COUNT: usize = Self::Plasma as usize + 1;
+    pub const COUNT: usize = Self::Germanium as usize + 1;
 
     /// Every paint in index order.
     pub const ALL: [Self; Self::COUNT] = {
         use Paint::*;
         [
             Frame, Skin, Window, Tread, Battery, Motor, Computer, Conductor, Cushion, Lamp, Solar, Ivory, Slate,
-            Mustard, Coral, Floor, Wall, Glow, Carbon, Hydrogen, Oxygen, Nitrogen, Tool, Block, Germanium, Plasma,
+            Mustard, Coral, Floor, Wall, Glow, Carbon, Hydrogen, Oxygen, Nitrogen, Tool, Block, Germanium,
         ]
     };
 }

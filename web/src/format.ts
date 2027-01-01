@@ -12,11 +12,10 @@ export function rounded(value: number, digits = 2): string {
   return value.toLocaleString(LOCALE, { maximumSignificantDigits: digits });
 }
 
-/** Any amount in words: "81", "6,561", "3.5 billion", "1.1 million billion". */
+/** Counts too large for familiar names use powers of ten. */
 export function count(value: number, digits = 2): string {
   if (value < 999_500) return value < 100 ? rounded(value, digits) : Math.round(value).toLocaleString(LOCALE);
-  // Past a thousand trillion the usual names mean little, so count in billions of billions.
-  if (value >= 1e15) return `${count(value / 1e9, digits)} billion`;
+  if (value >= 1e15) return quantity(value, "", digits).trim();
   const [size, name] = STEPS.find(([size]) => value >= 0.9995 * size)!;
   return `${rounded(value / size, digits)} ${name}`;
 }
@@ -90,15 +89,11 @@ export function moment(seconds: number): string {
   return `${rounded(Math.max(seconds / (size || 1e-9), 0.01))} ${name}`;
 }
 
-/** About how long something takes, to half a minute: "1 minute", "12½ minutes". */
-export function minutes(seconds: number): string {
-  const halves = Math.max(1, Math.round(seconds / 30));
-  const amount = `${halves > 1 ? halves >> 1 : ""}${halves % 2 ? "½" : ""}`;
-  return `${amount} minute${halves > 2 ? "s" : ""}`;
-}
+/** Viewing time in minutes and seconds, at the selected playback speed. */
+export const minutes = timecode;
 
 export function mass(kilograms: number): string {
-  if (kilograms >= 1) return `${rounded(kilograms, 3)} kg`;
+  if (kilograms >= 1) return `${rounded(kilograms, 4)} kg`;
   return kilograms >= 1e-3 ? `${rounded(kilograms * 1e3)} g` : `${rounded(kilograms * 1e6)} mg`;
 }
 
@@ -108,15 +103,16 @@ export function dollars(sum: number): string {
 }
 
 /** Any quantity with its unit: "0.4 eV", "1.7 × 10⁻⁷ per step". Very small and very large ones are powers of ten. */
-export function quantity(value: number, unit: string): string {
-  const power = Math.floor(Math.log10(value));
-  if (power >= -3 && power < 7) return `${rounded(value)} ${unit}`;
+export function quantity(value: number, unit: string, digits = 2): string {
+  if (value === 0) return `0 ${unit}`;
+  const power = Math.floor(Math.log10(Number(Math.abs(value).toPrecision(digits))));
+  if (power >= -3 && power < 7) return `${rounded(value, digits)} ${unit}`;
   const raised = [...String(power)].map((digit) => (digit === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)])).join("");
-  return `${rounded(value / 10 ** power)} × 10${raised} ${unit}`;
+  return `${rounded(value / 10 ** power, digits)} × 10${raised} ${unit}`;
 }
 
 export function percent(share: number): string {
-  return `${rounded(share * 100)} %`;
+  return `${rounded(share * 100)}%`;
 }
 
 /** A place on the clock: 1:24. */

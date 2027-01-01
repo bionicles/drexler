@@ -13,7 +13,7 @@ const LOOK = 1000;
 const HOPELESS: Record<string, string> = {
   "not secure": "The moving picture needs a secure address, one that starts with https.",
   "no WebGPU":
-    "The moving picture needs WebGPU, which this browser does not have. Safari 26 or newer has it, and so do recent versions of Chrome, Edge and Firefox.",
+    "The 3D view needs WebGPU, which this browser does not have. Safari 26 or newer has it, and so do recent versions of Chrome, Edge and Firefox.",
 };
 
 export class Picture {
@@ -47,9 +47,9 @@ export class Picture {
       this.isStill = true;
       this.still.show();
       const hopeless = HOPELESS[reason instanceof Error ? reason.message : ""];
-      const words = "You can still listen and read along.";
+      const words = "You can listen and read along.";
       if (hopeless) notify(`${hopeless} ${words}`);
-      else notify(`The moving picture could not start on this device. ${words}`, () => void this.again());
+      else notify(`The 3D view could not start. ${words}`, () => void this.again());
     }
     this.changed(this.engine);
   }

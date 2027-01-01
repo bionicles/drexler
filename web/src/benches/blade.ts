@@ -2,7 +2,7 @@
 
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { length, percent, quantity } from "../format";
+import { length, percent, quantity, rounded } from "../format";
 import { bench, choice, moving, slider, type Paper } from "./bench";
 import { crack, gap, holds, shine, type Split, strains } from "./splitting";
 
@@ -32,26 +32,24 @@ export const FLAT_FACES: Joint = {
   question: "adhesion",
   asks: "Would that hold blocks together every day?",
   plates: [SILICON, { name: "Diamond", modulus: 1.16e12, long: 0.05, wave: 0.55e-6 }],
-  holds: "The faces hold with",
+  holds: "Adhesion energy per unit area",
   energies: { least: -2.5, most: 0, usual: Math.log10(0.07) },
   blade: 0.05e-3,
-  open: "How strongly clean diamond faces hold is what the experiment would find out. Here you choose it, and see what one would see.",
+  open: "The experiment would infer adhesion from the crack length. Here you set the adhesion.",
 };
 export const LATCHES: Joint = {
   question: "tough-joints",
   asks: "Would that survive a hard stop?",
   plates: [SILICON],
-  holds: "Tearing the joint takes",
+  holds: "Energy per unit area to tear the joint",
   energies: { least: -1, most: 2, usual: Math.log10(3) },
   blade: 0.4e-3,
-  open: "How much energy it takes to tear ridges, hooks and dovetails out of each other is what the experiment would find out. Here you choose it. The latches themselves are far too small to be seen in this picture.",
+  open: "The experiment would measure the energy needed to tear the latches apart. The latches are too small to see here.",
 };
 /** Chips of silicon often break when they are stretched about so hard, Pa. It depends on how well their edges are made. */
 const CHIPS_BREAK = 3e8;
 /** How exactly one can read off the length of the crack. */
 const READ = 0.03;
-/** With a blade of more waves than this, rings are too close to be seen. */
-const RINGS = 100;
 /** The blade goes in within so many seconds, and then rests. */
 const TAKES = 5;
 const RESTS = 3;
@@ -72,7 +70,7 @@ export function blade({ questions }: Facts, joint: Joint): HTMLElement {
     const blade = DEEP * plates.long * turn;
     return { blade, tip: Math.min(plates.long, blade + crack(split, energy)) };
   };
-  const side = moving("Two plates from the side, and a blade that is pushed between them", 0.36, (paper, seconds) => fromSide(paper, split, plates.long, at(seconds), usual));
+  const side = moving("Two plates from the side, and a blade that is pushed between them", 0.43, (paper, seconds) => fromSide(paper, split, plates.long, at(seconds), usual));
   const above = moving("The plates from above: bright and dark rings where they have opened", 0.42, (paper, seconds) => fromAbove(paper, split, plates, at(seconds)));
 
   const [long, learned, enough, note] = [make("dd", {}), make("dd", {}), make("dd", {}), make("small", {})];
@@ -81,7 +79,7 @@ export function blade({ questions }: Facts, joint: Joint): HTMLElement {
     const open = crack(split, energy);
     write(long, length(open));
     const [low, high] = [1 + READ, 1 - READ].map((wrong) => holds(split, wrong * open)) as [number, number];
-    write(learned, `${quantity(energy, "J/m²")}, give or take ${percent((high - low) / 2 / energy)}`);
+    write(learned, open > (1 - DEEP) * plates.long ? "Crack reaches the edge" : `${quantity(energy, "J/m²")} ± ${percent((high - low) / 2 / energy)}`);
     write(enough, energy >= limit.AtLeast ? `Yes: it takes ${quantity(limit.AtLeast, "J/m²")}` : `No: it takes ${quantity(limit.AtLeast, "J/m²")}`);
     write(
       note,
@@ -90,10 +88,8 @@ export function blade({ questions }: Facts, joint: Joint): HTMLElement {
         : plates === SILICON && strains(split, energy) > CHIPS_BREAK
           ? "Here, the plates themselves would probably break, and not the joint. Thicker plates would help."
           : open < 5 * split.plate
-            ? "The crack is so short that these simple sums are no longer right. A thicker blade or thinner plates would help."
-            : split.blade > RINGS * plates.wave
-              ? "From the side, all gaps are drawn far too wide. From above, the plates shine where they are open. Rings show with a thinner blade."
-              : "From the side, all gaps are drawn far too wide. From above, light of one colour shows rings: from one to the next, the gap is wider by half a wave.",
+            ? "This crack is too short for the bending model. A thicker blade or thinner plates would help."
+            : "Bright bands show where the plates separate. Between successive bands the gap grows by half a wavelength. The solid dark region is closed.",
     );
   };
   const choose = (index: number) => {
@@ -111,14 +107,14 @@ export function blade({ questions }: Facts, joint: Joint): HTMLElement {
       "div.mixer.named",
       {},
       slider(joint.holds, { least: joint.energies.least, most: joint.energies.most, step: 0.05, value: joint.energies.usual }, (value) => quantity((energy = 10 ** value), "J/m²"), () => renew()),
-      slider("The blade is as thick as", { least: -6, most: Math.log10(joint.blade) + 0.6, step: 0.05, value: Math.log10(split.blade) }, (value) => length((split = { ...split, blade: 10 ** value }).blade), () => renew()),
-      slider("Each plate is as thick as", { least: 0.1, most: 1, step: 0.05, value: 1e3 * split.plate }, (value) => length((split = { ...split, plate: value / 1e3 }).plate), () => renew()),
+      slider("Blade thickness", { least: -6, most: Math.log10(joint.blade) + 0.6, step: 0.05, value: Math.log10(split.blade) }, (value) => length((split = { ...split, blade: 10 ** value }).blade), () => renew()),
+      slider("Plate thickness", { least: 0.1, most: 1, step: 0.05, value: 1e3 * split.plate }, (value) => length((split = { ...split, plate: value / 1e3 }).plate), () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "The crack runs ahead of the blade by"), long),
-      make("div", {}, make("dt", {}, `What one learns, if the length is right to ${percent(READ)}`), learned),
+      make("div", {}, make("dt", {}, "Predicted crack length ahead of blade"), long),
+      make("div", {}, make("dt", {}, `Inferred energy for a ${percent(READ)} length error`), learned),
       make("div", {}, make("dt", {}, joint.asks), enough),
     ),
   );
@@ -133,7 +129,7 @@ const across = (width: number, long: number) => (metres: number) => width * (LEF
 
 function fromSide({ pen, width, height, colour }: Paper, split: Split, long: number, { blade, tip }: State, usual: number): void {
   const x = across(width, long);
-  const [middle, thick] = [0.5 * height, 0.17 * height];
+  const [middle, thick] = [0.47 * height, 0.13 * height];
   // The widest gap there is, at the edge, fills the same part of the picture, however wide it is.
   const behind = tip - blade;
   const open = (metres: number) => (behind > 0 ? gap(split.blade, behind, tip - metres) : 0);
@@ -160,7 +156,11 @@ function fromSide({ pen, width, height, colour }: Paper, split: Split, long: num
   pen.fillStyle = colour("mustard");
   pen.fill();
   pen.stroke();
-  if (blade <= 0) return;
+  pen.fillStyle = colour("ink");
+  pen.textAlign = "left";
+  pen.font = `13px ${getComputedStyle(pen.canvas).fontFamily}`;
+  pen.fillText(`Side · gap enlarged ${rounded(scale * long / (x(long) - x(0)))}×`, 0, 14, width);
+  pen.fillText(`Crack · ${length(behind)}`, Math.min(x(blade), width / 2), height - 16);
   // How long the crack is.
   const y = height - 6;
   pen.strokeStyle = colour("coral");
@@ -174,28 +174,28 @@ function fromSide({ pen, width, height, colour }: Paper, split: Split, long: num
 }
 
 function fromAbove({ pen, width, height, colour }: Paper, split: Split, { long, wave }: Plates, { blade, tip }: State): void {
-  const x = across(width, long);
-  const [top, bottom] = [0.06 * height, 0.94 * height];
-  const point = 1 / (x(1) - x(0));
-  const open = (metres: number) => (tip > blade ? gap(split.blade, tip - blade, tip - metres) : 0);
+  // Near the tip the opening grows as distance squared. Keep several fringes in view.
+  const ahead = tip - blade;
+  const span = ahead * Math.min(1, 2 * Math.sqrt(wave / split.blade));
+  const dx = span / (0.8 * width);
+  pen.font = `13px ${getComputedStyle(pen.canvas).fontFamily}`;
+  pen.fillStyle = colour("ink");
+  pen.fillText(`Top · crack tip · view ${length(width * dx)} wide`, 0, 14, width);
   pen.fillStyle = colour("outline");
-  pen.fillRect(x(0), top, x(long) - x(0), bottom - top);
-  // At the sides, plates are easier to part, so that the tip runs back a little there.
+  pen.fillRect(0, 22, width, height - 22);
   pen.fillStyle = colour("teal");
-  // Whole points only: where two halves meet, one would see a line.
-  const strips = 24;
-  const [columns, edges] = [Math.round(x(0)), Array.from({ length: strips + 1 }, (_, strip) => Math.round(top + ((bottom - top) * strip) / strips))];
-  for (let strip = 0; strip < strips; strip++) {
-    const aside = (2 * (strip + 0.5)) / strips - 1;
-    const back = 0.012 * long * aside ** 2;
-    for (let at = columns; at < Math.min(x(tip + back), x(long)); at++) {
-      const metres = (at - x(0)) * point - back;
-      const wide = open(metres);
-      pen.globalAlpha = shine(wide, wave, Math.abs(wide - open(metres + point)));
-      pen.fillRect(at, edges[strip]!, 1, edges[strip + 1]! - edges[strip]!);
+  // One row per pixel. Average out bands finer than a pixel along either axis.
+  for (let y = 22; y < height; y++) {
+    const aside = 2 * (y + 0.5 - 22) / (height - 22) - 1;
+    const bow = Math.min(0.012 * long, 0.15 * span);
+    const edge = 0.8 * width + bow * aside ** 2 / dx;
+    const blur = Math.max(dx, 4 * bow * Math.abs(aside) / (height - 22));
+    for (let x = 0; x < edge; x++) {
+      const back = (edge - x) * dx;
+      const wide = gap(split.blade, ahead, back);
+      pen.globalAlpha = shine(wide, wave, wide - gap(split.blade, ahead, back - blur));
+      pen.fillRect(x, y, 1, 1);
     }
   }
   pen.globalAlpha = 1;
-  pen.fillStyle = colour("mustard");
-  if (blade > 0) pen.fillRect(0, 0.5 * height - 0.25 * height, x(blade), 0.5 * height);
 }

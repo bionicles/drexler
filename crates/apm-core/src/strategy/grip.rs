@@ -3,26 +3,251 @@
 //! A hand has to hold a part while it is moved as fast as arms move, and it must lose it to the joint where the part belongs. In
 //! recycling, it is the other way round: there, it has to win against a joint whose latches are open.
 
+use std::f64::consts::PI;
+
 use serde::Serialize;
 
-use super::latch::{Bolts, FLAW, Latch, touching};
+use super::latch::{Bolts, FLAW, Latch, section_bears, touching};
 use crate::{
     Factory,
+    factory::{GARAGE, GARAGE_PERIOD, PRODUCT_FILL},
     joint::Faces,
-    ladder,
-    material::MaterialId,
+    material::{MATERIALS, MaterialId},
     mill::{adhesion_energy, adhesion_strength},
 };
 
-/// The strongest push with which arms move a part in the film, where the first chamber takes 30 seconds for a car, m/s². It counts for the
-/// largest arms. Smaller ones move as fast, so they push harder, but their parts are thinner by as much.
+/// Lengths from joint to joint, in chamber lengths. Design dimensions in machines.rs.
+pub const LINKS: [f64; 2] = [0.239, 0.182];
+/// Radii at each end, starting at the shoulder.
+pub const GIRTH: [[f64; 2]; 2] = [[0.0185, 0.015], [0.0145, 0.0085]];
+/// Distance from wrist to pad face.
+pub const DROP: f64 = 0.020;
+
+/// Largest offset of the top fixture towards a side arm. At least half a
+/// pad remains between its centre and the edge of even the narrowest cell.
+pub const SIDE: f64 = 0.0304;
+
+/// Hand dimensions in chamber lengths, shared with apm_geom::machines.
+/// Size the round stem for twice the peel load in the smallest room.
+/// At 0.007 chamber lengths it bears only 1.72 times that load.
+pub const STEM: f64 = 0.0075;
+/// Width along the arm rail.
+pub const WIDTH: f64 = 0.018;
+/// Width across it.
+pub const DEPTH: f64 = 0.028;
+/// Half the distance between pad centres.
+pub const SPACING: f64 = 0.021;
+
+/// Acceleration allowance in the 30 s film, m/s². The largest sampled values in
+/// scripts/carry.py are 76.45 for the load and 207.24 for any link.
 pub const PUSH: f64 = 80.0;
-/// The pull at the edge of a hand's pads while a car takes 30 seconds, Pa, if the part weighs 50 kilograms, more than any other: a part
-/// hangs off the middle of the pads, and tilts when it is pushed. From the sums for an elastic arm in all 27 moves, with load, stiffness
-/// and mount known to a hundredth: `scripts/carry.py`.
-pub const NEEDED: f64 = 1.48e6;
-/// How much stronger the winner has to be than the loser when a part goes from one holder to the next. Our choice.
+const EMPTY: f64 = 210.0;
+const G: f64 = 9.81;
+const SIZE: f64 = GARAGE[0];
+const LENGTH: f64 = SIZE * PRODUCT_FILL / 3.0;
+const HEIGHT: f64 = 0.63;
+const WIDE: f64 = 0.58;
+const MOTOR: crate::material::Material = MATERIALS[MaterialId::Motor as usize];
+const FULL: f64 = LENGTH * HEIGHT * WIDE * MOTOR.density * MOTOR.fill;
 const SURELY: f64 = 2.0;
+
+// At most a tenth of the pad width may be unbonded. Discard a strip on
+// every edge so the remaining contact is symmetric even for a single defect.
+struct Pads {
+    flaw: f64,
+    area: f64,
+    x: f64,
+    z: f64,
+}
+
+impl Pads {
+    const fn new(size: f64) -> Self {
+        let flaw = FLAW.min(0.1 * WIDTH * size);
+        let w = WIDTH * size - 2.0 * flaw;
+        let d = DEPTH * size - 2.0 * flaw;
+        let s = SPACING * size;
+        Self { flaw, area: 2.0 * w * d, x: (s + w / 2.0) / (s * s + w * w / 12.0), z: 6.0 / d }
+    }
+
+    // Axial force plus the two moments times distance from the neutral axis
+    // divided by second moment of area. The result is the equivalent straight pull.
+    const fn pull(&self, force: f64, mx: f64, mz: f64) -> f64 {
+        force + self.z * mx + self.x * mz
+    }
+}
+
+/// Upper bounds for one stage, including the weight of a partly filled block.
+#[derive(Clone, Copy, Debug)]
+pub struct Load {
+    /// Heaviest payload allowed, kg.
+    pub mass: f64,
+    /// Combined weight and inertial force, N.
+    pub force: f64,
+    /// Equivalent straight pull including tilt, N.
+    pub pull: f64,
+    /// Straight pull the two latched pads bear together, N.
+    pub capacity: f64,
+    /// Peak edge stress on the remaining pad area, Pa.
+    pub edge: f64,
+    /// Maximum of applied stress divided by allowance along both links and stem.
+    pub arm_fraction: f64,
+    /// Stress at the hand stem, Pa.
+    pub stem: f64,
+    /// Mean pressure on the sled needed to accelerate the links and payload, Pa.
+    pub drive: f64,
+}
+
+struct Payload {
+    mass: f64,
+    weight: f64,
+    inertia: f64,
+    mx: f64,
+    mz: f64,
+}
+
+const fn payload(size: f64, period: f64) -> Payload {
+    let scale = size / SIZE;
+    // Garage figures from weigh_car.py and the fixtures in carry.py.
+    // Each lever bounds the largest mass times offset divided by 153 kg.
+    // In feeders density cannot exceed the motor's. Integrating over just one
+    // half-box bounds the first moment about its centre by full mass × side/8.
+    // The vertical lever measured down from the top has one sign everywhere.
+    let (kg, x, y, z) = if scale > 0.5 {
+        (153.0, 0.12, 0.35, 0.015)
+    } else {
+        (FULL, LENGTH / 8.0, HEIGHT / 2.0, WIDE / 8.0 + SIDE * SIZE)
+    };
+    let mass = kg * scale * scale * scale;
+    let weight = mass * G;
+    let speed = GARAGE_PERIOD / period;
+    let inertia = mass * PUSH * speed * speed / scale;
+    let mx = scale * ((weight + inertia) * z + inertia * y);
+    let mz = scale * ((weight + inertia) * x + inertia * y);
+    Payload { mass, weight, inertia, mx, mz }
+}
+
+/// Highest edge pressure across the car factory at this many seconds per car.
+/// The pads lose proportionally more area inward, but gravity matters less.
+pub const fn required(period: f64) -> f64 {
+    let mut size = SIZE;
+    let mut highest = 0.0_f64;
+    let mut stage = 0;
+    while stage < crate::factory::CAR_STAGES {
+        let p = payload(size, period);
+        let pads = Pads::new(size);
+        highest = highest.max(pads.pull(p.weight + p.inertia, p.mx, p.mz) / pads.area);
+        size /= 3.0;
+        stage += 1;
+    }
+    highest
+}
+
+/// Design bound for the film clock, Pa.
+pub const NEEDED: f64 = required(GARAGE_PERIOD);
+
+fn modulus() -> f64 {
+    let frame = MaterialId::Frame.get();
+    frame.lattice(frame.fill).modulus()
+}
+
+// Axial force and bending in a round section, F/A + M r/I.
+// D. Roylance (2000), Stresses in Beams, MIT 3.11.
+// https://ocw.mit.edu/courses/3-11-mechanics-of-materials-fall-1999/96d839b02e4a6c63cf8031800e89cccd_MIT3_11F99_bstress.pdf
+// Bound every section by its smallest radius and the full moment at the
+// proximal end. Assume each moving mass can accelerate in the worst direction.
+// The thin-rod integration and actual poses are checked in scripts/carry.py.
+fn sections(size: f64, period: f64, force: f64, moment: f64) -> (f64, f64, f64) {
+    let density = MaterialId::Frame.get().density;
+    let acceleration = EMPTY * (GARAGE_PERIOD / period).powi(2) * SIZE / size;
+    let own = density * size.powi(3) * (acceleration + G);
+    let mut total = force;
+    let mut torque = moment;
+    let mut worst = 0.0_f64;
+    let mut stem = 0.0;
+    let hand = 4.0 * PI * 0.010_f64.powi(3) / 3.0
+        + PI * STEM * STEM * 0.012
+        + 0.060 * 0.006 * 0.024
+        + 2.0 * WIDTH * DEPTH * 0.005;
+    // Each slice bounds the stresses everywhere between its two ends.
+    let taper = |length: f64, thin: f64, thick: f64| {
+        let step = (thick - thin) / 12.0;
+        (0..12).map(move |n| {
+            let a = thin + f64::from(n) * step;
+            let b = a + step;
+            (length / 12.0, a, PI * length * (a * a + a * b + b * b) / 36.0)
+        })
+    };
+    let wrist = std::iter::once((DROP, STEM, hand));
+    let fore = taper(LINKS[1], GIRTH[1][1], GIRTH[1][0]);
+    let upper = taper(LINKS[0], GIRTH[0][1], GIRTH[0][0]);
+    for (length, radius, volume) in wrist.chain(fore).chain(upper) {
+        total += volume * own;
+        torque += length * size * total;
+        let r = radius * size;
+        let stress = (total + 4.0 * torque / r) / (PI * r * r);
+        if radius == STEM {
+            stem = stress;
+        }
+        worst = worst.max(stress / section_bears(size, radius));
+    }
+    (worst, stem, (total - force) * acceleration / (acceleration + G))
+}
+
+/// Load during a carry. Pins take lateral force. The pads resist tipping.
+pub fn load(size: f64, period: f64) -> Load {
+    let p = payload(size, period);
+    let pads = Pads::new(size);
+    let force = p.weight + p.inertia;
+    let pull = pads.pull(force, p.mx, p.mz);
+    let capacity = pads.area * Bolted.holds().strength_with_edge_flaw(pads.flaw, modulus());
+    let (arm_fraction, stem, own) = sections(size, period, force, p.mx.hypot(p.mz));
+    // Sled, drum, four screws, neck, cheek and pin from machines::{foot,turret}.
+    // Sum solid volumes before rounding and overlap. Foot peaks below 125 m/s²
+    // in the 30 s paths. Parallel bearing and motor tracks each use a sled face.
+    let sled = 0.092 * 0.060;
+    let base = sled * 0.014
+        + PI * (0.030_f64.powi(2) * 0.024
+            + 4.0 * 0.005_f64.powi(2) * 0.008
+            + 0.027_f64.powi(2) * (0.026 + 0.052)
+            + 0.019_f64.powi(2) * 0.067);
+    let foot =
+        base * MaterialId::Frame.get().density * size.powi(2) * SIZE * 125.0 * (GARAGE_PERIOD / period).powi(2);
+    let drive = (foot + own + p.inertia) / (sled * size * size);
+    Load { mass: p.mass, force, pull, capacity, edge: pull / pads.area, arm_fraction, stem, drive }
+}
+
+/// Sliding shear in energy.rs, Pa. The roller design assumes one percent slip.
+pub const SLIDING: f64 = 0.1e6;
+/// Fraction of the travel spent sliding on rollers.
+pub const SLIP: f64 = 0.01;
+/// First stage using electric teeth instead of ordinary motors.
+pub const SMALL: u32 = 3;
+
+// Two opposed drives balance the normal pull. Give each four equal strips
+// a quarter pitch apart and leave a fifth of each face for supports.
+// With linear interpolation between samples in web/src/benches/sparking.ts,
+// the weakest phase has one strip at the quarter-pitch value and three idle.
+// Design point 7 V over 20 nm, local field 30 times the gap field. Compare
+// Descoeudres et al. (2009) doi:10.1103/PhysRevSTAB.12.092001, larger gaps.
+const GAP: f64 = 20e-9;
+const FIELD: f64 = 7.0 / GAP;
+const THRUST: f64 = 2.0 * 0.8 * 0.047090 / 4.0 * 0.5 * VACUUM * FIELD * FIELD;
+
+/// A sufficient car period in seconds for this stage alone. Force is constant
+/// weight plus a term in speed squared. Interpolate between rest and film speed.
+/// A norm or maximum of such forces lies below that line.
+pub fn car_period(stage: &crate::factory::Stage) -> f64 {
+    let size = stage.chamber[0];
+    let rest = load(size, f64::INFINITY);
+    let film = load(size, GARAGE_PERIOD);
+    let ratio = |a: f64, b: f64, limit: f64| {
+        if a >= limit { f64::INFINITY } else { (b - a) / (limit - a) }
+    };
+    let pads = ratio(rest.pull, film.pull, rest.capacity);
+    let arm = ratio(rest.arm_fraction, film.arm_fraction, 1.0);
+    let drive = if stage.index >= SMALL { film.drive / (THRUST - SLIP * SLIDING) } else { 0.0 };
+    GARAGE_PERIOD * 1.0_f64.max(pads).max(arm).max(drive).sqrt()
+}
 
 /// One idea for a grip, for a square metre of the face that a hand holds.
 pub trait Grip: Sync {
@@ -48,17 +273,53 @@ pub trait Grip: Sync {
     fn doubt(&self) -> &'static str;
 }
 
+// Lift the nearer edge. Bound both lever arms by the half-sides, even for
+// an off-centre grip. The arm also carries the weight of the part.
+struct Opening {
+    peel: f64,
+    mx: f64,
+    mz: f64,
+}
+
+impl Opening {
+    fn new(size: f64, faces: Faces) -> Self {
+        let [l, d] = joint_size(size);
+        let peel = faces.peel(l, d, modulus());
+        Self { peel, mx: peel * d / 2.0, mz: peel * l / 2.0 }
+    }
+
+    fn arm_fraction(&self, size: f64, factor: f64) -> f64 {
+        let p = payload(size, f64::INFINITY);
+        let moment = p.mx.hypot(p.mz) + factor * self.mx.hypot(self.mz);
+        sections(size, f64::INFINITY, p.weight + factor * self.peel, moment).0
+    }
+}
+
+fn joint_size(size: f64) -> [f64; 2] {
+    [0.20 * size, 0.09 * size]
+}
+
+pub(super) fn opening_margin(size: f64, faces: Faces) -> f64 {
+    Opening::new(size, faces).arm_fraction(size, 1.0).recip()
+}
+
 /// How a grip does on parts of one size.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Trial {
     /// Length of the part, m.
     pub part: f64,
-    /// Pull that it bears, as a multiple of what it needs to.
+    /// Smaller of the pad and arm margins while carrying.
     pub holds: f64,
-    /// Strength of a joint in which the part has just been put, before its latches are shut, as a multiple of the hand's.
+    /// Margin when the closed joint holds against peeling both pads.
     pub leaves: f64,
-    /// Strength of the hand as a multiple of that of a joint whose latches are open.
+    /// Margin when the hand peels an open joint, testing twice the peel load.
     pub fetches: f64,
+    /// Force to start opening the joint, N.
+    pub peel: f64,
+    /// Moment about the grip from the edge lift, N m.
+    pub moment: f64,
+    /// Force to peel both hand pads, N.
+    pub release: f64,
     /// Whether the part has room for it.
     pub fits: bool,
 }
@@ -74,27 +335,52 @@ impl Trial {
         self.fits && self.holds >= 1.0 && self.fetches >= SURELY
     }
 
-    /// Tries `grip` on parts of this size.
+    /// Trials use the proposed stock clock unless a factory supplies another.
     pub fn new(grip: &dyn Grip, part: f64) -> Self {
-        let frame = MaterialId::Frame.get();
-        let modulus = frame.lattice(frame.fill).modulus();
-        // Every holder may have a spot that does not touch, as wide as for latches, and at the edge, where it does the most harm.
-        let bears = |faces: Faces| faces.strength_with_edge_flaw(FLAW.min(part), modulus);
-        let joint = bears(Bolts.open(part).expect("bolts open"));
+        Self::at(grip, part, Factory::stocked().stage(0).period)
+    }
+
+    fn at(grip: &dyn Grip, part: f64, period: f64) -> Self {
+        let size = part * SIZE / LENGTH;
+        let pads = Pads::new(size);
+        let e = modulus();
+        let p = payload(size, f64::INFINITY);
+        let capacity = pads.area * grip.holds().strength_with_edge_flaw(pads.flaw, e);
+        let carried = load(size, period);
+        let [length, depth] = joint_size(size);
+        // Lock the receiving joint, then lift one long side of each pad.
+        // Include both moments at the corner of the full face.
+        let release = 2.0 * grip.lets_go().peel(DEPTH * size, WIDTH * size, e);
+        let flaw = FLAW.min(depth * 0.1);
+        let (l, d) = (length - 2.0 * flaw, depth - 2.0 * flaw);
+        let joint = Bolts.shut(part).strength_with_edge_flaw(flaw, e) * l * d;
+        let corner = 1.0 + 3.0 * (length / l + depth / d);
+        // In reverse pick the nearer end. Transmit the same force and couple at
+        // the pads, including gravity and the side offset of the hand.
+        let opening = Opening::new(size, Bolts.open(part).unwrap());
+        let Opening { peel, mx, mz } = opening;
+        let moment = mx.hypot(mz);
+        let bearing = pads.pull(p.weight, p.mx, p.mz);
+        let lever = pads.pull(peel, mx, mz);
+        let fetch = opening.arm_fraction(size, SURELY);
+        let leave = sections(size, f64::INFINITY, SURELY * release, SURELY * release * DEPTH * size / 2.0).0;
         Self {
             part,
-            holds: bears(grip.holds()) / NEEDED,
-            leaves: joint / bears(grip.lets_go()),
-            fetches: bears(grip.holds()) / joint,
-            // Like latches, it may take up an eighth of the part's thickness, which is about a third of its length.
-            fits: grip.depth() <= 0.125 * 0.37 * part && grip.narrowest() <= part,
+            peel,
+            moment,
+            release,
+            holds: (capacity / carried.pull).min(carried.arm_fraction.recip()),
+            leaves: (joint / (corner * release)).min(SURELY / leave),
+            fetches: ((capacity - bearing).max(0.0) / lever).min(SURELY / fetch),
+            fits: grip.depth() <= 0.125 * 0.37 * part && grip.narrowest() <= WIDTH * size,
         }
     }
 }
 
-/// Tries `grip` on every size of part that arms handle, largest first.
+/// Only arm stages use these hands.
 pub fn trials(grip: &dyn Grip, factory: &Factory) -> Vec<Trial> {
-    ladder::sizes(factory).iter().filter(|size| size.part > 1e-8).map(|size| Trial::new(grip, size.part)).collect()
+    let period = factory.stage(0).period;
+    factory.all_stages().map(|stage| Trial::at(grip, stage.product / f64::from(factory.ratio), period)).collect()
 }
 
 /// A hand as flat as the part.
@@ -122,7 +408,7 @@ impl Grip for Flat {
         Faces::clean()
     }
     fn doubt(&self) -> &'static str {
-        "It never lets go: the part sticks to the hand more than to its place."
+        "Peeling the hand off may pull the part out of place."
     }
 }
 
@@ -141,7 +427,7 @@ impl Grip for Carpet {
         Faces { energy: 2e2 * 1e-6, strength: 2e2 }
     }
     fn doubt(&self) -> &'static str {
-        "Arms would have to move only half as fast, and it is too thick for small hands."
+        "It is too weak to hold up the heaviest parts, and too thick for small hands."
     }
     fn depth(&self) -> f64 {
         0.0
@@ -158,13 +444,13 @@ impl Grip for Rims {
         "Narrow rims"
     }
     fn how(&self) -> &'static str {
-        "Shelves, hands and joints hold alike, but each touches more of the part than the one before: a shelf less than a hundredth, a hand two hundredths, a joint a tenth. So a part goes on by itself, without a switch. Pins in its slots keep it from sliding sideways."
+        "Only two percent of each pad touches the part. Pins in its slots keep it from sliding sideways."
     }
     fn holds(&self) -> Faces {
         touching(Self::SHARE)
     }
     fn doubt(&self) -> &'static str {
-        "It only goes one way. A dirty joint would lose its part to the hand."
+        "The rims have no switch. A speck of dirt can change which surface holds on."
     }
 }
 
@@ -192,8 +478,8 @@ impl Strips {
     }
 }
 
-/// Permittivity of the vacuum, F/m.
-const VACUUM: f64 = 8.854e-12;
+/// Permittivity of the vacuum, F/m. NIST CODATA 2022, https://physics.nist.gov/cgi-bin/cuu/Value?ep0
+pub(super) const VACUUM: f64 = 8.8541878e-12;
 
 impl Grip for Strips {
     fn name(&self) -> &'static str {
@@ -240,21 +526,22 @@ impl Grip for Bolted {
         // Its pads can be as narrow as rims.
         touching(Rims::SHARE)
     }
+    fn narrowest(&self) -> f64 {
+        super::latch::BOLT.pitch
+    }
     fn depth(&self) -> f64 {
         Bolts.depth()
     }
     fn doubt(&self) -> &'static str {
-        "It has to open and shut for every single part, twenty billion times in five years for the smallest hands. No bolt has been opened more than once, and that in a simulation."
+        "It has to open and shut for every single part, up to 26 billion times in five years for the smallest hands. No simulation has cycled the latch to failure."
     }
 }
 
 #[cfg(test)]
 impl Bolted {
-    /// How far the rails of one hand slide while `cars` are made in chambers of this `stage`, m. It is as little for a large part as for
-    /// a small one: to open, a rail goes half as far as from one bolt to the next, and to shut, as far again.
+    /// Total travel of the busiest rail in metres. Half a pitch each way per task.
     fn slides(stage: i32, cars: f64) -> f64 {
-        // Each of four arms takes its share of 27 parts, and a chamber a third as large works three times as often.
-        27.0 / 4.0 * 3f64.powi(stage) * cars * super::latch::BOLT.pitch
+        crate::schedule::busiest_hand() as f64 * 3f64.powi(stage) * cars * super::latch::BOLT.pitch
     }
 }
 
@@ -262,52 +549,92 @@ impl Bolted {
 mod tests {
     use super::*;
 
-    fn count(grip: &dyn Grip, of: impl Fn(&Trial) -> bool) -> usize {
-        trials(grip, &Factory::demo()).iter().filter(|trial| of(trial)).count()
-    }
-
     #[test]
-    fn every_idea_is_tried_on_every_size() {
-        for grip in GRIPS {
-            println!("{}", grip.name());
-            for Trial { part, holds, leaves, fetches, fits } in trials(*grip, &Factory::demo()) {
-                println!(
-                    "  {part:9.2e} m  holds {holds:9.2}  leaves {leaves:9.2}  fetches {fetches:9.3}  fits {fits}"
-                );
+    fn stocked_arms_can_hold_and_peel_at_every_stage() {
+        let factory = Factory::stocked();
+        for ((stage, load), hand) in factory.arm_loads().zip(trials(&Bolted, &factory)) {
+            println!(
+                "stage {} {:.9} s, car minimum {} s {load:?} {hand:?}",
+                stage.index,
+                stage.period,
+                car_period(&stage)
+            );
+            if stage.index >= SMALL {
+                assert!(load.drive + SLIP * SLIDING < THRUST);
+                assert!(stage.chamber[0] * 0.092 > 2.0 * 8.0 * GAP);
             }
+            assert!(hand.builds() && hand.takes_apart(), "{hand:?}");
+            assert!(load.force <= load.pull && load.pull < load.capacity && load.arm_fraction < 1.0);
+            let quiet = super::load(stage.chamber[0], f64::INFINITY);
+            assert!((quiet.force - load.mass * G).abs() < 1e-10);
+            assert!(quiet.pull < load.pull);
         }
-        let all = trials(&Rims, &Factory::demo()).len();
-        for (grip, puts, takes) in [(&Rims as &dyn Grip, 4, 0), (&Strips, 0, 0), (&Carpet, 0, 0), (&Flat, 0, 7)] {
-            assert_eq!(count(grip, Trial::builds), puts, "{} build", grip.name());
-            assert_eq!(count(grip, Trial::takes_apart), takes, "{} take apart", grip.name());
-        }
-        // Where bolts have no room, rims are strong enough. So there is a hand for every size.
-        let builds = |grip: &dyn Grip| trials(grip, &Factory::demo()).into_iter().map(|trial| trial.builds());
-        assert!(builds(&Rims).zip(builds(&Bolted)).all(|(rims, bolts)| rims || bolts));
-        // Whoever can win against joints has to be told to let go.
-        for good in [Trial::builds, Trial::takes_apart] {
-            assert_eq!(count(&Bolted, good), all - 2, "as for latches, the two smallest have no room");
-        }
-        // With some to spare.
-        let spare = trials(&Bolted, &Factory::demo()).iter().map(|trial| trial.holds).fold(f64::MAX, f64::min);
-        assert!((1.9..2.2).contains(&spare), "{spare}");
+        let faster = factory.stage(0).period - 60.0;
+        assert!(
+            factory
+                .all_stages()
+                .any(|s| s.index >= SMALL && load(s.chamber[0], faster).drive + SLIP * SLIDING > THRUST)
+        );
+        let (_, motor) = Factory::demo().arm_loads().nth(3).unwrap();
+        assert!(motor.arm_fraction > 1.0 && motor.pull > motor.capacity);
     }
 
-    /// Where bolts do not fit, no hand is needed: there, presses join what tongues bring.
     #[test]
-    fn whatever_an_arm_carries_has_room_for_bolts() {
+    fn slowing_only_changes_the_carry() {
+        let stock = Factory::stocked();
+        for &grip in GRIPS {
+            let results = trials(grip, &stock);
+            for (film, slower) in trials(grip, &Factory::demo()).iter().zip(&results) {
+                assert!(film.holds <= slower.holds);
+                assert_eq!((film.leaves, film.fetches), (slower.leaves, slower.fetches));
+            }
+            let least = |f: fn(&Trial) -> f64| results.iter().map(f).fold(f64::INFINITY, f64::min);
+            let count = |f: fn(&Trial) -> bool| results.iter().filter(|t| f(t)).count();
+            println!(
+                "hand {} {:.2} {:.2} {:.2} {} {}",
+                grip.name(),
+                least(|t| t.holds),
+                least(|t| t.leaves),
+                least(|t| t.fetches),
+                count(Trial::builds),
+                count(Trial::takes_apart)
+            );
+        }
+    }
+
+    #[test]
+    fn a_centred_pull_and_an_edge_pull_load_the_pads_differently() {
+        let pads = Pads::new(SIZE);
+        let depth = DEPTH * SIZE - 2.0 * pads.flaw;
+        let force = FULL * G;
+        // A linear stress falling to zero at the far edge has its resultant
+        // a third of the way in. Its peak is twice its average.
+        assert!((pads.pull(force, force * depth / 6.0, 0.0) / force - 2.0).abs() < 1e-12);
+        let worst = Factory::stocked().arm_loads().map(|(_, load)| load.edge).fold(0.0, f64::max);
+        assert!((worst / required(Factory::stocked().stage(0).period) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_open_strip_never_consumes_the_pad() {
+        for stage in Factory::demo().all_stages() {
+            let s = stage.chamber[0];
+            let pads = Pads::new(s);
+            let whole = 2.0 * WIDTH * DEPTH * s * s;
+            assert!(pads.area > 0.5 * whole && pads.area < whole);
+        }
+    }
+
+    #[test]
+    fn service_distance_covers_each_task_on_the_busiest_rail() {
         let factory = Factory::demo();
-        let carried = factory.chamber[0] / 3f64.powi(factory.stages as i32);
-        assert!(Trial::new(&Bolted, carried).fits, "{carried} m");
-    }
-
-    #[test]
-    fn hands_with_bolts_hardly_slide() {
-        let (stages, cars) = (Factory::demo().stages as i32, 5.0 * 365.0);
-        let slides = Bolted::slides(stages - 1, cars);
-        assert!((200.0..230.0).contains(&slides), "{slides} m");
-        // An arm's foot slides 43 m for every car.
-        assert!(slides < 3e-3 * 43.0 * cars);
+        let stage = factory.stages as i32 - 1;
+        let cycles = Bolted::slides(stage, 1.0) / super::super::latch::BOLT.pitch;
+        let per_arm = cycles / 3f64.powi(stage);
+        assert!(per_arm > f64::from(factory.parts()) / f64::from(factory.arms));
+        for arm in 0..factory.arms {
+            let tasks = crate::schedule::CREW.iter().filter(|(a, _)| *a == arm as usize).count();
+            assert!(tasks as f64 <= per_arm + 1e-10);
+        }
     }
 
     /// The field is far below what tears electrons out of clean faces, some 10 billion volts per metre.

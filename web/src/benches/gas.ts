@@ -19,6 +19,15 @@ export interface Setting {
   holds: number;
 }
 
+/** Force from ½ k × penetration². The floor slopes at the pocket lip. */
+export function wall(dx: number, y: number, radius: number): [number, number] {
+  const width = 0.24;
+  const shape = Math.exp(-((dx / width) ** 4));
+  const slope = 4 * radius * shape * dx ** 3 / width ** 4;
+  const normal = 6000 * Math.max(0, radius * (1 - shape) - y);
+  return [-normal * slope, normal];
+}
+
 export class Gas {
   readonly kinds: number[];
   /** Where each molecule is and how fast it moves: x and y in turn. */
@@ -27,6 +36,10 @@ export class Gas {
   private forces: Float64Array;
   /** Picoseconds since the beginning, and in how many of them the pocket held each kind. */
   time = 0;
+  private entered = 0;
+  private last = -1;
+  visits = 0;
+  residence = 0;
   readonly held = [0, 0];
 
   constructor(
@@ -51,16 +64,20 @@ export class Gas {
     return [0.5 * this.wide, 0.05];
   }
 
+  private occupant(): number {
+    const [x, y] = this.pocket;
+    return this.kinds.findIndex((_, i) => Math.hypot(this.places[2 * i]! - x, this.places[2 * i + 1]! - y) < 0.22);
+  }
+
   /** Which kind is in the pocket, if any. */
   get guest(): number | undefined {
-    const [x, y] = this.pocket;
-    const at = this.kinds.findIndex((_, n) => Math.hypot(this.places[2 * n]! - x, this.places[2 * n + 1]! - y) < 0.22);
-    return at < 0 ? undefined : this.kinds[at];
+    return this.kinds[this.occupant()];
   }
 
   /** Goes on by so many steps. */
   run(steps: number, setting: Setting): void {
     const { kinds, places, speeds } = this;
+    this.pull(setting);
     for (let step = 0; step < steps; step++) {
       this.push(0.5 * STEP);
       for (let i = 0; i < places.length; i++) places[i]! += STEP * speeds[i]!;
@@ -74,7 +91,16 @@ export class Gas {
         speeds[i] = keeps * speeds[i]! + Math.sqrt(1 - keeps ** 2) * usual * this.normal();
       }
       this.time += STEP;
-      const guest = this.guest;
+      const at = this.occupant();
+      if (at !== this.last) {
+        if (kinds[this.last] === 0) {
+          this.residence += this.time - this.entered;
+          this.visits++;
+        }
+        this.last = at;
+        this.entered = this.time;
+      }
+      const guest = kinds[at];
       if (guest !== undefined) this.held[guest]! += STEP;
     }
   }
@@ -102,9 +128,9 @@ export class Gas {
       forces[2 * a]! -= (depth * dx) / WELL ** 2;
       forces[2 * a + 1]! -= (depth * dy) / WELL ** 2;
       // The face and the lid push back, softly over the last tenth of a nanometre. Above the pocket, there is no face.
-      const open = 1 - Math.exp(-((dx / 0.24) ** 4));
-      const floor = 0.5 * mine.size * open - y;
-      if (floor > 0) forces[2 * a + 1]! += 6000 * floor;
+      const [side, up] = wall(dx, y, 0.5 * mine.size);
+      forces[2 * a]! += side;
+      forces[2 * a + 1]! += up;
       if (y < py - 0.05) forces[2 * a + 1]! += 6000 * (py - 0.05 - y);
       if (y > high) forces[2 * a + 1]! -= 6000 * (y - high);
       for (let b = a + 1; b < kinds.length; b++) {

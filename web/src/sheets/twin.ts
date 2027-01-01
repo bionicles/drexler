@@ -3,7 +3,7 @@
 import { make, write } from "../dom";
 import { askTwin, type Answer, type Asked, type Facts, type Fault, type Reading, type Station } from "../engine";
 import { percent, rounded } from "../format";
-import { EFFORTS, FAULTS, STATIONS, along, every, fullPace, verdict } from "../verdict";
+import { BARS, EFFORTS, FAULTS, STATIONS, along, every, fullPace, verdict } from "../verdict";
 import { DayCurve } from "./day";
 import type { Sheet } from "./sheet";
 
@@ -19,16 +19,16 @@ const REPAIR = { least: 1, most: 16, usual: 6 };
 const GAUGES: [name: string, value: (reading: Reading) => string][] = [
   ["Cars a day", (it) => rounded(it.cars, 3)],
   ["Blocks that fail", (it) => percent(it.scrap)],
-  ["Steps of a tool in a second", (it) => rounded(it.tools, 3)],
-  ["Water that leaves", (it) => `${rounded(it.water[0], 3)} °C`],
-  ["Hottest place in the mills", (it) => `${rounded(it.water[1], 3)} °C`],
-  ["Gas pressure lost on the way", (it) => percent(it.loss)],
-  ["Time for a car", (it) => `${rounded(it.arms, 3)} s`],
-  ["Stray molecules in a mill, a second", (it) => rounded(it.stray, 2)],
+  ["Tool steps per second", (it) => rounded(it.tools, 3)],
+  ["Water outlet temperature", (it) => `${rounded(it.water[0], 3)} °C`],
+  ["Peak mill temperature", (it) => `${rounded(it.water[1], 3)} °C`],
+  ["Gas pressure loss", (it) => percent(it.loss)],
+  ["Assembly time per car", (it) => `${rounded(it.arms, 3)} s`],
+  ["Stray molecules per mill per second", (it) => rounded(it.stray, 2)],
 ];
 
 export class TwinSheet {
-  private readonly asked: Asked = { changes: [], wanted: 10 ** WANTED.usual, broken: null, seed: 1, old_cars: false, care: { spares: 0, renewed: RENEWED.usual }, repair: REPAIR.usual };
+  private readonly asked: Asked = { changes: [], wanted: 10 ** WANTED.usual, broken: null, seed: 1, old_cars: false, care: { spares: 1, renewed: RENEWED.usual }, repair: REPAIR.usual };
   private readonly amount = make("output", {});
   private readonly result = make("p.lead", { "aria-live": "polite" });
   private readonly stations = make("dl.stations", {});
@@ -36,7 +36,7 @@ export class TwinSheet {
   private readonly way = make("ol.way", {});
   private readonly gauges = make("tbody", {});
   private readonly verdict = make("p.aside", { "aria-live": "polite" });
-  private readonly size = make("input", { type: "range", min: "0.05", max: "1", step: "0.05", value: "0.5", "aria-label": "How bad it is" }) as HTMLInputElement;
+  private readonly size = make("input", { type: "range", min: "0.05", max: "1", step: "0.05", value: "0.5", "aria-label": "How bad it is", "aria-labelledby": "fault-severity" }) as HTMLInputElement;
   private readonly extent = make("output", {});
   private readonly repair = make("input", { type: "range", min: String(REPAIR.least), max: String(REPAIR.most), step: "1", value: String(REPAIR.usual), "aria-label": "Hours until it is repaired" }) as HTMLInputElement;
   private readonly lasts = make("output", {});
@@ -49,7 +49,7 @@ export class TwinSheet {
   /** The way that the button leads. */
   private found: number[] = [];
   private isFresh = true;
-  private readonly go = make("button.solid", { type: "button" }, "Change the line like this");
+  private readonly go = make("button.solid", { type: "button" }, "Apply these changes");
 
   constructor(
     sheet: Sheet,
@@ -58,7 +58,7 @@ export class TwinSheet {
     const wanted = make("input", { type: "range", min: String(WANTED.least), max: String(WANTED.most), step: "0.05", value: String(WANTED.usual), "aria-label": "Cars a day" }) as HTMLInputElement;
     wanted.addEventListener("input", () => {
       this.asked.wanted = Number((10 ** wanted.valueAsNumber).toPrecision(2));
-      wanted.setAttribute("aria-valuetext", `${rounded(this.asked.wanted)} cars a day`);
+      wanted.setAttribute("aria-valuetext", `${rounded(this.asked.wanted)} ${this.asked.wanted === 1 ? "car" : "cars"} a day`);
       this.update();
     });
     this.choices = facts.changes.map((_, index) => {
@@ -73,7 +73,7 @@ export class TwinSheet {
       this.update();
     });
     this.go.addEventListener("click", () => this.set(this.found));
-    const undo = make("button.plain", { type: "button" }, "Back to the line in the film");
+    const undo = make("button.plain", { type: "button" }, "Undo design changes");
     undo.addEventListener("click", () => this.set([]));
     const broken = make(
       "select",
@@ -100,6 +100,7 @@ export class TwinSheet {
       this.update();
     });
     const spares = make("input", { type: "checkbox" }) as HTMLInputElement;
+    spares.checked = this.asked.care.spares > 0;
     spares.addEventListener("change", () => {
       this.asked.care.spares = Number(spares.checked);
       this.update();
@@ -107,15 +108,16 @@ export class TwinSheet {
 
     const heading = (...names: string[]) => make("tr", {}, ...names.map((name) => make("th", { scope: "col" }, name)));
     sheet.page.append(
-      make("p", {}, "This is a twin of the line in the film. Try things here before anyone changes a real one. How many cars do you want in a day?"),
+      make("p", {}, "Test the proposed factory. How many cars should it deliver each day?"),
       make("div.mixer", {}, make("label", {}, wanted, this.amount)),
       this.result,
-      make("section", {}, make("h3", {}, "What each station could do"), this.stations, this.year),
+      make("section", {}, make("h3", {}, "Capacity in cars per day"),
+        make("small", {}, "Each tick means ten times the previous rate. The vertical line marks your target."), this.stations, this.year),
       make(
         "section",
         {},
-        make("h3", {}, "The way there"),
-        make("label.choice", {}, old, make("span", {}, "Old cars may be used as well")),
+        make("h3", {}, "How to reach the target"),
+        make("label.choice", {}, old, make("span", {}, "Allow reuse of blocks from old cars")),
         this.way,
         make("div.links", {}, this.go, undo),
       ),
@@ -123,11 +125,11 @@ export class TwinSheet {
         "section",
         {},
         make("h3", {}, "Break something"),
-        make("p", {}, "The twin does not know what you have chosen. It only sees the gauges, and those are never quite exact."),
-        make("div.mixer", {}, make("label.breaks", {}, make("span", {}, "What breaks"), broken), make("label", {}, this.size, this.extent)),
-        make("table.gauges", {}, make("thead", {}, heading("Gauge", "Should show", "Shows")), this.gauges),
+        make("p", {}, "Choose a fault. The model tries to identify it from imperfect gauge readings."),
+        make("div.mixer", {}, make("label.breaks", {}, make("span", {}, "What breaks"), broken), make("small", { id: "fault-severity" }, "Fault severity as a share of the worst case"), make("label", {}, this.size, this.extent)),
+        make("table.gauges", {}, make("thead", {}, heading("Gauge", "Expected", "Actual")), this.gauges),
         this.verdict,
-        make("p", {}, "It broke at eight in the morning. How long does the repair take?"),
+        make("p", {}, "If the fault starts at 8:00, how long will repairs take?"),
         make("div.mixer", {}, make("label", {}, this.repair, this.lasts)),
         this.day.box,
       ),
@@ -136,12 +138,14 @@ export class TwinSheet {
         "section",
         {},
         make("h3", {}, "How long it lasts"),
-        make("p", {}, `There are so many mills that natural radiation breaks billions of them every day, and for good. The shelf in front of a broken one gets no more blocks, and every car after that has the same holes. But all mills together weigh only ${rounded(facts.mills, 1)} kilograms. So the factory can replace them again and again. How that is done still has to be designed.`),
+        make("p", {}, `We assume that each hydrogen atom knocked off a mill by radiation disables it. When a shelf loses its supply, every car risks the same missing parts.`),
+        make("p", {}, `The mills weigh ${rounded(facts.mills, 2)} kg in total. We still need a way to replace them.`),
+        make("small", {}, "Replace all mills"),
         make("div.mixer", {}, make("label", {}, renewed, this.days)),
         make("label.choice", {}, spares, make("span", {}, "A spare mill beside every nine")),
         this.wear,
       ),
-      make("section", {}, make("h3", {}, "One car of blocks for one car"), this.shelves),
+      make("section", {}, make("h3", {}, "Which shelves run out first?"), this.shelves),
       make(
         "section",
         {},
@@ -154,7 +158,7 @@ export class TwinSheet {
         make(
           "p",
           {},
-          "Heat, water, gas flow and the pace of the tools are calculated. How many blocks fail, how often things break, how much pressure the gas may lose, how tight the seals of the mills are, and how much more often hot tools make mistakes are assumptions, because nobody has run such a line. Mills break as often as an old estimate for radiation says, and wear could be worse. Mills that wait for spares, and for each other, are simulated. Sorting, and two faults at once, are not in it yet.",
+          "The model calculates heat, water, gas flow and tool speed. It simulates mills waiting for spares or other mills. We estimate failures, seal leaks, acceptable pressure loss and the effect of heat on mistakes. Wear could be worse than the radiation estimate suggests. The design assumes that the sorter and loading pocket meet their targets. Neither has been demonstrated.",
         ),
       ),
     );
@@ -177,25 +181,27 @@ export class TwinSheet {
     const { wanted, broken } = this.asked;
     write(this.amount, `${rounded(wanted)} a day`);
     write(this.extent, broken ? percent(broken[1]) : "");
+    this.size.setAttribute("aria-valuetext", this.extent.textContent!);
     this.size.disabled = this.repair.disabled = !broken;
     write(this.lasts, broken ? `${this.asked.repair} ${this.asked.repair === 1 ? "hour" : "hours"}` : "");
     this.day.show(answer.day, this.asked.repair);
-    write(this.full, fullPace(answer.full));
+    write(this.full, fullPace(answer.full, answer.rear));
     const slowest = answer.limits.find(([station]) => station === answer.slowest)![1];
     write(
       this.result,
-      slowest >= wanted * 0.9999
-        ? `Yes: it could make ${rounded(slowest)}.`
-        : `No, only ${rounded(slowest)}. ${STATIONS[answer.slowest]} ${answer.slowest === "Mills" || answer.slowest === "Arms" ? "hold" : "holds"} it back.`,
+      `${slowest >= wanted * 0.9999 ? "Yes" : "No"}. Capacity is ${rounded(slowest, 4)} cars per day, limited by ${STATIONS[answer.slowest].toLowerCase()}.`,
     );
-    this.stations.replaceChildren(...answer.limits.map(([station, cars]) => this.bar(station, cars, station === answer.slowest)));
+    const [low, high] = BARS;
+    const scale = make("div", {}, make("dt", {}, "Log scale"), make("dd", {}, make("small.ticks", {},
+      ...Array.from({ length: high - low + 1 }, (_, i) => make("span", {}, low + i >= 3 ? `${10 ** (low + i - 3)}k` : rounded(10 ** (low + i)))))));
+    this.stations.replaceChildren(scale, ...answer.limits.map(([station, cars]) => this.bar(station, cars, station === answer.slowest)));
     const [average, bad, shelves] = answer.year;
-    write(this.year, `Day and night for a year, with things breaking now and then, it makes ${rounded(average, 3)} a day on average, and ${rounded(bad, 3)} on a bad day. The shelves never hold blocks for fewer than ${rounded(shelves, 2)}.`);
+    write(this.year, `Over a simulated year with breakdowns, the average daily output is ${average.toFixed(2)}. On one day in twenty, output falls to ${bad.toFixed(2)} or less. Stored blocks never fall below the amount for ${rounded(shelves, 3)} cars.`);
     this.found = answer.way.map(([change]) => change);
     this.go.hidden = !this.found.length;
     this.way.replaceChildren(
       ...(answer.way.length
-        ? answer.way.map(([change, cars]) => make("li", {}, make("span", {}, this.facts.changes[change]!.what, make("small", {}, EFFORTS[this.facts.changes[change]!.effort])), make("b", {}, rounded(cars))))
+        ? answer.way.map(([change, cars]) => make("li", {}, make("span", {}, this.facts.changes[change]!.what, make("small", {}, EFFORTS[this.facts.changes[change]!.effort])), make("b", {}, rounded(cars, 4))))
         : [make("li", {}, make("span", {}, "The line in the film is fast enough as it is."))]),
     );
     const last = answer.way.at(-1)?.[1] ?? Infinity;
@@ -212,11 +218,11 @@ export class TwinSheet {
     write(this.days, every(this.asked.care.renewed));
     write(
       this.wear,
-      `Before they are replaced, ${percent(worst)} of the shelves get no more blocks. ${worst > 0.01 ? "That is more" : "That is no more"} than the one in a hundred that we would accept. That many are without after ${days > 730 ? `${rounded(days / 365, 1)} years` : `${rounded(days, 2)} days`}.`,
+      `Just before replacement, ${percent(worst)} of shelves lose their supply. Our limit is 1%. Without replacement we reach it after ${days > 730 ? `${rounded(days / 365)} years` : `${rounded(days, 3)} days`}.`,
     );
     write(
       this.shelves,
-      `If all shelves are equally deep and hold a car's worth together, the first runs empty after ${rounded(order.first ?? 0, 2)} seconds, and in the end ${percent(order.empty)} of them. For some serve the cabin, and others the solid floor. So they have to be cut to measure, from nothing to 3.2 metres.`,
+      `Suppose we store enough blocks for one car on equally deep shelves. ${order.first === null ? "No shelf runs out." : `The first shelf empties ${rounded(order.first)} seconds into the film’s assembly cycle. By the end, ${percent(order.empty)} are empty.`} The floor needs more blocks than the hollow cabin. We need different shelf depths or a way to move blocks between shelves.`,
     );
   }
 
@@ -224,6 +230,6 @@ export class TwinSheet {
     const track = make("span.level", {}, make("i", {}), make("u", {}));
     track.style.setProperty("--reach", `${(100 * along(cars)).toFixed(1)}%`);
     track.style.setProperty("--wanted", `${(100 * along(this.asked.wanted)).toFixed(1)}%`);
-    return make("div", isSlowest ? { "data-slowest": "" } : {}, make("dt", {}, STATIONS[station]), make("dd", {}, track, make("b", {}, rounded(cars))));
+    return make("div", isSlowest ? { "data-slowest": "" } : {}, make("dt", {}, STATIONS[station]), make("dd", {}, track, make("b", {}, rounded(cars, 4))));
   }
 }

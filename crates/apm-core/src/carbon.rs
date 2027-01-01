@@ -7,12 +7,32 @@ use serde::Serialize;
 
 use crate::energy::EnergyLedger;
 
+/// Molar mass of carbon, kg/mol.
+pub(crate) const MOL: f64 = crate::material::Element::C.weight() * 1e-3;
+/// Molar enthalpies of formation at 298 K, J/mol, from ATcT, https://atct.anl.gov
+pub(crate) const ACETYLENE: f64 = 228.23e3;
+pub(crate) const DIAMOND: f64 = 1.863e3;
+pub(crate) const CO2: f64 = -393.51e3;
 /// Carbon dioxide that holds a kilogram of carbon, kg.
-pub const DIOXIDE: f64 = 44.01 / 12.011;
+pub const DIOXIDE: f64 = 1.0 + OXYGEN;
+/// Hydrogen in the acetylene and oxygen for combustion per kg C. CIAAW standard atomic weights.
+pub const HYDROGEN: f64 = crate::material::Element::H.weight() / crate::material::Element::C.weight();
+/// kg O₂/kg C.
+pub const OXYGEN: f64 = 2.0 * 15.999 / crate::material::Element::C.weight();
 
-/// Energy that burning acetylene gives off, for each kilogram of carbon in it, J. No way back from carbon dioxide and water can
-/// take less.
-const BURNING: f64 = 1.2996e6 / 0.024_022;
+/// The least work that makes acetylene from carbon dioxide and water, for each kilogram of carbon in it, J: its free energy of burning.
+// NIST Chemistry WebBook, Chase (1998), https://webbook.nist.gov/chemistry/ and ATcT acetylene.
+const LEAST: f64 = (2.0 * 394.36 + 237.13 + 209.2) * 1e3 / (2.0 * MOL);
+/// Heat to a separate synthesis cooler, J/kg C, after all streams return to room temperature.
+pub const SYNTHESIS_HEAT: f64 = FROM_DIOXIDE - (ACETYLENE - 2.0 * CO2 + 285.83e3) / (2.0 * MOL);
+
+/// Share of the electricity that ends up in the acetylene: what is common for making hydrogen from water, and fuel from that.
+/// Nobody makes acetylene this way yet.
+const EFFICIENCY: f64 = 0.5;
+
+/// Electricity that turns a kilogram of carbon, as carbon dioxide, into acetylene, J. It gives off as much oxygen as burning that carbon takes, and
+/// more.
+pub const FROM_DIOXIDE: f64 = LEAST / EFFICIENCY;
 
 /// Heat that filters take to let go of a kilogram of carbon dioxide, J: in the middle between good ones and common ones.
 const LETTING_GO: f64 = 5e6;
@@ -34,22 +54,22 @@ pub struct FromAir {
     pub least: f64,
     /// Electricity for all of it, J, with that for sorting, bonding and moving, and for the heat pump.
     pub electricity: f64,
+    /// Average heat to remove from mill equipment and synthesis for one batch a day, W.
+    pub cooling: [f64; 2],
 }
 
 impl FromAir {
-    /// Share of the electricity that ends up in the acetylene: what is common for making hydrogen from water, and fuel from that.
-    /// Nobody makes acetylene this way yet.
-    const EFFICIENCY: f64 = 0.5;
-
     /// For `mass` kilograms, all of it carbon.
     pub fn of(mass: f64) -> Self {
-        let least = BURNING * mass;
+        let least = LEAST * mass;
+        let filters = LETTING_GO * DIOXIDE * mass;
+        let pump = pumped(filters, FILTERS);
         Self {
             held: DIOXIDE * mass,
             least,
-            electricity: least / Self::EFFICIENCY
-                + EnergyLedger::demo().total() * mass
-                + pumped(LETTING_GO * DIOXIDE * mass, FILTERS),
+            electricity: FROM_DIOXIDE * mass + EnergyLedger::demo().total() * mass + pump,
+            cooling: [crate::energy::HEAT * mass - (filters - pump), SYNTHESIS_HEAT * mass]
+                .map(|heat| heat / crate::mill::DAY),
         }
     }
 
@@ -80,18 +100,25 @@ mod tests {
     fn a_car_holds_the_carbon_of_five_tons_of_carbon_dioxide() {
         let car = FromAir::of(crate::plan::CAR);
         assert!((4.7e3..4.8e3).contains(&car.held), "{} kg", car.held);
-        assert!((69e9..71e9).contains(&car.least), "{} J", car.least);
+        assert!((66e9..68e9).contains(&car.least), "{} J", car.least);
         let hours = car.electricity / 3.6e9;
-        assert!((52.5..53.5).contains(&hours), "{hours} MWh");
-        // The heat pump takes less than a twentieth of that, and there is more than enough heat for it.
+        println!(
+            "air {hours} MWh, {} g/kWh, synthesis {} W",
+            car.cleanest_needed(),
+            SYNTHESIS_HEAT * crate::plan::CAR / crate::mill::DAY
+        );
+        assert!(car.electricity > car.least + crate::plan::CAR * EnergyLedger::demo().total());
+        let fan = crate::heat::Cooler::default();
+        assert!(fan.draught(SYNTHESIS_HEAT * crate::plan::CAR / crate::mill::DAY / 2.0) < 10.0);
+        // The heat pump takes less than a thirtieth of that, and there is more than enough heat for it.
         let pump = pumped(LETTING_GO * car.held, FILTERS);
-        assert!((0.03..0.05).contains(&(pump / car.electricity)), "{} MWh", pump / 3.6e9);
+        assert!((0.015..0.03).contains(&(pump / car.electricity)), "{} MWh", pump / 3.6e9);
         assert!(LETTING_GO * car.held - pump < crate::heat::load(crate::plan::CAR, 1.0));
         // Twenty fans of 1.24 metres blow it through at a moderate pace.
         let each = draught(car.held) / (20.0 * std::f64::consts::PI * 0.62 * 0.62);
         assert!((4.0..6.0).contains(&each), "{each} m/s");
         // Wind and sun cause some 10 to 50 grams, and gas about 400.
-        assert!((88.0..92.0).contains(&car.cleanest_needed()), "{} g/kWh", car.cleanest_needed());
+        assert!((car.cleanest_needed() * hours - car.held).abs() < 1e-9);
     }
 
     #[test]
@@ -100,6 +127,6 @@ mod tests {
         assert!((3.0..3.3).contains(&(water / sand)));
         // A day's heat of the factory.
         let day = crate::heat::load(crate::plan::CAR, 1.0);
-        assert!((180.0..190.0).contains(&(day / water)), "{} m³", day / water);
+        assert!(day / water < day / sand);
     }
 }

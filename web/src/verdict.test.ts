@@ -8,6 +8,12 @@ test("bars show powers of ten, and never leave their track", () => {
   expect(along(1e9)).toBe(1);
 });
 
+test("equal factors take equal space anywhere inside the capacity scale", () => {
+  for (const cars of [0.1, 0.5, 1, 23, 100]) {
+    expect(along(cars * 10) - along(cars)).toBeCloseTo(along(cars * 100) - along(cars * 10), 10);
+  }
+});
+
 test("the verdict says how sure the twin is", () => {
   expect(verdict({ fault: null, clearer: 16, misfit: 7 }, false)).toBe("The twin sees nothing unusual.");
   expect(verdict({ fault: null, clearer: 2, misfit: 9 }, true)).toContain("too small");
@@ -22,8 +28,8 @@ test("a slider for days speaks English", () => {
 test("a day with a fault is told by the clock", () => {
   const day = { shelves: [], cars: [], found: 8.25, waited: 10.5, missing: 3.2 };
   expect(clock(8.25)).toBe("8:15");
-  expect(story(day)).toBe("The twin knows by 8:15 what is wrong. The shelves bridge it until 10:30. By midnight, 3.2 cars are missing.");
-  expect(story({ ...day, waited: null, missing: 0 })).toContain("no car is late");
+  expect(story(day)).toBe("The twin knows by 8:15 what is wrong. Stored blocks last until 10:30. By midnight, 3.2 cars are missing.");
+  expect(story({ ...day, waited: null, missing: 0 })).toContain("No car is late");
   expect(story({ ...day, waited: 8, missing: 0.4 })).toContain("at once");
   expect(story({ ...day, found: null })).toContain("does not notice");
 });

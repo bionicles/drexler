@@ -3,7 +3,7 @@
 import { SIGHTS } from "../benches";
 import { offer } from "../benches/bench";
 import { make } from "../dom";
-import type { Evidence, Gap } from "../engine";
+import type { Evidence, Facts, Gap } from "../engine";
 import type { Sheet } from "./sheet";
 
 const REPOSITORY = "https://github.com/bionicles/drexler";
@@ -17,13 +17,14 @@ const LEVELS: Record<Evidence, [share: number, meaning: string]> = {
   Open: [0, "Not known. It needs research first."],
 };
 
-export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
+export function fillTruth(sheet: Sheet, facts: Facts): void {
+  const { gaps } = facts;
   const chapters = [...new Set(gaps.map((gap) => gap.chapter))];
   sheet.page.replaceChildren(
     make(
       "p.lead",
       {},
-      "Nobody has built this factory. That small machines can run fast follows from simple mechanics. One laboratory has placed carbon on silicon with a tool. We know of nobody who has done it on diamond. Many steps are still open questions. Here is each one.",
+      "Nobody has built this factory. Simple mechanics explains why smaller machines can run faster. One laboratory has placed carbon on silicon with a tool. We know of no experiment that placed carbon on diamond this way. Explore the evidence for each step.",
     ),
     make(
       "p.links",
@@ -45,13 +46,13 @@ export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
         "section",
         {},
         make("h3", {}, chapter),
-        ...gaps.filter((gap) => gap.chapter === chapter).map(entry),
+        ...gaps.filter((gap) => gap.chapter === chapter).map((gap) => entry(gap, facts)),
       ),
     ),
     make(
       "footer",
       {},
-      make("p", {}, "After K. Eric Drexler, ", make("em", {}, "Radical Abundance"), " (2013), chapter 10."),
+      make("p", {}, "After K. Eric Drexler, ", make("a", { href: "https://www.amazon.com/dp/1610391136" }, make("em", {}, "Radical Abundance")), " (2013), chapter 10."),
       ...(
         [
           ["/blob/main/docs/ENGINEERING.md", "Can it be made? Margins, parts, the way up, and prices"],
@@ -62,7 +63,7 @@ export function fillTruth(sheet: Sheet, gaps: Gap[]): void {
   );
 }
 
-function entry(gap: Gap): HTMLElement {
+function entry(gap: Gap, facts: Facts): HTMLElement {
   return make(
     "details",
     {},
@@ -77,7 +78,7 @@ function entry(gap: Gap): HTMLElement {
       make("dt", {}, "What would settle it"),
       make("dd", {}, gap.closes_with),
     ),
-    ...(gap.title in SIGHTS ? [offer("Show me", SIGHTS[gap.title]!)] : []),
+    ...(gap.title in SIGHTS ? [offer("Show me", () => SIGHTS[gap.title]!(facts))] : []),
   );
 }
 

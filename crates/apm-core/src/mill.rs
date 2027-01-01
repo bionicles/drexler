@@ -4,7 +4,10 @@ use std::f64::consts::PI;
 
 use serde::Serialize;
 
-use crate::units::{DALTON, H_BAR, T_ROOM, rms, thermal_energy, thermal_rms};
+use crate::{
+    supply,
+    units::{DALTON, H_BAR, rms, thermal_energy, thermal_rms},
+};
 
 /// Molecular encounters per second that one mechanism can guide (C35).
 pub const ENCOUNTERS_PER_SECOND: f64 = 1e7;
@@ -19,43 +22,93 @@ pub const COMPONENT_ATOMS: f64 = 1000.0;
 pub const TILES: [f64; 2] = [14.0, 9.0];
 /// See [`TILES`].
 pub const PAIRS_PER_TILE: f64 = 36.0;
-/// See [`TILES`].
+/// Nominal layers for the mean output.
 pub const LAYERS: f64 = 88.0;
+/// The 0.63 m floor band of the car after sixteen three-way splits, rounded to diamond layers.
+/// Geometry from products/car.rs and mill.rs in apm-geom. Allow this height even on a mixed belt.
+pub const MAX_LAYERS: f64 = (0.63 / 3_u32.pow(16) as f64 / LAYER_HEIGHT).round();
+/// Diamond lattice constant, m. Same crystal as apm-geom/src/mill.rs.
+pub(crate) const DIAMOND: f64 = 0.3567e-9;
+/// (110) half-spacing in diamond, m.
+pub const LAYER_HEIGHT: f64 = DIAMOND * std::f64::consts::FRAC_1_SQRT_2 / 2.0;
+/// Sites exposed to failure on the thickest piece.
+pub const MAX_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * MAX_LAYERS;
+/// Length with a section for every layer of that piece, m.
+pub const LONG_BELT: f64 = BELT * MAX_LAYERS / LAYERS + EXTRA_GATES;
+/// Route three belts through one gallery. Stagger their three four-bay gates
+/// along the belt, so just one belt needs two levels at any cross section.
+/// Allow one bay on either side of each bank for the belts to change height.
+const EXTRA_GATES: f64 = (2.0 * 4.0 * crate::twin::works::GATES as f64 + 6.0) * supply::BAY;
+/// Clearance across three storeys after four loaded belts and their floors, m.
+/// Floor to floor allowance from apm-geom machines::TABLE and machines::HEIGHT.
+pub const GALLERY_CLEARANCE: f64 =
+    3.0 * supply::PLACE[0] - 4.0 * (MAX_LAYERS * LAYER_HEIGHT + 0.03e-9 + (0.25 - 0.205) * supply::BAY + 0.16e-9);
 /// Tools around a drum, of which one after the other meets the block.
 pub const TOOLS_AROUND: f64 = 9.0;
 /// Pairs of carbon atoms in a block as it leaves a mill: 30.0 by 13.6 by 11.1 nm of diamond.
 pub const BLOCK_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * LAYERS;
 /// How far the belt of a mill runs, m. A test in `apm-scene` compares it with the one that is drawn.
-pub const BELT: f64 = 70e-6;
+pub const BELT: f64 = 298e-6;
 /// How much of the back wall belongs to one mill, m².
-pub(crate) const MILL_FRONT: f64 = 24.78e-9 * 30.2e-9;
+pub(crate) const MILL_FRONT: f64 = supply::PLACE[0] * supply::PLACE[1];
+/// How warm the mills are where fresh water comes in, and where they are hottest, K: the one place that says so. Whatever goes wrong goes wrong
+/// most often in the hottest mills, and a step that has to climb a hill takes longest in the coolest.
+pub const MILLS_AT: [f64; 2] = [318.15, 348.15];
 /// Hamaker constant of diamond across vacuum, J (typical literature value ≈ 3 × 10⁻¹⁹).
 pub const HAMAKER_DIAMOND: f64 = 3.0e-19;
 
-/// A cascade that cuts the impurity fraction by a constant factor per stage (C30).
+/// An external sorter. Each stage sends its rejects one stage back. Only the first purges gas.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Purifier {
     /// Impurity mole fraction of the commercial feedstock.
     pub inlet: f64,
-    /// Fraction of impurities that slip through each stage.
+    /// Product impurity odds divided by reject odds. Design assumption.
+    /// Kumar et al. (2021), https://doi.org/10.1016/j.chempr.2021.07.007, report 27.7
+    /// in a column with an equimolar mixture. Their test does not give the wheel ratio.
     pub leak: f64,
 }
 
 impl Default for Purifier {
     fn default() -> Self {
-        Self { inlet: 1e-2, leak: 1e-3 }
+        SORTER
     }
 }
 
+/// Design trial with commercial feed and a fiftyfold separation per stage.
+pub const SORTER: Purifier = Purifier { inlet: 0.01, leak: 1.0 / 50.0 };
+/// Five stages leave margin below the impurity budget. Assume three quarters of the acetylene passes each.
+pub const STAGES: usize = 5;
+
 impl Purifier {
-    /// Impurity fraction after `stages` stages.
-    pub fn after(&self, stages: u32) -> f64 {
-        self.inlet * self.leak.powi(stages as i32)
+    /// Raw acetylene, delivered impurity fraction and stage feeds per delivered molecule.
+    /// Work upstream from one unit of each product. Across every cut, forward minus return is the product.
+    pub const fn balance(&self, stages: usize) -> [f64; 3] {
+        let recovery = 0.75;
+        let back = (1.0 - recovery) / recovery;
+        let (mut gas, mut dirt, mut visits) = (1.0, 1.0, 0.0);
+        let mut i = 0;
+        while i < stages {
+            visits += gas / recovery;
+            gas = 1.0 + gas * back;
+            dirt = 1.0 + dirt * back / self.leak;
+            i += 1;
+        }
+        let odds = self.inlet / (1.0 - self.inlet) * gas / dirt;
+        [gas, odds / (1.0 + odds), visits]
     }
-    /// Stages needed to reach `target` impurity fraction.
-    pub fn stages_for(&self, target: f64) -> u32 {
-        ((target / self.inlet).ln() / self.leak.ln()).ceil().max(0.0) as u32
-    }
+}
+
+/// Proposed binding for a single encounter, J. The opening path needs a separate test.
+pub const POCKET: f64 = 1.05 * crate::units::EV;
+
+/// Gas impingement on a 0.4 nm square mouth, unit sticking. Assume five confined modes
+/// give an escape prefactor of 2e15/s. Start empty and allow one 100 ns exposure.
+pub fn empty_pocket(pressure: f64, kelvin: f64) -> f64 {
+    let kt = thermal_energy(kelvin);
+    let mass = supply::MOLECULE;
+    let fill = pressure * (0.4e-9_f64).powi(2) / (std::f64::consts::TAU * mass * kt).sqrt();
+    let leave = 2e15 * (-POCKET / kt).exp();
+    (leave + fill * (-(fill + leave) / ENCOUNTERS_PER_SECOND).exp()) / (fill + leave)
 }
 
 /// Seconds in a day: how long the mills take for all blocks of a car.
@@ -65,9 +118,11 @@ pub const DAY: f64 = 86_400.0;
 /// and take just as long. A test in `apm-geom` works it out from the car.
 pub const FILLED: f64 = 0.106;
 
-/// How many mills there are behind a back wall of this height and width.
+/// How many mills there are behind a back wall of this height and width. Of every 27 places, one belongs to a pipe that brings gas,
+/// and another one to a pipe that leads back what the mills turn away.
 pub fn mills([height, width]: [f64; 2]) -> f64 {
-    height * width / MILL_FRONT
+    let working = 1.0 - 2.0 / supply::PLACES as f64;
+    height * width / MILL_FRONT * working
 }
 
 /// How often each tool has to act, per second, for all mills behind a back wall of this height and width to make `mass`
@@ -89,15 +144,6 @@ pub fn unhurried() -> f64 {
 /// Seconds from one block of a mill to the next, if its tools act so often per second.
 pub fn seconds_per_block(tool_rate: f64) -> f64 {
     (TILES[0] + 1.0) / TOOLS_AROUND / tool_rate
-}
-
-/// Molecules per second that diffuse along a flat duct from a full end to an empty one. They hit its walls more often than
-/// each other. `pressure` in Pa, lengths in m, `mass` of a molecule in Da.
-pub fn duct_flow(pressure: f64, [height, width, length]: [f64; 3], mass: f64) -> f64 {
-    let thermal = thermal_energy(T_ROOM);
-    let speed = (8.0 * thermal / (PI * mass * crate::units::DALTON)).sqrt();
-    let diffusion = speed * height / 3.0;
-    diffusion * pressure / thermal * height * width / length
 }
 
 /// Seconds for a molecular mill to put out its own mass (C35).
@@ -132,8 +178,8 @@ pub fn reversal_probability(drive: f64, temperature: f64) -> f64 {
     1.0 / (1.0 + (drive / thermal_energy(temperature)).exp())
 }
 
-/// Chance that thermal motion carries a tool tip of `stiffness` N/m past `reach` metres, far enough
-/// to meet the wrong site: the two-dimensional Gaussian tail exp(−d²/2σ²).
+/// Chance that heat carries a tool tip of `stiffness` N/m further than `reach` metres from its place, whichever way: the
+/// two-dimensional Gaussian tail exp(−d²/2σ²).
 pub fn misplacement_probability(stiffness: f64, reach: f64, temperature: f64) -> f64 {
     let sigma = thermal_rms(stiffness, temperature);
     (-reach * reach / (2.0 * sigma * sigma)).exp()
@@ -187,7 +233,19 @@ impl Tool {
         self.axes().0.map(|stiffness| rms(stiffness, Self::MASS, t))
     }
 
-    /// Chance that it is off by more than `reach` metres.
+    /// Chance that it gets closer to one of the two neighbours in its row than to its own place, at `t` kelvin, if they are `apart`
+    /// metres away. What counts is only how far it is off along the row.
+    pub fn strays(&self, apart: f64, t: f64) -> f64 {
+        let [along, across, both] = self.stiffness;
+        let edge = 0.5 * apart / rms(along - both * both / across, Self::MASS, t);
+        // Both tails of a bell of width one, in small steps.
+        const STEPS: u32 = 2000;
+        let (step, bell) = (8.0 / f64::from(STEPS), |x: f64| (-0.5 * x * x).exp());
+        let tail = (0..STEPS).map(|n| bell(edge + (f64::from(n) + 0.5) * step)).sum::<f64>() * step;
+        2.0 * tail / (2.0 * PI).sqrt()
+    }
+
+    /// Chance that it is off by more than `reach` metres, whichever way.
     pub fn misses(&self, reach: f64, t: f64) -> f64 {
         const TURNS: u32 = 360;
         let [x, y] = self.trembles(t);
@@ -209,8 +267,7 @@ pub struct Press {
     pub touches: f64,
     /// Force, N. Our choice.
     pub force: f64,
-    /// How far the molecule moves under it, from where it rests on the tool to the top of the barrier, m: what our sums for the
-    /// tool of the film come to while it is pressed that hard. The harder, the closer it rests already.
+    /// Travel from minimum to peak under load, m (apm-md/data/recharge, 1 nN).
     pub way: f64,
 }
 
@@ -223,13 +280,13 @@ pub fn stays() -> f64 {
 pub const TO_TAKER: f64 = 1.0 / 6.0;
 
 /// The rollers of the mill.
-pub const ROLLER: Press = Press { touches: 0.1 / TOOLS_AROUND, force: 1.0e-9, way: 0.76e-10 };
+pub const ROLLER: Press = Press { touches: 0.1 / TOOLS_AROUND, force: 1.0e-9, way: 0.58e-10 };
 
 impl Press {
-    /// The highest barrier without pressing, J, over which all molecules get but one in `1 / missed`, if a tool takes a step
+    /// The highest barrier with pocket and force applied, J, over which all molecules get but one in `1 / missed`, if a tool takes a step
     /// every `period` seconds.
     pub fn overcomes(&self, period: f64, missed: f64, t: f64) -> f64 {
-        overcome(self.touches * period, missed, t) + self.force * self.way
+        overcome(self.touches * period, missed, t)
     }
 }
 
@@ -250,18 +307,23 @@ pub fn error_budget(steps: f64, target: f64) -> f64 {
     -(target.ln() / steps).exp_m1()
 }
 
-/// Stiffness (N/m) a tool needs so that misplacement stays below `error` at room temperature, if a step still goes well
+/// Stiffness (N/m) a tool needs so that misplacement stays below `error` in the hottest mills, if a step still goes well
 /// when the tool is off by `reach` metres.
 pub fn stiffness_for(error: f64, reach: f64) -> f64 {
-    2.0 * thermal_energy(T_ROOM) * (1.0 / error).ln() / (reach * reach)
+    2.0 * thermal_energy(MILLS_AT[1]) * (1.0 / error).ln() / (reach * reach)
 }
 
 /// Kinds of mistakes that have to share what is allowed: unwanted reactions, tools that heat shakes on to the wrong atom,
-/// tools that do not react, empty pockets, and stray molecules.
-pub const KINDS_OF_MISTAKES: f64 = 5.0;
+/// tools that do not react, empty pockets, impurities and stray molecules.
+pub const KINDS_OF_MISTAKES: f64 = 6.0;
 
-/// Reactions that it takes to lay a pair, with those that get the tool ready again. As many as the design allows for.
-pub const STEPS_PER_PAIR: f64 = 10.0;
+/// Steps for each pair of carbon atoms in which a mistake spoils the block. Seven belong to the tool and the groove: a molecule goes on to the
+/// tool, two hydrogens come off it, two come out of the groove, the pair is laid, and the tool lets go of it. Six belong to the two takers that
+/// cover the pair: each fetches a hydrogen from a crystal, a germanium atom loosens it, and the taker gives it to the block.
+///
+/// The recipe has 15 more, away from the block: four used takers give their hydrogens to crystals, with the help of germanium (8), all six are
+/// pulled off the germanium (6), and two hydrogens leave as gas (1). Whoever fails to give its hydrogen away meets two more crystals.
+pub const STEPS_PER_PAIR: f64 = 13.0;
 
 /// How often each kind of mistake may happen for every pair of carbon atoms, so that half of the blocks with so many `pairs`
 /// are good.
@@ -272,13 +334,18 @@ pub fn mistakes_allowed(pairs: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::EV;
+    use crate::units::{EV, T_ROOM};
 
     #[test]
-    fn c30_nine_nines_take_only_a_few_stages() {
-        let purifier = Purifier::default();
-        assert_eq!(purifier.stages_for(1e-15), 5);
-        assert!((purifier.after(5) / 1e-17 - 1.0).abs() < 1e-9);
+    fn sorting_without_selectivity_changes_nothing() {
+        let plain = Purifier { leak: 1.0, ..SORTER };
+        assert!((plain.balance(STAGES)[1] - plain.inlet).abs() < 1e-12);
+        let [raw, dirt, visits] = SORTER.balance(STAGES);
+        let missed = empty_pocket((1.0 - crate::twin::LOSS) * supply::PRESSURE, MILLS_AT[1]);
+        println!("missed {missed}, raw {raw}, dirt {dirt}, visits {visits}");
+        assert!(missed < mistakes_allowed(MAX_PAIRS));
+        assert_eq!(empty_pocket(0.0, MILLS_AT[1]), 1.0);
+        assert!(raw > 1.0 && visits > STAGES as f64 && dirt < mistakes_allowed(MAX_PAIRS));
     }
 
     #[test]
@@ -289,23 +356,28 @@ mod tests {
     #[test]
     fn a_car_a_day_leaves_the_tools_plenty_of_time() {
         let rate = unhurried();
-        assert!((870.0..910.0).contains(&rate), "{rate} times a second");
+        assert!((940.0..980.0).contains(&rate), "{rate} times a second");
         // The other way round: all pairs of the car, shared by all tools that lay them, which are empty most of the time.
         let pairs = crate::plan::CAR / (2.0 * 12.011 * crate::units::DALTON);
-        let tools = 3.2 * 3.9 / MILL_FRONT * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
+        let tools = 25.0 / 27.0 * 3.2 * 3.9 / MILL_FRONT * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
         let each = pairs / tools / 86_400.0 / FILLED;
         assert!((each * (TILES[0] + 1.0) / TILES[0] / rate - 1.0).abs() < 0.01, "{each} {rate}");
         assert!((BLOCK_PAIRS / (0.5 * 176.2 * 29.96 * 13.62 * 11.10) - 1.0).abs() < 0.01);
     }
 
+    /// The twin lets the mills get just as warm.
     #[test]
-    fn a_duct_carries_what_a_layer_takes() {
-        // Every section has gas of its own, for all the tools around each of its drums, in every row.
-        let taken = |rate: f64| PAIRS_PER_TILE * TILES[1] * TOOLS_AROUND * rate;
-        let carried = duct_flow(1.5e5, [3.5e-9, 28e-9, 0.99e-6], 26.0);
-        let enough = carried / taken(unhurried());
-        assert!((760.0..840.0).contains(&enough), "{enough} times");
-        assert!((0.06..0.08).contains(&(carried / taken(1e7))), "at the book's rate, it would not do");
+    fn the_twin_runs_the_mills_as_warm_as_all_limits_assume() {
+        let water = crate::twin::Line::demo().water.map(|celsius| celsius + 273.15);
+        assert!(water.iter().zip(MILLS_AT).all(|(ours, limits)| (ours - limits).abs() < 1e-9), "{water:?}");
+    }
+
+    /// What the list of gaps says about sorting. One pair in so many may meet a wrong molecule.
+    #[test]
+    fn rejected_odds_and_product_reconstruct_the_single_stage_feed() {
+        let [raw, dirt, _] = SORTER.balance(1);
+        let impurity = dirt / (1.0 - dirt) * (1.0 + (raw - 1.0) / SORTER.leak);
+        assert!((impurity / (raw + impurity) - SORTER.inlet).abs() < 1e-12);
     }
 
     #[test]
@@ -323,7 +395,7 @@ mod tests {
         // Down to microblocks, with a density between that of water and of diamond.
         let parting = parting_energy(0.5e-6, 0.3e-9, 2000.0);
         assert!((100.0..1000.0).contains(&parting), "{parting}");
-        assert!(crate::energy::BONDING_PER_KG / parting > 3e4);
+        assert!(crate::energy::REACTION / parting > 1e4);
     }
 
     #[test]
@@ -350,10 +422,10 @@ mod tests {
         let error = error_budget(1e10, 0.9);
         assert!((yield_after(1e10, error) - 0.9).abs() < 1e-6);
         assert!(error < 1.1e-11);
-        // And a tool around 60 N/m keeps thermal misplacement below it (half a C–C spacing).
+        // And a tool around 40 N/m keeps thermal misplacement below it (half a C–C spacing).
         let stiffness = stiffness_for(error, 0.77e-10);
         assert!((20.0..60.0).contains(&stiffness), "{stiffness}");
-        assert!((misplacement_probability(stiffness, 0.77e-10, T_ROOM) / error - 1.0).abs() < 1e-6);
+        assert!((misplacement_probability(stiffness, 0.77e-10, MILLS_AT[1]) / error - 1.0).abs() < 1e-6);
     }
 
     /// What the list of gaps says about scrap. For each good block, so many are made in all.
@@ -365,14 +437,32 @@ mod tests {
         assert!((made(1.0 / 40e6) - 1.01).abs() < 0.001, "one in 40 million, and one block in a hundred is bad");
     }
 
+    /// What the list of gaps says about tools that heat shakes on to the wrong atom, in the hottest mills.
     #[test]
-    fn simulated_tools_miss_too_often() {
+    fn the_ridge_hits_the_right_atom_and_thin_tools_do_not() {
         // Half of the blocks from the mill have to be good.
-        let allowed = error_budget(BLOCK_PAIRS, 0.5);
-        let [abstracting, placing] = TIP_STIFFNESS.map(|k| misplacement_probability(k, HALFWAY, T_ROOM));
-        assert!((70e3..100e3).contains(&placing.recip()), "one in {}", placing.recip());
-        assert!((50.0..100.0).contains(&(placing / (allowed / 10.0))), "{}", placing / (allowed / 10.0));
-        assert!((2.0..10.0).contains(&(abstracting / (allowed / 10.0))), "{}", abstracting / (allowed / 10.0));
+        let allowed = mistakes_allowed(MAX_PAIRS) / STEPS_PER_PAIR;
+        let misses = |stiffness| Tool { stiffness, ..TOOLS[0] }.strays(2.0 * HALFWAY, MILLS_AT[1]);
+        let taker = misses([TIP_STIFFNESS[0], TIP_STIFFNESS[0], 0.0]);
+        assert!((0.8e6..1.2e6).contains(&taker.recip()), "one in {}", taker.recip());
+        assert!(taker > allowed, "{}", taker / allowed);
+        let ridge = misses(TOOLS[1].stiffness);
+        assert!(ridge < 1e-5 * allowed, "one in {}", ridge.recip());
+        // If a step fails as soon as the tool is off by 0.07 nm, whichever way.
+        let stiff = stiffness_for(allowed, 0.7e-10);
+        let soft = TOOLS[1].axes().0[0];
+        assert!((32.0..36.0).contains(&stiff) && (2.8..3.2).contains(&(stiff / soft)), "{stiff} and {soft} N/m");
+        assert!((108.0..121.0).contains(&(MILLS_AT[1] * soft / stiff)), "kelvin, for the ridge as it is");
+    }
+
+    /// What the list of gaps says about unwanted reactions.
+    #[test]
+    fn unwanted_reactions_have_to_stay_half_an_electronvolt_behind() {
+        let behind = |pairs: f64, t: f64| thermal_energy(t) / EV * (STEPS_PER_PAIR / mistakes_allowed(pairs)).ln();
+        let margin = behind(MAX_PAIRS, MILLS_AT[1]);
+        let error = reversal_probability(margin * EV, MILLS_AT[1]);
+        assert!(yield_after(MAX_PAIRS * STEPS_PER_PAIR * KINDS_OF_MISTAKES, error) >= 0.5);
+        assert!(behind(MAX_PAIRS / 27.0, MILLS_AT[1]) < margin);
     }
 
     #[test]
@@ -381,6 +471,9 @@ mod tests {
         let simple = misplacement_probability(9.0, HALFWAY, T_ROOM);
         // The simple law knows nothing of quantum mechanics, which makes it tremble a little more.
         assert!((1.0..1.2).contains(&(round.misses(HALFWAY, T_ROOM) / simple)));
+        // One in 370 lies further out than three widths of a bell.
+        let three = 6.0 * round.trembles(T_ROOM)[0];
+        assert!((round.strays(three, T_ROOM) * 370.4 - 1.0).abs() < 1e-3);
         for tool in TOOLS {
             let ([soft, stiff], _) = tool.axes();
             let miss = tool.misses(HALFWAY, T_ROOM);

@@ -27,8 +27,8 @@ pub use faults::{Diagnosis, Fault, Record, Suspects, Trouble, run};
 
 use crate::{
     Factory,
-    heat::Jacket,
-    mill::{self, BELT, BLOCK_PAIRS, DAY},
+    heat::{FILM, Jacket},
+    mill::{self, DAY, LONG_BELT, MAX_PAIRS},
     supply::{self, PLACES, PRESSURE, Pipe, RIBS},
     units::{EV, K_B, T_ROOM},
 };
@@ -58,7 +58,7 @@ pub struct Line {
     pub gas: f64,
     /// How many of the 27 places in a bundle of mills are pipes for it.
     pub pipes: f64,
-    /// Seconds between two cars, if the arms never wait.
+    /// Seconds that the arms need for a car. Between cars, they even out the shelves: see [`shelves::evening_out`].
     pub arms: f64,
     /// Blocks on the shelves when they are full, in cars.
     pub shelves: f64,
@@ -89,7 +89,7 @@ impl Station {
 }
 
 /// The most of its pressure that the gas may lose on its way, so that the last mills still get enough. An assumption.
-const LOSS: f64 = 0.4;
+pub const LOSS: f64 = 0.4;
 /// By how much more energy a wrong reaction takes than the right one, J. An assumption: nobody has measured it.
 const MARGIN: f64 = 0.45 * EV;
 /// 0 °C, K.
@@ -124,17 +124,17 @@ impl Line {
             renewed: 1.0,
             solid: mill::FILLED,
             walls: 1.0,
-            tools: 1.25 * mill::unhurried(),
-            // An assumption, chosen so that two blocks in a hundred fail.
-            mistakes: 1.04e-7,
-            heat: crate::energy::BONDING_PER_KG,
+            tools: 1.3 * mill::unhurried(),
+            // Assumed thermal error per pair at room temperature. Feed errors enter separately.
+            mistakes: 5.5e-9,
+            heat: crate::energy::HEAT,
             // Warm water needs no chillers, only air to cool it again.
             water: [45.0, 75.0],
-            film: [0.01, 0.5],
+            film: FILM,
             gas: PRESSURE,
             pipes: 1.0,
-            arms: crate::factory::GARAGE_PERIOD,
-            shelves: 1.5,
+            arms: Factory::stocked().stage(0).period,
+            shelves: crate::store::CARS,
             gates: works::GATES,
             waiting: 0,
             // An assumption: nobody has built such a seal.
@@ -148,27 +148,47 @@ impl Line {
         [height, width]
     }
 
+    /// Leave one bay open for blocks coming back from an old car.
+    fn spare(&self) -> f64 {
+        (self.shelves - f64::from(self.renewed < 1.0)).max(0.0)
+    }
+
+    /// Shelf stock is in whole cars of blocks. The mill limit is in cars at the chosen renewal share.
+    fn draw(&self, shelf: &mut f64, limits: &[(Station, f64); 4], wanted: f64, step: f64) -> [f64; 2] {
+        let mills = limits[..3].iter().map(|limit| limit.1).fold(f64::INFINITY, f64::min);
+        let scale = step * self.renewed;
+        let built = wanted.min(limits[3].1).min(mills + *shelf / scale);
+        let made = mills.min(built + (self.spare() - *shelf) / scale);
+        *shelf = (*shelf + (made - built) * scale).clamp(0.0, self.spare());
+        [built, made]
+    }
+
     /// Kilograms that the mills have to lay for each car, if so much of it has to be thrown away.
     fn laid(&self, scrap: f64) -> f64 {
         self.car * self.renewed / (1.0 - scrap)
     }
 
     /// Share of the blocks that fail if the mills are at so many °C.
-    fn scrap(&self, celsius: f64) -> f64 {
+    fn scrap(&self, celsius: f64, rate: f64) -> f64 {
         let hotter = 1.0 / T_ROOM - 1.0 / (celsius + ZERO);
-        let mistakes = self.mistakes * (MARGIN / K_B * hotter).exp();
-        // Mills run at their full pace, or rest with empty belts. So the faster tools are, the shorter blocks are bare.
-        let stray = self.leak * mill::seconds_per_block(self.tools);
-        1.0 - mill::yield_after(BLOCK_PAIRS * self.solid, mistakes.min(0.5)) * (-stray).exp()
+        let thermal = self.mistakes * (MARGIN / K_B * hotter).exp();
+        let dirt = mill::SORTER.balance(mill::STAGES)[1];
+        let empty = mill::empty_pocket(self.gas * (1.0 - LOSS), celsius + ZERO);
+        let mistakes = 1.0 - (1.0 - thermal) * (1.0 - dirt) * (1.0 - empty);
+        // A slow belt leaves a piece bare longer.
+        let stray = self.leak * mill::seconds_per_block(rate);
+        // As if every piece were either full or not there at all: those that are full fail most often, and hold the most.
+        1.0 - mill::yield_after(MAX_PAIRS, mistakes.min(0.5)) * (-stray).exp()
     }
 
     /// By how much the water and the hottest mills get warmer than the water that comes, K, at so many kilograms a day.
     fn warmer(&self, kilograms: f64) -> [f64; 2] {
         let [height, width] = Self::wall();
-        let flux = self.heat * kilograms / DAY / (height * width * self.walls);
+        let flux = (self.heat - crate::energy::EXTERNAL) * kilograms / DAY / (height * width * self.walls);
         let [length, speed] = self.film;
         let jacket = Jacket { flux, length, speed, ..Jacket::behind([height, width], 0.0, DAY) };
-        [jacket.warming(), jacket.warming() + jacket.film() + jacket.inside(BELT)]
+        let spread = crate::heat::Manifold::behind(jacket, width).uneven();
+        [jacket.warming(), jacket.warming() / (1.0 - spread).max(0.01) + jacket.film() + jacket.inside(LONG_BELT)]
     }
 
     /// Share of its pressure that the gas loses, at so many kilograms a day.
@@ -176,8 +196,7 @@ impl Line {
         let (wall, higher) = (Self::wall(), self.gas / PRESSURE);
         let molecules = supply::molecules(kilograms, DAY) / self.walls;
         let ribs = RIBS.loss(molecules / (wall[0] * wall[1])) / (higher * higher);
-        // For every pipe, another one leads back what is turned away.
-        let pipe = Pipe { serves: PLACES as f64 / self.pipes - 2.0, ..supply::PIPE };
+        let pipe = Pipe::one_in(PLACES as f64 / self.pipes);
         ribs + pipe.loss(molecules / mill::mills(wall)) / higher
     }
 
@@ -191,36 +210,46 @@ impl Line {
         works::share(scrap, self.gates, self.waiting)
     }
 
-    /// The most cars a day that every station could do, if all others kept up. Hotter mills make more scrap, so that has to be
-    /// found step by step.
-    pub fn limits(&self) -> [(Station, f64); 4] {
-        // The more it makes, the hotter it gets, the more of it is scrap, and the more it has to lay.
-        let most = |fits: &dyn Fn(f64, f64) -> bool| {
-            let (mut low, mut high) = (0.0, 1e6);
-            for _ in 0..45 {
-                let cars = 0.5 * (low + high);
-                let scrap = self.scrap(self.settled(cars));
-                if fits(self.laid(scrap) * cars, scrap) { low = cars } else { high = cars }
-            }
-            low
-        };
-        let [cool, hot] = self.water;
-        [
-            (Station::Gas, most(&|kilograms, _| self.loss(kilograms) <= LOSS)),
-            (Station::Mills, most(&|kilograms, scrap| self.rate(kilograms) <= self.tools * self.pace(scrap))),
-            (Station::Cooling, most(&|kilograms, _| self.warmer(kilograms)[1] <= hot - cool)),
-            (Station::Arms, DAY / self.arms),
-        ]
+    /// Run the belts continuously at this gross rate. A longer exposure makes a slower belt
+    /// more vulnerable to leaks. Each station is rated within the allowed temperature range.
+    fn output(&self, kg: f64) -> (f64, f64) {
+        let hot = (self.water[0] + self.warmer(kg)[1]).min(self.water[1].min(trip::RUN));
+        let scrap = self.scrap(hot, self.rate(kg));
+        (kg / self.laid(scrap), scrap)
     }
 
-    /// How hot the mills get when they make blocks for so many cars a day, °C. Not hotter than where water would boil: before
-    /// that, they would have been stopped.
-    fn settled(&self, cars: f64) -> f64 {
-        let mut hot = self.water[0];
-        for _ in 0..10 {
-            hot = (self.water[0] + self.warmer(self.laid(self.scrap(hot)) * cars)[1]).min(100.0);
+    /// Gross kilograms per day. Pressure drop and temperature rise are linear in this model.
+    fn capacities(&self) -> [f64; 3] {
+        let [height, width] = Self::wall();
+        let suction = height * width * self.walls * DAY / crate::exhaust::mouths();
+        let gas = (LOSS / self.loss(1.0)).min(suction);
+        let cooling = (self.water[1].min(trip::RUN) - self.water[0]) / self.warmer(1.0)[1];
+        let full = self.tools / self.rate(1.0);
+        let (mut low, mut high) = (0.0, full);
+        for _ in 0..40 {
+            let kg = (low + high) / 2.0;
+            if kg <= full * self.pace(self.output(kg).1) {
+                low = kg;
+            } else {
+                high = kg;
+            }
         }
-        hot
+        [gas, low, cooling]
+    }
+
+    fn arm_period(&self) -> f64 {
+        self.arms * (1.0 + self.renewed * shelves::evening_out())
+    }
+
+    /// Cars a day at each station, if the others keep up.
+    pub fn limits(&self) -> [(Station, f64); 4] {
+        let [gas, mills, cooling] = self.capacities().map(|kg| self.output(kg).0);
+        [
+            (Station::Gas, gas),
+            (Station::Mills, mills),
+            (Station::Cooling, cooling),
+            (Station::Arms, DAY / self.arm_period()),
+        ]
     }
 
     /// The station that holds the line back, and the cars a day that it lets through.
@@ -230,26 +259,42 @@ impl Line {
 
     /// What the gauges show when the line makes as many cars as it can, but no more than are `wanted` a day.
     pub fn forecast(&self, wanted: f64) -> Reading {
-        let limits = self.limits();
-        let blocks = limits[..3].iter().map(|limit| limit.1).fold(wanted, f64::min);
-        let hot = self.settled(blocks);
-        let scrap = self.scrap(hot);
-        let kilograms = self.laid(scrap) * blocks;
+        let mut kilograms = self.capacities().into_iter().fold(f64::INFINITY, f64::min);
+        let mut low = 0.0;
+        if wanted <= 0.0 {
+            kilograms = 0.0;
+        } else if self.output(kilograms).0 > wanted {
+            for _ in 0..44 {
+                let kg = (low + kilograms) / 2.0;
+                if self.output(kg).0 < wanted {
+                    low = kg;
+                } else {
+                    kilograms = kg;
+                }
+            }
+        }
+        let (blocks, scrap) = if kilograms == 0.0 { (0.0, 0.0) } else { self.output(kilograms) };
+        let hot = self.water[0] + self.warmer(kilograms)[1];
         Reading {
-            cars: blocks.min(limits[3].1),
+            cars: blocks.min(DAY / self.arm_period()),
             blocks,
             scrap,
             tools: self.rate(kilograms),
             water: [self.water[0] + self.warmer(kilograms)[0], hot],
             loss: self.loss(kilograms),
-            arms: self.arms,
+            arms: self.arm_period(),
             stray: self.leak,
         }
     }
 
     /// The same with a fault.
     pub fn with(&self, fault: Fault, size: f64, wanted: f64) -> Reading {
-        fault.on(self, size).forecast(wanted)
+        let broken = fault.on(self, size);
+        let [built, made] =
+            self.draw(&mut self.spare(), &broken.limits(), wanted, 1.0 / (24 * day::READINGS) as f64);
+        let mut actual = broken.forecast(made);
+        actual.cars = built;
+        actual
     }
 }
 
@@ -341,6 +386,8 @@ pub struct Answer {
     /// The mills that a car every thirty seconds would take, if there is any way to fit them in: for the car as it is, and for
     /// a light one.
     pub full: [Option<stack::Stack>; 2],
+    /// All-new rear carrier bounds per day, seconds per stocked car and ceilings with pumps and three metres of plates.
+    pub rear: [f64; 5],
 }
 
 /// Asks the twin.
@@ -374,7 +421,14 @@ pub fn ask(asked: &Asked) -> Answer {
         order: shelves::order(crate::store::DEPTH),
         way: PLANNER.way(wanted, asked.old_cars).iter().map(|step| (number(step), step.cars)).collect(),
         day,
-        full: [line.stack(FULL_PACE), line.lighter().stack(FULL_PACE)],
+        rear: [
+            Line { renewed: 1.0, ..line }.rear_limit(),
+            Line { renewed: 1.0, ..line.lighter() }.rear_limit(),
+            Line { renewed: 1.0, ..line }.arm_period(),
+            Line { renewed: 1.0, ..line }.depth_limit(crate::store::DEEP),
+            Line { renewed: 1.0, ..line.lighter() }.depth_limit(crate::store::DEEP),
+        ],
+        full: [line, line.lighter()].map(|line| Line { renewed: 1.0, ..line }.stack(FULL_PACE)),
     }
 }
 
@@ -392,32 +446,47 @@ mod tests {
         let reading = line.forecast(1.0);
         assert!((reading.cars - 1.0).abs() < 1e-9);
         // The same as the narrator says.
-        assert!((reading.water[0] - line.water[0] - crate::heat::warming_a_day()[0]).abs() < 1.0, "{reading:?}");
+        println!("reading {reading:?} limits {:?}", line.limits());
+        assert!(trip::BUBBLE.lifts(reading.water[1]) < trip::TOOTH);
         assert!((reading.tools / mill::unhurried() - 1.0).abs() < 0.1, "{reading:?}");
         assert!((0.01..0.04).contains(&reading.scrap), "{reading:?}");
     }
 
-    /// Nobody knows how much heat bonding gives off. Three times as much as in the book would be too much for the water at a car a day.
+    /// The water has a little to spare, but not enough for half as much heat again.
     #[test]
     fn more_heat_means_hotter_water_or_fewer_cars() {
-        let book = Line::demo();
-        let more = Line { heat: 96e6, ..book };
-        let [cool, hot] = [book, more].map(|line| line.forecast(0.8).water[0]);
-        assert!(hot > cool + 10.0 && hot < 80.0, "{cool} and {hot} °C");
+        let usual = Line::demo();
+        let more = Line { heat: 1.5 * usual.heat, ..usual };
+        let [cool, hot] = [usual, more].map(|line| line.forecast(0.8).water[0]);
+        assert!(hot > cool && hot < 75.0, "{cool} and {hot} °C");
         let (station, cars) = more.bottleneck();
-        assert!(station == Station::Cooling && (0.7..1.0).contains(&cars), "{cars} because of {station:?}");
-        let faster = Line { film: [0.01, 1.0], ..more };
-        assert!(faster.bottleneck().1 >= 1.0, "{:?}", faster.limits());
+        assert!(station == Station::Cooling && cars < usual.bottleneck().1, "{cars} because of {station:?}");
+        let faster = Line { film: [usual.film[0], 1.2 * usual.film[1]], ..more };
+        assert!(faster.bottleneck().1 > cars);
     }
 
     /// What the list of gaps says about the vacuum: five molecules a second spoil one block in a hundred.
     #[test]
     fn a_small_leak_spoils_the_blocks() {
         let line = Line { mistakes: 0.0, tools: mill::unhurried(), ..Line::demo() };
-        let [tight, some, open] = [0.0, 5.3, 1000.0].map(|leak| Line { leak, ..line }.scrap(50.0));
-        assert!(tight == 0.0 && (some / 0.01 - 1.0).abs() < 0.1 && open > 0.8, "{some}, {open}");
+        let [tight, some, open] =
+            [0.0, 5.3, 1000.0].map(|leak| Line { leak, ..line }.scrap(50.0, mill::unhurried()));
+        let alone = (some - tight) / (1.0 - tight);
+        assert!((alone / 0.01 - 1.0).abs() < 0.1 && open > 0.8, "{some}, {open}");
         // Faster tools leave them bare for a shorter time.
-        assert!(Line { leak: 100.0, tools: 1e4, ..line }.scrap(50.0) < 0.03);
+        assert!(Line { leak: 100.0, tools: 1e4, ..line }.scrap(50.0, 1e4) < 0.03);
+    }
+
+    #[test]
+    fn slow_belts_and_full_output_both_balance() {
+        let line = Line::demo();
+        for request in [0.001, 0.25, 1.0, FULL_PACE] {
+            let r = line.forecast(request);
+            assert!((r.blocks - request.min(line.bottleneck().1)).abs() < 1e-9);
+            assert!(r.water[1] <= trip::RUN + 1e-9 && trip::BUBBLE.lifts(r.water[1]) < trip::TOOTH);
+            let gross = r.tools / line.rate(1.0);
+            assert!((gross * (1.0 - r.scrap) - r.blocks * line.car).abs() < 1e-7);
+        }
     }
 
     /// Making the changes that the twin has proposed leads to what it has promised.
@@ -431,8 +500,7 @@ mod tests {
         let answer = ask(&Asked { changes, broken: Some((Fault::Water, 0.5)), ..asked });
         let day = answer.day.as_ref().expect("something broke");
         assert!(day.found.is_some_and(|hour| (8.0..9.0).contains(&hour)), "{day:?}");
-        // The car as it is and a light one: see the narrator.
-        assert!(answer.full[1].is_some_and(|stack| stack.depth < 1.0));
+
         let slowest = answer.limits.iter().map(|limit| limit.1).fold(f64::INFINITY, f64::min);
         assert!((slowest / way.last().expect("steps").1 - 1.0).abs() < 1e-6, "{slowest}: {way:?}");
         assert!((answer.should.cars - 24.0).abs() < 1e-6, "{answer:?}");

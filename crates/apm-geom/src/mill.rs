@@ -38,14 +38,12 @@ pub const ROW: f32 = 6.0 * DIAMOND * 0.707_106_77;
 pub const TIPS_PER_BLOCK: usize = 15;
 /// From one tool to the next along the block: six rows of atoms.
 pub const PITCH: f32 = 6.0 * DIAMOND;
-/// Steps that a layer takes, a drum of tools for each: one for every pair of carbon atoms on a tile.
-pub const STEPS: usize = 36;
-/// Drums that close the two ends of a block along the belt, for every other layer: three at each, as one tool reaches three
-/// places there.
-pub const SIDES: usize = 6;
-/// How far their tools lean over the block: 30 degrees. In the quantum trials, acetylene lost a hydrogen to the block if the
-/// tool stood upright, and the tool did if it leaned by 60.
-pub const LEAN: f32 = TAU / 12.0;
+/// Pairs of carbon atoms that a layer has on a tile.
+pub const PAIRS_PER_TILE: usize = 36;
+/// Steps that a layer takes, with a drum or a wheel for each. For every pair of carbon atoms, two hydrogens are fetched from where it is to go,
+/// it is laid, and two others cover it. Six more take care of the row that hangs over the end of the block, and two
+/// for each of the six rows of its ends at the sides.
+pub const STEPS: usize = 5 * PAIRS_PER_TILE + 18;
 /// Radius at which the ends of a drum's tools move just as fast as the block.
 pub const DRUM: f32 = TIPS as f32 * PITCH / std::f32::consts::TAU;
 /// Radius at which a roller moves just as fast.
@@ -147,13 +145,6 @@ pub fn tool_at(angle: f32) -> Affine3A {
     )
 }
 
-/// The same for a tool that leans over the block while it is at work: by so much, about its outer end. In time before it meets
-/// the next one, it stands like all others.
-pub fn leaning(angle: f32, lean: f32) -> Affine3A {
-    const AT_WORK: [f32; 2] = [0.42, 0.85];
-    tool_at(angle) * Affine3A::from_rotation_z(lean * (1.0 - ramp(AT_WORK[0], AT_WORK[1], angle.abs())))
-}
-
 /// The room that a tool needs on its drum, axis along z, on all of its ways: that of the tool which points along x.
 fn room_of_tool() -> Shape {
     /// Half the width of a tool, and as far as the atoms of another part have to stay away from its own.
@@ -253,11 +244,11 @@ pub fn tools(z: f32, sides: u32) -> Mesh {
 }
 
 /// A roller that takes molecules from the duct, axis along z. Its pockets are snug around a molecule that lies along the
-/// axis, or `across` it.
-pub fn roller(across: bool) -> Vec<(Shape, Paint)> {
+/// axis.
+pub fn roller() -> Vec<(Shape, Paint)> {
     let body = turning(Shape::rod(Vec3::Z, ROLL - 0.02, LONG, 0.12));
     let pockets = rows().map(|z| {
-        let (along, wide) = if across { (Vec3::Y, v(0.0, 0.54, 0.37)) } else { (Vec3::Z, v(0.0, 0.32, 0.46)) };
+        let (along, wide) = (Vec3::Z, v(0.0, 0.32, 0.46));
         let site = Shape::limb(v(POCKET, 0.0, z) - 0.17 * along, v(POCKET, 0.0, z) + 0.17 * along, 0.37, 0.37);
         let mouth = Shape::span(v(POCKET, 0.0, z) - wide, v(ROLL + 0.5, 0.0, z) + wide, 0.0);
         Shape::union([site, mouth]).around(Vec3::Z, SITES)
@@ -331,10 +322,10 @@ pub enum Molecule {
     Nitrogen,
     /// H₂O.
     Water,
-    /// H₂.
-    Dihydrogen,
-    /// CH₄, which hydrogen makes of diamond.
-    Methane,
+    /// O₂, in which diamond burns.
+    Dioxygen,
+    /// CO, as which its carbon leaves.
+    CarbonMonoxide,
 }
 
 impl Molecule {
@@ -354,13 +345,8 @@ impl Molecule {
                 at(-0.0757, -0.0521, Paint::Hydrogen),
                 at(0.0757, -0.0521, Paint::Hydrogen),
             ],
-            Self::Dihydrogen => pair(0.0371, Paint::Hydrogen).to_vec(),
-            Self::Methane => {
-                const ALONG: f32 = 0.0629; // of 0.109, along each axis
-                let corners = [v(1.0, 1.0, 1.0), v(1.0, -1.0, -1.0), v(-1.0, 1.0, -1.0), v(-1.0, -1.0, 1.0)];
-                let hydrogens = corners.map(|corner| Atom::new(ALONG * corner, Paint::Hydrogen));
-                [vec![at(0.0, 0.0, Paint::Carbon)], hydrogens.to_vec()].concat()
-            }
+            Self::Dioxygen => pair(0.0604, Paint::Oxygen).to_vec(),
+            Self::CarbonMonoxide => vec![at(-0.0564, 0.0, Paint::Carbon), at(0.0564, 0.0, Paint::Oxygen)],
         }
     }
 }
@@ -371,7 +357,7 @@ mod tests {
 
     #[test]
     fn every_part_survives_carving() {
-        for part in [rotor(), axle(), drum(), roller(false), roller(true), hub(), sprocket()] {
+        for part in [rotor(), axle(), drum(), roller(), hub(), sprocket()] {
             for (shape, paint) in part {
                 assert!(
                     crate::Crystal::carve(&[(shape, paint)]).atoms.len() > 100,
@@ -427,7 +413,7 @@ mod tests {
         let (row, pair) = (DIAMOND, DIAMOND / 2f32.sqrt());
         let [rows, pairs] = [PITCH / row, ROW / pair].map(f32::round);
         assert!((PITCH - rows * row).abs() < 1e-5 && (ROW - pairs * pair).abs() < 1e-5);
-        assert_eq!(STEPS, (rows * pairs) as usize);
+        assert_eq!(PAIRS_PER_TILE, (rows * pairs) as usize);
         // Every layer is shifted by half a row against the one below, and begins on the other foot.
         assert_eq!(LAYERS % 2, 0, "blocks end as they begin");
     }
@@ -474,7 +460,7 @@ mod tests {
     fn journals_have_a_bore_to_turn_in() {
         let [bore, half, _] = BEARING;
         let block = &bearing()[0].0;
-        for shape in [drum(), roller(false), hub()] {
+        for shape in [drum(), roller(), hub()] {
             let widest = (0..64).map(|n| {
                 let way = Vec3::from((Vec2::from_angle(n as f32 / 64.0 * TAU), 0.0));
                 let is_shaft = |far: f32| {
@@ -529,9 +515,9 @@ mod tests {
 
     #[test]
     fn binding_sites_leave_room_for_acetylene_but_hold_it_close() {
-        let pockets = |across: bool, along: Vec3| rows().map(move |z| (roller(across), v(POCKET, 0.0, z), along));
+        let pockets = rows().map(|z| (roller(), v(POCKET, 0.0, z), Vec3::Z));
         let rotor = (rotor(), Vec3::X * ROTOR, Vec3::Z);
-        for (parts, place, along) in pockets(false, Vec3::Z).chain(pockets(true, Vec3::Y)).chain([rotor]) {
+        for (parts, place, along) in pockets.chain([rotor]) {
             let atoms = crate::Crystal::carve(&parts).visible();
             for guest in Molecule::Acetylene.atoms() {
                 let p = place + along * guest.position[0];

@@ -1,7 +1,7 @@
-//! A block that wears away in glowing hydrogen.
+//! A block that burns away in oxygen.
 //!
-//! From near, we see its corner, atom by atom: see [`crate::wearing`]. What leaves it flies off as methane, one molecule for
-//! every carbon atom, of which we draw a few. From afar, all sides move inwards, and what is behind them
+//! From near, we see its corner, atom by atom: see [`crate::wearing`]. What leaves it flies off as carbon monoxide, one molecule for
+//! every carbon atom, of which we draw a few. It burns on to carbon dioxide in the gas. From afar, all sides move inwards, and what is behind them
 //! stays where it is. That all of them do so equally fast is a simplification: nobody has measured how fast each kind of face goes here.
 
 use apm_geom::Paint;
@@ -128,7 +128,7 @@ impl<'w> Painter<'w> {
         let near = Place { at: place.point(corner), scale: nanometre * place.scale, ..*place };
         let atoms = self.kits.corner.wearing.atoms(over, paint);
         self.out.atom_updates.push((self.kits.corner.atoms, atoms));
-        // Hydrogen on the faces is what ends where solids do.
+        // What covers the faces ends where solids do.
         let inside = Affine3A::from_translation(Vec3::splat(-OUTSIDE));
         self.gather(self.kits.corner.atoms, [Instance::of_atoms(near.put(inside), 0.0, NUMBERS + LAST)]);
         self.fly_off(&near, &self.kits.corner.wearing, over);
@@ -153,7 +153,7 @@ impl<'w> Painter<'w> {
             Instance::of_atoms(place.put(pose), 0.0, NUMBERS + 100_000 + number % 60_000)
         });
         let leaving: Vec<Instance> = leaving.collect();
-        self.gather(self.kits.mill.methane, leaving);
+        self.gather(self.kits.mill.monoxide, leaving);
     }
 }
 

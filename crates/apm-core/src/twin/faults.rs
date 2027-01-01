@@ -127,7 +127,7 @@ pub fn run(line: &Line, wanted: f64, trouble: &Trouble, days: usize, seed: u64) 
     const HOURS: f64 = 0.25;
     let (step, mut dice) = (HOURS / 24.0, Dice(seed));
     let mut broken: Vec<(Fault, f64, f64)> = Vec::new();
-    let (mut shelf, mut least, mut held_back) = (line.shelves, line.shelves, [0.0; 4]);
+    let (mut shelf, mut least, mut held_back) = (line.spare(), line.spare(), [0.0; 4]);
     let mut record = Vec::with_capacity(days);
     let mut limits = line.limits();
     for _ in 0..days {
@@ -149,11 +149,7 @@ pub fn run(line: &Line, wanted: f64, trouble: &Trouble, days: usize, seed: u64) 
             if has_changed {
                 limits = broken.iter().fold(*line, |line, (fault, size, _)| fault.on(&line, *size)).limits();
             }
-            let made = limits[..3].iter().map(|limit| limit.1).fold(f64::INFINITY, f64::min);
-            let built = wanted.min(limits[3].1).min(made + shelf / step);
-            // Mills that are ahead stop when the shelves are full, also if it is the arms that are late.
-            let made = made.min(built + (line.shelves - shelf) / step);
-            shelf += (made - built) * step;
+            let [built, _] = line.draw(&mut shelf, &limits, wanted, step);
             left += built * step;
             least = least.min(shelf);
             debug_assert!(shelf <= line.shelves + 1e-9, "blocks without a place");

@@ -81,7 +81,7 @@ struct OnTheFlatFace;
 struct OnCoveredRidges;
 /// The ridged face without any hydrogen, pair after pair.
 struct OnBareRidges;
-/// The way of the film: the same, but every second pair first, and then those in the gaps.
+/// The same, but every second pair first, and then those in the gaps.
 struct InTwoRounds;
 /// The same with the tool at the right angle, and with hydrogen on part of the groove next to the one that is filled.
 struct WithAFewHydrogens;
@@ -175,7 +175,7 @@ impl Placement for InTwoRounds {
         "The same, but every second pair first"
     }
     fn how(&self) -> &'static str {
-        "The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on. This is what the film shows."
+        "The same bare face and the same tool. In each row, every second pair is laid first, and then those in the gaps. So no pair ever has a single neighbour to lean on."
     }
     fn steps(&self) -> f64 {
         1.0
@@ -200,10 +200,10 @@ impl Placement for InTwoRounds {
 
 impl Placement for WithAFewHydrogens {
     fn name(&self) -> &'static str {
-        "Every second pair first, beside a covered groove"
+        "Every second pair first, on a covered face"
     }
     fn how(&self) -> &'static str {
-        "The same order. The tool is turned by the right angle, and two atoms of the next groove, which is still empty, keep a hydrogen each while a gap is filled. So the diamond below stays whole."
+        "The same order, but all of the face keeps its hydrogen, except in the groove that is being filled. So the diamond below stays whole. The tool is turned by the right angle. The new row is covered when it is complete, and not before, for hydrogen on a pair would keep the next one out. This is what the film shows."
     }
     fn steps(&self) -> f64 {
         // Two hydrogens go on, and two come off again, for each pair at worst.
@@ -220,7 +220,7 @@ impl Placement for WithAFewHydrogens {
         OnBareRidges.first_of_a_row()
     }
     fn doubt(&self) -> &'static str {
-        "It takes up to four more steps for each pair, and the drums in the film do not do them yet."
+        "It takes four more steps for each pair: two hydrogens have to come off before, and two go on again after."
     }
 }
 
@@ -294,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn the_film_is_one_step_behind_the_best() {
+    fn the_film_shows_the_best() {
         let list = ranked();
         println!("{:?}", list.iter().map(|it| (it.name(), it.hardest().expected())).collect::<Vec<_>>());
         assert_eq!([list[0].name(), list[1].name()], [WithAFewHydrogens.name(), InTwoRounds.name()]);

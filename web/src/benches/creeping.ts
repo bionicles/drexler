@@ -38,7 +38,22 @@ export function creeps({ weighs, thick }: Gas, { gap, wide }: Seal): number {
 /** After how many seconds the well is two thirds full. */
 export function fills(gas: Gas, seal: Seal): number {
   const flow = creeps(gas, seal);
-  return flow ? (Math.PI * RADIUS ** 2 * DEEP) / flow : Infinity;
+  return flow ? (Math.log(3) * Math.PI * RADIUS ** 2 * DEEP) / flow : Infinity;
+}
+
+/** One entrance barrier in series with free flight. Use half the calculated energy as a sensitivity test.
+ * Interpolate only within the computed grid of H-plane separations (supply.rs). */
+export function activated(seconds: number, gap: number, barriers: [number, number][]): number | undefined {
+  for (let i = 1; i < barriers.length; i++) {
+    const [low, a] = barriers[i - 1]!;
+    const [high, b] = barriers[i]!;
+    const u = (gap - low) / (high - low);
+    if (u >= -1e-10 && u <= 1 + 1e-10) {
+      const joules = 0.5 * (a + u * (b - a)) * 1.602176634e-19;
+      return seconds * Math.exp(joules / (BOLTZMANN * ROOM));
+    }
+  }
+  return undefined;
 }
 
 /** How high the membrane bulges, m, if there are so many pascals more below it than above. */

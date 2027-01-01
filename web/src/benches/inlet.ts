@@ -29,38 +29,37 @@ export function inlet({ paints }: Facts): HTMLElement {
   const says = make("small", {}, "");
   const [full, dirty, empty, leaves] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
   const tell = () => {
-    const share = (time: number) => (gas.time ? percent(time / gas.time) : "0 %");
+    const share = (time: number) => (gas.time ? percent(time / gas.time) : "0%");
     write(says, `${count(gas.time)} picoseconds so far. It runs ${count(1e12 / (STEPS * 60 * 0.005))} times slower than in nature.`);
+    write(leaves, gas.visits ? moment(1e-12 * gas.residence / gas.visits) : "No completed visits yet");
     write(full, share(gas.held[0]!));
     write(dirty, share(gas.held[1]!));
     write(empty, share(gas.time - gas.held[0]! - gas.held[1]!));
   };
   const anew = () => {
     gas = new Gas(WIDE, HIGH, MANY, dirt);
-    // It tries to leave about a million million times a second.
-    write(leaves, moment(1e-12 * Math.exp(setting.holds / (8.617333e-5 * setting.kelvin))));
     tell();
   };
   const box = bench(
     "Computed",
-    "This gas is some hundred times denser than that in the factory, so that there is something to see, and its molecules are round. The experiment would take a real pocket, atom by atom, with a roller that closes it.",
+    "We use dense gas and round molecules to show many collisions. The full test needs an atom-by-atom model of the pocket and roller.",
     picture,
     says,
-    make("small", {}, "Blue-green: acetylene. Red: larger molecules of dirt, which do not fit so well."),
+    make("small", {}, "Small circles are acetylene. Larger circles are contaminants. A molecule leaving one edge returns on the other."),
     make(
       "div.mixer.named",
       {},
-      slider("The pocket holds acetylene with", { least: 0.02, most: 0.5, step: 0.01, value: setting.holds }, (value) => `${rounded((setting = { ...setting, holds: value }).holds)} eV`, () => anew()),
+      slider("Acetylene binding energy", { least: 0.02, most: 0.5, step: 0.01, value: setting.holds }, (value) => `${rounded((setting = { ...setting, holds: value }).holds)} eV`, () => anew()),
       slider("Temperature", { least: 100, most: 900, step: 10, value: setting.kelvin }, (value) => `${(setting = { ...setting, kelvin: value }).kelvin} K`, () => anew()),
-      slider("Of the molecules, so many are dirt", { least: 0, most: 13, step: 1, value: dirt }, (value) => `${(dirt = value)} of ${MANY}`, () => anew()),
+      slider("Contaminant molecules", { least: 0, most: 13, step: 1, value: dirt }, (value) => `${(dirt = value)} of ${MANY}`, () => anew()),
     ),
     make(
       "dl.figures",
       {},
-      make("div", {}, make("dt", {}, "It holds acetylene"), full),
-      make("div", {}, make("dt", {}, "It holds dirt"), dirty),
-      make("div", {}, make("dt", {}, "It is empty"), empty),
-      make("div", {}, make("dt", {}, "Alone, a molecule would leave after"), leaves),
+      make("div", {}, make("dt", {}, "Time holding acetylene"), full),
+      make("div", {}, make("dt", {}, "Time holding contaminants"), dirty),
+      make("div", {}, make("dt", {}, "Time empty"), empty),
+      make("div", {}, make("dt", {}, "Mean completed visit by acetylene"), leaves),
     ),
   );
   anew();

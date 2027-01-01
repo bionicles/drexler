@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Gas } from "./gas";
+import { Gas, wall } from "./gas";
 
 /** Always the same luck, so that a test does not fail by chance. */
 function dice(seed: number): () => number {
@@ -30,4 +30,19 @@ test("a deep pocket stays full, and a shallow one does not", () => {
   const [deep, shallow] = [share(0.4), share(0.05)];
   expect(deep).toBeGreaterThan(0.6);
   expect(shallow).toBeLessThan(0.5 * deep);
+});
+
+test("a closed path around the pocket lip does no work", () => {
+  const path = [[0, 0.3], [0, 0.05], [0.6, 0.05], [0.6, 0.3], [0, 0.3]] as const;
+  let work = 0;
+  for (let i = 1; i < path.length; i++) {
+    const [x, y] = path[i - 1]!;
+    const [u, v] = path[i]!;
+    const dx = (u - x) / 4000, dy = (v - y) / 4000;
+    for (let j = 0.5; j < 4000; j++) {
+      const [a, b] = wall(x + j * dx, y + j * dy, 0.19);
+      work += dx * a + dy * b;
+    }
+  }
+  expect(Math.abs(work)).toBeLessThan(0.0001);
 });

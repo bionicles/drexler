@@ -12,11 +12,20 @@ use crate::mill::{adhesion_energy, adhesion_strength};
 /// Distance between two clean faces that touch, m.
 pub const CONTACT: f64 = 0.3e-9;
 /// Stiffness of solid diamond, Pa.
-pub const DIAMOND_MODULUS: f64 = 1050e9;
+pub const DIAMOND_MODULUS: f64 = crate::material::MATERIALS[crate::material::MaterialId::Frame as usize].modulus;
 
 /// Force to open a joint between two blocks that do not bend, by lifting them at one edge, as a share of what it takes to
 /// pull them straight apart. From our molecular dynamics (`peel`), for faces a few nanometres wide.
 pub const RIGID_FROM_AN_EDGE: f64 = 0.46;
+
+// A short crack at a free edge raises stress intensity by 12%.
+// T. L. Anderson (2017), Fracture Mechanics, doi:10.1201/9781315370293, ch. 2.
+const EDGE: f64 = 1.12;
+
+/// Work per unit area needed to stop an edge crack in plane stress, J/m².
+pub fn edge_energy(stress: f64, width: f64, modulus: f64) -> f64 {
+    PI * width * (EDGE * stress).powi(2) / modulus
+}
 
 /// How well two faces hold each other.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -45,6 +54,11 @@ impl Faces {
         1.0 / (1.0 / SMALL + (length / self.crack_length(modulus)).sqrt() / CRACK)
     }
 
+    /// Lift at one edge of a rectangular joint, N. The opposite edge remains supported.
+    pub fn peel(&self, length: f64, width: f64, modulus: f64) -> f64 {
+        self.strength * length * width * self.share_from_an_edge(length, modulus)
+    }
+
     /// Joints much longer than this open as a crack, m.
     pub fn crack_length(&self, modulus: f64) -> f64 {
         modulus * self.energy / (self.strength * self.strength)
@@ -58,7 +72,6 @@ impl Faces {
     /// The same if the spot lies at an edge. A crack there opens more easily than one in the middle that is as wide: it is like
     /// half of one that is twice as wide, and has nothing to hold it on one side.
     pub fn strength_with_edge_flaw(&self, width: f64, modulus: f64) -> f64 {
-        const EDGE: f64 = 1.12;
         (modulus * self.energy / (PI * width)).sqrt().min(EDGE * self.strength) / EDGE
     }
 
@@ -68,16 +81,24 @@ impl Faces {
     }
 }
 
-/// How many times too weak a solid diamond arm is to open the joint under a part from one edge. All but the first and the
-/// last two are in units of the chamber, which is `size` metres long.
+/// Shoulder bending alone, as a fraction of its limit. This comparison omits
+/// weight and the moment at the wrist. See strategy::grip for the complete arm.
 ///
 /// * `face`: length and width of the joint.
 /// * `reach`: horizontal distance from the shoulder to the part.
 /// * `radius`: of the arm at the shoulder, where it bends most.
-/// * `strength`: of the arm, Pa.
-pub fn arm_falls_short(faces: &Faces, face: [f64; 2], reach: f64, radius: f64, size: f64, strength: f64) -> f64 {
-    let share = faces.share_from_an_edge(face[0] * size, DIAMOND_MODULUS);
-    let needed = share * faces.strength * face[0] * face[1];
+/// * `strength`: of the arm, Pa: see [`crate::strategy::latch::arm_bears`].
+/// * `modulus`: how stiff the blocks are that the joint holds together, Pa. Soft ones bend, and so they come apart more easily.
+pub fn arm_falls_short(
+    faces: &Faces,
+    face: [f64; 2],
+    reach: f64,
+    radius: f64,
+    size: f64,
+    strength: f64,
+    modulus: f64,
+) -> f64 {
+    let needed = faces.peel(face[0] * size, face[1] * size, modulus) / size.powi(2);
     let bearable = 0.25 * PI * radius.powi(3) * strength / reach;
     needed / bearable
 }
@@ -85,7 +106,7 @@ pub fn arm_falls_short(faces: &Faces, face: [f64; 2], reach: f64, radius: f64, s
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Factory;
+    use crate::{Factory, material::MaterialId, strategy::latch::arm_bears};
 
     #[test]
     fn the_law_agrees_with_the_calculation_it_was_fitted_to() {
@@ -114,17 +135,32 @@ mod tests {
         assert!((0.7..0.8).contains(&(handbook / ours)), "{handbook} against {ours}");
     }
 
-    /// What the list of gaps says about taking the car apart.
     #[test]
-    fn arms_can_open_all_but_the_smallest_joints() {
-        let factory = Factory::demo();
-        let short = |stage: u32| {
-            let size = factory.stage(stage).chamber[0];
-            arm_falls_short(&Faces::clean(), [0.20, 0.09], 0.15, 0.0185, size, 20e9)
-        };
-        assert!((0..12).all(|stage| short(stage) < 1.0), "{:?}", (0..14).map(short).collect::<Vec<_>>());
-        assert!((12..14).all(|stage| (1.0..2.5).contains(&short(stage))), "{} {}", short(12), short(13));
-        assert!(short(0) < 0.01, "the garage-sized arms have it easy: {}", short(0));
+    fn a_softer_block_needs_less_shoulder_torque_for_the_same_crack() {
+        let frame = MaterialId::Frame.get();
+        let hollow = frame.lattice(frame.fill).modulus();
+        for stage in Factory::demo().all_stages() {
+            let size = stage.chamber[0];
+            let ratio = |e| {
+                arm_falls_short(
+                    &Faces::clean(),
+                    [0.20, 0.09],
+                    0.15,
+                    crate::strategy::grip::GIRTH[0][0],
+                    size,
+                    arm_bears(size),
+                    e,
+                )
+            };
+            assert!(ratio(hollow) < ratio(DIAMOND_MODULUS));
+            // In the long-crack limit peel force scales with the square root of stiffness.
+            if stage.index == 0 {
+                assert!(
+                    (ratio(hollow) / ratio(DIAMOND_MODULUS) / (hollow / DIAMOND_MODULUS).sqrt() - 1.0).abs()
+                        < 0.01
+                );
+            }
+        }
     }
 
     /// What the narrator says: a crack runs more easily than through glass.

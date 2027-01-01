@@ -11,7 +11,7 @@ use apm_geom::{
 
 use super::{
     super::{HERO, RATIO, Work, feeder_number, fitted::OUT},
-    blocks::{BARE, HALF, OnBelt, TILES, TILES_FROM, corner, fitting, kind, level},
+    blocks::{BARE, HALF, OnBelt, TILES, TILES_FROM, corner, fitting, level},
     rooms::Shell,
     *,
 };
@@ -189,18 +189,12 @@ fn link(tall: usize, gone: f32) -> Link {
 }
 
 impl Mill<'_> {
-    /// Whether there is anything to do for a tool on this tile, in this row of tiles across the belt.
-    pub(super) fn wants(&self, step: &Step, tile: usize, across: usize) -> bool {
-        let Some(cut) = self.cut else { return true };
-        let counted = layers_below(self.section).min(LAYERS - 1);
+    /// Whether there is anything to do for a tool on this tile, in this row of tiles across the belt. The ends of these blocks do not lean.
+    pub(super) fn wants(&self, cut: Cut, step: &Step, tile: usize, across: usize) -> bool {
+        let counted = layers_below(self.section);
         let below = [self.layers, counted.saturating_sub(LAYERS - self.layers)];
-        match step.deed {
-            // At the ends of a block. For the walls of slots and rails, there would have to be more drums.
-            Deed::Close => cut != Cut::Rails,
-            Deed::Lay | Deed::Give => {
-                tile < TILES && is_laid(cut, below, [tile, across], Hand::on(counted).row_and_pair(step.at))
-            }
-        }
+        let is_on = tile < TILES && step.is_for(Tile::Inner);
+        is_on && is_laid(cut, below, [tile, across], Hand::on(counted).row_and_pair(step.at))
     }
 }
 
@@ -232,12 +226,12 @@ impl<'w> Painter<'w> {
             let grown = Affine3A::from_scale(Vec3::new(1.0, 1.0 + fitting(mill.layers, half, x), 1.0));
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0)) * grown;
             let number = numbered(block);
-            let on_belt = OnBelt { x, paint, number, gate: None, tiles, pose };
+            let on_belt = OnBelt { x, paint, number, gate: None, tiles, pose, is_close: false };
             // From afar, slots are too fine to be seen, or lost in haze: then something fills them.
             let slotted = self.slotted(mill.point(Vec3::new(x, SURFACE, HALF.y)), PITCH_OF_SLOTS * mill.scale())
                 * (1.0 - faded(mill.row, x));
             let full = if cut == Cut::Rails { 1.0 } else { slotted };
-            for (tiles, layers, is_bare) in on_belt.stretches(mill.layers) {
+            for (tiles, layers, is_bare) in on_belt.stretches(mill.layers, slotted < 1.0) {
                 let rows = 6 * tiles.start as i32..6 * tiles.end as i32;
                 if full < 1.0 && layers > 0 {
                     let [from, to] = [tiles.start, tiles.end].map(|tile| corner(tile) + INSET);
@@ -245,8 +239,7 @@ impl<'w> Painter<'w> {
                     let top = layers as f32 * LAYER + RIM - INSET;
                     let filling =
                         span(Vec3::new(from, INSET, INSET - HALF.y), Vec3::new(to - 2.0 * INSET, top, front));
-                    let look =
-                        |solid: Instance| solid.paint(paint).surface(layers + LAYERS - mill.layers, is_bare);
+                    let look = |solid: Instance| solid.paint(paint).surface(layers, LAYERS - mill.layers, is_bare);
                     self.solid_like(mill, self.kits.mill.slab, number, pose * filling, look);
                 }
                 self.diamond(mill, cut, (number, paint, pose), rows, (layers, is_bare));
@@ -277,11 +270,12 @@ impl<'w> Painter<'w> {
     ) {
         let place = |at: Vec3| at * Vec3::new(ACROSS, LAYER, ALONG) - Vec3::new(HALF.x, 0.0, HALF.y);
         for [low, high] in cut.boxes(mill.layers, rows, 0..layers) {
-            let top = high.y as usize;
+            let [bottom, top] = [low, high].map(|corner| corner.y as usize);
             let is_bare = is_bare && top == layers;
             let rim = if is_bare { RIM - BARE } else { RIM };
             let solid = span(place(low), place(high) + Vec3::Y * rim);
-            let look = |solid: Instance| solid.paint(paint).surface(top + LAYERS - mill.layers, is_bare);
+            let look =
+                |solid: Instance| solid.paint(paint).surface(top - bottom, bottom + LAYERS - mill.layers, is_bare);
             self.solid_like(mill, self.kits.mill.slab, number, pose * solid, look);
         }
     }
@@ -296,10 +290,13 @@ impl<'w> Painter<'w> {
                 if self.sharpness(mill, Vec3::new(at, SURFACE, HALF.y)) < TILES_FROM {
                     continue;
                 }
-                let Some(section) = (mill.layers + CROWN).checked_sub(1 + progress.sections) else { continue };
+                let Some(section) = mill.layers.checked_sub(1 + progress.sections) else { continue };
                 let below = [mill.layers, progress.sections.min(mill.layers - 1)];
-                let new = layer.pass(section).after(progress.steps, kind(tile));
-                let ends = [Tile::Rear, Tile::Front].map(|end| progress.closed(layer, mill.layers, at, end));
+                let new =
+                    (progress.steps > 0).then(|| layer.pass(section).after(progress.steps, Tile::Inner)).flatten();
+                // Every other layer has half a row on its walls. It is there until that layer is finished, and part of the block.
+                let walls =
+                    if Hand::on(layers_below(section)) == Hand::AsFilmed { layer.walls() } else { [None; 2] };
                 for across in 0..ROWS {
                     let place = Vec3::new(at, SURFACE, across as f32 * ROW - HALF.y);
                     let mut put = |atoms: Option<AtomsId>, mask: Mask, x: f32| {
@@ -310,11 +307,11 @@ impl<'w> Painter<'w> {
                         });
                     };
                     put(new, mask(cut, below, [tile, across]), 0.0);
-                    if ends == [None; 2] {
+                    if walls == [None; 2] {
                         continue;
                     }
                     for row in 0..6 {
-                        for (atoms, outwards) in ends.into_iter().zip([1, -1]) {
+                        for (atoms, outwards) in walls.into_iter().zip([1, -1]) {
                             let is_wall = |pair: usize| {
                                 let (row, pair) = (6 * tile as i32 + row, 6 * across as i32 + pair as i32);
                                 cut.closes(below[0], row, pair, below[1]) == Some(outwards)
@@ -452,13 +449,15 @@ mod tests {
     #[test]
     fn tools_lay_what_there_is_to_be() {
         let layer = Layer::planned();
-        for section in [CROWN, CROWN + 1] {
+        for section in [0, 1] {
             let below = layers_below(section);
             for step in &layer.pass(section).steps {
                 let [row, pair] = Hand::on(below).row_and_pair(step.at);
                 assert!((0..6).contains(&row) && (0..6).contains(&pair), "{:?}", step.at);
                 let middle = (row as f32 + Hand::on(below).shift()) * ACROSS;
-                assert!((middle - step.at.x).abs() < 0.02, "{row} {}", step.at);
+                // Hydrogens are beside the middle of the row that they make room for, or cover.
+                let aside = if step.deed == Deed::Lay { 0.02 } else { 0.35 * ACROSS };
+                assert!((middle - step.at.x).abs() < aside, "{row} {}", step.at);
             }
         }
     }

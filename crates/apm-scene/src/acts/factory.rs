@@ -8,7 +8,7 @@ use apm_core::{
     Factory as Model,
     mill::{DAY, TOOLS_AROUND, unhurried},
 };
-use apm_geom::mill::{PITCH, SIDES, STEPS};
+use apm_geom::mill::{PITCH, STEPS};
 use glam::Vec3;
 
 use super::{
@@ -28,7 +28,7 @@ use crate::{
     },
     frame::Frame,
     journey::{Journey, Look, glide},
-    layer::{CROWN, Layer},
+    layer::{self, Layer},
     library::{Kits, ProductKit},
     shot::{Orbit, Reel, Shot, Viewport},
     story::Status,
@@ -37,18 +37,19 @@ use crate::{
 
 /// Cycle count at which the finished car sits on the dock with everything put away.
 const AT_REST: f64 = 1.22;
-/// The section of the mill that lays the last layer. Those behind it, towards the hatch, give hydrogen.
-const LAST_LAYER: usize = CROWN;
-/// The drum there that we look at closely. It lays a pair into the gap between two others, like the recorded tool.
-const LAYING: usize = 11;
-/// The last one before that section. It closes the front of a block for the last layer.
-const CLOSING: Spot = Spot { section: LAST_LAYER + 1, step: STEPS + SIDES - 1 };
-/// The place of that drum.
-const LAID: Spot = Spot { section: LAST_LAYER, step: LAYING };
-/// One of the last that give hydrogen. Every third drum stands between two posts, where nothing hides it.
-const GIVING: usize = 29;
-/// One that works where the last layer has two or three rows of atoms on every tile.
-const ROWS_OF_ATOMS: usize = 14;
+/// The drums that we look at closely: they lay pairs into the first two gaps of a row, as calculated.
+fn laid() -> [Spot; 2] {
+    layer::calculated().map(|step| Spot { section: 0, step })
+}
+/// The wheel that gives an atom at the tip of a block its second hydrogen.
+fn tip() -> Spot {
+    Spot { section: 0, step: layer::at_the_tip() }
+}
+/// One of the last wheels, which cover the newest row. Every third one stands between two posts, where nothing hides it.
+const GIVING: usize = STEPS - 4;
+/// Steps that a row takes. The last one begins with so many wheels that clear its groove.
+const ROW_TAKES: usize = 32;
+const CLEARS: usize = 12;
 /// How long after the narrator begins to speak of tools the camera is close to one, s.
 const CLOSE: f32 = 1.8;
 /// The same for the sides of a block, after a long way.
@@ -72,7 +73,7 @@ pub struct FactoryTour {
     journey: Journey,
     deep: [f32; 2],
     /// What the camera moves along with, and when: a place on a block, and a molecule.
-    chases: [([f32; 2], Chased); 3],
+    chases: [([f32; 2], Chased); CHASES],
     /// The outermost chamber's clock.
     clock: Clock,
     /// When cars are built faster than usual because nobody looks closely.
@@ -96,9 +97,18 @@ pub struct FactoryTour {
 /// Something in the mill that the camera moves along with.
 #[derive(Clone, Copy, Debug)]
 enum Chased {
-    /// The place on a block that a tool there meets when the belt has moved so many pitches.
-    Site(Spot, f64),
+    /// The place on a block that a tool meets at the first of two drums when the belt has moved so many pitches, and the next place on the same
+    /// block on its way to the second drum.
+    Site([Spot; 2], f64),
     Molecule(sights::Molecule),
+}
+
+/// How many things it follows, one after the other: places on a block where pairs are laid, the tip of a block, and a molecule.
+const CHASES: usize = 3;
+
+/// Pitches that the belt moves between two drums.
+fn between([first, second]: [Spot; 2], layer: &Layer) -> f64 {
+    f64::from((second.meeting(layer) - first.meeting(layer)).x / PITCH)
 }
 
 impl Chased {
@@ -106,9 +116,11 @@ impl Chased {
     fn at(&self, layer: &Layer, pitches: f64) -> Vec3 {
         match self {
             // Look a little above it: the tool is what moves.
-            Self::Site(spot, meeting) => {
-                let gone = (pitches - meeting) as f32 * PITCH;
-                spot.meeting(layer) + Vec3::new(gone, 0.30, 0.0)
+            Self::Site(spots, meeting) => {
+                let gone = pitches - meeting;
+                let [from, to] = spots.map(|spot| spot.meeting(layer));
+                let on = ramp(0.2, 0.9, (gone / between(*spots, layer).max(1.0)) as f32);
+                from + Vec3::new(gone as f32 * PITCH, 0.30, (to - from).z * on)
             }
             Self::Molecule(molecule) => molecule.at(layer, pitches),
         }
@@ -132,19 +144,19 @@ impl FactoryTour {
                 (cues.end("third") - 4.2, cues.end("length") + 0.5, 1.0, deepest),
                 (deep[1], deep[1] + 1.0, 0.0, 0.0),
             ],
-            journey: journey(cues, stages, layer, None, [[Vec3::ZERO; 2]; 3]),
+            journey: journey(cues, stages, None, [[Vec3::ZERO; 2]; CHASES]),
             deep,
             chases: [
-                ([cues.start("place") + CLOSE, cues.end("place") + 0.6], Chased::Site(LAID, 0.0)),
-                ([cues.start("sides") + ARRIVED, cues.end("sides") + 0.6], Chased::Site(CLOSING, 0.0)),
+                ([cues.start("place") + CLOSE, cues.end("order") + 0.6], Chased::Site(laid(), 0.0)),
+                ([cues.start("sides") + ARRIVED, cues.end("sides") + 0.6], Chased::Site([tip(); 2], 0.0)),
                 // Which molecule that is depends on when we get there.
-                ([cues.start("acetylene") + 2.0, cues.end("acetylene") - 1.0], Chased::Site(LAID, 0.0)),
+                ([cues.start("acetylene") + 2.0, cues.end("acetylene") - 1.0], Chased::Site(laid(), 0.0)),
             ],
             clock: Clock::default(),
             hurries: Vec::new(),
             electron: (cues.start("electron"), cues.start("kinds")),
             keys: key::keys(cues),
-            heat: [cues.start("spent") + 1.0, cues.end("pace") + 1.0],
+            heat: [cues.start("spent") + 1.0, outside(cues) - 6.0],
             last: i64::MAX,
             recycler,
             layer: layer.clone(),
@@ -230,26 +242,31 @@ impl FactoryTour {
 
         // Tools meet the block when the narrator says so.
         let table = self.clock.clone();
-        for (chase, (line, start, down)) in [
-            ("place", self.chases[0].0[0] - 1.0, [0.36, 0.52]),
-            ("sides", cues.start("sides") + 1.0, [0.46, 0.55]),
-        ]
-        .into_iter()
-        .enumerate()
+        let meets = |meet: f64, line: &str, [down, up, gone]: [f32; 3]| {
+            // The tool rests on the block while the pair lies down, and then goes up.
+            [(within(line, down), meet - 0.05), (within(line, up), meet + 0.05), (within(line, gone), meet + 0.70)]
+        };
+        for (chase, start, line) in
+            [(0, self.chases[0].0[0] - 1.0, "place"), (1, cues.start("sides") + 1.0, "sides")]
         {
-            let Chased::Site(spot, _) = self.chases[chase].1 else { unreachable!("these are places") };
+            let Chased::Site(spots, _) = self.chases[chase].1 else { unreachable!("these are places") };
             let clock = self.run(press, duration, told(&keyed, |pitches| factory.belt_inverse(pitches)));
             let begin = factory.belt(clock.at(start));
-            let meet = begin + spot.until_work(&self.layer, begin, 1.0);
-            self.chases[chase].1 = Chased::Site(spot, meet);
-            let keys = vec![
-                (start, begin),
-                // The tool rests on the block while the pair lies down, and then goes up.
-                (within(line, down[0]), meet - 0.05),
-                (within(line, down[1]), meet + 0.05),
-                (within(line, 0.85), meet + 0.70),
-                (cues.end(line) + 2.0, meet + 1.8),
-            ];
+            let meet = begin + spots[0].until_work(&self.layer, begin, 1.0);
+            self.chases[chase].1 = Chased::Site(spots, meet);
+            let mut keys = vec![(start, begin)];
+            keys.extend(meets(meet, line, [0.40, 0.55, 0.85]));
+            // The same place on the block, when it has come to the next drum.
+            let (last, end) = if chase == 0 {
+                let again = meet + between(spots, &self.layer);
+                keys.extend(meets(again, "order", [0.16, 0.26, 0.42]));
+                // When it has gone, the last bonds close.
+                keys.extend([(within("order", 0.50), again + 0.88), (within("order", 0.62), again + 1.0)]);
+                (again, cues.end("order"))
+            } else {
+                (meet, cues.end(line))
+            };
+            keys.push((end + 2.0, last + 1.8));
             keyed.push(Beats { keys });
         }
         // A needle feels a fault, and at the end of the belt, another block is lifted out.
@@ -287,7 +304,7 @@ impl FactoryTour {
         });
         let told = told(&keyed, |pitches| factory.belt_inverse(pitches));
         // Back at the car, the one that is on the bench is the last. It is finished in good time.
-        self.last = table.at(cues.start("rise")).floor() as i64 + 1;
+        self.last = table.at(self.deep[1] - 6.0).floor() as i64 + 1;
         let done = self.last as f64 - 1.0 + AT_REST;
         let hurry = self.hurries[0];
         let last = Hurry::just_in_time([self.deep[1] - 1.0, self.recycler.from - 0.5], [0.2, 12.0], |last| {
@@ -302,7 +319,7 @@ impl FactoryTour {
         self.chases[2].1 =
             Chased::Molecule(sights::Molecule::find(&self.layer, pitches(self, self.chases[2].0[0])));
         let ends = self.chases.map(|(span, what)| span.map(|t| what.at(&self.layer, pitches(self, t))));
-        self.journey = journey(cues, self.model.stages as i32, &self.layer, self.seam.as_ref(), ends);
+        self.journey = journey(cues, self.model.stages as i32, self.seam.as_ref(), ends);
     }
 
     /// Whether the chambers that we look at, at `t`, are at work.
@@ -394,8 +411,8 @@ fn reel(cues: &Cues) -> Reel {
         .at(cues.start("smallest"), NESTED)
         .at(cues.start("electron") + 1.0, GRIP)
         .at(outside(cues), COOLED)
-        .at(outside(cues) + 1.5, COOLED)
-        .at(outside(cues) + 5.0, FILTERS)
+        .at(outside(cues) + 2.0, COOLED)
+        .at(outside(cues) + 5.5, FILTERS)
         .at(cues.end("rise") + 0.5, FILTERS)
         // The last car is finished, and rolls out.
         .at(cues.start("once") + 2.5, bench)
@@ -413,28 +430,25 @@ const NESTED: Shot =
     Shot::new(Vec3::new(-0.38, 0.0, 0.12), Vec3::new(0.52, 0.26, 0.24), [26.0, 48.0], [9.0, 11.0]);
 /// When the camera is back from the mills.
 fn outside(cues: &Cues) -> f32 {
-    cues.start("rise") + 6.0
+    cues.end("pace") - 2.0
 }
 
 /// The whole length of the factory, with the cooler behind it.
 const COOLED: Shot =
-    Shot::new(Vec3::new(-0.88, -0.02, 0.0), Vec3::new(0.86, 0.27, 0.26), [20.0, 36.0], [9.0, 12.0]);
+    Shot::new(Vec3::new(-0.88, -0.02, 0.0), Vec3::new(0.86, 0.27, 0.26), [20.0, 52.0], [9.0, 12.0]);
 /// What stands behind it: a cooler, filters for the air, and tanks.
 const FILTERS: Shot =
-    Shot::new(Vec3::new(-2.05, 0.18, 0.0), Vec3::new(1.32, 0.50, 0.30), [22.0, 34.0], [8.0, 11.0]);
+    Shot::new(Vec3::new(-2.05, 0.18, 0.0), Vec3::new(1.32, 0.50, 0.30), [22.0, 56.0], [8.0, 12.0]);
 const GRIP: Shot = Shot::new(Vec3::new(-0.22, 0.0, 0.05), Vec3::new(0.26, 0.17, 0.20), [38.0, 52.0], [12.0, 14.0]);
+/// The same with more of the shelves behind it, where blocks of all kinds wait.
+const KINDS: Shot =
+    Shot::new(Vec3::new(-0.60, 0.0, 0.05), Vec3::new(0.26, 0.17, 0.20), [38.0, 50.0], [12.0, 14.0]);
 const PARKED: Shot =
     Shot::new(Vec3::new(0.86, -0.10, 0.0), Vec3::new(0.38, 0.16, 0.22), [28.0, 34.0], [13.0, 16.0]);
 
 /// From the stockroom to the molecules, and back to the car. `chases`: where the things that the camera moves along with
 /// are when it joins them, and when it leaves them. `seam`: the joint that is latched, once we know its size.
-fn journey(
-    cues: &Cues,
-    stages: i32,
-    layer: &Layer,
-    seam: Option<&Seam>,
-    [site, side, gas]: [[Vec3; 2]; 3],
-) -> Journey {
+fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[Vec3; 2]; 3]) -> Journey {
     let v = Vec3::new;
     let last = f64::from(stages - 1);
     let arms = |shot: &Shot| Look::at_stage(last, shot, stages);
@@ -460,20 +474,20 @@ fn journey(
         let center = v(sights::drum(section, step) + 0.32 * wide, 2.6 - 0.1 * wide, 2.0);
         mill(center, v(wide, 0.36 * wide, 0.25 * wide), [20.0, 30.0], [8.0, 10.0])
     };
-    let laying = |step: usize, wide: f32| line(LAST_LAYER, step, wide);
-    let closing = |wide: f32| line(CLOSING.section, CLOSING.step, wide);
-    // Blocks on their way to the first drum there.
-    let bare = |wide: f32| {
-        let center = v(sights::drum(LAST_LAYER, 0) - 0.5 * wide, 1.5, 2.0);
-        mill(center, v(wide, 0.36 * wide, 0.25 * wide), [20.0, 26.0], [12.0, 14.0])
+    let tip = |wide: f32| line(0, tip().step, wide);
+    // A groove of the last row that is being cleared.
+    let clearing = |wide: f32| {
+        let center = v(sights::drum(0, STEPS - ROW_TAKES + CLEARS / 2), 1.5, 2.0);
+        mill(center, v(wide, 0.36 * wide, 0.25 * wide), [20.0, 26.0], [8.0, 10.0])
     };
     let tool = v(1.25, 0.78, 0.8);
-    // The rows that this drum and those before it work on.
-    let rows = LAID.meeting(layer) + v(-1.0, 1.3, 0.0);
+    // What is below the tip of a block matters more there than the drum above it.
+    let lower = v(0.0, -0.4, 0.0);
     let film = jacket::WALL[0];
     Journey::default()
         .at(cues.start("kinds") - 0.5, arms(&GRIP))
-        .at(cues.end("kinds") - 1.0, arms(&GRIP))
+        .at(cues.start("kinds") + 3.0, arms(&KINDS))
+        .at(cues.end("kinds") - 1.5, arms(&KINDS))
         .at(cues.start("latch") + 5.0, joint(0.0068))
         .at(cues.end("latch") + 0.2, joint(0.0056))
         .along(cues.start("store") + 1.8, arms(&shelf(0.9)))
@@ -492,31 +506,31 @@ fn journey(
             cues.end("guard") - 1.0,
             mill(v(sights::drum(0, GIVING), 3.4, 5.5), v(7.5, 4.4, 2.5), [14.0, 18.0], [9.0, 11.0]),
         )
-        .along(cues.start("drums") + 2.6, laying(STEPS - 1, 18.0))
-        .along(cues.end("drums") - 4.0, laying(ROWS_OF_ATOMS + 3, 18.0))
-        .along(cues.end("drums") - 1.0, laying(ROWS_OF_ATOMS, 18.0))
-        .along(cues.start("bare") + 2.0, bare(14.0))
-        .along(cues.end("bare") - 1.5, bare(12.0))
+        .along(cues.start("drums") + 2.6, line(0, STEPS - 1, 18.0))
+        .along(cues.end("drums") - 1.0, line(0, STEPS - ROW_TAKES + CLEARS, 18.0))
+        .along(cues.start("bare") + 2.0, clearing(14.0))
+        .along(cues.end("bare") - 1.5, clearing(9.0))
         // It gets closer only when it is there: between two posts, and not through one.
-        .along(cues.start("place") - 0.2, laying(LAYING, 14.0))
-        .at(cues.start("place") + CLOSE, mill(site[0], tool, [22.0, 26.0], [24.0, 12.0]))
-        .at(cues.end("place") + 0.6, mill(site[1], tool, [30.0, 34.0], [26.0, 13.0]))
-        .at(cues.start("order") + 4.5, mill(rows, v(6.6, 3.8, 3.0), [26.0, 30.0], [13.0, 10.0]))
-        .at(cues.end("order") - 1.0, mill(rows, v(5.0, 2.9, 3.0), [30.0, 34.0], [15.0, 12.0]))
-        // Back along the belt, past the place where gas comes in, to the drums that close the ends of the blocks.
-        .along(cues.start("sides") + 0.62 * ARRIVED, closing(14.0))
-        .at(cues.start("sides") + ARRIVED, mill(side[0], tool * 1.25, [24.0, 28.0], [20.0, 14.0]))
-        .at(cues.end("sides") + 0.6, mill(side[1], tool * 1.25, [32.0, 38.0], [22.0, 14.0]))
+        .along(cues.start("place") - 0.2, line(0, laid()[0].step, 14.0))
+        .at(cues.start("place") + CLOSE, mill(site[0], tool, [14.0, 16.0], [15.0, 12.0]))
+        .at(cues.end("place") + 0.6, mill(site[0], tool * 0.72, [5.0, 7.0], [10.0, 9.0]))
+        .at(within("order", 0.5), mill(site[1], tool * 0.72, [7.0, 9.0], [10.0, 9.0]))
+        .at(cues.end("order") + 0.6, mill(site[1], tool * 1.9, [16.0, 20.0], [15.0, 12.0]))
+        // The ends of the blocks. First straight back, until no post can get between.
+        .at(cues.start("sides") + 0.25 * ARRIVED, line(0, laid()[1].step, 14.0))
+        .along(cues.start("sides") + 0.62 * ARRIVED, tip(14.0))
+        .at(cues.start("sides") + ARRIVED, mill(side[0] + lower, tool * 1.25, [24.0, 28.0], [20.0, 14.0]))
+        .at(cues.end("sides") + 0.6, mill(side[1] + lower, tool * 1.25, [32.0, 38.0], [22.0, 14.0]))
         // On to the needles behind that drum, and then to the end of the belt.
         .at(cues.start("flaw") + 3.0, mill(sights::needle(), v(1.9, 1.15, 1.0), [24.0, 28.0], [14.0, 12.0]))
         .at(within("flaw", 0.26), mill(sights::needle(), v(2.6, 1.55, 1.0), [28.0, 32.0], [15.0, 12.0]))
         // First out of the mill, and then along it.
-        .at(within("flaw", 0.285), line(CLOSING.section, CLOSING.step, 20.0))
-        .along(within("flaw", 0.325), mill(sights::lofts()[0], v(84.0, 21.0, 12.0), [14.0, 20.0], [6.0, 8.0]))
-        .at(within("flaw", 0.58), mill(sights::lofts()[0], v(80.0, 20.0, 12.0), [16.0, 22.0], [6.0, 8.0]))
+        .at(within("flaw", 0.285), line(1, STEPS - 1, 20.0))
+        .along(within("flaw", 0.325), mill(sights::lofts()[0], v(84.0, 21.0, 12.0), [14.0, 44.0], [6.0, 9.0]))
+        .at(within("flaw", 0.58), mill(sights::lofts()[0], v(80.0, 20.0, 12.0), [16.0, 46.0], [6.0, 9.0]))
         // The next gate, for the second one.
-        .along(within("flaw", 0.69), mill(sights::lofts()[1], v(84.0, 21.0, 12.0), [17.0, 23.0], [7.0, 9.0]))
-        .at(cues.end("flaw") + 0.6, mill(sights::lofts()[1], v(80.0, 20.0, 12.0), [17.0, 23.0], [7.0, 9.0]))
+        .along(within("flaw", 0.69), mill(sights::lofts()[1], v(84.0, 21.0, 12.0), [17.0, 46.0], [7.0, 10.0]))
+        .at(cues.end("flaw") + 0.6, mill(sights::lofts()[1], v(80.0, 20.0, 12.0), [17.0, 46.0], [7.0, 10.0]))
         // Down floor by floor: a mill for slots, one for rails, and where both come together.
         .along(
             cues.start("slots") + 3.4,
@@ -543,18 +557,18 @@ fn journey(
         .at(cues.start("alone"), line(0, STEPS - 2, 32.0))
         .at(cues.end("alone") - 1.0, line(0, STEPS - 2, 100.0))
         // From the front: between the walls that keep the gas out, one sees from no other side what the takers do.
-        .along(cues.start("pockets") + 2.5, mill(sights::roller(), v(7.0, 5.0, 3.0), [6.0, 8.0], [5.0, 7.0]))
+        .along(cues.start("pockets") + 2.5, mill(sights::roller(), v(7.0, 5.0, 3.0), [6.0, 8.0], [5.0, 3.0]))
         .at(
             within("pockets", 0.42),
-            mill(sights::roller() + v(0.3, 0.9, 0.0), v(3.9, 2.9, 2.0), [2.0, 4.0], [5.0, 6.0]),
+            mill(sights::roller() + v(0.3, 0.9, 0.0), v(3.9, 2.9, 2.0), [2.0, 4.0], [5.0, 2.0]),
         )
         .at(
             within("pockets", 0.68),
-            mill(sights::roller() + v(-1.5, 2.2, 0.6), v(1.7, 1.25, 1.0), [11.0, 14.0], [24.0, 27.0]),
+            mill(sights::roller() + v(-1.5, 2.2, 0.6), v(1.7, 1.25, 1.0), [11.0, 14.0], [24.0, 8.0]),
         )
         .at(
             cues.end("pockets") - 0.6,
-            mill(sights::roller() + v(-2.0, 1.9, 1.0), v(4.0, 3.0, 2.0), [8.0, 12.0], [4.0, 6.0]),
+            mill(sights::roller() + v(-2.0, 1.9, 1.0), v(4.0, 3.0, 2.0), [8.0, 12.0], [4.0, 2.0]),
         )
         .at(cues.start("acetylene") + 2.0, mill(gas[0], v(0.9, 0.55, 0.5), [22.0, 28.0], [8.0, 10.0]))
         .at(cues.end("acetylene") - 1.0, mill(gas[1], v(1.1, 0.7, 0.6), [16.0, 24.0], [6.0, 8.0]))
@@ -563,8 +577,8 @@ fn journey(
             mill(sights::rotors() + v(8.0, 0.0, 0.0), v(30.0, 12.5, 9.0), [18.0, 26.0], [7.0, 9.0]),
         )
         .at(cues.end("sort"), mill(sights::rotors(), v(28.0, 12.0, 9.0), [10.0, 20.0], [5.0, 8.0]))
-        .at(cues.start("spent") + 3.0, laying(6, 34.0))
-        .at(cues.end("spent"), laying(5, 40.0))
+        .at(cues.start("spent") + 3.0, line(0, STEPS / 2 + 1, 34.0))
+        .at(cues.end("spent"), line(0, STEPS / 2, 40.0))
         .at(
             cues.start("water") + 3.0,
             Look::in_works(
@@ -580,7 +594,7 @@ fn journey(
             ),
         )
         .at(
-            cues.end("pace"),
+            within("pace", 0.45),
             Look::in_works(
                 &Shot::new(v(film - 3.3, 0.0, 0.2), v(20.0, 11.0, 5.0), [20.0, 30.0], [9.0, 11.0]),
                 stages,

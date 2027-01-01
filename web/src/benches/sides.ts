@@ -25,7 +25,7 @@ export function sides(): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "This counts bonds and measures how far atoms are apart in a crystal where none has moved. How the steps at such an end go has only been tried without heat, with a learned force field.",
+    "This counts bonds in a fixed crystal. We simulated growth at the edge only without heat, using an approximate model.",
     picture,
     make(
       "small",
@@ -35,13 +35,13 @@ export function sides(): HTMLElement {
     make(
       "div.mixer.named",
       {},
-      slider("Layers that it leans out, and then back", { least: 1, most: MOST, step: 1, value: leans }, (value) => ((leans = value) === 1 ? "1: it is upright" : String(value)), () => renew()),
+      slider("Layers on each slope", { least: 1, most: MOST, step: 1, value: leans }, (value) => ((leans = value) === 1 ? "1: it is upright" : String(value)), () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "Hydrogens at the end that have no room"), none),
-      make("div", {}, make("dt", {}, "The notches are deep"), deep),
+      make("div", {}, make("dt", {}, "Crowded hydrogen atoms at the edge"), none),
+      make("div", {}, make("dt", {}, "Notch depth"), deep),
     ),
   );
   renew();

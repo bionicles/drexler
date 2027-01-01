@@ -39,28 +39,30 @@ export function shake({ tools, reach, allowed, pairs, steps }: Aim): HTMLElement
     const whole = Math.exp(-miss * pairs * steps);
     write(good, `${whole > 0.995 ? "nearly all" : whole < 0.005 ? "hardly any" : percent(whole)}${miss <= allowed ? "" : ", too few"}`);
     const [soft, stiff] = tools[tool]!.axes;
-    write(basis, `${tools[tool]!.name}: ${between(soft, stiff)} newtons per metre, ${tools[tool]!.basis}.`);
+    const method = tools[tool]!.basis.replace("from how it trembles in our molecular dynamics", "from vibration in a molecular dynamics simulation");
+    write(basis, `${tools[tool]!.name} stiffness is ${between(soft, stiff)} N/m, ${method}.`);
   };
   const box = bench(
     "Computed",
-    "How far a tool may be off before a pair goes wrong is still open, so you can choose it here. And a real tool hangs on a drum that bends a little, too.",
+    "The largest error a reaction can tolerate is unknown. A real mounting drum would also bend.",
     choice("Tool", tools.map(({ name }) => name), (index) => {
       tool = index;
       renew();
     }),
     picture,
+    make("small", {}, "Dots mark simulated tip positions over the atoms. Dots outside the circle miss the target."),
     basis,
     make(
       "div.mixer.named",
       {},
       slider("Temperature", { ...HEAT, step: 2, value: heat }, (value) => `${(heat = value)} K`, () => renew()),
-      slider("It may be off by", { least: 0.3, most: off, step: 0.02, value: off }, (value) => `${rounded((off = value), 3)} Å`, () => renew()),
+      slider("Maximum allowed tip error", { least: 0.3, most: off, step: 0.02, value: off }, (value) => `${rounded((off = value), 3)} Å`, () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "Heat shakes it by"), far),
-      make("div", {}, make("dt", {}, "It misses"), often),
+      make("div", {}, make("dt", {}, "Typical thermal motion along each axis"), far),
+      make("div", {}, make("dt", {}, "Chance of missing"), often),
       make("div", {}, make("dt", {}, "Blocks without a miss"), good),
     ),
   );

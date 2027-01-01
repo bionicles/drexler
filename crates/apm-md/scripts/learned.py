@@ -4,7 +4,9 @@ wB97M-V/def2-TZVPD (OMol25). It is told how many bonds are open.
 While a hydrogen is pulled off our tools, it mostly follows the accurate methods (r2SCAN, PBE0 with def2-SVP) within about 0.1 eV,
 where GFN2-xTB is wrong by 0.3 to 2 eV. It is further off when two used takers let go of their hydrogens (up to 0.5 eV), and after a
 hydrogen has landed on bare diamond (1.1 eV). `check_learned.py` shows all of this. Do not use it for gold, nor for open faces of
-diamond: there, its energy jumps by an electronvolt or two with the number of open bonds that it is told, without any order.
+diamond: there, its energy jumps by an electronvolt or two with the number of open bonds that it is told, without any order. Even told the
+right number, it is off by up to 1.3 eV while a pair lands on a bare row (../data/turned_landing.txt). It can show where atoms go there, and not how high
+a hill is.
 
 One service holds the network, and calculates the pictures of all trials that run at the same time together. So the graphics card is
 shared in one place, however many trials there are:
@@ -34,7 +36,7 @@ class Learned:
     energy. That is for two loose ends that pair up or part. It does not make open faces of diamond reliable."""
 
     def __init__(self, symbols, open_bonds=0):
-        self.symbols, self.line = list(symbols), None
+        self.symbols, self.lines = list(symbols), {}
         self.open_bonds = [open_bonds] if isinstance(open_bonds, int) else list(open_bonds)
         self.chosen = None
 
@@ -45,24 +47,42 @@ class Learned:
 
     def energies(self, x):
         """The same for several pictures at once. `chosen` then says how many bonds are open in each."""
-        found = [self.ask(np.asarray(x, dtype=float), n) for n in self.open_bonds]
+        x = np.asarray(x, dtype=float)
+        # All questions leave before the first answer comes, so that the service can work on them together.
+        for n in self.open_bonds[1:]:
+            self.send(x, n)
+        found = [self.ask(x, n) for n in self.open_bonds]
         lowest = np.argmin([energies for energies, _ in found], axis=0)
         self.chosen = [self.open_bonds[k] for k in lowest]
         return tuple(np.array([found[k][part][i] for i, k in enumerate(lowest)]) for part in (0, 1))
 
+    def send(self, x, open_bonds):
+        """Asks the service, on a line of its own for every number of open bonds. False if there is none now."""
+        try:
+            line, _ = self.lines.get(open_bonds) or (Client(SOCKET, "AF_UNIX", authkey=KEY), None)
+            line.send((self.symbols, x, 1 + open_bonds))
+            self.lines[open_bonds] = (line, x)
+            return True
+        except (ConnectionError, EOFError, FileNotFoundError):
+            self.lines.pop(open_bonds, None)
+            return False
+
     def ask(self, x, open_bonds):
-        """Asks the service, and waits for it if it has been started again."""
+        """The answer. Asks first if that has not happened yet, and waits for the service if it has been started again."""
         for wait in [0] + [5] * 120:
             time.sleep(wait)
+            line, asked = self.lines.get(open_bonds, (None, None))
+            if asked is not x and not self.send(x, open_bonds):
+                continue
+            line = self.lines[open_bonds][0]
             try:
-                self.line = self.line or Client(SOCKET, "AF_UNIX", authkey=KEY)
-                self.line.send((self.symbols, x, 1 + open_bonds))
-                answer = self.line.recv()
+                answer = line.recv()
+                self.lines[open_bonds] = (line, None)
                 if isinstance(answer, str):
                     raise RuntimeError(answer)
                 return answer
-            except (ConnectionError, EOFError, FileNotFoundError):
-                self.line = None
+            except (ConnectionError, EOFError):
+                self.lines.pop(open_bonds, None)
         raise RuntimeError(f"no service at {SOCKET}")
 
 

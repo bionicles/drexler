@@ -1,7 +1,7 @@
 //! The oven at the end of the recycler, where damaged blocks turn back into molecules.
 //!
-//! It is filled with hydrogen that glows, like in the reactors that diamond is grown in. The heat would leak through a thin
-//! wall in no time, so this is the one machine that cannot be small: its walls are five centimetres thick, tens of thousands of
+//! It is filled with oxygen, and so hot that diamond burns in it: 700 °C. The heat would leak through a thin
+//! wall in no time, so this is the one machine that cannot be small: its walls are five centimetres thick, of sapphire, which does not burn, tens of thousands of
 //! times as wide as the last chambers. Everything here is drawn to scale. Lengths are those of the first chamber of the works, 1.3 micrometres,
 //! unless they say otherwise, and places are seen as if the recycler were not mirrored.
 
@@ -15,8 +15,8 @@ use glam::{Affine3A, DVec3, Quat, Vec3};
 mod apart;
 
 use super::{
-    Bars, Factory, Framework, Kits, LANE, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, Row, WORKS_AT, Work,
-    check, long,
+    Bars, Factory, Framework, Kits, LANE, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, RATIO, Row, WORKS_AT,
+    Work, check, long,
     mills::{self, noise},
 };
 use crate::{
@@ -46,10 +46,8 @@ const DRIFT: f32 = 4.0;
 const THINNEST: f32 = 3.0;
 /// Molecules are drawn from so many pixels a nanometre on.
 const NANOMETRE: f32 = 6.0;
-/// How red things look at the temperature inside.
-const RED: f32 = 0.62;
-/// How much the gas shines by itself.
-const GLOW: f32 = 0.5;
+/// How red things look at the temperature inside: a dull red.
+const RED: f32 = 0.52;
 
 /// The upper corner, at the front, of the block that we follow, seen from the port: in front of the others.
 const CORNER: DVec3 = DVec3::new(-5.0, 0.34, 1.0);
@@ -92,7 +90,7 @@ pub fn wheels() -> DVec3 {
 
 /// Where the clean gas meets the first tools behind them.
 pub fn tools() -> DVec3 {
-    wheels() + DVec3::X * f64::from(mills::sights::roller().x - mills::sights::rotors().x) / WORKS
+    wheels() + DVec3::X * f64::from(mills::sights::first_roller().x - mills::sights::rotors().x) / WORKS
 }
 
 /// What is in the oven.
@@ -125,7 +123,7 @@ impl Factory {
         out: &mut Frame,
     ) {
         let mut painter = Painter::new(self, kits, product, moment, eye, out);
-        painter.wall_of_oven(&from);
+        painter.wall_of_oven(&from, moment.stages);
         painter.conveyor(&from, self.hero_cycles(moment.cycles, moment.stages as u32) - QUEUED, &batch);
         let place = around(&from, corner(), 1.0);
         let block = apart::Piece { left: batch.left, ..apart::block(batch.half, batch.paint, -batch.half) };
@@ -171,12 +169,13 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// The wall, cut open at the window, and the glow behind it.
-    fn wall_of_oven(&mut self, from: &Eyepoint) {
+    /// The wall, cut open at the window, and the far side of the oven.
+    fn wall_of_oven(&mut self, from: &Eyepoint, stages: i32) {
         let port = around(from, PORT, 1.0);
         let (thick, inside) = (THICK as f32, INSIDE as f32);
         let window = 0.5 * DEPTH;
-        // As much of it as the picture shows, and some more.
+        // As much of it as the picture shows, and some more. It is as tall as the factory.
+        let whole = 0.5 * HEIGHT * (RATIO as f32).powi(stages);
         let tall = 2.0 * self.eye.tan_half.y * port.point(Vec3::ZERO).length() / port.scale + 100.0;
         let middle = -port.at.y / port.scale;
         let deep = -(3.0 * tall).clamp(60.0, 0.5 * inside);
@@ -185,7 +184,7 @@ impl<'w> Painter<'w> {
         let pixels = self.eye.pixels(port.at.with_x(0.0), port.scale);
         let half = 0.5 * HEIGHT.max(THIN / pixels);
         // Above and below it.
-        let sides = [[half, middle + tall], [middle - tall, -half]];
+        let sides = [[half, (middle + tall).min(whole)], [(middle - tall).max(-whole), -half]];
         for stripe in 0..STRIPES {
             let at = |n: usize| thick * n as f32 / STRIPES as f32;
             let warm = RED * (1.0 - (stripe as f32 + 0.5) / STRIPES as f32);
@@ -196,7 +195,7 @@ impl<'w> Painter<'w> {
             let (low, high) = (Vec3::new(at(stripe), -half, deep), Vec3::new(at(stripe + 1), half, -0.5 * DEPTH));
             self.slab(&port, low, high, 2, |slab| slab.paint(Paint::Wall).heat(warm).haze(0.35));
         }
-        // The gas inside. From close by, the back of it is far away. It shines less where it cools down, towards the wall.
+        // The far side of the oven, which glows. The gas in between cannot be seen. In the corner next to us, it is darker.
         let back = -(3.0 * tall).clamp(60.0, 0.5 * inside);
         let reach = (1.2 * tall).min(inside);
         for stripe in 0..STRIPES {
@@ -204,9 +203,8 @@ impl<'w> Painter<'w> {
             let left = if stripe + 1 == STRIPES { -inside } else { 5.0 - reach * share(stripe + 1) };
             let (low, high) =
                 (Vec3::new(left, -inside, back - 2.0), Vec3::new(5.0 - reach * share(stripe), inside, back - 1.0));
-            self.slab(&port, low, high, 3, |slab| {
-                slab.paint(Paint::Plasma).glow(GLOW * ramp(0.0, 1.0, share(stripe)))
-            });
+            let warm = RED + 0.3 * ramp(0.0, 1.0, share(stripe));
+            self.slab(&port, low, high, 3, |slab| slab.paint(Paint::Slate).heat(warm));
         }
         // What holds everything between the rows and the wall. The rooms of the wheels stand in front of it and its bars.
         let behind = SORTER.z as f32 - 0.6 * DEPTH * BAY / WORKS as f32 - super::STANDS_OUT;
@@ -225,7 +223,7 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// The row of blocks that we follow: from the end of the stockroom through the wall, and into the hot gas.
+    /// The row of blocks that we follow: from the end of the stockroom through the wall, and into the oven.
     fn conveyor(&mut self, from: &Eyepoint, made: f64, batch: &Batch) {
         let row = around(from, DVec3::X * f64::from(WORKS_AT), 1.0);
         let port = around(from, PORT, 1.0);
@@ -312,8 +310,8 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// Hydrogen around the corner that we look at: molecules, and single atoms among them. There would be far less of it: at
-    /// this temperature, a molecule has a cube ten nanometres wide to itself, at least.
+    /// The gas around the corner that we look at: oxygen, and what has burnt already. There would be far less of it: at
+    /// this temperature, a molecule has a cube five nanometres wide to itself.
     fn gas(&mut self, from: &Eyepoint) {
         let place = around(from, corner(), 1.0 / WORKS);
         // It fades before we could see that there is only so much of it.
@@ -328,7 +326,7 @@ impl<'w> Painter<'w> {
         /// How far they stay away from the block.
         const AWAY: f32 = 0.45;
         let clock = self.out.jiggle_clock;
-        for (kind, atoms) in [self.kits.mill.dihydrogen, self.kits.mill.hydrogen].into_iter().enumerate() {
+        for (kind, atoms) in [self.kits.mill.oxygen, self.kits.mill.impurities[0]].into_iter().enumerate() {
             let gas = (0..COUNT[kind]).filter_map(|n| {
                 let seed = 1000 * kind as u32 + n;
                 let home = Vec3::from_array([6, 7, 8].map(|stream| 2.0 * noise(seed, stream) - 1.0)) * ROOM;
@@ -352,8 +350,9 @@ impl<'w> Painter<'w> {
     fn sorter(&mut self, from: &Eyepoint, made: f64, batch: &Batch) {
         // The rotors stand where they do in a mill, so the mill's first bay is far to the right of them.
         let shift = DVec3::X * f64::from(mills::sights::rotors().x) / WORKS;
-        /// From how many pixels on they are drawn.
+        /// From how many pixels on they are drawn, and how far to either side there is anything to be seen, in bays.
         const SEEN: f32 = 6.0;
+        const REACH: f32 = 8.0;
         let size = self.eye.pixels(MIRROR * from.sees(wheels()), from.size(2.0 * f64::from(TALL) / WORKS));
         if size < SEEN {
             return;
@@ -364,7 +363,7 @@ impl<'w> Painter<'w> {
             let number = NUMBERS + 100 * level.unsigned_abs() + u32::from(level < 0);
             let bay = Place { number, ..around(from, PORT + SORTER + up - shift, f64::from(BAY) / WORKS) };
             let middle = MIRROR * from.sees(wheels() + up);
-            if self.eye.sees_box(middle, Vec3::new(3.0, 0.5 * HEIGHT, 0.5 * DEPTH) * bay.scale) {
+            if self.eye.sees_box(middle, Vec3::new(REACH, 0.5 * HEIGHT, 0.5 * DEPTH) * bay.scale) {
                 let feeders = self.eye.pixels(middle, bay.scale);
                 let row = Row { hatch: 0, bay, near: self.eye.least.dissolution(feeders), feeders };
                 self.mill(&row, None, made + 0.37 * f64::from(level), &|_| {
@@ -372,5 +371,17 @@ impl<'w> Painter<'w> {
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// From the wheels, the eye goes on to the first tools that get their gas: the mill has to be drawn that far.
+    #[test]
+    fn the_first_tools_stand_next_to_the_wheels() {
+        let away = (tools() - wheels()) * WORKS;
+        assert!((20.0..6.0 * f64::from(BAY)).contains(&away.length()), "{} nm", away.length());
     }
 }

@@ -21,17 +21,17 @@ export const CARBON_ON_SILICON: Test = {
   needed: 80,
   label: "A surface of silicon from above. At each chosen place, a tool tries to put down a pair of carbon atoms",
   pairs: true,
-  hit: "Blue-green: the pair sits where it should.",
-  miss: "Red: it sits beside it, or not at all.",
-  open: "How often it works in another laboratory is what the experiment would find out. Here you choose it.",
+  hit: "Circles mean the pair sits where it should.",
+  miss: "Squares mean the pair missed or failed to stick.",
+  open: "We need an independent replication to measure the success rate.",
 };
 export const HYDROGEN_OFF_DIAMOND: Test = {
   needed: 90,
   label: "A surface of diamond from above, with a hydrogen on every atom. At each chosen place, a tool tries to take off just one",
   pairs: false,
-  hit: "Blue-green: just one hydrogen is gone.",
-  miss: "Red: none, or more than one.",
-  open: "Whether it works on diamond at all is what the experiment would find out. Here you choose how often.",
+  hit: "Circles mean just one hydrogen is gone.",
+  miss: "Squares mean none or more than one.",
+  open: "The success rate on diamond is unknown.",
 };
 
 const TRIES = 100;
@@ -56,12 +56,12 @@ export function places({ needed, label, pairs, hit, miss, open }: Test): HTMLEle
     }
     surface(paper, results, pairs);
   });
-  const says = make("small", {}, `${hit} ${miss}`);
+  const says = make("small", {}, `${hit} ${miss} The large ring marks the next site. Small rings are untested.`);
   const [hits, lies, verdict, likely] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
   const tell = () => {
     const good = results.filter(Boolean).length;
     write(hits, `${good} of ${results.length}`);
-    write(lies, results.length ? between95(good, results.length).map(percent).join(" to ") : "0 to 100 %");
+    write(lies, results.length ? between95(good, results.length).map(percent).join(" to ") : "0 to 100%");
     // It may be decided before the end.
     const left = TRIES - results.length;
     write(verdict, good >= needed ? "Passed" : good + left < needed ? "Failed" : "Not decided yet");
@@ -74,17 +74,17 @@ export function places({ needed, label, pairs, hit, miss, open }: Test): HTMLEle
   };
   const box = bench(
     "Rehearsed",
-    `${open} All places are chosen before, and others count the hits, so that nobody can pick the good ones.`,
+    `${open} Independent observers score all sites chosen in advance.`,
     picture,
     says,
-    make("div.mixer.named", {}, slider("A try works", { least: 0.3, most: 1, step: 0.01, value: chance }, (value) => percent((chance = value)), () => renew())),
+    make("div.mixer.named", {}, slider("Assumed success rate per attempt", { least: 0.3, most: 1, step: 0.01, value: chance }, (value) => percent((chance = value)), () => renew())),
     make(
       "dl.figures",
       {},
-      make("div", {}, make("dt", {}, "Hits"), hits),
-      make("div", {}, make("dt", {}, "So a try works, as sure as 19 in 20,"), lies),
+      make("div", {}, make("dt", {}, "Observed hits so far"), hits),
+      make("div", {}, make("dt", {}, "Success rate (95% confidence interval)"), lies),
       make("div", {}, make("dt", {}, `At least ${needed} of ${TRIES} have to work`), verdict),
-      make("div", {}, make("dt", {}, "With this chance, the test is passed"), likely),
+      make("div", {}, make("dt", {}, `Chance of passing ${TRIES} trials`), likely),
     ),
   );
   renew();
@@ -97,7 +97,7 @@ function surface({ pen, width, height, colour }: Paper, results: boolean[], pair
   pen.fillRect(0, 0, width, height);
   const cell = width / (SIDE * APART);
   pen.fillStyle = colour("quiet");
-  pen.globalAlpha = 0.35;
+  pen.globalAlpha = 0.14;
   for (let row = 0; row < SIDE * APART; row++) {
     // Pairs lie across their row, and every second row stays dark.
     if (pairs && row % 2) continue;
@@ -114,7 +114,8 @@ function surface({ pen, width, height, colour }: Paper, results: boolean[], pair
   results.forEach((good, n) => {
     const [x, y] = at(n);
     pen.beginPath();
-    pen.arc(x + (good ? 0 : 0.7 * cell), y + (good ? 0 : 0.4 * cell), (good ? 0.75 : 0.6) * cell, 0, 2 * Math.PI);
+    if (good) pen.arc(x, y, 0.75 * cell, 0, 2 * Math.PI);
+    else pen.rect(x - 0.6 * cell, y - 0.6 * cell, 1.2 * cell, 1.2 * cell);
     pen.fillStyle = colour(good ? "teal" : "coral");
     pen.fill();
     pen.strokeStyle = colour("outline");
@@ -125,7 +126,7 @@ function surface({ pen, width, height, colour }: Paper, results: boolean[], pair
   pen.strokeStyle = colour("ink");
   for (let n = results.length; n < TRIES; n++) {
     const [x, y] = at(n);
-    pen.globalAlpha = n === results.length ? 1 : 0.35;
+    pen.globalAlpha = n === results.length ? 1 : 0.7;
     pen.lineWidth = n === results.length ? 2.5 : 1;
     pen.beginPath();
     pen.arc(x, y, (n === results.length ? 1.5 : 0.8) * cell, 0, 2 * Math.PI);

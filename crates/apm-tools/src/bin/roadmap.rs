@@ -62,7 +62,10 @@ fn budgets(programme: &Programme) -> String {
 }
 
 fn question(question: &Question, chance: f64) -> String {
-    let unit = |value: f64| format!("{} {}", number(value), question.unit);
+    let unit = |value: f64| {
+        let rounded = format!("{value:.3e}").parse().expect("a number");
+        format!("{} {}", number(rounded), question.unit)
+    };
     let believed = match question.prior {
         Prior::Decades([low, mid, high]) | Prior::Plain([low, mid, high]) => {
             format!("{} (from {} to {})", unit(mid), number(low), number(high))
@@ -121,18 +124,18 @@ fn page() -> String {
 ## In short
 
 - **All {count} experiments cost {least} to {most}** and take about {years:.0} years. None of them needs a factory.
-- **Most of the knowledge is cheap.** The table shows what each budget buys.
-- **Expect bad news.** By our own numbers, this design can live with about {holds:.0} of the {open} answers, and it needs them
-  all. So whatever gets built one day won't be what we drew. The money is for finding out early, while it is cheap, what has
-  to change, and whether something can't be changed at all.
+- **What the tests might show.** We estimate that about {holds:.0} of the {open} requirements will be met.
+  A poor result may point to a different design. For some failures we know no way forward.
 
 {budgets}
-“Uncertainty cleared up” counts how much less open the questions below will be, on average, weighed by what is at stake.
+“Uncertainty cleared up” estimates how much the tests will tell us about meeting the requirements. We give
+more weight to questions that could end the project.
 
 ## What to pay for, in this order
 
-What comes first tells most for each dollar. Experiments that do not depend on each other run side by side. Prices are
-estimates of ours, not quotes.
+We put the tests that tell us most per dollar first. Independent tests can run together. Prices are estimates.
+“Bad news” means that the experiment points to a problem. A test can also be inconclusive. The next table
+asks a different question. How likely is the design to meet each requirement?
 
 | | Experiment | Price | Months from now | Chance of bad news | Spent by then |
 | --- | --- | --- | --- | --- | --- |
@@ -141,13 +144,14 @@ estimates of ours, not quotes.
 fewer than 30 of 100 hydrogen atoms come off diamond after two years, leave diamond. If fewer than 20 of 100 places on
 diamond take carbon, with two different tools, this design has no basis. Then end it.
 
-**What not to pay for yet:**
+**Tests left out of this plan**
 
 {skipped}
 ## What we don't know
 
-{open} questions, what we believe today, and what the design can live with. One true answer in ten should lie outside the
-range that we give. Most limits follow from the model behind the simulation, and a test checks that.
+We expect about one answer in ten to fall outside the ranges below. The frame joint and the single motor
+are component tests. The [engineering plan](ENGINEERING.md) asks what the whole car needs, including the
+skin, the weight of the arms and the motion of each sled.
 
 | Question | Our belief today | The design needs | Chance that it holds | At stake |
 | --- | --- | --- | --- | --- |

@@ -1,0 +1,13 @@
+first_from_ring.xyz: a taker (atoms 41-46) pulls the first hydrogen (39) off its carbon (37), from the deepest state of the loaded tool: a ring of
+two carbon and two germanium atoms (37, 38, 0, 1). The number of a picture is the distance of the hydrogen from the carbon that lets go of it, minus
+that from the taker's end (41), Å. "far" is picture -1.6 with the taker further down. In "away", the taker has left with its hydrogen, and the tool
+is in the shape that second_from_side.xyz begins with.
+
+Shapes: learned force field, one loose electron, each relaxed at its number, without heat. The top of the tool and the taker's last carbon are held.
+Energies: r2SCAN with def2-SVP, one loose electron, eV above the loaded tool and the taker, each by itself in its lowest state. "away" is the sum of
+both parts, each by itself, too. Pictures without a number have not been calculated that way yet. The checked pictures descend. They skip the transfer.
+The last approach has 1.82 Å between H39 and C41. In "away" their bond is still stretched to 1.27 Å.
+At 1.06 Å the separated products are 0.53 eV lower by the same method.
+
+The lone taker has two states of its loose electron. Its lowest is -115.772927 hartree, with that electron in line with the triple bond. The other is
+0.64 eV higher, and a calculation may settle there.

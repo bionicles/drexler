@@ -14,12 +14,11 @@ test("every step has its atoms and energies in every picture", () => {
   }
 });
 
-test("what has to go by itself in the mill is fast enough, by both methods, but for the landing", () => {
+test("what has to go by itself in the mill is fast enough, by both methods", () => {
   const alone = steps.filter((step) => !("drives" in step));
   expect(alone.length).toBe(7);
   for (const { name, climb, second, energy } of alone) {
-    // Our tool needs 0.54 there: too much for ten microseconds at 75 degrees.
-    expect(Math.max(climb, second ?? 0) < 0.46).toBe(name !== "The pair is laid");
+    expect({ name, enough: Math.max(climb, second ?? 0) < 0.45 }).toEqual({ name, enough: true });
     expect(energy.at(-1)!).toBeLessThan(-0.5);
   }
 });

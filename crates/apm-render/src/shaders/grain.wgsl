@@ -8,6 +8,12 @@ const HYDROGEN = 19u;
 const BARE = 0.089;
 // A bare block is drawn lower by so much (`BARE` in `blocks.rs`): its carbon atoms touch the outside.
 const LOWER = 0.044;
+// How high the carbon atoms of a layer are above the bottom of a block: `LOWEST` in `facet.rs`, and so much more for every layer.
+const LOWEST = -0.159;
+const LAYER = 0.12611;
+// How much higher than its layers a block is drawn (`RIM` in `mills`), and after how far its atoms repeat along it.
+const RIM = 0.03;
+const ROW = 0.3567;
 
 struct Grain {
   normal: vec3f,   // in the axes of the object
@@ -38,16 +44,24 @@ fn near_hole(p: vec3f) -> bool {
 struct Top {
   shift: f32,    // how far the newest layer is shifted both ways, in patterns: every other one by half
   is_bare: bool, // whether it has no hydrogen yet
+  end: f32,      // at the sides, no atoms are higher than this, nm
+  begins: vec2f, // how far along the block and above its bottom the piece that is drawn begins, nm
 };
 
 fn top_of(extent: u32) -> Top {
-  return Top(0.5 * f32((extent >> 30u) & 1u), (extent >> 31u) != 0u);
+  let layers = extent & 0xffu;
+  let below = f32((extent >> 8u) & 0xffu);
+  let end = select(1e9, LOWEST + (f32(layers) + 0.5) * LAYER, layers > 0u);
+  let along = f32((extent >> 16u) & 0x3fffu) / 16384.0 * ROW;
+  let begins = vec2f(along, select(0.0, below * LAYER + RIM, below > 0.0));
+  return Top(0.5 * f32((extent >> 30u) & 1u), (extent >> 31u) != 0u, end, begins);
 }
 
-// What a line of sight along `ray` meets at `p` on a face with normal `n`. All in the object's axes and nanometres;
+// What a line of sight along `ray` meets at `place` on a face with normal `n`. All in the object's axes and nanometres;
 // `pixels` is how many of them a nanometre covers, and `world` is the same place seen from the eye. A negative brightness
 // means that there is nothing here.
-fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: Top) -> Grain {
+fn grain_at(place: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: Top) -> Grain {
+  let p = place + vec3f(top.begins, 0.0);
   let hydrogen = G.radii[HYDROGEN / 4u][HYDROGEN % 4u];
   let carbon = G.radii[CARBON / 4u][CARBON % 4u];
   let clarity = smoothstep(1.0, 3.5, pixels * hydrogen);
@@ -90,6 +104,7 @@ fn grain_at(p: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: Top)
       let along = deep - f32(look) / f32(looks) * radius / -sight.z;
       let apart = atom.xy - (start + sight.xy * along);
       let flat = apart - cell * round(apart / cell);
+      if (axis != 1u && select(start.y + sight.y * along + flat.y, start.x + sight.x * along + flat.x, axis == 0u) > top.end) { continue; }
       let middle = vec3f(flat, sight.z * (deep - along));
       let past = dot(middle, sight) / dot(sight, sight);
       let miss = middle - sight * past;

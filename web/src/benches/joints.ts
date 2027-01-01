@@ -3,7 +3,7 @@
 import { make, write } from "../dom";
 import type { Samples } from "../engine";
 import { length, percent, rounded } from "../format";
-import { bench, choice, moving, type Paper } from "./bench";
+import { bench, choice, moving, plot, type Paper } from "./bench";
 import { bears, crackLength, type Faces, type Tearing, type Way } from "./tearing";
 
 /** Lengths of joints one can choose, as powers of ten of metres. */
@@ -75,12 +75,12 @@ export function joints({ joints, modulus, block, needed }: Samples, tearing: Tea
     // Weaker than the joint, the blocks go first.
     write(holds, pressure(Math.min(most, block)));
     if (load === "lift") {
-      write(asks, "It opens at");
-      write(compares, "Of what it takes to pull it straight");
+      write(asks, "Opening stress");
+      write(compares, "Share of straight pull strength");
       write(verdict, most > block ? "The blocks break first" : percent(most / straight));
     } else {
-      write(asks, "It bears");
-      write(compares, `A hard stop takes ${pressure(needed)}`);
+      write(asks, "Breaking stress");
+      write(compares, `Required for a sudden stop · ${pressure(needed)}`);
       write(verdict, most > block ? "Enough: the blocks would break first" : most >= needed ? "Enough" : "Not enough");
     }
     const larger = magnified(0.2);
@@ -88,7 +88,7 @@ export function joints({ joints, modulus, block, needed }: Samples, tearing: Tea
     write(
       drawn,
       larger < 3
-        ? "The gap would really be about this wide. Blocks that bend so far break, or need better sums than these."
+        ? "The bend is too large for this model. The block itself may break."
         : `The gap is drawn ${rounded(larger, 1)} times larger than it is.`,
     );
   };
@@ -96,21 +96,21 @@ export function joints({ joints, modulus, block, needed }: Samples, tearing: Tea
   renew();
   return bench(
     "Computed",
-    "How a crack runs along a row of bolts, one after another, is still open: we have simulated a single bolt, and spread its strength evenly here.",
-    choice("Bolts", joints.map(({ name }) => name), (index) => {
+    "We spread the strength of a simulated bolt evenly along the joint. We still need to model how a crack breaks individual bolts.",
+    choice("Bolt coverage", ["None", "Partial", "Full"], (index) => {
       joint = joints[index]!;
       renew();
     }),
-    choice("How it is loaded", ["Pull it straight", "Lift one edge"], (index) => {
+    choice("Direction of pull", ["Pull it straight", "Lift one edge"], (index) => {
       load = index ? "lift" : "pull";
       renew();
     }),
     picture,
     drawn,
-    make("div.mixer", {}, make("label", {}, slider, size)),
+    make("div.mixer.named", {}, make("label", {}, make("span", {}, "Joint length"), slider, size)),
     make("dl.figures", { "aria-live": "polite" }, make("div", {}, asks, holds), make("div", {}, compares, verdict)),
-    make("p", {}, "The larger the joint, the less it bears for its size, for it opens as a crack. When it is pulled straight, a tenth of its length has not bonded."),
-    chart,
+    make("p", {}, "A longer crack opens under less stress. For a straight pull we leave a tenth of the joint unbonded. Marks along the gap show where the surfaces still pull on each other."),
+    plot(chart, "Breaking stress (Pa)", "Joint length", "Straight pull, both axes logarithmic. The dot marks your length and bolt coverage. The horizontal line marks the stress in a sudden stop."),
   );
 }
 
@@ -150,12 +150,12 @@ function blocks(paper: Paper, open: number[], back: number[], widest: number, ta
     pen.globalAlpha = 1;
   }
   // What still holds: the harder it pulls, the darker.
-  pen.strokeStyle = colour("coral");
+  pen.strokeStyle = colour("ink");
   pen.lineWidth = 3;
   open.forEach((gap, i) => {
     const along = i / last;
     const free = load === "lift" ? along < 0.05 : Math.abs(along - 0.5) < 0.05;
-    pen.globalAlpha = free ? 0 : Math.min(1, Math.max(0, gap * Math.exp(1 - gap)));
+    pen.globalAlpha = free ? 0 : Math.sqrt(Math.min(1, Math.max(0, gap * Math.exp(1 - gap))));
     pen.beginPath();
     pen.moveTo(x(i), middle - y(i, 0) - 1.5);
     pen.lineTo(x(i), middle + y(i, 0) + 1.5);
@@ -189,7 +189,7 @@ function curves(
   { joints, needed, joint, metres }: Samples & { joint: Samples["joints"][number]; metres: number },
   bears: (faces: Faces, metres: number) => number,
 ): void {
-  const [left, right, top, bottom] = [48, width - 64, 10, height - 34];
+  const [left, right, top, bottom] = [56, width - 52, 10, height - 34];
   const [low, high] = [4, 8.5];
   const across = (log: number) => left + ((log - LENGTHS.least) / (LENGTHS.most - LENGTHS.least)) * (right - left);
   const up = (pascals: number) => bottom - ((Math.log10(pascals) - low) / (high - low)) * (bottom - top);
@@ -229,16 +229,16 @@ function curves(
   // The chosen one is drawn last, over the others.
   for (const one of [...joints].sort((a, b) => Number(a === joint) - Number(b === joint))) {
     pen.strokeStyle = colour(one === joint ? "coral" : "quiet");
-    pen.globalAlpha = one === joint ? 1 : 0.6;
+    pen.setLineDash([[2, 3], [8, 3], []][joints.indexOf(one)]!);
     pen.lineWidth = 2;
     pen.beginPath();
     for (let log = LENGTHS.least; log <= LENGTHS.most + 1e-6; log += 0.125) pen.lineTo(across(log), up(bears(one.faces, 10 ** log)));
     pen.stroke();
-    pen.globalAlpha = 1;
+    pen.setLineDash([]);
   }
   label("A hard stop", left + 4, up(needed) + 10, "ink", "left");
   label("Blocks break", left + 4, up(bears(joint.faces, 10 ** LENGTHS.least)) + 11, "quiet", "left");
-  for (const one of joints) label(one.name, right + 6, up(bears(one.faces, 10 ** LENGTHS.most)), one === joint ? "ink" : "quiet", "left");
+  joints.forEach((one, i) => label(["None", "Partial", "Full"][i]!, right + 6, up(bears(one.faces, 10 ** LENGTHS.most)), one === joint ? "ink" : "quiet", "left"));
   const [x, y] = [across(Math.log10(metres)), up(bears(joint.faces, metres))];
   pen.beginPath();
   pen.arc(x, y, 6, 0, 2 * Math.PI);

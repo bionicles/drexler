@@ -2,7 +2,7 @@
 //!
 //! A block grows on a belt, under one drum of tools after another. Each drum does one thing in one place of every
 //! [tile](crate::layer), and nothing is ever added but by one of them. The drums for one layer make up a *section*, which
-//! has gas of its own, and there is a section for each layer. The last [`CROWN`] sections close the top with hydrogen.
+//! has gas of its own, and there is a section for each layer.
 //!
 //! Lengths are nanometres, measured from the middle of the bay at the hatch. Everything is driven by the belt. While it
 //! moves on by one [`PITCH`], a *beat*, one tool of every drum meets the block, one pocket of every roller meets a tool,
@@ -18,7 +18,7 @@ use apm_geom::{
     Paint, facet,
     latch::Cut,
     machines::{DEPTH, HEIGHT, TABLE},
-    mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, ROLL, SIDES, SITES, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
+    mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, ROLL, SITES, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
 };
 use glam::{Affine3A, Quat, Vec2, Vec3, Vec3A, Vec4};
 
@@ -42,7 +42,7 @@ use super::{Painter, Place, Row, Work, slot};
 use crate::{
     ease::ramp,
     frame::{AtomsId, Instance, MeshId},
-    layer::{CROWN, Deed, Hand, Layer, Step, Tile, layers_below},
+    layer::{Deed, Hand, Layer, Step, Tile, layers_below},
     library::{Part, SUNK},
 };
 
@@ -55,11 +55,10 @@ const LAST: f32 = scrap::Gate::FIRST.at() - 7.0 * BAY;
 const FIRST: f32 = LAST - GAP * (STEPS - 1) as f32;
 /// The beginning of every section has no drums: there the gas comes in.
 const STATION: f32 = 2.0 * BAY;
-/// From one section to the next: whole bays. After every other layer, drums at the end of its section begin with the sides of
-/// the next one. The others leave that place free.
-const SECTION: f32 = (STEPS.div_ceil(3) + SIDES.div_ceil(3)) as f32 * BAY + STATION;
-/// Where the belt begins, 0.07 millimetres from here.
-const BEGINNING: f32 = LAST - SECTION * (LAYERS + CROWN) as f32;
+/// From one section to the next: whole bays.
+const SECTION: f32 = STEPS.div_ceil(3) as f32 * BAY + STATION;
+/// Where the belt begins, 0.28 millimetres from here.
+const BEGINNING: f32 = LAST - SECTION * LAYERS as f32;
 
 /// The top of the table, where finished blocks go.
 const FLOOR: f32 = TABLE * BAY;
@@ -69,8 +68,8 @@ const WORK: f32 = FLOOR + LAYERS as f32 * LAYER;
 const RIM: f32 = 0.03;
 /// How high the carbon atoms are that a section begins with.
 const SURFACE: f32 = WORK + RIM - SUNK;
-/// How close a tool brings its load to the place where that belongs, as in the quantum trials.
-const ABOVE: f32 = 0.06;
+/// How close a tool brings its load to the place where that belongs, as calculated.
+const ABOVE: f32 = 0.002;
 /// Heights of the axes of drums that lay carbon, and of their rollers.
 const DRUMS: f32 = SURFACE + LAYER + ABOVE + DRUM;
 const ROLLERS: f32 = DRUMS + 0.5 * ROLLER;
@@ -86,7 +85,7 @@ const HANDED_ON: f32 = EXIT_AT as f32 * BAY;
 /// Beats after a tool of a drum that lays carbon has met the block until the roller loads it again, a third of the way round,
 /// and until takers fetch the two hydrogens of what it has got: at the top, and on the other side.
 const LOADED: f32 = TIPS as f32 / 3.0;
-const TAKEN: [f32; 2] = [TIPS as f32 / 2.0, 6.8];
+const TAKEN: [f32; 2] = [TIPS as f32 / 2.0, 6.55];
 /// Angle at which a pocket takes a molecule from the duct, that at which it meets a tool, and beats from one to the other.
 const CAUGHT: f32 = 0.30 * PI;
 const MEETING: f32 = LOADED * STEP - 1.5 * PI;
@@ -192,7 +191,8 @@ impl Mill<'_> {
     }
     /// Whether the tool with that number has something to do in this row of tiles.
     fn has_work(&self, step: &Step, tool: i64, row: usize) -> bool {
-        has_work(step, tool) && self.wants(step, tile(tool), row)
+        step.is_in(row)
+            && self.cut.map_or_else(|| has_work(step, tool), |cut| self.wants(cut, step, tile(tool), row))
     }
     /// How long a nanometre is, seen from the eye.
     fn scale(&self) -> f32 {
@@ -252,10 +252,10 @@ fn has_work(step: &Step, tool: i64) -> bool {
     step.is_for(blocks::kind(tile(tool)))
 }
 
-/// How many corners of tiles have passed `x` when the belt has moved so many pitches. One is under the middle of every
-/// block.
+/// How many corners of tiles have passed `x` when the belt has moved so many pitches.
 pub fn met(beats: f64, x: f32) -> f64 {
-    beats + (line::center(0.0) * f64::from(BAY) - f64::from(x)) / f64::from(PITCH)
+    let corner = line::center(0.0) * f64::from(BAY) + f64::from(blocks::corner(TIPS_PER_BLOCK / 2));
+    beats + (corner - f64::from(x)) / f64::from(PITCH)
 }
 
 /// A repeatable random number in 0–1.
@@ -440,11 +440,10 @@ impl<'w> Painter<'w> {
         let first = ((LAST - high) / SECTION).max(0.0) as usize;
         // What belongs to one ends before the first drum of the next.
         let end = |section: usize| FIRST + SECTION - SECTION * section as f32;
-        for section in (first..mill.layers + CROWN).take_while(|section| end(*section) > low) {
+        for section in (first..mill.layers).take_while(|section| end(*section) > low) {
             let mill = mill.section(section);
             self.drums(&mill);
-            // Only carbon comes as a gas.
-            if mill.is_front && section >= CROWN {
+            if mill.is_front {
                 self.reader(&mill);
                 self.supply(&mill);
                 self.sorting(&mill);

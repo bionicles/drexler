@@ -4,7 +4,7 @@
 //! Lengths are those of the first chamber of the works, 1.3 micrometres, unless they say otherwise.
 
 use apm_core::{
-    heat::Jacket,
+    heat::{self, Jacket},
     supply::{self, RIBS},
 };
 use apm_geom::{Paint, machines::DEPTH};
@@ -16,7 +16,7 @@ use crate::{ease::ramp, frame::Instance, journey::WORKS};
 /// Where the wall begins that all mills end at, how thick it is, and how thick the film is. It is as close as the mills allow:
 /// heat has to cross whatever is in between.
 pub(crate) const WALL: [f32; 2] = [-56.0, 0.30];
-const FILM: f32 = length(20e-6);
+const FILM: f32 = length(heat::GAP);
 /// The outer wall.
 const OUTER: f32 = 1.2;
 /// The radius of a rib inside, how thick its wall is, and from one to the next.
@@ -82,7 +82,7 @@ impl Painter<'_> {
         }
         // Real time, as the clock of a factory for cars tells it.
         let seconds = cycles * apm_core::Factory::demo().stage(0).period;
-        let speed = f64::from(length(0.5));
+        let speed = f64::from(length(heat::FILM[1]));
         let faint = fade.max(1.0 - ramp(SPECKS_FROM[0], SPECKS_FROM[1], width));
         let specks = if faint < 1.0 { 0..SPECKS } else { 0..0 };
         for speck in specks {

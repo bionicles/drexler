@@ -2,13 +2,16 @@
 
 use serde::Serialize;
 
-use crate::{line, units::VIOLET};
+use crate::{line, strategy::grip, units::VIOLET};
 
 /// The final chamber of the book's demo: a one-car garage (length, height, depth in metres).
 pub const GARAGE: [f64; 3] = [6.4, 3.2, 3.9];
 /// Time the outermost chamber needs for one product (C15), at the reference arm speed.
 pub const GARAGE_PERIOD: f64 = 30.0;
-/// Average speed of a part in transit at which the garage takes [`GARAGE_PERIOD`], m/s.
+/// Chambers with arms from the garage down to stock.
+pub const CAR_STAGES: u32 = 14;
+/// Line speed, m/s. In the arm film this setting gives 3.6 m/s mean loaded speed,
+/// 7.3 m/s median peak and 10.3 m/s fastest carry (apm-scene arm tests).
 pub const REFERENCE_SPEED: f64 = 1.1;
 /// Fraction of the chamber's length that the product fills.
 pub const PRODUCT_FILL: f64 = 3.9 / 6.4;
@@ -69,10 +72,52 @@ impl Factory {
 
     /// The book's demo: a car, from half-micron blocks, with ratio ⅓.
     pub fn demo() -> Self {
-        Self { chamber: GARAGE, ratio: 3, stages: 14, method: Method::Arms, arms: 4, speed: REFERENCE_SPEED }
+        Self {
+            chamber: GARAGE,
+            ratio: 3,
+            stages: CAR_STAGES,
+            method: Method::Arms,
+            arms: 4,
+            speed: REFERENCE_SPEED,
+        }
     }
 
-    /// The same factory with chambers that work another way. Parts move just as fast.
+    /// Car assembly from stocked shelves. The slowest room sets the clock for all
+    /// feeders. The film clock remains available through demo().
+    pub fn stocked() -> Self {
+        let demo = Self::demo();
+        let slowest = demo.all_stages().map(|stage| grip::car_period(&stage)).fold(0.0, f64::max);
+        // Run to whole minutes, preserving every delivery and placement phase.
+        let period = 60.0 * (slowest / 60.0).ceil();
+        Self { speed: REFERENCE_SPEED * GARAGE_PERIOD / period, ..demo }
+    }
+
+    /// Per-stage loads at this car period. The envelope applies to the car and
+    /// its four arms only. It excludes the press line and mill replenishment.
+    pub fn arm_loads(&self) -> impl Iterator<Item = (Stage, grip::Load)> + '_ {
+        let period = self.stage(0).period;
+        self.all_stages().map(move |stage| (stage, grip::load(stage.chamber[0], period)))
+    }
+
+    /// Work in J/kg for the car paths, before sliding and drive losses.
+    /// scripts/carry.py 2400 30 integrates each link, wrist, sled, turret
+    /// and load through reach, carry and return. Round positive rises up.
+    /// In feeders count even empty moves and use the dearest payload path.
+    /// Kinetic work scales as speed squared. Lift scales as chamber size.
+    pub fn arm_work(&self) -> f64 {
+        if self.method != Method::Arms {
+            return 0.0;
+        }
+        let speed = self.speed / REFERENCE_SPEED;
+        self.all_stages()
+            .map(|stage| {
+                let (kinetic, lift) = if stage.index == 0 { (716.0, 28.1) } else { (778.0, 44.1) };
+                kinetic * speed * speed + lift * stage.chamber[0] / GARAGE[0]
+            })
+            .sum()
+    }
+
+    /// The same factory with chambers that work another way. On a line, parts move at a third of the speed that they have in the hand of an arm.
     pub fn with(self, method: Method) -> Self {
         let arms = if method == Method::Line { 0 } else { Self::demo().arms };
         Self { method, arms, ..self }
@@ -151,6 +196,18 @@ impl Factory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slowing_down_does_not_save_lifting_work() {
+        let mut f = Factory::demo();
+        let full = f.arm_work();
+        f.speed *= 0.5;
+        let half = f.arm_work();
+        f.speed = 0.0;
+        let lift = f.arm_work();
+        assert!(lift > 0.0 && lift < half);
+        assert!((full - lift - 4.0 * (half - lift)).abs() < 1e-8);
+    }
 
     fn close(a: f64, b: f64, tolerance: f64) {
         assert!((a / b - 1.0).abs() < tolerance, "{a} vs {b}");

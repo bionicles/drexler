@@ -2,8 +2,8 @@
 
 use serde::Serialize;
 
-use super::{Line, Station};
-use crate::supply::{PLACES, PRESSURE};
+use super::{Line, Station, stack::LIGHT};
+use crate::supply::PRESSURE;
 
 /// How hard it is to change something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -56,37 +56,25 @@ pub const CHANGES: [Change; 10] = [
         apply: |line| line.waiting = line.waiting.max(1),
     },
     Change {
-        what: "Let the water flow one millimetre along the wall instead of ten",
+        what: "Let the water flow one and a half millimetres along the wall instead of three",
         first: "A cooled test plate with channels of this size.",
         effort: Effort::Test,
         needs_old_cars: false,
-        apply: |line| line.film[0] = line.film[0].min(1e-3),
+        apply: |line| line.film[0] = line.film[0].min(1.5e-3),
     },
     Change {
         what: "Pump the water twice as fast",
         first: "The same plate, at twice the pressure, which takes four times as much pumping.",
         effort: Effort::Test,
         needs_old_cars: false,
-        apply: |line| line.film[1] = line.film[1].max(1.0),
+        apply: |line| line.film[1] = line.film[1].max(2.0 * crate::heat::FILM[1]),
     },
     Change {
         what: "Feed the gas at three bar instead of one",
-        first: "A safety test: acetylene can explode at that pressure, unless it is thinned or kept in the narrowest of pipes.",
+        first: "A hazard assessment of the whole acetylene system, including ignition and isolation.",
         effort: Effort::Test,
         needs_old_cars: false,
         apply: |line| line.gas = line.gas.max(3.0 * PRESSURE),
-    },
-    Change {
-        what: "Use three places in 27 as gas pipes instead of one",
-        first: "A drawing of the pipes. A sixth of the mills has to go, because gas also has to come back.",
-        effort: Effort::Drawing,
-        needs_old_cars: false,
-        apply: |line| {
-            if line.pipes < 3.0 {
-                line.walls *= (PLACES as f64 - 6.0) / (PLACES as f64 - 2.0 * line.pipes);
-                line.pipes = 3.0;
-            }
-        },
     },
     Change {
         what: "Make hollow blocks out of solid pieces, and leave the empty places to the presses",
@@ -109,11 +97,11 @@ pub const CHANGES: [Change; 10] = [
         needs_old_cars: false,
         // Its blocks take up as much room as before, so tools have as much to do, unless they leave out what is empty.
         apply: |line| {
-            if line.car > 420.0 {
+            if line.car > LIGHT {
                 if line.solid < SHARED {
-                    line.solid *= 420.0 / line.car;
+                    line.solid *= LIGHT / line.car;
                 }
-                line.car = 420.0;
+                line.car = LIGHT;
             }
         },
     },
@@ -125,11 +113,22 @@ pub const CHANGES: [Change; 10] = [
         apply: |line| line.renewed = line.renewed.min(0.02),
     },
     Change {
-        what: "Put a second wall of mills behind the first",
-        first: "Nothing new: it is the same again, at the same cost.",
+        what: "Run five separate mill walls side by side",
+        first: "Each needs its own cooler, locks and pump face. Draw the routes from all five to the shelves.",
         effort: Effort::Drawing,
         needs_old_cars: false,
-        apply: |line| line.walls *= 2.0,
+        // Even with zero scrap, 24 light cars a day need this many pump faces.
+        apply: |line| {
+            let [h, w] = Line::wall();
+            line.walls *= (24.0 * LIGHT / crate::mill::DAY * crate::exhaust::mouths() / (h * w)).ceil();
+        },
+    },
+    Change {
+        what: "Let every tool that is pulled off pull the next one on, and win back half of the drive's work",
+        first: "A wheel with two tools on opposite sides, whose pulls cancel, in a simulation with heat.",
+        effort: Effort::Research,
+        needs_old_cars: false,
+        apply: |line| line.heat = line.heat.min(crate::energy::SPARING),
     },
 ];
 

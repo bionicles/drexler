@@ -371,6 +371,10 @@ pub fn facts() -> Result<String, JsError> {
         paints: Vec<Swatch>,
         /// How long a tool stays where it has work to do, s.
         stays: f64,
+        /// How hard a part pulls at the edge of the hand that moves it, Pa, if a car takes so long, s.
+        hands: [[f64; 2]; 2],
+        /// How warm the coolest and the hottest mills are, K.
+        warm: [f64; 2],
         styles: Vec<Choice>,
         materials: &'static [apm_core::Material],
         gaps: &'static [apm_core::gaps::Gap],
@@ -381,11 +385,16 @@ pub fn facts() -> Result<String, JsError> {
         experiments: &'static [programme::Experiment],
         timeline: apm_scene::timeline::Timeline,
         keys: Vec<Key>,
-        warming: [f64; 2],
         samples: apm_core::strategy::latch::Samples,
         aim: Aim,
         roller: Roller,
         exhaust: Exhaust,
+        pressure: f64,
+        vacancy: f64,
+        sheet: Vec<(f64, Option<f64>)>,
+        seals: [[f64; 2]; 6],
+        motor_mass: f64,
+        pocket: [f64; 3],
     }
     let swatch = |(paint, light, dark)| Swatch {
         name: format!("{paint:?}"),
@@ -393,10 +402,14 @@ pub fn facts() -> Result<String, JsError> {
         dark: format!("#{dark:06X}"),
     };
     let timeline = apm_scene::timeline::Timeline::load();
-    let missed = mill::mistakes_allowed(mill::BLOCK_PAIRS) / mill::STEPS_PER_PAIR;
+    let missed = mill::mistakes_allowed(mill::MAX_PAIRS) / mill::STEPS_PER_PAIR;
     Ok(serde_json::to_string(&Facts {
         paints: theme::swatches().map(swatch).collect(),
         stays: mill::stays(),
+        hands: [Factory::stocked(), Factory::demo()]
+            .map(|it| it.stage(0).period)
+            .map(|period| [period, apm_core::strategy::grip::required(period)]),
+        warm: mill::MILLS_AT,
         styles: STYLES.iter().map(|style| Choice { id: style.id, name: style.name }).collect(),
         materials: &MATERIALS,
         gaps: GAPS,
@@ -405,16 +418,34 @@ pub fn facts() -> Result<String, JsError> {
         questions: programme::QUESTIONS,
         experiments: programme::EXPERIMENTS,
         keys: key::keys(&timeline.cues()),
-        warming: apm_core::heat::warming_a_day(),
         samples: apm_core::strategy::latch::samples(),
         aim: Aim {
             tools: mill::TOOLS.iter().map(|tool| Handle { tool, axes: tool.axes().0 }).collect(),
             reach: mill::HALFWAY,
             allowed: missed,
-            pairs: mill::BLOCK_PAIRS,
+            pairs: mill::MAX_PAIRS,
             steps: mill::STEPS_PER_PAIR,
         },
         roller: Roller { waits: mill::TO_TAKER / mill::unhurried(), missed },
+        pressure: exhaust::PRESSURE,
+        vacancy: exhaust::each(missed),
+        sheet: (300..=750)
+            .step_by(10)
+            .map(|c| {
+                let t = f64::from(c) + 273.15;
+                (
+                    exhaust::occupied(exhaust::PRESSURE, exhaust::GRIP, t),
+                    exhaust::sheet_time(t, exhaust::PRESSURE, exhaust::each(missed)),
+                )
+            })
+            .collect(),
+        seals: apm_core::supply::SQUEEZES,
+        motor_mass: twin::wear::motor_mass(),
+        pocket: [
+            mill::POCKET / EV,
+            apm_core::supply::PRESSURE * (1.0 - twin::LOSS),
+            mill::ENCOUNTERS_PER_SECOND.recip(),
+        ],
         exhaust: Exhaust {
             takes: exhaust::LEAVING / EV,
             tries: exhaust::TRIES,

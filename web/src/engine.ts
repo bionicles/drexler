@@ -3,7 +3,7 @@
 import init, { App, ask_twin, facts as factsJson, programme as programmeJson, shaken as shakenInEngine } from "../pkg/apm_web.js";
 
 /** Test benches that need a file of their own. */
-type Bench = "joints" | "landing" | "leaving" | "round" | "loading";
+type Bench = "joints" | "landing" | "leaving" | "round" | "twice" | "loading";
 
 /** Written into the script by build.ts. */
 declare const ASSETS: Record<"wasm" | "library" | "narration" | Bench, { url: string; size: number }>;
@@ -75,6 +75,7 @@ export interface Experiment {
   id: string;
   name: string;
   how: string;
+  chance: number;
   readings: { question: string }[];
   /** Lowest and highest price, dollars. */
   cost: [number, number];
@@ -120,8 +121,6 @@ export interface Facts {
   paints: { name: string; light: string; dark: string }[];
   /** Which of them a film explains, and when. */
   keys: { span: [number, number]; meanings: [string, string][] }[];
-  /** How much warmer the cooling water gets at a car a day, K: by the book's estimate, and by ours. */
-  warming: [book: number, ours: number];
   samples: Samples;
   aim: Aim;
   /** How long a tool has to hold its molecule from the roller to the first taker, s, and how rarely it may stay empty. */
@@ -131,6 +130,10 @@ export interface Facts {
   exhaust: { takes: number; tries: number; missed: number; climbs: number };
   /** How long a tool touches the place where it has work to do, s, at a car a day. */
   stays: number;
+  /** How hard a part pulls at the edge of the hand that moves it, Pa, if a car takes so long, s: as we propose, and in the film. */
+  hands: [seconds: number, pull: number][];
+  /** How warm the coolest and the hottest mills are, K. */
+  warm: [cool: number, hot: number];
 }
 
 /** What it takes to put a tool in the right place. */

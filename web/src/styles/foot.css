@@ -26,6 +26,7 @@
 #intro h1 { font-size: clamp(29px, 8.6vw, 38px); letter-spacing: -0.01em; margin-bottom: 12px; }
 #intro > p { max-width: 58ch; color: var(--ink); }
 #intro .source { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 20px; margin-top: 8px; font-size: 13px; color: var(--quiet); }
+#intro .source a { display: inline-flex; min-height: 44px; align-items: center; }
 #intro .source .plain { font-size: 14px; color: var(--ink); }
 
 /* The button of the story: a big one, to be pressed. */
@@ -57,11 +58,16 @@
 .track { grid-area: track; }
 .tools { grid-area: tools; display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 .tools .plain { margin-left: 10px; }
-#speed { height: 44px; padding: 0 4px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--paper); cursor: pointer; }
+#speed { min-width: 44px; height: 44px; padding: 0 4px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--paper); cursor: pointer; }
 
 /* After it */
 
 #ending { display: none; padding-bottom: 12px; }
+#ending button { margin-inline: 6px; }
+@media (max-aspect-ratio: 1/1) {
+  #ending .solid { display: block; margin: 0 0 6px; }
+  #ending .plain { margin: 0 8px 0 0; font-size: 15px; }
+}
 #ending h2 { font-size: 26px; }
 #ending p { margin: 6px 0 14px; }
 [data-mode="ending"] #ending { display: block; }
@@ -77,6 +83,7 @@ body:not([data-picture="still"]) #to-transcript { display: none; }
   #intro h1 { font-size: 26px; margin-bottom: 8px; }
   #start { margin-top: 12px; }
   #intro .source { gap: 0; margin-top: 4px; }
+  #intro > p:not(.source) { font-size: 14px; }
   .push { width: 60px; height: 60px; }
 }
 

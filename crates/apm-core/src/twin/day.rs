@@ -38,26 +38,24 @@ pub fn day(line: &Line, wanted: f64, incident: &Incident, seed: u64) -> Day {
     let healthy = line.limits();
     let broken = fault.on(line, size);
     let limits = broken.limits();
-    let (mut shelf, mut left) = (line.shelves, 0.0);
+    let (mut shelf, mut left) = (line.spare(), 0.0);
     let suspects = Suspects::new(line, wanted);
     let mut day = Day { shelves: vec![shelf], cars: vec![0.0], found: None, waited: None, missing: 0.0 };
     for n in 0..HOURS * READINGS {
         let hour = n as f64 / READINGS as f64;
         let is_broken = (incident.hours[0]..incident.hours[1]).contains(&hour);
         let limits = if is_broken { limits } else { healthy };
-        let mills = limits[..3].iter().map(|limit| limit.1).fold(f64::INFINITY, f64::min);
-        let built = wanted.min(limits[3].1).min(mills + shelf / step);
-        // Mills only make up for what is missing on the shelves.
-        let made = mills.min(built + (line.shelves - shelf) / step);
+        let [built, made] = line.draw(&mut shelf, &limits, wanted, step);
         if built < wanted * (1.0 - 1e-9) {
             day.waited = day.waited.or(Some(hour));
         }
-        shelf += (made - built) * step;
         left += built * step;
         day.shelves.push(shelf);
         day.cars.push(left);
         if is_broken && day.found.is_none() {
-            let seen = line.with(fault, size, wanted).noisy(seed + n as u64);
+            let mut actual = broken.forecast(made);
+            actual.cars = built;
+            let seen = actual.noisy(seed + n as u64);
             if suspects.diagnose(&seen).fault.is_some_and(|(found, _)| found == fault) {
                 day.found = Some(hour + 1.0 / READINGS as f64);
             }
@@ -80,16 +78,15 @@ mod tests {
         assert_eq!(day.cars.len(), 24 * READINGS + 1);
     }
 
-    /// The faster the line, the less its shelves help: they hold the same number of cars.
     #[test]
-    fn a_fast_line_runs_dry_within_hours() {
+    fn a_spare_bridges_sixteen_hours_at_two_percent_renewal() {
         let line = Line { renewed: 0.02, ..Line::demo() };
-        let incident = Incident { fault: (Fault::Mills, 0.9), hours: [8.0, 14.0] };
-        let day = day(&line, 24.0, &incident, 1);
-        assert!(day.waited.is_some_and(|hour| (8.0..11.0).contains(&hour)), "{day:?}");
-        assert!(day.missing > 1.0 && day.missing < 6.0, "{}", day.missing);
-        // Nothing is lost: what left has been made, or was on the shelves.
-        assert!(day.shelves.iter().all(|shelf| *shelf >= -1e-9));
+        let incident = Incident { fault: (Fault::Water, 1.0), hours: [8.0, 24.0] };
+        let day = day(&line, 50.0, &incident, 1);
+        let deficit = (50.0 - line.with(Fault::Water, 1.0, 50.0).blocks) * line.renewed * 16.0 / 24.0;
+        println!("16 h deficit {deficit}");
+        assert!((day.shelves.last().unwrap() + deficit - line.spare()).abs() < 1e-9);
+        assert!(day.waited.is_none() && day.missing.abs() < 1e-9);
     }
 
     /// Arms that hardly move for an hour leave no more blocks behind than there is room for.

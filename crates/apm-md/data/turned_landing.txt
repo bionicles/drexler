@@ -1,0 +1,10 @@
+turned_landing.xyz: the tool, turned by 65 degrees, lays its pair of carbon atoms (28, 29) between two pairs that lie on diamond already, and goes up
+again. The number of a picture is the height of the tool, Å: first "down", then "up". Atoms 0-27 are the diamond with its hydrogens, 30-66 the
+tool with its two germanium atoms (30, 31), and 67-80 hydrogens on bonds that were cut.
+
+Shapes: learned force field, without heat, and nothing is pulled but the tool. Its top and the lower part of the diamond are held.
+Energies: r2SCAN with def2-SVP, as many electrons of one direction as of the other, eV above the first picture. The electrons are paired in all of them
+but "down -0.45", where two are loose in opposite directions. Pictures without a number have not been calculated that way yet.
+
+"down 0.35" is the last picture before the first bond, 0.22 up. "down -0.45" is the last one before the second, and in "down -1.00" there are three.
+How high it goes between these pictures is not known. The learned force field cannot tell: on these very pictures, it is off by 0.3, 0.9, 0.15 and, at "up 0.20", 0.7 eV.

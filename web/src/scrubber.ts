@@ -4,7 +4,13 @@ import type { StoryClock } from "./clock";
 import { find, make, write } from "./dom";
 import { clamp } from "./ease";
 import type { Chapter } from "./engine";
-import { spokenTime, timecode } from "./format";
+import { spokenTime, minutes } from "./format";
+
+/** Short labels leave room for the full chapter names in the contents. */
+const SHORT: Record<string, string> = {
+  button: "Start", build: "Assembly", dive: "Scale", blocks: "Blocks", works: "Presses",
+  mill: "Atoms", molecules: "Sorting", heat: "Cooling", recycle: "Reuse", materials: "Materials", real: "Evidence",
+};
 
 /** What one press of an arrow key moves, s. */
 const STEP = 5;
@@ -23,7 +29,7 @@ export class Scrubber {
     private readonly moved: () => void,
   ) {
     this.segments = chapters.map((chapter, index) => {
-      const segment = make("div.segment", {}, make("div.bar", {}, make("i", {})), make("span.name", {}, chapter.title));
+      const segment = make("div.segment", {}, make("div.bar", {}, make("i", {})), make("span.name", { title: chapter.title }, SHORT[chapter.id] ?? chapter.title));
       segment.style.flexGrow = String(this.end(index) - chapter.start);
       return segment;
     });
@@ -52,9 +58,9 @@ export class Scrubber {
     this.slider.style.setProperty("--at", `${this.position(t)}px`);
     const { title } = this.chapters[current]!;
     write(this.title, title);
-    write(this.time, `${timecode(t)} / ${timecode(this.clock.duration)}`);
+    write(this.time, `${minutes(t / this.clock.speed)} / ${minutes(this.clock.duration / this.clock.speed)}`);
     this.slider.setAttribute("aria-valuenow", String(Math.round(t)));
-    this.slider.setAttribute("aria-valuetext", `${spokenTime(t)}, ${title}`);
+    this.slider.setAttribute("aria-valuetext", `${spokenTime(t / this.clock.speed)}, ${title}`);
   }
 
   /** Redraws even if time has not moved, for when the page changes shape. */

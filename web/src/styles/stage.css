@@ -42,9 +42,9 @@
   border-radius: 3px;
 }
 
-#label { width: 206px; min-width: 0; padding: 9px 13px 10px; font-size: 13px; line-height: 1.42; font-variant-numeric: tabular-nums; }
+#label { width: min(194px, 100% - 130px); min-width: 0; padding: 6px 9px; font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
 #label p:empty { display: none; }
-#place { font: 500 18px/1.25 var(--serif); }
+#place { font: 500 16px/1.25 var(--serif); }
 #scale { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; margin: 5px 0 4px; white-space: nowrap; }
 #bar { flex: none; height: 7px; border: solid var(--ink); border-width: 0 1.5px 1.5px; }
 #rate, #parallel, #pace { color: var(--quiet); }
@@ -60,28 +60,25 @@
 
 /* Boxes in boxes: the one in view, the one around it, and those behind. */
 /* It hangs below the buttons, so that nothing has to make room for it. */
-#map { position: absolute; top: calc(100% + 8px); right: 0; width: 148px; padding: 8px 8px 6px; font-size: 12px; line-height: 1.3; color: var(--quiet); }
+#map { position: absolute; top: calc(100% + 8px); right: 0; width: 220px; max-height: 43dvh; overflow-y: auto; padding: 8px 8px 6px; font-size: 14px; line-height: 1.3; color: var(--quiet); }
 #map[hidden], body:not([data-mode="workshop"]) #map { display: none; }
 #boxes { position: relative; aspect-ratio: 100 / 67; }
 #boxes > * { position: absolute; padding: 0; border: 0.5px solid var(--quiet); background: color-mix(in srgb, var(--ink) 6%, transparent); }
-#boxes [aria-current] { background: var(--coral); border-color: var(--outline); }
+#boxes [aria-current] { background: color-mix(in srgb, var(--coral) 25%, var(--paper)); border: 2px solid var(--ink); }
+#boxes [aria-current]::before { content: "• "; }
+#open-map:disabled { color: var(--quiet); cursor: default; }
 #map p { margin-top: 6px; }
 #map #depth { margin: 0 0 6px; color: var(--ink); font: 500 14px var(--serif); }
 #ways { display: flex; gap: 6px; margin-top: 6px; }
 #ways button { flex: 1; min-height: 44px; border: 1px solid var(--quiet); border-radius: 2px; color: var(--ink); font: 500 14px var(--serif); }
-#ways button:disabled { opacity: 0.4; }
+#ways button:disabled { color: var(--quiet); border-color: var(--line); cursor: default; }
 @media (hover: hover) { #boxes button:not([aria-current]):hover { background: var(--teal); } }
 
 [data-mode="intro"] #label, [data-picture="still"] #label { display: none; }
 [data-mode="intro"] #corner, [data-picture="still"] #corner { flex-direction: row; margin-left: auto; }
 
-/* On phones, it shares the width with the label. */
-@container (max-width: 480px) {
-  #map { width: 132px; }
-}
-/* The smallest have no room for both. */
-@container (max-width: 340px) {
-  #corner { flex-flow: row wrap; justify-content: flex-end; margin-left: auto; }
+@container (max-width: 380px) {
+  #corner button.tag { padding: 0 8px; }
 }
 
 /* On phones held upright, notes and picture share the height, so the label steps aside. */
@@ -106,15 +103,6 @@
   #notice { flex: 0 1 auto; order: -1; }
   #label { order: -2; }
 }
-
-/* The two estimates of heat, where the picture has room for them: below the labels. */
-#warming { align-self: flex-end; width: fit-content; margin: 12px var(--right) 0 var(--left); padding: 10px 8px 8px; font-size: 16px; animation: turn 0.4s ease-out; }
-#warming[hidden] { display: none; }
-#warming h2 { padding-inline: 8px; font-size: 17px; margin-bottom: 4px; }
-#warming ul { list-style: none; }
-#warming li { display: flex; justify-content: space-between; align-items: baseline; gap: 28px; padding: 4px 8px; transition: background-color var(--change); }
-#warming b { font: 500 24px/1.2 var(--serif); font-variant-numeric: tabular-nums; }
-#warming .told { background: color-mix(in srgb, var(--mustard) 34%, transparent); }
 
 /* The price list lies over the picture while it is talked about, between the labels and the captions. */
 #prices { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 12px var(--right) var(--veil) var(--left); padding: 12px 14px 10px; font-size: 13px; line-height: 1.35; pointer-events: auto; animation: turn 0.4s ease-out; }

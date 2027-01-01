@@ -4,10 +4,10 @@ import type { Answer, Day, Effort, Fault, Stack, Station } from "./engine";
 import { length, percent, rounded } from "./format";
 
 /** Ends of the bars, as powers of ten of cars a day. */
-const BARS = [-1, 4] as const;
+export const BARS = [-1, 4] as const;
 
 export const STATIONS: Record<Station, string> = {
-  Gas: "Gas supply",
+  Gas: "Gas supply and exhaust",
   Mills: "Mills",
   Cooling: "Cooling",
   Arms: "Arms",
@@ -40,7 +40,7 @@ export function verdict({ fault, clearer }: Answer["diagnosis"], isBroken: boole
   if (!fault) return isBroken ? "The twin sees nothing unusual. This fault is too small to tell from the errors of the gauges." : "The twin sees nothing unusual.";
   const [what, size] = fault;
   const sure = clearer > 10 ? "No other fault that it knows fits." : "But another fault would fit almost as well.";
-  return `The twin says: ${FAULTS[what].toLowerCase()}, about ${percent(size)} of the worst. ${sure}`;
+  return `${FAULTS[what]}. Estimated fault severity is ${percent(size)} of the model maximum. ${sure}`;
 }
 
 /** "Every 7 days", for a slider. */
@@ -60,19 +60,28 @@ export function clock(hours: number): string {
 /** How a day went on which something broke. */
 export function story({ found, waited, missing }: Day): string {
   const noticed = found === null ? "The twin does not notice it." : `The twin knows by ${clock(found)} what is wrong.`;
-  if (missing < 0.005) return `${noticed} The shelves bridge it, and no car is late.`;
+  if (missing < 0.005) return `${noticed} Stored blocks cover the loss. No car is late.`;
   const late = `By midnight, ${rounded(missing)} ${missing > 1.5 ? "cars are" : "of a car is"} missing.`;
   if (waited === null) return `${noticed} ${late}`;
-  return waited > BREAKS ? `${noticed} The shelves bridge it until ${clock(waited)}. ${late}` : `${noticed} Cars have to wait at once: full shelves do not help here. ${late}`;
+  return waited > BREAKS ? `${noticed} Stored blocks last until ${clock(waited)}. ${late}` : `${noticed} Production slows at once, even with full shelves. ${late}`;
 }
 
 /** What a car every thirty seconds takes. */
-export function fullPace([asItIs, light]: Answer["full"]): string {
+declare module "./engine" {
+  interface Answer {
+    rear: [car: number, light: number, seconds: number, pumped: number, pumpedLight: number];
+  }
+}
+
+export function fullPace([asItIs, light]: Answer["full"], rear?: Answer["rear"]): string {
   const deep = ({ sheets, depth, heat, water }: Stack) =>
     `about ${rounded(sheets)} sheets of mills behind each other, ${length(depth)} deep. They give off ${rounded(heat / 1e9)} gigawatts of heat, and ${rounded(water[0])} cubic metres of water a second carry it away at ${rounded(water[1])} °C`;
-  const none = "there is no room: the pipes for water and gas would fill the whole wall";
-  const start = "The arms can do that already. The mills would have to keep up, day and night, with new blocks only.";
-  const isLight = asItIs?.depth === light?.depth;
-  const other = isLight ? "" : ` For one of 420 kilograms, ${light ? `it takes ${deep(light)}` : none}.`;
+  const none = "there is no room for the required stack";
+  const start = "All blocks are new in this comparison.";
+  if (rear && !asItIs && !light) {
+    const [car, small, seconds, pumped, pumpedLight] = rear;
+    return `${start} The wall has too little room to remove hydrogen at that rate. Even before pipes and scrap, the limit is ${rounded(car)} cars per day, or ${rounded(small)} for a 420 kg car. With pumps, pipes and scrap, a three-metre stack supplies at most ${rounded(pumped, 3)} standard cars per day or ${rounded(pumpedLight, 3)} light cars per day. With blocks in stock, the arms and the work of moving blocks between shelves take ${rounded(seconds, 3)} seconds per car.`;
+  }
+  const other = asItIs?.depth === light?.depth ? "" : ` For one of 420 kilograms, ${light ? `it takes ${deep(light)}` : none}.`;
   return `${start} For this car, ${asItIs ? `that takes ${deep(asItIs)}` : none}.${other}`;
 }

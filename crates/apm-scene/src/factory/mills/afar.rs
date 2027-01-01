@@ -123,11 +123,10 @@ impl Painter<'_> {
         let across = blocks::HALF.y + 0.05;
         // The same ones share it wherever the picture ends.
         let nearest = ((LAST - high) / SECTION).max(0.0) as usize / several * several;
-        let sections = make.layers + CROWN;
+        let sections = make.layers;
         for section in (nearest..sections).step_by(several).take_while(|section| end(*section) > low) {
             let next = (section + several).min(sections);
-            // Nothing is added where hydrogen is given.
-            let layers = (sections - (section + next).div_ceil(2)).min(make.layers);
+            let layers = sections - (section + next) / 2;
             let ends = [LAST - SECTION * next as f32, end(section)];
             long(ends, [WORK - layers as f32 * LAYER, WORK + RIM + 0.05], [-across, across], make.paint);
         }

@@ -1,5 +1,6 @@
 // What benches for single reactions draw: a few dozen atoms as balls, and the energy on their way.
 
+import { make } from "../dom";
 import type { Paper } from "./bench";
 import type { Way } from "./crossing";
 
@@ -37,6 +38,9 @@ export function seen({ atoms, places }: Course, step: number, seconds: number, f
   });
 }
 
+/** What the colours of balls stand for, with what is special in a picture. */
+export const colours = (special: string) => make("small", {}, `Purple is germanium, white is hydrogen, and red is the carbon from the gas. ${special}`);
+
 /** Draws balls, the farthest first. The picture is `tall` Å high, and its middle is at `middle`. */
 export function balls({ pen, width, height, colour }: Paper, all: Ball[], tall: number, middle: number): void {
   const scale = height / tall;
@@ -72,11 +76,10 @@ export class Energies {
     private readonly levels: [low: number, high: number],
     lines: number[],
     marks: number[],
-    name: string,
   ) {
     const { pen, width, height, colour } = paper;
-    [this.right, this.bottom] = [width - 8, height - 34];
-    pen.font = `12px ${getComputedStyle(pen.canvas).fontFamily}`;
+    [this.right, this.bottom] = [width - 8, height - 23];
+    pen.font = `13px ${getComputedStyle(pen.canvas).fontFamily}`;
     pen.textBaseline = "middle";
     const names = lines.map((energy) => `${energy < 0 ? "−" : ""}${Math.abs(energy)} eV`);
     this.left = Math.ceil(Math.max(...names.map((name) => pen.measureText(name).width))) + 6;
@@ -87,8 +90,12 @@ export class Energies {
       pen.fillText(names[index]!, this.left - 6, this.up(energy));
     });
     pen.textAlign = "center";
-    for (const mark of marks) pen.fillText(`${mark} Å`, this.across(mark), this.bottom + 12);
-    pen.fillText(name, 0.5 * (this.left + this.right), this.bottom + 27);
+    const tick = (label: string, value: number) => {
+      const half = pen.measureText(label).width / 2;
+      pen.fillText(label, Math.max(this.left, Math.min(width - half, this.across(value))), this.bottom + 13);
+    };
+    if (marks.length) for (const mark of marks) tick(`${mark} Å`, mark);
+    else for (const fraction of [0, 0.5, 1]) tick(`${fraction * 100}%`, this.ends[1] * fraction);
   }
 
   across(apart: number): number {
@@ -120,6 +127,7 @@ export class Energies {
     pen.lineWidth = 2;
     pen.lineJoin = "round";
     pen.save();
+    if (name === "quiet") pen.setLineDash([5, 4]);
     pen.beginPath();
     pen.rect(this.left, 0, this.right - this.left, this.bottom);
     pen.clip();
@@ -130,8 +138,15 @@ export class Energies {
   }
 
   label(text: string, [apart, energy]: Way[number], name: "ink" | "quiet", below: number): void {
-    this.paper.pen.fillStyle = this.paper.colour(name);
-    this.paper.pen.fillText(text, this.across(apart), this.up(energy) + below);
+    const { pen, colour, width } = this.paper;
+    const half = pen.measureText(text).width / 2 + 2;
+    const x = Math.min(width - half, Math.max(this.left + half, this.across(apart)));
+    const y = Math.max(this.top, this.up(energy) + below);
+    pen.lineWidth = 4;
+    pen.strokeStyle = colour("paper");
+    pen.strokeText(text, x, y);
+    pen.fillStyle = colour(name);
+    pen.fillText(text, x, y);
   }
 
   /** Where things are now, if that is still in the picture. */

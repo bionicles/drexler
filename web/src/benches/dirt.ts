@@ -4,7 +4,7 @@ import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { count, length, percent, quantity } from "../format";
 import { bench, moving, slider, type Paper } from "./bench";
-import { clean, landed, tries } from "./spots";
+import { clean, remaining, tries } from "./spots";
 
 /** Joints side by side in the picture, and how long one closing is shown, s. */
 const [ACROSS, DOWN] = [8, 5];
@@ -20,8 +20,8 @@ export function dirt({ questions }: Facts): HTMLElement {
   const picture = moving("Joints from above. Those with a speck of dust between their faces are red", DOWN / ACROSS, (paper, seconds) => {
     const round = Math.floor(seconds / SHOWN);
     const batch = Math.floor(round / ROUNDS);
-    write(says, SAYS[round % ROUNDS]!);
-    joints(paper, falls * edge ** 2, batch, round % ROUNDS);
+    const clean = joints(paper, falls * edge ** 2, batch, round % ROUNDS);
+    write(says, `Sample after round ${1 + round % ROUNDS} — ${clean} of ${ACROSS * DOWN} clean. We clean and retry only dirty joints. Dots show fresh dust.`);
   });
   const says = make("small", {}, "");
   const [good, again, asked] = [make("dd", {}), make("dd", {}), make("dd", {})];
@@ -30,11 +30,11 @@ export function dirt({ questions }: Facts): HTMLElement {
     write(good, share > 0.995 ? "nearly all" : share < 0.005 ? "hardly any" : percent(share));
     const often = tries(falls * edge ** 2);
     write(again, often > 1e4 ? "more than ten thousand times" : often < 1.05 ? "once" : `${count(often)} times`);
-    write(asked, falls <= limit.AtMost ? "Clean enough" : `Too dirty: ${quantity(limit.AtMost, "per m²")} would do`);
+    write(asked, falls <= limit.AtMost ? "Clean enough" : `Too dusty. Limit of ${quantity(limit.AtMost, limit.AtMost === 1 ? "speck per m²" : "specks per m²")}`);
   };
   const box = bench(
     "Rehearsed",
-    "How much falls in a sealed chamber is what the experiment would find out. Here you choose it. Dust falls anywhere by chance, and whoever opens a joint may blow it clean, which these sums assume.",
+    "Dust falls randomly. We assume cleaning removes every speck before the next attempt. The dust level needs measurement.",
     picture,
     says,
     make(
@@ -46,8 +46,8 @@ export function dirt({ questions }: Facts): HTMLElement {
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "Joints without a speck"), good),
-      make("div", {}, make("dt", {}, "Until a joint is clean, one closes it on average"), again),
+      make("div", {}, make("dt", {}, "Chance of a clean first closure"), good),
+      make("div", {}, make("dt", {}, "Mean attempts including the first"), again),
       make("div", {}, make("dt", {}, "For our largest joints"), asked),
     ),
   );
@@ -55,19 +55,14 @@ export function dirt({ questions }: Facts): HTMLElement {
   return box;
 }
 
-const SAYS = [
-  "All joints are closed for the first time. Where a speck lies, the faces do not bond around it.",
-  ...["second", "third", "fourth", "fifth"].map((time) => `Those with a speck were opened, cleaned and closed for the ${time} time.`),
-];
-
 /** What has landed on each joint by its last closing. */
-function joints({ pen, width, colour }: Paper, falls: number, batch: number, round: number): void {
+function joints({ pen, width, colour }: Paper, falls: number, batch: number, round: number): number {
+  let clean = 0;
   const cell = width / ACROSS;
   const room = 0.08 * cell;
   for (let n = 0; n < ACROSS * DOWN; n++) {
-    // Whoever is clean stays closed.
-    let specks = landed(falls, `${batch}/${n}/0`);
-    for (let k = 1; k <= round && specks.length; k++) specks = landed(falls, `${batch}/${n}/${k}`);
+    const specks = remaining(falls, `${batch}/${n}`, round);
+    if (!specks.length) clean++;
     const [x, y] = [(n % ACROSS) * cell + room, Math.floor(n / ACROSS) * cell + room];
     const size = cell - 2 * room;
     pen.fillStyle = colour(specks.length ? "coral" : "teal");
@@ -84,4 +79,5 @@ function joints({ pen, width, colour }: Paper, falls: number, batch: number, rou
       pen.fill();
     }
   }
+  return clean;
 }

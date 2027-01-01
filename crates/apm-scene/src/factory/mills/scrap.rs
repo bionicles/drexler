@@ -35,20 +35,19 @@ use crate::{
     layer::place,
 };
 
-/// One block in so many has a fault. We choose that: nobody knows how many there would be. With this number, one gets to the
-/// loft just when another has passed the needles that we watch.
-const FAULTY: i64 = 74;
+/// Repeat the pair of failures on the schedule used by the twin’s gate test.
+const FAULTY: i64 = apm_core::twin::works::FAULTY as i64;
 /// So many blocks after it, another one has the same fault, too soon for the gate that takes the first.
-const SECOND: i64 = 5;
+const SECOND: i64 = apm_core::twin::works::SECOND as i64;
 /// In which section it happens: that of the last layer but one.
-const FAULTY_IN: usize = CROWN + 1;
+const FAULTY_IN: usize = 1;
 /// Where a pair stands upright: on which tile, and where on that, in the row at the window.
 const TILE: usize = 7;
 const ATOM: usize = 40;
 /// How far above the middles of the atoms the last atoms of their tips are.
 const TOUCH: f32 = 0.32;
 /// Where the needles are: behind the last drum that a section may have, and before the room with the gas for the next.
-const READER: f32 = FIRST + GAP * ((STEPS + SIDES) as f32 - 0.5);
+const READER: f32 = FIRST + GAP * (STEPS as f32 - 0.5);
 /// How far a needle jumps, nm: a pair that stands upright sticks out by so much.
 const JUMP: f32 = 0.131;
 /// While the belt moves on by so much, a needle jumps, and then the flag goes up.
@@ -338,10 +337,10 @@ impl<'w> Painter<'w> {
             }
             // It has just been laid, and the next layer has not come yet.
             let since = x - needle().x;
-            if (-GAP * (SIDES as f32 + 1.0)..0.6 * STATION).contains(&since)
+            if (-GAP..0.6 * STATION).contains(&since)
                 && self.sharpness(mill, Vec3::new(x, SURFACE, HALF.y)) > ATOMS_FROM
             {
-                let top = Vec3::new(x - block.x, block.top(mill.layers + CROWN - FAULTY_IN), fault_across());
+                let top = Vec3::new(x - block.x, block.top(mill.layers - FAULTY_IN), fault_across());
                 let pose = block.pose * Affine3A::from_translation(top);
                 self.group_like(mill, self.kits.mill.upright, [(block.number + 3, pose)], SOLID, |pair| {
                     pair.paint(Paint::Coral)
@@ -352,12 +351,19 @@ impl<'w> Painter<'w> {
             const LONG: f32 = 14.0;
             const SEEN: f32 = 0.45;
             let hinge = Vec3::new(-12.0, 0.4, HALF.y + 0.55);
-            let high = block.top(mill.layers + CROWN - FAULTY_IN) + SEEN - hinge.y;
+            let high = block.top(mill.layers - FAULTY_IN) + SEEN - hinge.y;
             let turn = (high / LONG).clamp(0.0, 1.0).asin() * flagged(block.x, gate);
             let flag =
                 block.pose * turned(turn, hinge) * span(Vec3::new(0.0, -0.35, -0.2), Vec3::new(LONG, 0.35, 0.2));
             let paint = if turn > 0.0 { Paint::Coral } else { Paint::Slate };
-            self.solid(mill, self.kits.mill.slab, Some(paint), 90_000 + block.number, flag);
+            self.solid(mill, self.kits.mill.slab, Some(paint), 90_000 + 3 * block.number, flag);
+            // Its hinge is in a fork on the plates that carry the block.
+            for (cheek, z) in [(1, -0.38), (2, 0.38)] {
+                let [low, high] =
+                    [-0.8, 0.9].map(|side| hinge + Vec3::new(side, side.max(-0.45), z + 0.13 * side.signum()));
+                let fork = block.pose * crystal(low, high);
+                self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), 90_000 + 3 * block.number + cheek, fork);
+            }
         }
         self.on_belt = blocks;
     }
@@ -392,7 +398,7 @@ impl<'w> Painter<'w> {
             }
             if is_full {
                 let solid = span(Vec3::new(-HALF.x, 0.0, -HALF.y), Vec3::new(HALF.x, tall, HALF.y));
-                let look = |solid: Instance| solid.paint(paint).surface(LAYERS, false);
+                let look = |solid: Instance| solid.paint(paint).surface(mill.layers, 0, false);
                 let pose = Affine3A::from_translation(at) * solid;
                 self.solid_like(mill, self.kits.mill.slab, 95_000 + 100 * gate.0 as u32 + n, pose, look);
             }
@@ -435,6 +441,15 @@ mod tests {
     fn round() -> impl Iterator<Item = f32> {
         let half = 0.5 * FAULTY as f32 * APART;
         (0..=(20.0 * half) as usize).map(move |step| 0.5 * (LIFTED + LOWERED) - half + 0.1 * step as f32)
+    }
+
+    #[test]
+    fn the_tallest_pieces_need_staggered_gates() {
+        let piece = apm_core::mill::MAX_LAYERS as f32 * LAYER + RIM;
+        assert!(FLOOR - DIP + 2.0 * piece > ROOF);
+        let free = 6.0 * ROOF - 4.0 * (piece + FLOOR + ROOF + 0.16);
+        assert!(free > 4.0 * 0.3);
+        assert!((free - apm_core::mill::GALLERY_CLEARANCE as f32 * 1e9).abs() < 0.01);
     }
 
     #[test]

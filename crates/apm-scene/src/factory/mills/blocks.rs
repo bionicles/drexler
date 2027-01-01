@@ -6,17 +6,31 @@ use apm_geom::mill::{ROW, ROWS};
 use glam::Vec2;
 
 use super::*;
-use crate::ease::{linstep, smoother};
+use apm_geom::crystal::DIAMOND;
+
+use crate::{
+    ease::{linstep, smoother},
+    layer,
+};
 
 /// Half the size of a block along the belt and across it: whole tiles.
 pub(super) const HALF: Vec2 = Vec2::new(0.5 * TILES as f32 * PITCH, 0.5 * ROWS as f32 * ROW);
 /// A block that has no hydrogen on top is drawn lower by so much, so that its carbon atoms touch the outside (`LOWER` in
 /// `grain.wgsl`).
 pub(super) const BARE: f32 = 0.044;
-/// Tiles along a block. The place of one more is the gap behind it.
+/// Tiles along a block. The place of one more is the gap in front of it, into which its front leans.
 pub(super) const TILES: usize = TIPS_PER_BLOCK - 1;
-/// From so many pixels a nanometre on, one can see the atoms of a layer that is not finished.
+/// From so many pixels a nanometre on, one can see the atoms of a layer that is not finished, and the steps at the ends of a block. With fewer,
+/// it has straight ends, and the top of its last finished layer.
 pub(super) const TILES_FROM: f32 = 5.0;
+/// From so many on, the carbon atoms of the last finished layer are there one by one, while a new one is laid on them: those at the edge of
+/// the block stick out. With fewer, the block is drawn up to their tops, and they are only painted on it.
+const FLOOR_FROM: f32 = 24.0;
+/// How far the sides of a row reach from its middle, in rows, with the atoms and what is drawn around them. Rows are one apart.
+const SIDE: f32 = 0.375;
+/// So far back from a place on a block is the corner that a tile begins with, in rows, so that the block is as long on both sides
+/// of its middle. See [`layer::begins`].
+const BACK_BY: f32 = 1.5;
 
 /// A plate of the belt: half its size. They are about twice the pitch apart.
 const PLATE: Vec3 = Vec3::new(1.85, 0.25, 1.6);
@@ -43,6 +57,8 @@ pub(in super::super) struct OnBelt {
     pub(super) tiles: [Progress; TILES + 1],
     /// Where the middle of its bottom is on the belt, and how it lies there.
     pub(super) pose: Affine3A,
+    /// Whether the last finished layer is drawn atom by atom where a new one has begun.
+    pub(super) is_close: bool,
 }
 
 /// How far a tile has come: sections that it has passed, and steps in the next.
@@ -56,7 +72,7 @@ impl Progress {
     /// That of a tile whose corner is at `x`, on its way to so many layers.
     pub(super) fn new(layer: &Layer, wanted: usize, x: f32) -> Self {
         let section = ((FIRST - PITCH - x) / SECTION).ceil().max(0.0) as usize;
-        let Some(sections) = (wanted + CROWN).checked_sub(1 + section) else { return Self::default() };
+        let Some(sections) = wanted.checked_sub(1 + section) else { return Self::default() };
         let x = x + SECTION * section as f32;
         let todo = &layer.pass(section).steps;
         // All drums before this one have done their work. It and the next may have, too.
@@ -69,22 +85,11 @@ impl Progress {
     fn layers(self, wanted: usize) -> usize {
         self.sections.min(wanted)
     }
-    /// What has been done at the end of a block, whose corner is at `x`, for the layer that comes next. It stays until that is
-    /// finished, and part of the block.
-    pub(super) fn closed(self, layer: &Layer, wanted: usize, x: f32, end: Tile) -> Option<AtomsId> {
-        if self == Self::default() {
-            return None;
-        }
-        let section = (wanted + CROWN).checked_sub(self.sections)?;
-        let closing = layer.closing(section)?;
-        // Until then, it is drawn with the tool that brings it.
-        let x = x + SECTION * section as f32 - drums::NEW * PITCH;
-        let is_done = |(n, step): &(usize, &Step)| x + step.at.x >= drum(STEPS + n);
-        closing.after(closing.steps.iter().enumerate().take_while(is_done).count(), end)
-    }
-    /// Whether the top has no hydrogen yet, or not all of it.
-    fn is_bare(self, wanted: usize) -> bool {
-        self.sections < wanted + CROWN
+    /// How many layers a solid shows there, and whether their top is bare: where its hydrogens are drawn one by one, because some
+    /// of them have been fetched. From close by, all of the last layer is.
+    fn look(self, wanted: usize, is_near: bool, is_close: bool) -> (usize, bool) {
+        let is_bare = is_near && self.steps > 0;
+        (self.layers(wanted).saturating_sub(usize::from(is_bare && is_close)), is_bare)
     }
 }
 
@@ -95,8 +100,7 @@ pub(super) fn level(wanted: usize, x: f32) -> (f32, f32) {
         let down = smoother(linstep(LEVEL[0], LEVEL[1], x));
         let dip = scrap::DIP * (down - smoother(linstep(RISING[0], RISING[1], x)));
         let spare = (LAYERS as f32 - wanted as f32) * LAYER * (1.0 - down) - dip;
-        // It does not sink where hydrogen is given: no layer has been added there.
-        let behind = ((FIRST + SINKING[1] - x) / SECTION - (CROWN - 1) as f32).max(0.0);
+        let behind = ((FIRST + SINKING[1] - x) / SECTION + 1.0).max(0.0);
         let into = behind.fract() * SECTION / (SINKING[1] - SINKING[0]);
         FLOOR + spare + LAYER * (behind.floor() + into.min(1.0))
     };
@@ -120,7 +124,7 @@ pub(super) fn kind(tile: usize) -> Tile {
 
 /// Where a tile of a block begins, from the middle of the block.
 pub(super) fn corner(tile: usize) -> f32 {
-    tile as f32 * PITCH - HALF.x
+    tile as f32 * PITCH - HALF.x - BACK_BY * DIAMOND
 }
 
 impl<'w> Painter<'w> {
@@ -147,24 +151,59 @@ impl<'w> Painter<'w> {
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0));
             let number = latches::numbered(block);
             let gate = self.gate(mill, block);
-            let on_belt = OnBelt { x, paint, number, gate, tiles, pose };
+            let sharp = self.sharpness(mill, Vec3::new(x, SURFACE, HALF.y));
+            let on_belt = OnBelt { x, paint, number, gate, tiles, pose, is_close: sharp >= FLOOR_FROM };
             if gate.is_some_and(|gate| gate.has_taken(x)) {
                 // It is in the loft, and so is the one that takes its place.
                 self.on_belt.push(on_belt);
                 continue;
             }
             let missing = LAYERS - mill.layers.min(LAYERS);
-            for (tiles, layers, is_bare) in on_belt.stretches(mill.layers) {
+            let is_near = sharp >= TILES_FROM;
+            let thick = |layers: usize, is_bare: bool| {
                 let grown = if layers == mill.layers { fitting(layers, half, x) } else { 0.0 };
-                let thick = (layers as f32 * LAYER + RIM) * (1.0 + grown);
+                (layers as f32 * LAYER + RIM) * (1.0 + grown) - if is_bare { BARE } else { 0.0 }
+            };
+            // From one place to another, each given by a tile and by rows from its corner.
+            let mut stretch = |ends: [(usize, f32); 2], [low, high]: [f32; 2], (below, layers, of), is_bare| {
+                let [from, to] = ends.map(|(tile, rows)| corner(tile) + rows * DIAMOND);
+                let solid = span(Vec3::new(from, low, -HALF.y), Vec3::new(to, high, HALF.y));
+                let look = |solid: Instance| {
+                    solid.paint(paint).surface(layers, missing, is_bare).piece(below, of, ends[1].1 * DIAMOND)
+                };
+                self.solid_like(mill, slab, number, pose * solid, look);
+            };
+            // What all layers have in common, in rows from both ends. From afar, it is as long as they are on average.
+            let [least, most] =
+                if is_near { layer::BEGINS } else { [0.5 * (layer::BEGINS[0] + layer::BEGINS[1]); 2] };
+            // From close by, the last rows are there atom by atom.
+            let side = if on_belt.is_close { SIDE - 1.0 } else { SIDE };
+            let [rear, front] = [most - side, least + side - 1.0];
+            for (tiles, layers, is_bare) in on_belt.stretches(mill.layers, is_near) {
                 if layers == 0 {
                     continue;
                 }
-                let (from, to) = (corner(tiles.start), corner(tiles.end));
-                let thick = if is_bare { thick - BARE } else { thick };
-                let solid = span(Vec3::new(from, 0.0, -HALF.y), Vec3::new(to, thick, HALF.y));
-                let look = |solid: Instance| solid.paint(paint).surface(layers + missing, is_bare);
-                self.solid_like(mill, slab, number, pose * solid, look);
+                let from = (tiles.start, if tiles.start == 0 { rear } else { 0.0 });
+                let to = (tiles.end, if tiles.end == TILES { front } else { 0.0 });
+                stretch([from, to], [0.0, thick(layers, is_bare)], (0, layers, layers), is_bare);
+            }
+            if is_near {
+                for end in [0, TILES] {
+                    let (layers, is_bare) = on_belt.tiles[end].look(mill.layers, is_near, on_belt.is_close);
+                    for (below, above) in (0..layers).map(|below| (below, mill.layers - 1 - below)) {
+                        let begins = layer::begins(above as i32);
+                        let [from, to] =
+                            if end == 0 { [begins - side, rear] } else { [front, begins + side - 1.0] };
+                        if to - from < 0.1 {
+                            continue;
+                        }
+                        let (is_last, top) = (below + 1 == layers, thick(layers, is_bare));
+                        let high = if is_last { top } else { (below + 1) as f32 * LAYER + RIM };
+                        let low = if below == 0 { 0.0 } else { below as f32 * LAYER + RIM };
+                        let ends = [from, to].map(|rows| (end, rows));
+                        stretch(ends, [low, high], (below, below + 1, layers), is_last && is_bare);
+                    }
+                }
             }
             self.on_belt.push(on_belt);
             self.pushes(mill, block, made, 1.0);
@@ -187,27 +226,41 @@ impl<'w> Painter<'w> {
         let solid = span(Vec3::new(-HALF.x, 0.0, -HALF.y), Vec3::new(HALF.x, tall(half), HALF.y));
         let pose = Affine3A::from_translation(at) * solid;
         self.solid_like(mill, self.kits.mill.slab, latches::numbered(block), pose, |solid| {
-            solid.paint(paint).surface(LAYERS, false)
+            solid.paint(paint).surface(LAYERS, 0, false)
         });
     }
 
-    /// What closes the ends of the blocks for a layer that is still to come, or is not finished.
+    /// The hydrogens on the slopes at the ends of blocks, as far as their layers are finished, and from close by the last rows, too.
     pub(super) fn ends(&mut self, mill: &Mill) {
         let layer = &self.kits.layer;
         let blocks = std::mem::take(&mut self.on_belt);
         for block in &blocks {
-            for tile in [0, TILES] {
-                let at = block.x + corner(tile);
-                let Some(atoms) = block.tiles[tile].closed(layer, mill.layers, at, kind(tile)) else { continue };
-                if self.sharpness(mill, Vec3::new(at, SURFACE, HALF.y)) < TILES_FROM {
+            for (end, kind) in [(0, Tile::Rear), (TILES, Tile::Front)] {
+                let at = block.x + corner(end);
+                if self.sharpness(mill, Vec3::new(at, SURFACE, HALF.y)) < ATOMS_FROM {
                     continue;
                 }
-                let high = (block.tiles[tile].layers(mill.layers) as f32 - 1.0) * LAYER + RIM - SUNK;
-                let pose = |row: usize| {
-                    let place = Vec3::new(corner(tile), high, row as f32 * ROW - HALF.y);
-                    (block.number, block.pose * Affine3A::from_translation(place))
-                };
-                self.group_like(mill, atoms, (0..ROWS).map(pose), SOLID, |atoms| atoms.paint(block.paint));
+                let solid = block.tiles[end].look(mill.layers, true, block.is_close).0;
+                for below in 0..block.tiles[end].layers(mill.layers) {
+                    let above = mill.layers - 1 - below;
+                    let pose = |row: usize| {
+                        let place = Vec3::new(corner(end), block.top(below), row as f32 * ROW - HALF.y);
+                        (block.number, block.pose * Affine3A::from_translation(place))
+                    };
+                    let mut put = |atoms: Option<AtomsId>, rows: std::ops::Range<usize>| {
+                        let Some(atoms) = atoms else { return };
+                        self.group_like(mill, atoms, rows.map(pose), SOLID, |atoms| atoms.paint(block.paint));
+                    };
+                    if below > 0 {
+                        put(layer.slope(above, kind), 0..ROWS);
+                    }
+                    if block.is_close && below < solid {
+                        let tip = layer.tip(above, kind);
+                        put(tip.row, 0..ROWS);
+                        put(tip.sides[0], 0..1);
+                        put(tip.sides[1], ROWS - 1..ROWS);
+                    }
+                }
             }
         }
         self.on_belt = blocks;
@@ -219,11 +272,29 @@ impl<'w> Painter<'w> {
         let blocks = std::mem::take(&mut self.on_belt);
         for block in &blocks {
             let started = block.tiles.iter().enumerate().filter_map(|(tile, progress)| {
-                let section = (mill.layers + CROWN).checked_sub(1 + progress.sections)?;
+                let section = mill.layers.checked_sub(1 + progress.sections).filter(|_| progress.steps > 0)?;
                 let atoms = layer.pass(section).after(progress.steps, kind(tile))?;
-                Some((block.x + corner(tile), atoms))
+                let floor = block.is_close.then(|| layer.floor(section, kind(tile))).flatten();
+                Some((block.x + corner(tile), atoms, floor))
             });
-            for (x, atoms) in started {
+            // At both sides, hydrogens close the ends of the rows.
+            for (tile, progress) in block.tiles.iter().enumerate() {
+                let x = block.x + corner(tile);
+                let Some(section) = mill.layers.checked_sub(1 + progress.sections) else { continue };
+                if self.sharpness(mill, Vec3::new(x, SURFACE, HALF.y)) < TILES_FROM {
+                    continue;
+                }
+                for (side, row) in layer::AT_SIDES.into_iter().enumerate() {
+                    if let Some(atoms) = layer.pass(section).beside(progress.steps, kind(tile), side) {
+                        let at = Vec3::new(x, SURFACE, row as f32 * ROW - HALF.y);
+                        let pose = (block.number, Affine3A::from_translation(at));
+                        self.group_like(mill, atoms, std::iter::once(pose), SOLID, |atoms| {
+                            atoms.paint(block.paint)
+                        });
+                    }
+                }
+            }
+            for (x, atoms, floor) in started {
                 if self.sharpness(mill, Vec3::new(x, SURFACE, HALF.y)) < TILES_FROM {
                     continue;
                 }
@@ -241,6 +312,9 @@ impl<'w> Painter<'w> {
                 let (rest, whole): (Vec<_>, Vec<_>) =
                     places.map(|place| (recorded(place), pose(place))).partition(|(rest, _)| rest.is_some());
                 let whole: Vec<_> = whole.into_iter().map(|(_, pose)| pose).collect();
+                if let Some(floor) = floor {
+                    self.group_like(mill, floor, whole.iter().copied(), SOLID, |atoms| atoms.paint(block.paint));
+                }
                 let rest = rest.into_iter().map(|(rest, pose)| (rest.unwrap_or(atoms), vec![pose]));
                 for (atoms, poses) in std::iter::once((atoms, whole)).chain(rest) {
                     self.group_like(mill, atoms, poses, SOLID, |atoms| atoms.paint(block.paint));
@@ -318,10 +392,10 @@ impl<'w> Painter<'w> {
 impl OnBelt {
     /// Stretches of tiles that look the same but for the layer that is not finished: which tiles, how many layers, and whether
     /// they are bare.
-    pub(super) fn stretches(&self, wanted: usize) -> Vec<(std::ops::Range<usize>, usize, bool)> {
+    pub(super) fn stretches(&self, wanted: usize, is_near: bool) -> Vec<(std::ops::Range<usize>, usize, bool)> {
         let mut found: Vec<(std::ops::Range<usize>, usize, bool)> = vec![];
         for (tile, progress) in self.tiles.iter().enumerate().take(TILES) {
-            let look = (progress.layers(wanted), progress.is_bare(wanted));
+            let look = progress.look(wanted, is_near, self.is_close);
             match found.last_mut() {
                 Some((tiles, layers, is_bare)) if (*layers, *is_bare) == look => tiles.end = tile + 1,
                 _ => found.push((tile..tile + 1, look.0, look.1)),
@@ -356,18 +430,13 @@ mod tests {
         assert!((RIM - SUNK - apm_geom::facet::LOWEST).abs() < 1e-6);
     }
 
-    /// Where hydrogen is given, no layer is missing any more.
-    fn missing(section: usize) -> usize {
-        (section + 1).saturating_sub(CROWN)
-    }
-
     #[test]
     fn every_section_begins_at_the_same_height() {
-        for section in 0..LAYERS + CROWN {
+        for section in 0..LAYERS {
             let x = FIRST - SECTION * section as f32;
             for x in [x, x + 0.5 * SECTION, x + LAST - FIRST] {
-                for wanted in [LAYERS, LAYERS - 17].into_iter().filter(|wanted| missing(section) <= *wanted) {
-                    let top = level(wanted, x).0 + (wanted - missing(section)) as f32 * LAYER;
+                for wanted in [LAYERS, LAYERS - 17].into_iter().filter(|wanted| section < *wanted) {
+                    let top = level(wanted, x).0 + (wanted - 1 - section) as f32 * LAYER;
                     assert!((top - WORK).abs() < 2e-3, "section {section} of {wanted}: {top}");
                 }
             }
@@ -393,8 +462,7 @@ mod tests {
             }
             x += 2.0;
         }
-        assert_eq!((last.sections, last.steps, count), (LAYERS + CROWN, 0, (LAYERS + CROWN) * STEPS));
-        assert!(last.layers(LAYERS) == LAYERS && !last.is_bare(LAYERS));
+        assert_eq!((last.sections, last.steps, count), (LAYERS, 0, LAYERS * STEPS));
     }
 
     /// Tools know what they will meet.
@@ -402,9 +470,10 @@ mod tests {
     fn tools_know_their_tile() {
         for (tool, beats) in [(0, 1000.0), (7, 1234.5), (-8, 77.25), (100, 50.0)] {
             // Where the corner with that number is then, and on which block, or in front of which.
-            let corner = line::center(0.0) as f32 * BAY + (beats - tool as f64) as f32 * PITCH;
+            let corner =
+                line::center(0.0) as f32 * BAY + corner(TIPS_PER_BLOCK / 2) + (beats - tool as f64) as f32 * PITCH;
             let blocks = (-2000..2000).map(|block| line::center(beats / TIPS_PER_BLOCK as f64 - f64::from(block)));
-            let mut on = blocks.map(|middle| (corner - middle as f32 * BAY + HALF.x) / PITCH);
+            let mut on = blocks.map(|middle| (corner - middle as f32 * BAY - self::corner(0)) / PITCH);
             let on = on.find(|tiles| (-0.1..TIPS_PER_BLOCK as f32 - 0.1).contains(tiles)).expect("there is one");
             assert!((on - tile(tool) as f32).abs() < 0.01, "{tool}: {on}, not {}", tile(tool));
         }
@@ -418,7 +487,7 @@ mod tests {
             for (index, step) in layer.pass(section).steps.iter().enumerate().step_by(7) {
                 let corner = drum(index) - SECTION * section as f32 - step.at.x;
                 let around = [-0.05, 0.05].map(|x| Progress::new(&layer, LAYERS, corner + x));
-                assert_eq!(around[0], Progress { sections: LAYERS + CROWN - 1 - section, steps: index });
+                assert_eq!(around[0], Progress { sections: LAYERS - 1 - section, steps: index });
                 assert_ne!(around[0], around[1]);
             }
         }

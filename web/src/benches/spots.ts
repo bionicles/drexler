@@ -22,6 +22,13 @@ export function landed(falls: number, name: string): [number, number][] {
   return specks;
 }
 
+/** Only dirty joints reopen. A clean joint stays closed. */
+export function remaining(falls: number, name: string, retries: number): [number, number][] {
+  let specks = landed(falls, `${name}/0`);
+  for (let k = 1; k <= retries && specks.length; k++) specks = landed(falls, `${name}/${k}`);
+  return specks;
+}
+
 /** Numbers between 0 and 1 without any order, but the same for the same name. */
 function chance(name: string): () => number {
   let state = number(name);

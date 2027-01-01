@@ -18,10 +18,17 @@ pub enum Source {
 impl Source {
     /// Electricity for a product of `mass` kilograms, J.
     pub fn electricity(self, mass: f64) -> f64 {
+        self.watts(mass / crate::mill::DAY) * crate::mill::DAY
+    }
+
+    /// Steady power at this many kg/s, including standby heating for an operating recycler.
+    pub fn watts(self, mass: f64) -> f64 {
         match self {
             Self::Used => {
                 let used = EnergyLedger::from_blocks(&Factory::demo());
-                mass * Recycler::default().close(&EnergyLedger::demo(), &used).energy
+                let recycler = Recycler::default();
+                mass * recycler.close(&EnergyLedger::demo(), &used).energy
+                    + crate::recycle::furnace(mass * (1.0 - recycler.reuse)).heater
             }
             Self::New => mass * EnergyLedger::demo().total(),
             Self::Air => FromAir::of(mass).electricity,
@@ -57,37 +64,32 @@ impl Supply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        energy::{BONDING_PER_KG, our_steps},
-        heat,
-        plan::CAR,
-    };
+    use crate::{heat, plan::CAR};
 
     const DAY: f64 = 86_400.0;
 
     /// What the list of gaps says about a machine that makes a car a day.
     #[test]
-    fn a_car_a_day_needs_a_roof_or_two_wind_turbines() {
+    fn a_car_a_day_needs_a_roof_or_three_wind_turbines() {
         let day = |source: Source| source.electricity(CAR) / DAY;
-        assert!((23e3..26e3).contains(&day(Source::Used)), "{} W", day(Source::Used));
-        assert!((0.09e6..0.11e6).contains(&Supply::of(day(Source::Used)).solar));
-        assert!((495e3..515e3).contains(&day(Source::New)));
-        assert!(Supply::of(day(Source::New)).turbines < 1.0);
-        assert!((2.15e6..2.25e6).contains(&day(Source::Air)), "{} W", day(Source::Air));
-        // The narrator says two: with the heat that the book reckons with, and with that of our own steps.
+        assert!((75e3..85e3).contains(&day(Source::Used)), "{} W", day(Source::Used));
+        assert!((0.32e6..0.35e6).contains(&Supply::of(day(Source::Used)).solar));
+        assert!((2.3e6..2.6e6).contains(&day(Source::New)), "{} W", day(Source::New));
+        assert!((1.65..1.8).contains(&Supply::of(day(Source::New)).turbines));
+        assert!((3.9e6..4.2e6).contains(&day(Source::Air)), "{} W", day(Source::Air));
+        // The narrator says three.
         let turbines = Supply::of(day(Source::Air)).turbines;
-        let more = Supply::of(day(Source::Air) + (our_steps(0.0) - BONDING_PER_KG) * CAR / DAY).turbines;
-        assert!((1.5..2.0).contains(&turbines) && (1.5..2.2).contains(&more), "{turbines}, or {more}");
-        assert!((8.0e6..9.5e6).contains(&Supply::of(day(Source::Air)).solar));
+        assert!((2.8..3.1).contains(&turbines), "{turbines}");
+        assert!((16e6..17e6).contains(&Supply::of(day(Source::Air)).solar));
     }
 
     /// The same for a car every 30 seconds.
     #[test]
     fn only_thousands_of_machines_need_reactors() {
-        let often = |source: Source| Supply::of(source.electricity(CAR) / 30.0).reactors;
-        assert!(often(Source::Used) < 0.1);
-        assert!((1.0..1.5).contains(&often(Source::New)), "{}", often(Source::New));
-        assert!((5.5..6.5).contains(&often(Source::Air)), "{}", often(Source::Air));
+        let often = |source: Source| Supply::of(source.watts(CAR / 30.0)).reactors;
+        assert!(often(Source::Used) < 0.25);
+        assert!((6.4..7.3).contains(&often(Source::New)), "{}", often(Source::New));
+        assert!((11.0..11.8).contains(&often(Source::Air)), "{}", often(Source::Air));
     }
 
     /// One wall can cool the mills that replace what fails in 50 cars a day.

@@ -31,12 +31,12 @@ export function chamber({ questions }: Facts): HTMLElement {
   let wrong = -1;
   let turn = -1;
 
-  const picture = moving("Four arms put 27 cubes together to a larger one", 0.8, (paper, seconds) => {
+  const picture = moving("Four arms put 27 cubes together to a larger one", 0.68, (paper, seconds) => {
     const now = Math.floor(seconds / ROUND);
     if (now !== turn) {
       turn = now;
       // While one watches a single round, the chamber does as many as it can.
-      const passed = seconds ? Math.max(1, Math.round((ROUND * rate) / PARTS)) : 0;
+      const passed = seconds ? Math.min(ROUNDS - rounds, Math.max(1, Math.round((ROUND * rate) / PARTS))) : 0;
       let fails = 0;
       for (let n = 0; n < passed; n++) fails += Number(Math.random() > well(one));
       [rounds, bad] = [Math.min(ROUNDS, rounds + passed), bad + fails];
@@ -50,32 +50,32 @@ export function chamber({ questions }: Facts): HTMLElement {
   const tell = () => write(says, `${count(rounds)} rounds so far, ${count(bad)} of them with a mistake. The picture shows one of them, much slowed down.`);
   const [pull, takes, good, learned] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
   const renew = () => {
-    [rounds, bad] = [0, 0];
+    [rounds, bad, turn] = [0, 0, -1];
     tell();
     const tug = tugs(rate, WAY, SIZE, DENSITY);
     write(pull, `${quantity(tug, "Pa")}${tug > grip ? ": more than in the factory" : ""}`);
     write(takes, duration((ROUNDS * PARTS) / rate));
-    write(good, well(one) ** ROUNDS > 0.5 ? "probably all" : `${count(ROUNDS * well(one))}`);
+    write(good, `${count(ROUNDS * well(one))} of ${count(ROUNDS)}`);
     write(learned, `at most one part in ${count(tells(ROUNDS))} goes wrong`);
   };
   const box = bench(
     "Rehearsed",
-    "How often a part goes wrong is what the experiment would find out. Here you choose it. The parts are cubes here, and arms and grips are only sketched.",
+    "The test would measure placement failures. Here you set the rate. The arms and grippers are schematic.",
     picture,
     says,
     make(
       "div.mixer.named",
       {},
-      slider("Parts put in place every second", { least: 4, most: 200, step: 1, value: rate }, (value) => String((rate = value)), () => renew()),
-      slider("Of the parts, one goes wrong in", { least: 1, most: 8, step: 0.1, value: Math.log10(one) }, (value) => count((one = 10 ** value)), () => renew()),
+      slider("Placements per second", { least: 4, most: 200, step: 1, value: rate }, (value) => String((rate = value)), () => renew()),
+      slider("One failed placement per", { least: 1, most: 8, step: 0.1, value: Math.log10(one) }, (value) => count((one = 10 ** value)), () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "A part pulls at its hand with up to"), pull),
+      make("div", {}, make("dt", {}, "Peak pressure on the gripper"), pull),
       make("div", {}, make("dt", {}, `${count(ROUNDS)} rounds take`), takes),
-      make("div", {}, make("dt", {}, "Of those, so many would go well"), good),
-      make("div", {}, make("dt", {}, "If all go well, one can say:"), learned),
+      make("div", {}, make("dt", {}, "Expected successful rounds"), good),
+      make("div", {}, make("dt", {}, "Approximate 95% upper bound if all succeed"), learned),
     ),
   );
   renew();
@@ -87,8 +87,8 @@ const glide = (share: number) => share ** 3 * (10 - 15 * share + 6 * share ** 2)
 
 /** The block after so many parts, seen from above at an angle, and the arms at work on the next ones. */
 function build({ pen, width, height, colour }: Paper, done: number, wrong: number): void {
-  const each = Math.min(width / 12.5, height / 10);
-  const [x, y] = [0.5 * width, 0.66 * height];
+  const each = Math.min((width - 18) / 15, (height - 18) / 10);
+  const [x, y] = [0.5 * width, 0.81 * height];
   // Along the floor to the right and to the front, and up.
   const point = (right: number, front: number, up: number): [number, number] => [x + each * (right - 0.45 * front), y + each * (0.42 * front - up)];
   pen.lineJoin = "round";

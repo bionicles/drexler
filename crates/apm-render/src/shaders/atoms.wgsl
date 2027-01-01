@@ -102,13 +102,13 @@ fn sphere(vertex_index: u32, index: u32) -> Varying {
   var plain = color;
   var belongs_to = main_paint;
   let owner = a.look >> 24u;
-  if (paint == HYDROGEN && owner > 0u) {
-    // Hydrogen caps take a pale version of the part they belong to, so machines read as one colour.
+  if (owner > 0u) {
+    // Hydrogen caps take a pale version of the part they belong to, so machines read as one colour. Others keep a third of their own.
     let part = select(owner - 1u, override_paint, override_paint != 0xffu);
     plain = G.palette[part].rgb;
     // Or there would be a line around every one of them.
     belongs_to = part;
-    color = mix(plain, vec3f(1.0), 0.30);
+    color = select(mix(plain, color, 0.33), mix(plain, vec3f(1.0), 0.30), paint == HYDROGEN);
   }
   v.albedo = mix(color * openness, plain, v.tiny);
   v.misc = vec4f(glow_of(i), f32(belongs_to), identity(i), haze_of(i));

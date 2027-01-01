@@ -1,7 +1,8 @@
 {
   "name": "drexler-web",
-  "version": "10.7",
+  "version": "11.0",
   "private": true,
+  "license": "Apache-2.0 OR MIT",
   "type": "module",
   "scripts": {
     "build": "bun build.ts",

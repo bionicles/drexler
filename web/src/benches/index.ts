@@ -1,5 +1,6 @@
 // Which experiments one can try on the page.
 
+import { make } from "../dom";
 import { load, type Facts } from "../engine";
 import { beginning } from "./beginning";
 import { blade, FLAT_FACES, LATCHES } from "./blade";
@@ -18,6 +19,7 @@ import { pocket } from "./pocket";
 import { posts } from "./posts";
 import { rays } from "./rays";
 import { round, type Step } from "./round";
+import { twice, type Twice } from "./twice";
 import { seal } from "./seal";
 import { seat } from "./seat";
 import { shake } from "./shake";
@@ -44,7 +46,7 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "grips-tested": async (facts) => posts(facts),
   "controller-designed": async (facts) => controller(facts),
   "gamma-aged": async (facts) => rays(facts),
-  "seal-measured": async () => seal(),
+  "seal-measured": async (facts) => seal(facts.seals),
   "carbon-on-diamond": async (facts) => landing(facts, await load<Landing>("landing")),
   "faces-split": async (facts) => blade(facts, FLAT_FACES),
   "dirt-counted": async (facts) => dirt(facts),
@@ -56,7 +58,7 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
 };
 
 /** What one can look at beside a claim, by its title. */
-export const SIGHTS: Record<string, () => Promise<HTMLElement>> = {
+export const SIGHTS: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "The very first layer": async () => beginning(),
-  "Growing a whole block": async () => sides(),
+  "Growing a whole block": async (facts) => make("div", {}, twice(facts, await load<Twice>("twice")), sides()),
 };

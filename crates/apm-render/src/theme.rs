@@ -24,7 +24,7 @@ const LIGHT: Theme = Theme {
         Slate 0x5F6E7C 0.25, Mustard 0xDDA63A 0.30, Coral 0xDE6E58 0.30, Floor 0xA9B1B6 0.10,
         Wall 0xD9D2C1 0.05, Glow 0xFFF3D0 0.00, Carbon 0x5C6670 0.20, Hydrogen 0xF6F2E8 0.20,
         Oxygen 0xD9543F 0.20, Nitrogen 0x4C74B8 0.20, Tool 0x2F9A8E 0.20, Block 0xCFC7B4 0.20,
-        Germanium 0xC24E93 0.25, Plasma 0xCF7FA6 0.00,
+        Germanium 0xC24E93 0.25,
     ],
     haze: 0x8E969B,
     backdrop: 0xEDE6D8,
@@ -40,7 +40,7 @@ const DARK: Theme = Theme {
         Slate 0x4C5A68 0.25, Mustard 0xD49C32 0.30, Coral 0xD4634E 0.30, Floor 0x4B5661 0.10,
         Wall 0x6B7078 0.05, Glow 0xFFEDC2 0.00, Carbon 0x6B7681 0.20, Hydrogen 0xE6E1D4 0.20,
         Oxygen 0xD9543F 0.20, Nitrogen 0x5A84CC 0.20, Tool 0x35A598 0.20, Block 0xA9A394 0.20,
-        Germanium 0xD264A6 0.25, Plasma 0x7E3A61 0.00,
+        Germanium 0xD264A6 0.25,
     ],
     haze: 0x343D47,
     backdrop: 0x1B232D,
@@ -117,6 +117,12 @@ mod tests {
             for (index, (paint, ..)) in theme.paints.iter().enumerate() {
                 assert_eq!(*paint as usize, index);
             }
+        }
+    }
+    #[test]
+    fn the_shader_has_room_for_just_as_many_paints() {
+        for list in [format!("palette: array<vec4f, {}>", Paint::COUNT), format!("radii: array<vec4f, {FOURS}>")] {
+            assert!(crate::style::COMMON.contains(&list), "{list}");
         }
     }
 }

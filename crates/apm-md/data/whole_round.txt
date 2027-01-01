@@ -17,5 +17,6 @@ The first right bond closes at 0.2, two more between -0.8 and -1.2, and the four
 where they were, on average.
 
 What this does not show: how fast it goes, for nothing shakes; how often it goes wrong; and whether a more accurate method agrees at each
-step. So far, r2SCAN has confirmed the second hydrogen in five pictures, and the depth of the loaded state. If the tool is turned by 50
+step. r2SCAN has confirmed the second hydrogen in five pictures, and the depth of the loaded state (second_from_side.txt, ring_of_four.txt). On
+the bare row, energies are uncertain by an electronvolt or so. Accurate ones for the landing are in turned_landing.txt. If the tool is turned by 50
 degrees instead of 65, only one bond closes, and the pair goes up with the tool again.

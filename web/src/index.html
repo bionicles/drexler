@@ -2,12 +2,12 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<title>Could a factory put a car together in thirty seconds?</title>
+<title>Could a factory assemble a car every thirty seconds?</title>
 <meta name="description" content="A narrated tour of a proposed design, after K. Eric Drexler's Radical Abundance, from a garage-sized room down to single atoms. With what has been calculated, what failed, and what is missing.">
 <!-- What other pages show of a link to this one. -->
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bionicles.github.io/drexler/">
-<meta property="og:title" content="Could a factory put a car together in thirty seconds?">
+<meta property="og:title" content="Could a factory assemble a car every thirty seconds?">
 <meta property="og:description" content="A proposed design, tested piece by piece on a computer, from a garage-sized room down to single atoms. Some parts have passed. Others have failed, and we say which.">
 <meta property="og:image" content="https://bionicles.github.io/drexler/preview.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -56,30 +56,28 @@
     </div>
     <div id="corner">
       <button id="open-truth" class="tag" aria-haspopup="dialog">What’s real?</button>
-      <button id="open-map" class="tag">Map</button>
+      <button id="open-map" class="tag" aria-label="Map and stages">Map</button>
       <button id="recentre" class="tag" hidden>Recentre</button>
-      <nav id="map" class="tag" aria-label="Boxes in boxes" hidden>
+      <nav id="map" class="tag" aria-label="Assembly stages" hidden>
         <p id="depth"></p>
         <div id="boxes"></div>
-        <div id="ways"><button id="map-out" type="button" aria-label="One box out">Out</button><button id="map-top" type="button" aria-label="To the outermost box">Top</button></div>
+        <div id="ways"><button id="map-out" type="button" aria-label="One box out">Out</button><button id="map-in" type="button" aria-label="Next stage">In</button><button id="map-top" type="button" aria-label="To the outermost box">Top</button></div>
         <p id="hint"></p>
       </nav>
     </div>
     <div id="notice" role="status"></div>
   </header>
 
-  <section id="warming" class="tag" aria-label="How much warmer the water gets" hidden></section>
-
   <section id="prices" class="tag" aria-label="What it would cost to find out" hidden></section>
 
   <section id="intro" class="foot" aria-labelledby="headline">
-    <h1 id="headline">Could a factory put a car together in thirty seconds?</h1>
-    <p>This is a proposed design, from a room the size of a garage down to single atoms. Nobody has built it. Some parts have passed tests on a computer. Others have failed them. We show which.</p>
+    <h1 id="headline">Could a factory assemble a car every thirty seconds?</h1>
+    <p>Explore a proposed factory, from a garage down to single atoms. Nobody has built it. See why making fresh blocks takes much longer than assembly.</p>
     <button id="start" disabled>
       <span class="push"><svg><use href="#i-play"/></svg></span>
-      <span><strong>Start the tour</strong><small id="ready">Getting ready</small></span>
+      <span><strong>Start the tour</strong><small id="ready">Getting ready</small><small id="tour-speed"></small></span>
     </button>
-    <p class="source"><span>After <em>Radical Abundance</em> by K. Eric Drexler</span> <button class="plain" data-transcript>Read the tour</button></p>
+    <p class="source"><span>After <a href="https://www.amazon.com/dp/1610391136" target="_blank" rel="noopener"><em>Radical Abundance</em></a> by K. Eric Drexler</span> <button class="plain" data-transcript>Read the tour</button></p>
   </section>
 
   <section id="tour" class="foot" aria-label="Guided tour">
@@ -99,7 +97,7 @@
         <div id="scrubber" role="slider" tabindex="0" aria-label="Place in the tour" aria-valuemin="0"></div>
       </div>
       <div class="tools">
-        <select id="speed" aria-label="Speed"></select>
+        <select id="speed" aria-label="Tour speed"></select>
         <button id="captions" class="icon" aria-label="Captions" aria-pressed="true"><svg><use href="#i-captions"/></svg></button>
         <button id="sound" class="icon" aria-label="Sound" aria-pressed="true"><svg><use href="#i-sound"/></svg></button>
         <button id="to-workshop" class="plain" data-go="workshop">Build something</button>
@@ -117,7 +115,7 @@
       <label><input type="radio" name="design" value="2"><span>Compare</span></label>
     </fieldset>
     <label class="magnify">
-      <span>Look closer</span><output id="chamber"></output>
+      <span>Zoom</span><output id="chamber"></output>
       <input id="zoom" type="range" min="0" max="13" step="0.01" value="0">
     </label>
     <div class="bench">
@@ -132,7 +130,7 @@
     <div class="aside-row">
       <button class="plain" data-go="tour">Back to the tour</button>
       <button class="plain" data-twin>Control room</button>
-      <label class="style"><span>Drawn as</span> <select id="style"></select></label>
+      <label class="style"><span>Style</span> <select id="style" aria-label="Drawing style"></select></label>
     </div>
   </section>
 </main>

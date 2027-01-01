@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { count, duration, length, mass, minutes, pace, percent, rate, scaleBar, settings, spokenTime, timecode } from "./format";
+import { count, duration, length, mass, minutes, pace, percent, quantity, rate, scaleBar, settings, spokenTime, timecode } from "./format";
 
 test("amounts read as words once they are large", () => {
   expect(count(1)).toBe("1");
@@ -8,8 +8,8 @@ test("amounts read as words once they are large", () => {
   expect(count(4782969)).toBe("4.8 million");
   expect(count(3486784401)).toBe("3.5 billion");
   expect(count(2.54e12)).toBe("2.5 trillion");
-  expect(count(1.1e15)).toBe("1.1 million billion");
-  expect(count(5.2e28)).toBe("52 billion billion billion");
+  expect(count(1.1e15)).toBe("1.1 × 10¹⁵");
+  expect(count(5.2e28)).toBe("5.2 × 10²⁸");
 });
 
 test("lengths run from metres to less than a nanometre", () => {
@@ -51,19 +51,30 @@ test("rates, times and masses", () => {
   expect(duration(86400)).toBe("24 hours");
   expect(duration(9.6 * 86400)).toBe("9.6 days");
   expect(duration(3.9e14 * 365.25 * 86400)).toBe("390 trillion years");
-  expect(mass(1053.2)).toBe("1,050 kg");
+  expect(mass(1053.2)).toBe(`${Math.round(1053.2).toLocaleString("en-GB")} kg`);
   expect(mass(0.0123)).toBe("12 g");
-  expect(percent(0.05)).toBe("5 %");
+  expect(percent(0.05)).toBe("5%");
   expect(timecode(84.9)).toBe("1:24");
   expect(spokenTime(61)).toBe("1 minute 1 second");
 });
 
-test("the length of the tour is told to half a minute", () => {
-  expect(minutes(20)).toBe("½ minute");
-  expect(minutes(62)).toBe("1 minute");
-  expect(minutes(88)).toBe("1½ minutes");
-  expect(minutes(480)).toBe("8 minutes");
-  expect(minutes(750.8)).toBe("12½ minutes");
+test("scientific notation preserves the sign and rounds across powers of ten", () => {
+  expect(quantity(0, "Pa")).toBe("0 Pa");
+  for (const value of [1e-7, -1e-7, 1e19]) {
+    expect(quantity(value * 0.99999, "Pa")).toBe(quantity(value, "Pa"));
+    expect(quantity(-value, "Pa")).not.toBe(quantity(value, "Pa"));
+  }
+});
+
+test("the viewing clock agrees with the film at every speed", () => {
+  for (const speed of [1, 1.25, 1.5, 2, 3]) {
+    for (const seconds of [0, 89.99, 927.5]) {
+      const [whole, rest] = minutes(seconds / speed).split(":").map(Number);
+      const left = seconds - (60 * whole! + rest!) * speed;
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(left).toBeLessThan(speed);
+    }
+  }
 });
 
 test("settings say only what differs from the usual view", () => {

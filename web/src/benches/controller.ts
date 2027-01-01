@@ -4,7 +4,7 @@ import { calm } from "../calm";
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { count, percent, quantity } from "../format";
-import { bench, choice, moving, slider, type Paper } from "./bench";
+import { bench, choice, moving, plot, slider, type Paper } from "./bench";
 import { between } from "./drawing";
 import { ahead, type Controller, misses, moves, planned, shaped, takes } from "./steering";
 
@@ -44,12 +44,12 @@ export function controller({ questions }: Facts): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "This arm swings in one way only, and real ones in several. How large the smallest circuit is that does this, and what its gates take, is what the experiment would find out: here, each correction of a joint is two multiplications and two sums.",
-    choice("Its motion is", ["Smooth", "Fit for the arm"], (index) => {
+    "We model one direction of vibration. A real arm can vibrate in several directions. The size and power of the control circuit still need testing.",
+    choice("Motion profile", ["Smooth", "Three pushes"], (index) => {
       fits = index === 1;
       renew();
     }),
-    choice("The shoulder goes", ["With the plan", "Ahead by the bending"], (index) => {
+    choice("Compensate for bending", ["No", "Lead with shoulder"], (index) => {
       leads = index === 1;
       renew();
     }),
@@ -57,23 +57,23 @@ export function controller({ questions }: Facts): HTMLElement {
     make(
       "small",
       {},
-      "A motion that fits the arm pushes it in three steps, half a swing apart. The swings that they start cancel out, and no computer is needed for that. Whoever knows the load and the pose can also reckon how far the arm will bend, and let the shoulder go ahead by that much. Both together are better than each alone.",
+      "The arm carries the square between two platforms. The ring marks its target. Three pushes half a swing apart can cancel the vibration. Moving the shoulder ahead compensates for bending.",
     ),
     make(
       "div.mixer.named",
       {},
-      slider("Corrections on the way", { least: 0, most: 100, step: 1, value: steering.corrections }, (value) => String((steering = { ...steering, corrections: value }).corrections), () => renew()),
-      slider("The arm would swing on its way", { least: 1.2, most: 6, step: 0.1, value: swings }, (value) => `${(swings = value)} times`, () => renew()),
-      slider("Its load is heavier than planned by", { least: 0, most: 0.5, step: 0.01, value: off }, (value) => percent((off = value)), () => renew()),
-      slider("Each gate that switches takes", { least: -20, most: -14, step: 0.1, value: Math.log10(steering.gate) }, (value) => quantity((steering = { ...steering, gate: 10 ** value }).gate, "J"), () => renew()),
+      slider("Corrections per movement", { least: 0, most: 100, step: 1, value: steering.corrections }, (value) => String((steering = { ...steering, corrections: value }).corrections), () => renew()),
+      slider("Natural swings per movement", { least: 1.2, most: 6, step: 0.1, value: swings }, (value) => `${(swings = value)} times`, () => renew()),
+      slider("Extra load above plan", { least: 0, most: 0.5, step: 0.01, value: off }, (value) => percent((off = value)), () => renew()),
+      slider("Energy per switch of a logic gate", { least: -20, most: -14, step: 0.1, value: Math.log10(steering.gate) }, (value) => quantity((steering = { ...steering, gate: 10 ** value }).gate, "J"), () => renew()),
     ),
-    chart,
+    plot(chart, "Hand position", "Share of planned time", "The dashed line shows the plan. The solid line and dot track the hand."),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "At its goal, the hand swings on by"), swing),
+      make("div", {}, make("dt", {}, "Residual swing at the target"), swing),
       make("div", {}, make("dt", {}, "Gates that switch for one movement"), gates),
-      make("div", {}, make("dt", {}, "Steering takes"), energy),
+      make("div", {}, make("dt", {}, "Control energy per movement"), energy),
       make("div", {}, make("dt", {}, "Little enough for the smallest arms?"), verdict),
     ),
   );
@@ -136,7 +136,9 @@ function arm({ pen, width, height, colour }: Paper, place: number, meant: number
 function record({ pen, width, height, colour }: Paper, way: number[], plan: (share: number) => number, now: number): void {
   const [left, right, top, bottom] = [40, width - 8, 0.2 * height, height - 24];
   const across = (share: number) => left + (share / 1.5) * (right - left);
-  const up = (place: number) => bottom - Math.max(-0.05, Math.min(1.35, place)) * (bottom - top);
+  const low = Math.min(0, ...way);
+  const high = Math.max(1, ...way);
+  const up = (place: number) => bottom - (place - low) / (high - low) * (bottom - top);
   pen.font = `12px ${getComputedStyle(pen.canvas).fontFamily}`;
   pen.textBaseline = "middle";
   for (const [place, name] of [[0, "Left"], [1, "Right"]] as const) {
@@ -152,6 +154,7 @@ function record({ pen, width, height, colour }: Paper, way: number[], plan: (sha
   }
   const line = (name: "quiet" | "coral", wide: number, place: (share: number) => number) => {
     pen.strokeStyle = colour(name);
+    pen.setLineDash(name === "quiet" ? [6, 4] : []);
     pen.lineWidth = wide;
     pen.beginPath();
     for (let share = 0; share <= 1.5; share += 0.005) pen.lineTo(across(share), up(place(share)));
@@ -166,5 +169,5 @@ function record({ pen, width, height, colour }: Paper, way: number[], plan: (sha
   pen.fill();
   pen.fillStyle = colour("ink");
   pen.textAlign = "center";
-  pen.fillText("Coral: the hand. Grey: where it is meant to be", 0.5 * (left + right), bottom + 14);
+  for (const fraction of [0, 0.5, 1, 1.5]) pen.fillText(percent(fraction), Math.min(width - 18, across(fraction)), bottom + 14);
 }
