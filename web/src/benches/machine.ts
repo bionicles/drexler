@@ -96,7 +96,7 @@ export function machine(facts: Facts, steps: Step[]): HTMLElement[] {
       (v) => `${rounded(force = v)} nN`, close)),
     make("p", {}, deadline),
     table(times, "Two climbs (eV)", `${hot - ZERO_C} °C`, `${cold - ZERO_C} °C`),
-    make("small", {}, "The bars show both climbs, all on one scale. The times are for both bonds, and × means too slow. The small piece has 54 atoms. From the deeper one, we cut 10 and 8 columns. Their free edges may make the climbs higher than in a real block. All climbs are by the method r²SCAN. The last one is by ωB97M-V, and covers the first bond only."),
+    make("small", {}, "The bars show both climbs, all on one scale. The times are for both bonds, and × means too slow. The small piece has 54 atoms. From the deeper one, we cut 10 and 8 columns. These pieces have free edges, where the neighbours lean over too far. The slabs repeat without an edge, as stiff as a real block. There we checked the highest points that a faster method found. The climb may be higher between them. All climbs are by the method r²SCAN. The finer one is ωB97M-V, and covers the first bond only so far."),
     proposal,
     make("p", {}, make("b", {}, "Which estimates fit?")),
     controls,

@@ -48,12 +48,23 @@ const STRIPES: usize = 28;
 const COLD: i64 = (GAP / QUEUE as f64) as i64;
 const LOCK: f32 = -WORKS_AT - 0.5 - GAP as f32;
 
+// Give the lock half a cycle's lead. The shelf never pauses for a door.
+const LEAD: f32 = 0.5;
+
 /// The lock holds one piece. Empty it in the first half of a step,
 /// refill it in the second. The rest of each half is for the doors.
 fn index(pitch: i64, phase: f32) -> f32 {
-    // Keep the fractional step separate, even far down the shaft.
     let t = phase - if pitch < 0 { 0.5 } else { 0.0 };
-    pitch as f32 + ramp(0.1, 0.4, t).clamp(0.0, 1.0)
+    let step = pitch as f32 + ramp(0.1, 0.4, t).clamp(0.0, 1.0);
+    if pitch >= -1 {
+        return step;
+    }
+    // Spread the pause across the gaps. At the shelf match its speed
+    // and position. At the last waiting place follow the inlet door.
+    let incoming = pitch as f32 + phase - LEAD;
+    let buffer = COLD as f32;
+    let share = ((buffer + incoming) / (buffer - 1.0 - LEAD)).clamp(0.0, 1.0);
+    incoming + (step - incoming) * share
 }
 
 fn door(phase: f32, inlet: bool) -> f32 {
@@ -334,9 +345,10 @@ impl<'w> Painter<'w> {
         }
         // Both blades open upwards. Their thickness fits the gap between blocks.
         let gap = QUEUE - 2.0 * batch.half.x;
-        let (front, first) = check::waiting(self.worn, made, LOCK).next().unwrap();
+        let lead = LOCK + LEAD * QUEUE;
+        let (front, first) = check::waiting(self.worn, made, lead).next().unwrap();
         // Both doors stay shut through the time lapse on the hot tray.
-        let phase = if batch.elapsed > 0.0 { 0.0 } else { ((LOCK - first) / QUEUE).rem_euclid(1.0) };
+        let phase = if batch.elapsed > 0.0 { 0.0 } else { ((lead - first) / QUEUE).clamp(0.0, 1.0) };
         for (i, inlet) in [false, true].into_iter().enumerate() {
             let x = LOCK + if inlet { 0.5 * QUEUE } else { -0.5 * QUEUE };
             let y = TABLE + (2.0 * batch.half.y + gap) * door(phase, inlet);
@@ -367,6 +379,9 @@ impl<'w> Painter<'w> {
             let Some(whole) = block.work.lump(self.kits.cubes(0.0)) else { continue };
             let number = front + i * check::FAILS;
             let x = LOCK - index(i, phase) * QUEUE;
+            if x >= -WORKS_AT - 0.5 {
+                continue;
+            }
             if x < to_port {
                 break;
             }
@@ -496,10 +511,17 @@ mod tests {
     fn a_block_can_only_pass_an_open_door() {
         assert!(COLD as f64 * f64::from(QUEUE) <= GAP);
         assert!((COLD + 1) as f64 * f64::from(QUEUE) > GAP);
+        for seat in -COLD - 1..=0 {
+            assert!((index(seat, 1.0) - index(seat + 1, 0.0)).abs() < 1e-5);
+        }
         for frame in 0..1000 {
             let phase = frame as f32 / 1000.0;
-            let centers = [-2, -1, 0, 1].map(|p| index(p, phase));
-            assert!(centers.windows(2).all(|w| w[1] - w[0] >= 1.0 - 1e-5));
+            let centers = (-COLD - 1..=1).map(|p| index(p, phase));
+            let shelf = centers.clone().next().unwrap();
+            assert!((shelf + (COLD + 1) as f32 - phase + LEAD).abs() < 1e-5);
+            for (a, b) in centers.clone().zip(centers.clone().skip(1)) {
+                assert!((b - a) * QUEUE >= apm_core::factory::PRODUCT_FILL as f32);
+            }
             assert_eq!(door(phase, true) * door(phase, false), 0.0);
             for x in centers {
                 for (inlet, gate) in [(true, -0.5), (false, 0.5)] {

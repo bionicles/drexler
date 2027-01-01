@@ -40,7 +40,7 @@ pub struct Seam {
     task: Task,
     /// Half the size of the part.
     pub half: Vec3,
-    /// Front end of the first row of bolts on the tipping side, in chamber units.
+    /// Middle of the first ridge on the tipping side, in chamber units.
     pub hinge: Vec3,
 }
 
@@ -54,7 +54,9 @@ impl Factory {
         use apm_core::strategy::latch::{FILMED, Panel, pattern::COMPUTER};
         let rails = Panel::block(COMPUTER, FILMED)[1].rails();
         let first = 0.5 * (1.0 - (rails - 1) as f64 * FILMED.area / FILMED.pitch / COMPUTER[0]);
-        let corner = Vec3::new(-half.x * (1.0 - 2.0 * first as f32), -half.y, half.z);
+        let inset = apm_core::strategy::latch::pattern::STOP + f64::from(apm_geom::latch::BITE) * 0.5e-9;
+        let front = half.z * (1.0 - (2.0 * inset / COMPUTER[2]) as f32);
+        let corner = Vec3::new(-half.x * (1.0 - 2.0 * first as f32), -half.y, front);
         Seam { task, half, hinge: home(&part(half, task.cell)) + corner }
     }
 

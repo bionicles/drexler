@@ -62,7 +62,7 @@ export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Land
   };
   const box = bench(
     "Computed",
-    "This cold test used a small piece. On cuts from a deeper row, the two lower bonds take too long on the paths we tried. See the layer experiment.",
+    "This cold test used a small piece. On a deeper piece with edges, the two lower bonds take too long, and in slabs without edges they look fast enough. See the layer experiment.",
     picture,
     says,
     colours("Teal is the tool, and grey is the diamond."),

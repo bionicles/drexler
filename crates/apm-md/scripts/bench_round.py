@@ -73,6 +73,16 @@ def loading():
     return result
 
 
+def slab(length):
+    """The same bonds in a slab that repeats (row_edge.py): r²SCAN on 44 atoms, and the strain of the rest by the fast method."""
+    rows = [line.split() for line in (ROOT / "crates/apm-md/data/close_energies.txt").read_text().splitlines() if line[0] != "#"]
+    energy = {row[4]: float(row[9]) / EV for row in rows if row[:4] == [str(length), "1", "44", "r2scan"]}
+    # Sites run along the row from the top layer down, with the new pair in the middle: see row_edge.slab.
+    pair = (length // 2 - 1, length // 2)
+    height = {way.split("-", 1)[1]: sum(atoms[i][1][2] for i in pair) / len(pair) for way, _, _, atoms in pictures(f"close_p{length}")}
+    return [(energy[at], height[at], not at.startswith("foot")) for at in height if at in energy]
+
+
 def closing():
     """One movie of the small cut. Keep every cut's energy zero, rest points and pair heights separate."""
     frames = list(pictures("row_closing"))
@@ -95,9 +105,12 @@ def closing():
 
     # row_rates only times complete paths. Show the two hybrid points as a partial check.
     if "wb97mv" not in cuts:
-        add("wb97mv", f"{len(atoms)} atoms · {names['wb97mv']}",
+        add("wb97mv", names["wb97mv"],
             [(e["wb97mv"], sum(a[i][1][2] for i in pair) / len(pair), tag == "f0")
              for tag, _, e, a in frames if "wb97mv" in e])
+
+    for length in (8, 12):
+        add(f"slab{length}", f"Slab without edges, {length} sites", slab(length))
 
     first = cuts["bs"]
     where = [[v for _, position in a for v in position[:3]] for _, _, e, a in frames if "bs" in e]

@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use apm_geom::{
-    latch::{ACROSS, ALONG, BAR, DEEP, FORWARD, LONG, PITCH as PITCHES},
+    latch::{ACROSS, ALONG, BAR, DEEP, FORWARD, LONG, PITCH as PITCHES, SLOT_DEPTH},
     mill::{ROW, ROWS},
 };
 
@@ -259,9 +259,10 @@ impl<'w> Painter<'w> {
                     let [from, to] = [rows.start, rows.end].map(|row| row as f32 * ACROSS - HALF.x);
                     let [back, front] = if cut == Cut::Rails {
                         use apm_core::strategy::latch::pattern::TALL;
-                        [BAR[0] - HALF.y, BAR[0] + TALL as f32 * ALONG - HALF.y]
+                        [BAR[0] - ALONG - HALF.y, BAR[0] + TALL as f32 * ALONG - HALF.y]
                     } else {
-                        [-HALF.y, HALF.y - DEEP * slotted]
+                        let depth = if cut == Cut::Guides { DEEP } else { SLOT_DEPTH };
+                        [-HALF.y, HALF.y - depth * slotted]
                     };
                     let top = layers as f32 * LAYER + RIM;
                     let filling = span(Vec3::new(from, 0.0, back) + INSET, Vec3::new(to, top, front) - INSET);
@@ -423,15 +424,10 @@ mod tests {
     #[test]
     fn masks_say_what_is_laid() {
         for (tall, cut) in TALLS.into_iter().flat_map(|tall| Cut::ALL.map(|cut| (tall, cut))) {
-            for below in [
-                0,
-                1,
-                apm_core::strategy::latch::pattern::head(tall) - 1,
-                apm_core::strategy::latch::pattern::head(tall),
-                tall - 2,
-                tall - 1,
-            ]
-            .map(|below| [tall, below])
+            use apm_core::strategy::latch::pattern::{OFFSET, RIDGE, head};
+            for below in
+                [RIDGE - 1, RIDGE, head(tall) + OFFSET, 0, 1, head(tall) - 1, head(tall), tall - 2, tall - 1]
+                    .map(|below| [tall, below])
             {
                 for (tile, across) in (0..TILES).flat_map(|tile| (0..ROWS).map(move |across| (tile, across))) {
                     let Mask(bits) = mask(cut, below, [tile, across]);

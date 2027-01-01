@@ -133,11 +133,11 @@ impl Recycler {
             keys: vec![
                 (arrival, when(0.0) + 0.06),
                 // The key comes, pushes the rails, and the block is lifted.
-                (within("joints", 0.094).max(arrival + 0.5), when(0.0) + 0.0062),
-                (within("joints", 0.139), when(0.0) + 0.0023),
-                (within("joints", 0.165), when(0.0) + 0.0001),
-                (within("joints", 0.20), when(0.0008)),
-                (within("joints", 0.34), when(0.0032)),
+                (within("joints", 0.06).max(arrival + 0.5), when(0.0) + 0.0062),
+                (within("joints", 0.115), when(0.0) + 0.0023),
+                (within("joints", 0.135), when(0.0) + 0.0001),
+                (within("joints", 0.16), when(0.0008)),
+                (within("joints", 0.27), when(0.0032)),
                 (cues.end("joints") + 1.0, when(0.0036)),
                 // The arm swings through between us and the block, so we step back first.
                 (cues.start("check") + 1.5, when(0.0045)),

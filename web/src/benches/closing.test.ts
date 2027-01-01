@@ -47,6 +47,17 @@ test("small cuts can fit, both deeper gaps miss even with an ideal push, and par
   expect(times).toContain(null);
 });
 
+test("in a slab without edges, both bonds close long before the next drum, even with a tenth of an electronvolt more", () => {
+  const slabs = cuts.filter((cut) => cut.label.startsWith("Slab"));
+  expect(slabs.length).toBe(2);
+  for (const cut of slabs) {
+    const { first, second, back, reopen } = hills(cut, 0);
+    expect([first, second]).toEqual([0, 0]);
+    const higher = { first: first + 0.1, second: second! + 0.1, back: back! + 0.1, reopen: reopen! + 0.1 };
+    expect(needed(higher, cold, missed)!).toBeLessThan(1e-9);
+  }
+});
+
 test("a push can move the highest point and changes the way back too", () => {
   const cut: Cut = { way: [[3, 0], [3, 1], [1, 1.5], [1, 0], [0, 0]], rests: [0, 3, 4], label: "" };
   const free = hills(cut, 0);

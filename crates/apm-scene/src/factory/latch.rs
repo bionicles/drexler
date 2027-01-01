@@ -5,11 +5,11 @@
 
 use apm_core::strategy::latch::{
     FILMED, Panel,
-    pattern::{ENDS, SEAT, STOP},
+    pattern::{ENDS, SEAT, STOP, advance},
 };
 use apm_geom::{
     Paint,
-    latch::{CROSSBAR, DEEP, PITCH, STEM, STOP_AT, TRAVEL, size},
+    latch::{CROSSBAR, DEEP, LIFT, PITCH, SLOT_DEPTH, STEM, STOP_BAND, TRAVEL, pins, size},
 };
 use glam::{Affine3A, Quat, Vec3};
 
@@ -102,24 +102,43 @@ impl Painter<'_> {
         match side {
             Side::Below => {
                 self.cover(&face, slots, 0.0, 0);
-                self.rims(&face, [-DEEP, 0.0], 0.0);
+                self.rims(&face, [-SLOT_DEPTH, 0.0], 0.0);
             }
             Side::Above => {
                 let pushed = 1.0 - ramp(SLIDES[0], SLIDES[1], placed);
                 self.cover(&face, guides, 0.0, 0);
                 self.cover(&face, rails, -TRAVEL * pushed, 1);
                 self.rims(&face, [0.0, DEEP], POCKET);
+                // Set the two pins before lifting the fork. In reverse,
+                // the fork takes the load before the pins withdraw.
+                let caught = SLIDES[1] + (COMES[0] - SLIDES[1]) / 2.0;
+                let retract = LIFT * (1.0 - ramp(SLIDES[1], caught, placed));
+                let (count, start) = tiles(face.size);
+                for i in 0..count[0] as u32 {
+                    let origin = Vec3::new(start + i as f32 * size()[0], 0.0, -CAP);
+                    for (j, pin) in pins(retract).enumerate() {
+                        let ends = pin.map(|v| origin + v.with_y(v.y * relief));
+                        self.bar(
+                            &face,
+                            200 + i * (2 * apm_geom::latch::UNITS[0]) as u32 + j as u32,
+                            ends,
+                            Paint::Coral,
+                        );
+                    }
+                }
                 let gone = self.factory.withdrawn(cell, part, COMES[0], placed);
                 let left = ramp(LEAVES[0], LEAVES[1], gone.length()).max(1.0 - relief);
                 if left < 1.0 {
                     let forth = Vec3::Z * (AWAY * ramp(COMES[0], COMES[1], placed) - TRAVEL * pushed);
-                    self.key(&face, key, gone / nm + forth, (tall, left));
+                    let lift = Vec3::Y * LIFT * ramp(caught, COMES[0], placed);
+                    self.key(&face, key, gone / nm + forth + lift, (tall, left));
                 }
             }
         }
         // What is left of the part, squeezed towards its other end.
         let end = part.center - Vec3::Y * up * part.half.y;
-        let scale = Vec3::new(1.0, 1.0 - relief * DEEP / tall, 1.0);
+        let depth = if side == Side::Below { SLOT_DEPTH } else { DEEP };
+        let scale = Vec3::new(1.0, 1.0 - relief * depth / tall, 1.0);
         Affine3A::from_translation(end) * Affine3A::from_scale(scale) * Affine3A::from_translation(-end)
     }
 
@@ -128,7 +147,12 @@ impl Painter<'_> {
         let (count, start) = tiles(face.size);
         let sunk = face.axes * Affine3A::from_scale(Vec3::new(1.0, face.relief, 1.0));
         for (i, k) in (0..count[0] as u32).flat_map(|i| (0..count[1] as u32).map(move |k| (i, k))) {
-            let at = Vec3::new(start + i as f32 * size()[0], 0.0, z - CAP - k as f32 * size()[1]);
+            let offset = if mesh == self.kits.fixtures.latch[0] {
+                advance(k as usize) as f32 * apm_geom::mill::LAYER
+            } else {
+                0.0
+            };
+            let at = Vec3::new(start + i as f32 * size()[0], 0.0, z - CAP - k as f32 * size()[1] + offset);
             let middle = at + 0.5 * Vec3::new(size()[0], 0.0, -size()[1]);
             let radius = 0.6 * size()[0] * face.axes.matrix3.x_axis.length() * face.place.scale;
             if self.eye.sees(face.place.point(face.axes.transform_point3(middle)), radius) {
@@ -151,13 +175,13 @@ impl Painter<'_> {
         let back = CAP + count[1] * size()[1] + pocket;
         // Leave a slot for the fingers. The front strip bears against the ends
         // of the rails as the comb pulls free. No head reaches the far pocket.
-        let stop = if pocket > 0.0 { STOP_AT * face.relief } else { low };
+        let [base, stop] = STOP_BAND.map(|y| if pocket > 0.0 { y * face.relief } else { 0.0 });
         let v = Vec3::new;
         let bars = [
             [v(0.0, low, -wide), v(start, high, 0.0)],
             [v(long - start, low, -wide), v(long, high, 0.0)],
             [v(start, low, -wide), v(long - start, high, -back)],
-            [v(start, stop, -CAP), v(long - start, high, 0.0)],
+            [v(start, base, -CAP), v(long - start, stop, 0.0)],
         ];
         for (number, bar) in bars.into_iter().enumerate() {
             if bar[0].cmplt(bar[1]).all() {
@@ -233,6 +257,27 @@ mod tests {
         assert!(work > apm_core::strategy::latch::required_energy());
         assert!((work - samples().joints[1].faces.energy).abs() < apm_core::joint::Faces::clean().energy);
         assert!(rim >= (pattern::BACK * 1e9) as f32 && 2.0 * rim < 2.0 * (pattern::BACK * 1e9) as f32 + size()[0]);
+    }
+
+    #[test]
+    fn the_plate_needs_support_near_the_teeth() {
+        use apm_core::{
+            joint::DIAMOND_MODULUS,
+            strategy::latch::{pattern::COMPUTER, release::hook},
+        };
+        // One strip of the plate per rail, fixed at the hand. Ignore
+        // shear and take the comb below the plate as rigid. Integrating
+        // M²/2EI with M = force × distance from the jaw gives the
+        // bending term alone (Cowper 1966, doi:10.1115/1.3625046).
+        let jaw = f64::from(STOP_BAND[1] + apm_geom::latch::ALONG / 2.0) * 1e-9;
+        let span = (COMPUTER[1] - jaw).powi(3) - (f64::from(KEY[1]) * 1e-9 - jaw).powi(3);
+        let width = FILMED.area / FILMED.pitch;
+        let t = f64::from(TRAVEL + PLATE - STEM[0]) * 1e-9;
+        let clearance = Panel::block(COMPUTER, FILMED)[1].clearance();
+        let load = DIAMOND_MODULUS * width * t.powi(3) * clearance / (4.0 * span);
+        let needed = t * (hook() / load).cbrt();
+        println!("plate {t} m, load at clearance {load} N per tooth, thickness for a full hook {needed} m");
+        assert!(load < hook() && needed > t + FILMED.pitch);
     }
 
     /// Rails that are pushed aside end in front of the rim, however long the face is.

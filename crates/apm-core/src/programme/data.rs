@@ -330,7 +330,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "layer-computed",
         name: "Compute one whole layer of diamond, step by step",
-        how: "Model every reaction from acetylene to a finished layer, including unwanted reactions and tool recovery. Single placements can work beside a finished row, but on the ways tried so far, the last two bonds close far too slowly. Find out first whether they can close while the tool still presses. We still need a reliable way to finish the edges. Ask a second group to repeat the work independently.",
+        how: "Model every reaction from acetylene to a finished layer, including unwanted reactions and tool recovery. Single placements can work beside a finished row, but on small pieces the last two bonds close far too slowly. In slabs without edges they look fast enough. Lay a whole row in such a slab first, without any help. We still need a reliable way to finish the edges. Ask a second group to repeat the work independently.",
         kind: Computed,
         readings: &[
             reading("side-reactions", 0.10),

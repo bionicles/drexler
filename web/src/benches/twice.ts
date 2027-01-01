@@ -80,6 +80,6 @@ export function twice({ paints }: Facts, film: Twice): HTMLElement {
     modes,
     make("div.mixer.named", {}, pick),
     make("p", {}, make("small", {}, `We tracked all ${film.atoms.length} atoms. Only the groups working together entered each calculation. Three pairs were in place at the start. We guided the second new pair into its last two bonds.`)),
-    make("p", {}, make("small", {}, "On a deeper piece we had to help both pairs. Heat alone looks too slow on the paths we tried. The layer experiment shows the times.")),
+    make("p", {}, make("small", {}, "On a deeper piece we had to help both pairs. Heat alone looks too slow there. In two slabs without edges, as stiff as a real block, it looks fast enough. The layer experiment shows the times.")),
   );
 }

@@ -210,13 +210,13 @@ impl FactoryTour {
             let keys = vec![
                 (arrival, when(placed - 0.27)),
                 // It comes in from the side, and then straight down.
-                (within("latch", 0.187), lifted(0.0120)),
-                (within("latch", 0.304), lifted(0.0070)),
-                (within("latch", 0.424), lifted(0.0032)),
-                (within("latch", 0.513), lifted(0.0008)),
+                (within("latch", 0.163), lifted(0.0120)),
+                (within("latch", 0.271), lifted(0.0070)),
+                (within("latch", 0.383), lifted(0.0032)),
+                (within("latch", 0.465), lifted(0.0008)),
                 (within("latch", 0.60), when(placed + 0.0001)),
                 // The key pushes the rails, and leaves.
-                (within("latch", 0.76), when(placed + 0.0022)),
+                (within("latch", 0.80), when(placed + 0.0022)),
                 (within("latch", 0.97), when(placed + 0.0058)),
                 (cues.end("latch") + 0.8, when(placed + 0.02)),
             ];
@@ -260,9 +260,9 @@ impl FactoryTour {
             // The same place on the block, when it has come to the next drum.
             let (last, end) = if chase == 0 {
                 let again = meet + between(spots, &self.layer);
-                keys.extend(meets(again, "order", [0.17, 0.30, 0.43]));
+                keys.extend(meets(again, "order", [0.156, 0.267, 0.39]));
                 // When it has gone, the last bonds close.
-                keys.extend([(within("order", 0.625), again + 0.88), (within("order", 0.71), again + 1.0)]);
+                keys.extend([(within("order", 0.651), again + 0.88), (within("order", 0.727), again + 1.0)]);
                 (again, cues.end("order"))
             } else {
                 (meet, cues.end(line))
@@ -515,8 +515,8 @@ fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[V
         .along(cues.start("place") - 0.2, line(0, laid()[0].step, 14.0))
         .at(cues.start("place") + CLOSE, mill(site[0], tool, [14.0, 16.0], [15.0, 12.0]))
         .at(cues.end("place") + 0.6, mill(site[0], tool * 0.72, [5.0, 7.0], [21.0, 19.0]))
-        .at(within("order", 0.17), mill(site[1], tool * 0.85, [6.0, 8.0], [18.0, 17.0]))
-        .at(within("order", 0.625), mill(site[1], tool * 0.72, [7.0, 9.0], [16.0, 15.0]))
+        .at(within("order", 0.156), mill(site[1], tool * 0.85, [6.0, 8.0], [18.0, 17.0]))
+        .at(within("order", 0.651), mill(site[1], tool * 0.72, [7.0, 9.0], [16.0, 15.0]))
         .at(cues.end("order") + 0.6, mill(site[1], tool * 1.9, [16.0, 20.0], [15.0, 12.0]))
         // The ends of the blocks. First straight back, until no post can get between.
         .at(cues.start("sides") + 0.25 * ARRIVED, line(0, laid()[1].step, 14.0))

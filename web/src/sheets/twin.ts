@@ -130,7 +130,7 @@ export class TwinSheet {
       make("p", {}, "Test the proposed factory. How many cars should it deliver each day?"),
       make("div.mixer", {}, make("label", {}, wanted, this.amount)),
       this.result,
-      make("p.aside", {}, "The tested paths close bonds too slowly, so we cannot count on any output from this wall."),
+      make("p.aside", {}, "No calculation has laid a whole row without help yet, so we cannot count on any output from this wall."),
       this.supply,
       make("section", {}, make("h3", {}, "Capacity in cars per day"),
         make("small", {}, "Each tick means ten times the previous rate. The vertical line marks your target."), this.stations, this.year),

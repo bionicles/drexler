@@ -11,7 +11,10 @@
 
 use std::ops::Range;
 
-use apm_core::strategy::latch::pattern::{APART, BEHIND, FILM, LIP, RAILS, TALL, THICK, WIDTHS, head};
+use apm_core::strategy::latch::pattern::{
+    APART, BEHIND, FILM, LIP, OFFSET, PIN_LAYERS, PIN_ROWS, RAILS, RIDGE, ROOF, SHANK, TALL, THICK, WIDTHS,
+    advance, head,
+};
 use glam::{Vec3, Vec3Swizzles};
 
 use crate::{
@@ -44,8 +47,10 @@ const OPEN: i32 = WIDTHS[2];
 const ROOM: i32 = WIDTHS[3];
 /// Where the back of the rail is in its mill.
 const FOOT: i32 = THICK;
-/// How deep the latch reaches into each block.
-pub const DEEP: f32 = (LIP + BEHIND) as f32 * ALONG;
+/// Depth of the lower slots, then of the guides with room for the key.
+pub const SLOT_DEPTH: f32 = (LIP + BEHIND) as f32 * ALONG;
+/// Depth to the ceiling over a rail.
+pub const DEEP: f32 = SLOT_DEPTH + ROOF as f32 * ALONG;
 
 /// What a mill makes for latches: not whole blocks, but some with slots, and rails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,17 +72,22 @@ impl Cut {
     fn half(self, tall: usize, pair: i32, layer: usize) -> i32 {
         let is_bolted = layer < head(tall);
         match (self, WIDE - 1 - pair) {
+            // No last layer. The press sets alternate pieces one layer
+            // forward. Moving a cut within one crystal leaves the rows in phase.
+            (Self::Slots, _) if layer >= tall - OFFSET => APART,
             (Self::Slots, deep) if deep < LIP => {
-                if is_bolted {
+                if layer < head(tall) + OFFSET {
                     OPEN
                 } else {
                     ROOM
                 }
             }
             (Self::Guides, deep) if deep < LIP => OPEN,
-            (Self::Slots | Self::Guides, deep) if deep < LIP + BEHIND => ROOM,
+            (Self::Slots, deep) if deep < LIP + BEHIND => ROOM,
+            (Self::Guides, deep) if deep < LIP + BEHIND + ROOF => ROOM,
             (Self::Slots | Self::Guides, _) => 0,
             (Self::Rails, _) => match pair - FOOT {
+                -1 if layer < RIDGE => HEAD,
                 0..THICK => HEAD,
                 THICK..TALL if !is_bolted => 0,
                 at if (THICK..TALL - THICK).contains(&at) => NECK,
@@ -121,7 +131,17 @@ impl Cut {
                 let front = (back + 1..WIDE).find(|&pair| same[pair as usize] != half).unwrap_or(WIDE);
                 for [from, to] in self.stretches(&rows, half) {
                     let corner = |x: i32, y: usize, z: i32| Vec3::new(x as f32, y as f32, z as f32);
-                    found.push([corner(from, low, back), corner(to, high, front)]);
+                    // A change at the ridge need not split the neck or the head.
+                    let a = corner(from, low, back);
+                    let b = corner(to, high, front);
+                    if let Some([_, top]) = found
+                        .iter_mut()
+                        .find(|[base, top]| top.y == a.y && base.xz() == a.xz() && top.xz() == b.xz())
+                    {
+                        top.y = b.y;
+                    } else {
+                        found.push([a, b]);
+                    }
                 }
                 back = front;
             }
@@ -146,7 +166,7 @@ impl Cut {
 }
 
 /// How far in front of its place in the mill a set of rails is once it is in a block with [`Cut::Guides`], nm: the rails are
-/// in the middle of their room.
+/// two pairs clear of the guide lips.
 pub const FORWARD: f32 = (WIDE - LIP - (BEHIND + THICK) / 2 - FOOT) as f32 * ALONG;
 /// From where to where a rail reaches in its mill, without its bolts, from the back of the block, nm.
 pub const BAR: [f32; 2] = [FOOT as f32 * ALONG, (FOOT + THICK) as f32 * ALONG];
@@ -176,8 +196,8 @@ fn lying(cut: Cut, y: impl Fn(f32) -> f32) -> Vec<Bar> {
     let bars = cut.boxes(FILM, 0..APART * UNITS[0] as i32, 0..FILM).into_iter().map(|bar| {
         let [a, b] = bar.map(|at| Vec3::new(at.x, y(at.z), -at.y) * nanometres.xzy());
         // Only what belongs to the latch: the rest of the block is drawn as part of it.
-        let low = Vec3::new(f32::MIN, -DEEP, f32::MIN);
-        [a.min(b).max(low), a.max(b).min(-low)]
+        let low = Vec3::new(f32::MIN, -SLOT_DEPTH, f32::MIN);
+        [a.min(b).max(low), a.max(b).min((-low).with_y(DEEP))]
     });
     bars.filter(|[a, b]| (*b - *a).min_element() > 1e-3).collect()
 }
@@ -197,22 +217,44 @@ fn bolted_rails() -> Vec<Bar> {
     lying(Cut::Rails, |pair| (FOOT as f32 + 0.5 * TALL as f32) - pair)
 }
 
-/// Bottom of the stop that catches the rail above the fingers. Leave
-/// half a pair of clearance above the tip.
-pub const STOP_AT: f32 = (TALL as f32 - 1.0) * 0.5 * ALONG;
-/// Levels of the crossbar, nm. The back of the plate clears the end stop.
+/// Top of the stop. The fork passes above it.
+pub const STOP_AT: f32 = TALL as f32 * 0.5 * ALONG;
+/// The front stop spans the ends of the bars. Leave the necks visible below.
+pub const STOP_BAND: [f32; 2] = [STOP_AT - THICK as f32 * ALONG, STOP_AT];
+/// Length of the ridge and of each jaw along a rail.
+pub const BITE: f32 = RIDGE as f32 * LAYER;
+/// Lift the jaws clear of the ridge by half a pair.
+pub const LIFT: f32 = 1.5 * ALONG;
+/// Levels of the crossbar, nm.
 pub const CROSSBAR: [f32; 2] = [15.0, 21.0];
 /// Ends of the upright stems, measured from the tip along the rail, nm.
-pub const STEM: [f32; 2] = [TRAVEL + ALONG * 3.0, TRAVEL + ALONG * 9.0];
+pub const STEM: [f32; 2] = [TRAVEL + BITE, TRAVEL + 5.0 * BITE];
 
-/// The key: one finger for every rail. Its tips touch the ends of the rails at *z* = 0. Higher `up`, where there is more
-/// room, a bar holds them together.
+/// Pins from the roof hold the outer shoulders. The middle stays
+/// clear for the fork. Lift the pins before pushing the rail.
+pub fn pins(lift: f32) -> impl Iterator<Item = [Vec3; 2]> {
+    rails().flat_map(move |x| {
+        [-1.0, 1.0].map(|side| {
+            let half = PIN_ROWS as f32 * ACROSS / 2.0;
+            let centre = x + side * (HEAD as f32 * ACROSS - half);
+            around(centre, half, [STOP_AT + lift, DEEP], [-BITE - PIN_LAYERS as f32 * LAYER, -BITE])
+        })
+    })
+}
+
 fn key(up: f32) -> Vec<Bar> {
-    const FINGER: f32 = NECK as f32 * ACROSS;
-    // In front of the block.
+    let finger = |x| {
+        let width = NECK as f32 * ACROSS;
+        let jaw = [STOP_AT, STOP_AT + ALONG];
+        let high = jaw[1] + SHANK as f32 * ALONG;
+        [
+            around(x, width, jaw, [-2.0 * BITE, -BITE]),
+            around(x, width, jaw, [0.0, BITE]),
+            around(x, width, [jaw[1], high], [-2.0 * BITE, STEM[1]]),
+            around(x, width, [high, up], STEM),
+        ]
+    };
     let out = STEM;
-    let [low, high] = [0.5 * TALL as f32 - THICK as f32 + 1.0, 0.5 * TALL as f32 - 1.0].map(|pairs| pairs * ALONG);
-    let finger = |x| [around(x, FINGER, [low, high], [0.0, out[1]]), around(x, FINGER, [high, up], out)];
     let bar = [Vec3::new(0.0, up, out[0]), Vec3::new(size()[0], up + (CROSSBAR[1] - CROSSBAR[0]), out[1])];
     rails().flat_map(finger).chain([bar]).collect()
 }
@@ -268,7 +310,8 @@ pub const FITTED: [Fitted; 6] = {
 impl Fitted {
     /// How deep its slots are, compared with the whole block.
     pub fn deep(&self) -> f32 {
-        (LIP + BEHIND) as f32 / (WIDE as usize * self.edge) as f32
+        let depth = if self.cut == Cut::Guides { DEEP } else { SLOT_DEPTH };
+        depth / (ALONG * WIDE as f32 * self.edge as f32)
     }
     /// How far it is from one slot to the next, compared with its length.
     pub fn pitch(&self) -> f32 {
@@ -284,7 +327,8 @@ impl Fitted {
             let bars = cut.boxes(FILM, 0..LONG * self.edge as i32, 0..FILM);
             let mut panel = Vec::new();
             for row in 0..self.edge {
-                let corner = Vec3::new(0.0, row as f32, front + forward);
+                let offset = if cut == Cut::Slots { advance(row) as f32 / whole.y } else { 0.0 };
+                let corner = Vec3::new(0.0, row as f32 - offset, front + forward);
                 panel.extend(bars.iter().map(|bar| bar.map(|at| (corner + at / whole) / edge - 0.5)));
             }
             panel
@@ -369,7 +413,7 @@ mod tests {
         };
         for tall in TALLS {
             assert!(!clash(&set(Cut::Guides, tall, 0.0), &set(Cut::Rails, tall, FORWARD), Vec3::ZERO));
-            assert!(clash(&set(Cut::Guides, tall, 0.0), &set(Cut::Rails, tall, FORWARD - 0.7), Vec3::ZERO));
+            assert!(clash(&set(Cut::Guides, tall, 0.0), &set(Cut::Rails, tall, FORWARD - DEEP), Vec3::ZERO));
         }
     }
 
@@ -436,12 +480,56 @@ mod tests {
     #[test]
     fn the_key_reaches_the_rails_and_nothing_else() {
         let cap = (apm_core::strategy::latch::pattern::STOP * 1e9) as f32;
-        let stop = [[Vec3::Y * STOP_AT, Vec3::new(size()[0], DEEP, cap)]];
-        assert!(clash(&stop, &bolted_rails(), Vec3::Z * cap));
-        let pushed = Vec3::NEG_Z * TRAVEL;
-        assert!(!clash(&stop, &key(CROSSBAR[0]), pushed));
-        assert!(!clash(&guides(), &key(12.0), pushed) && !clash(&slots(), &key(12.0), pushed));
-        assert!(clash(&bolted_rails(), &key(12.0), 0.1 * pushed), "it pushes them");
+        let stop = [[Vec3::Y * STOP_BAND[0], Vec3::new(size()[0], STOP_BAND[1], cap)]];
+        let rail = bolted_rails();
+        let fork = key(CROSSBAR[0]);
+        let locked: Vec<_> = pins(0.0).collect();
+        let open: Vec<_> = pins(LIFT).collect();
+        let nudge = Vec3::Z * LAYER;
+        assert!(clash(&stop, &rail, nudge));
+        assert!(clash(&locked, &rail, -nudge));
+        assert!(!clash(&locked, &rail, Vec3::ZERO));
+        assert!(!clash(&locked, &fork, Vec3::ZERO));
+        for sign in [-1.0, 1.0] {
+            assert!(clash(&rail, &fork, sign * nudge));
+        }
+        for i in 0..=40 {
+            let t = i as f32 / 40.0;
+            let stroke = -Vec3::Z * TRAVEL * t;
+            let leave = Vec3::Y * LIFT * (2.0 * t).min(1.0) + Vec3::Z * (2.0 * t - 1.0).max(0.0) * TRAVEL;
+            assert!(!clash(&open, &rail, stroke));
+            assert!(!clash(&rail, &fork, leave));
+            assert!(!clash(&locked, &fork, leave));
+            for fixed in [&stop[..], &guides(), &slots()] {
+                assert!(!clash(fixed, &fork, stroke));
+                assert!(!clash(fixed, &fork, leave));
+            }
+        }
+    }
+
+    #[test]
+    fn each_lip_covers_the_whole_head_and_leaves_a_way_out() {
+        let rail = bolted_rails();
+        let mut two = slots();
+        let next = PITCH[1] - advance(1) as f32 * LAYER;
+        two.extend(slots().into_iter().map(|bar| bar.map(|p| p - Vec3::Z * next)));
+        let face = apm_core::strategy::latch::Panel::block(
+            apm_core::strategy::latch::pattern::COMPUTER,
+            apm_core::strategy::latch::FILMED,
+        )[1];
+        let gap = (face.clearance() * 1e9) as f32;
+        let lifted = Vec3::Y * ALONG * 3.0;
+        for side in [-1.0, 1.0] {
+            let moved = |d| lifted - Vec3::Z * (TRAVEL + side * d);
+            assert!(!clash(&two, &rail, moved(gap)));
+            assert!(clash(&two, &rail, moved(gap + LAYER)));
+        }
+        for i in 0..2 {
+            let start = advance(i);
+            let end = head(FILM) + OFFSET - start;
+            assert!(end >= head(FILM));
+            assert!(clash(&slots(), &rail, lifted - Vec3::Z * (start as f32 * LAYER)));
+        }
     }
 
     /// Few enough triangles to cover a whole face with.

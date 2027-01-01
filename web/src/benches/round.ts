@@ -89,7 +89,7 @@ export function round(facts: Facts, source: Step[]): HTMLElement {
     const { climb: rise, closing, ring, wrong, cap } = step();
     const energy = relative();
     write(name, `${now + 1}. ${step().name}`);
-    const status = closing ? "Too slow on the ways tried in the deeper row."
+    const status = closing ? "Too slow on small pieces with edges, fast enough in slabs without."
       : wrong !== undefined ? `We assume the tool could stick to the crystal over a ${wrong} eV climb.`
       : cap ? "" : "Time to finish this step is not known.";
     write(says, [step().says, status].filter(Boolean).join(" "));
@@ -114,7 +114,7 @@ export function round(facts: Facts, source: Step[]): HTMLElement {
     "Computed",
     "Each step models a small group of atoms without thermal motion. The paths may miss barriers between frames. For a simulation of two cycles with one tool, see “Growing a whole block” under “What’s real?”.",
     make("p", {}, make("b", {}, "Chance of finishing a round or block"), " — Not known"),
-    make("small", {}, "The two lower bonds are too slow on the ways tried in the deeper row. We still need the pocket handoff, both hydrogen transfers, a complete landing and a tool reset. These pictures come from separate tests."),
+    make("small", {}, "The two lower bonds are too slow on small pieces with edges. In slabs without edges they look fast enough, but the landing there has not been calculated yet. We still need the pocket handoff, both hydrogen transfers, a complete landing and a tool reset. These pictures come from separate tests."),
     make("p", {}, name),
     picture,
     colours("Teal marks the tool or a hydrogen carrier. Grey marks the surface."),
