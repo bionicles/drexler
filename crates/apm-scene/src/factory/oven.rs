@@ -1,10 +1,9 @@
 //! The oven at the end of the recycler, where damaged blocks turn back into molecules.
 //!
-//! It is filled with oxygen, and so hot that diamond burns in it: 700 °C. The heat would leak through a thin
-//! wall in no time, so this is the one machine that cannot be small: its walls are five centimetres thick, of sapphire, which does not burn, tens of thousands of
-//! times as wide as the last chambers. Everything here is drawn to scale. Lengths are those of the first chamber of the works, 1.3 micrometres,
-//! unless they say otherwise, and places are seen as if the recycler were not mirrored.
+//! Section through the transfer shaft and the edge of the sapphire window.
+//! Lengths are in chambers of the first press unless marked otherwise.
 
+use apm_core::recycle;
 use apm_geom::{
     Paint,
     machines::{DEPTH, HEIGHT, TABLE},
@@ -28,20 +27,54 @@ use crate::{
     shot::Shot,
 };
 
-/// Thickness of the wall: five centimetres. Through a thinner one, too much heat would leak.
-pub const THICK: f64 = 5e7 / WORKS;
-/// How far it is across the inside: ten centimetres.
-const INSIDE: f64 = 2.0 * THICK;
+// Section specified in recycle::furnace. Promat (2024), microporous panels,
+// https://media.promat.com/pd55949/original/143939729/microporous-products_brochure_en.pdf
+// The cold cover uses the same sheet thickness as the liner. It is outside
+// the fixed-temperature boundary of the heat calculation.
+const METRE: f64 = 1e9 / WORKS;
+const LINER: f64 = 0.002 * METRE;
+const INSULATION: f64 = 0.10 * METRE;
+const GLASS: f64 = 0.05 * METRE;
+/// Distance along the shaft, including the cold cover.
+pub const THICK: f64 = LINER + INSULATION + LINER;
+const INSIDE: f64 = recycle::DEPTH * METRE;
 /// Between the rows of blocks and the wall.
 const GAP: f64 = 9.0;
 /// Where the row that we follow comes out of the wall.
 pub const PORT: DVec3 = DVec3::new(-0.5 - GAP - THICK, 0.0, 0.0);
 /// Stripes in which the wall is drawn, each as warm as it would be: evenly from cold to hot.
 const STRIPES: usize = 28;
-/// How many blocks further on a block is all gone.
-const LIFE: f32 = 26.0;
-/// How far blocks drift away from the eye in that time, at most. The picture shows a longer stretch of the row there.
-const DRIFT: f32 = 4.0;
+/// Waiting places between the shelf and the lock, excluding the lock itself.
+const COLD: i64 = (GAP / QUEUE as f64) as i64;
+const LOCK: f32 = -WORKS_AT - 0.5 - GAP as f32;
+
+/// The lock holds one piece. Empty it in the first half of a step,
+/// refill it in the second. The rest of each half is for the doors.
+fn index(pitch: i64, phase: f32) -> f32 {
+    // Keep the fractional step separate, even far down the shaft.
+    let t = phase - if pitch < 0 { 0.5 } else { 0.0 };
+    pitch as f32 + ramp(0.1, 0.4, t).clamp(0.0, 1.0)
+}
+
+fn door(phase: f32, inlet: bool) -> f32 {
+    let t = phase - if inlet { 0.5 } else { 0.0 };
+    (ramp(0.0, 0.1, t) * (1.0 - ramp(0.4, 0.5, t))).clamp(0.0, 1.0)
+}
+
+/// A sensitivity example. Vary time by up to one third about the clock
+/// for this thickness. Pair fast and slow specimens so the mean is unchanged.
+/// Gaebel et al. (2011), https://arxiv.org/abs/1104.5075 fig. 4, show
+/// differences in air. The size of the spread in oxygen is unknown.
+fn duration(seed: u32) -> f64 {
+    let spread = f64::from(noise(seed / 2, 1)) / 3.0;
+    if seed.is_multiple_of(2) { 1.0 - spread } else { 1.0 + spread }
+}
+
+/// Seconds until the two nearest faces meet at the mean speed.
+pub fn lifetime(half: Vec3) -> f64 {
+    f64::from(half.min_element()) / METRE / recycle::burns(recycle::OVEN)
+}
+
 /// The row of blocks is drawn while they are more than so many pixels apart, and is quite clear from twice as many on.
 const THINNEST: f32 = 3.0;
 /// Molecules are drawn from so many pixels a nanometre on.
@@ -104,6 +137,8 @@ pub struct Batch {
     pub worn: f32,
     /// How much of its thickness is left, once we see all of it again.
     pub left: f32,
+    /// Seconds on the hot tray.
+    pub elapsed: f64,
     /// How much the row blurs as we pass it, 0–1.
     pub blur: f32,
 }
@@ -173,30 +208,73 @@ impl<'w> Painter<'w> {
     fn wall_of_oven(&mut self, from: &Eyepoint, stages: i32) {
         let port = around(from, PORT, 1.0);
         let (thick, inside) = (THICK as f32, INSIDE as f32);
-        let window = 0.5 * DEPTH;
+        let front = 0.5 * DEPTH;
         // As much of it as the picture shows, and some more. It is as tall as the factory.
         let whole = 0.5 * HEIGHT * (RATIO as f32).powi(stages);
         let tall = 2.0 * self.eye.tan_half.y * port.point(Vec3::ZERO).length() / port.scale + 100.0;
         let middle = -port.at.y / port.scale;
         let deep = -(3.0 * tall).clamp(60.0, 0.5 * inside);
         // The way of the blocks is never thinner than this, pixels: thinner lines break up into dashes.
-        const THIN: f32 = 2.0;
+        const THIN: f32 = 3.0;
         let pixels = self.eye.pixels(port.at.with_x(0.0), port.scale);
         let half = 0.5 * HEIGHT.max(THIN / pixels);
         // Above and below it.
         let sides = [[half, (middle + tall).min(whole)], [(middle - tall).max(-whole), -half]];
-        for stripe in 0..STRIPES {
-            let at = |n: usize| thick * n as f32 / STRIPES as f32;
-            let warm = RED * (1.0 - (stripe as f32 + 0.5) / STRIPES as f32);
-            for [low, high] in sides.into_iter().filter(|[low, high]| low < high) {
-                let (low, high) = (Vec3::new(at(stripe), low, deep), Vec3::new(at(stripe + 1), high, window));
-                self.slab(&port, low, high, 1, |slab| slab.paint(Paint::Wall).heat(warm));
-            }
-            let (low, high) = (Vec3::new(at(stripe), -half, deep), Vec3::new(at(stripe + 1), half, -0.5 * DEPTH));
-            self.slab(&port, low, high, 2, |slab| slab.paint(Paint::Wall).heat(warm).haze(0.35));
+        // The sight glass sits flush with the hot face. Leave a recess on
+        // the cold side. The transfer shaft passes below it.
+        let glass = GLASS as f32;
+        let sill = glass * 0.15;
+        let lintel = sill + glass;
+        let skin = LINER as f32;
+        let mut layer = |a, b, paint, heat| {
+            let mut strip = |y0, y1, z| {
+                if y1 > y0 && z > deep {
+                    self.slab(&port, Vec3::new(a, y0, deep), Vec3::new(b, y1, z), 1, |slab| {
+                        slab.paint(paint).heat(heat)
+                    });
+                }
+            };
+            strip(sides[1][0], -half, front);
+            strip(-half, half, -front);
+            strip(half, sides[0][1].min(sill), front);
+            strip(sill, lintel, front - glass);
+            strip(lintel, sides[0][1], front);
+        };
+        layer(0.0, skin, Paint::Coral, RED);
+        for i in 0..STRIPES {
+            let at = |n| skin + INSULATION as f32 * n as f32 / STRIPES as f32;
+            layer(at(i), at(i + 1), Paint::Ivory, RED * (1.0 - (i as f32 + 0.5) / STRIPES as f32));
+        }
+        layer(thick - skin, thick, Paint::Slate, 0.0);
+        // Sapphire is clear: the glow of the oven shines through it, and fades on its way.
+        for i in 0..STRIPES {
+            let share = |n: usize| n as f32 / STRIPES as f32;
+            let [low, high] = [share(i), share(i + 1)].map(|at| at * glass);
+            self.slab(&port, Vec3::new(low, sill, front - glass), Vec3::new(high, lintel, front), 2, |slab| {
+                slab.paint(Paint::Floor).heat(RED * (0.55 - 0.45 * share(i)))
+            });
+        }
+        // Section through the separate exhaust below the feed. Keep the
+        // two passages distinguishable at wall scale. Conversion and
+        // cooling between the exhaust and the mills are off screen.
+        let y = (SORTER.y as f32).min(-4.0 * half);
+        let edge = front + 0.1 * half;
+        self.slab(&port, Vec3::new(0.0, y - half, front), Vec3::new(thick, y + half, edge), 7, |s| {
+            s.paint(Paint::Slate)
+        });
+        for i in 0..STRIPES {
+            let a = i as f32 / STRIPES as f32;
+            let b = (i + 1) as f32 / STRIPES as f32;
+            self.slab(
+                &port,
+                Vec3::new(a * thick, y - 0.6 * half, edge),
+                Vec3::new(b * thick, y + 0.6 * half, edge + 0.05 * half),
+                8,
+                |s| s.paint(Paint::Ivory).heat(RED * (1.0 - a)),
+            );
         }
         // The far side of the oven, which glows. The gas in between cannot be seen. In the corner next to us, it is darker.
-        let back = -(3.0 * tall).clamp(60.0, 0.5 * inside);
+        let back = deep;
         let reach = (1.2 * tall).min(inside);
         for stripe in 0..STRIPES {
             let share = |n: usize| n as f32 / STRIPES as f32;
@@ -233,7 +311,7 @@ impl<'w> Painter<'w> {
         }
         let fade = 1.0 - ramp(THINNEST, 2.0 * THINNEST, pixels);
         // The stretch that can be seen, from the middle of the first bay.
-        let distance = row.at.with_x(0.0).length() / row.scale + DRIFT;
+        let distance = row.at.with_x(0.0).length() / row.scale + QUEUE;
         let reach = 1.3 * self.eye.tan_half.x * distance + 2.0;
         let middle = row.at.x / row.scale;
         let (near, far) = (middle + reach, middle - reach);
@@ -254,7 +332,19 @@ impl<'w> Painter<'w> {
                 room.instance(super::slot::SHELL, Affine3A::IDENTITY).haze(haze),
             );
         }
-        let count = (2.0 * reach / QUEUE).ceil() as usize + 2;
+        // Both blades open upwards. Their thickness fits the gap between blocks.
+        let gap = QUEUE - 2.0 * batch.half.x;
+        let (front, first) = check::waiting(self.worn, made, LOCK).next().unwrap();
+        // Both doors stay shut through the time lapse on the hot tray.
+        let phase = if batch.elapsed > 0.0 { 0.0 } else { ((LOCK - first) / QUEUE).rem_euclid(1.0) };
+        for (i, inlet) in [false, true].into_iter().enumerate() {
+            let x = LOCK + if inlet { 0.5 * QUEUE } else { -0.5 * QUEUE };
+            let y = TABLE + (2.0 * batch.half.y + gap) * door(phase, inlet);
+            let low = Vec3::new(x - gap * 0.25, y, LANE - 0.15);
+            self.slab(&row, low, low + Vec3::new(gap * 0.5, 0.5 * HEIGHT - TABLE, 0.30), 20 + i as u32, |slab| {
+                slab.paint(Paint::Coral)
+            });
+        }
         let block = apart::block(batch.half, batch.paint, Vec3::ZERO);
         // At full speed, single blocks cannot be told apart: there is only the paint of their nine rows of pieces.
         if batch.blur > 0.95 {
@@ -270,43 +360,54 @@ impl<'w> Painter<'w> {
             }
             return;
         }
-        for (number, x) in check::waiting(self.worn, made, near.min(-WORKS_AT - 0.5)).take(count) {
+        // Index from the lock. Skip invisible pitches along the shaft.
+        let start = (((LOCK - near) / QUEUE).floor() as i64 - 1).max(-COLD);
+        let end = ((LOCK - far.max(to_port)) / QUEUE).ceil() as i64 + 1;
+        for i in start..=end {
             let Some(whole) = block.work.lump(self.kits.cubes(0.0)) else { continue };
-            // How many blocks ago it came out of the wall.
-            let age = (to_port - x) / QUEUE;
-            let seed = number.div_euclid(check::FAILS).rem_euclid(1 << 20) as u32;
-            let warm = RED * ramp(THICK as f32, 0.0, x - to_port).max(ramp(-1.0, 1.0, age));
-            let center = Vec3::new(x, TABLE + whole.half.y, LANE);
-            let look = |slab: Instance| slab.heat(warm).fade(fade);
-            if age <= 0.0 {
-                let long = Vec3::new(self::long(batch.blur), 1.0, 1.0);
-                let pose =
-                    Affine3A::from_translation(center - whole.center) * Affine3A::from_scale(long) * whole.home;
-                let slab = Instance::new(row.put(pose)).tag(NUMBERS + 100 + seed % 4096);
-                whole.draw(self.out, look(slab.seams(1.0 - batch.blur)));
-                continue;
-            }
-            if age > LIFE {
+            let number = front + i * check::FAILS;
+            let x = LOCK - index(i, phase) * QUEUE;
+            if x < to_port {
                 break;
             }
-            // Adrift in the gas: it tumbles, and wastes away.
-            let loose = ramp(0.0, 3.0, age);
-            let path = |stream: u32| (noise(seed, stream) - 0.5) * loose * age.sqrt();
-            let away = Vec3::new(0.0, 1.5 * path(1), LANE + 1.2 * path(2) - 0.8 * loose);
-            let spin = |stream: u32| 0.5 * loose * age * (noise(seed, stream) - 0.5);
-            // None gets in the way of the block that we follow.
-            let followed = CORNER.as_vec3() - batch.half;
-            let from = center.with_x(-age * QUEUE) + away - followed;
-            let room = 2.0 * batch.half.length();
-            let piece = apart::Piece {
-                center: followed + from * (room / from.length().max(1e-3)).max(1.0),
-                turn: Quat::from_euler(glam::EulerRot::XYZ, spin(3), spin(4), spin(5)),
-                // All faces move inwards at an even pace.
-                left: 1.0 - age / LIFE,
-                number: seed,
-                ..block
-            };
-            self.whole(&port, &piece, &look);
+            let seed = number.div_euclid(check::FAILS).rem_euclid(1 << 20) as u32;
+            let warm = RED * ramp(THICK as f32, 0.0, x - to_port);
+            let center = Vec3::new(x, TABLE + whole.half.y, LANE);
+            let look = |slab: Instance| slab.heat(warm).fade(fade);
+            let length = Vec3::new(self::long(batch.blur), 1.0, 1.0);
+            let pose =
+                Affine3A::from_translation(center - whole.center) * Affine3A::from_scale(length) * whole.home;
+            let slab = Instance::new(row.put(pose)).tag(NUMBERS + 100 + seed % 4096);
+            whole.draw(self.out, look(slab.seams(1.0 - batch.blur)));
+        }
+
+        // A tray of the same batch behind the specimen. Slots stay empty
+        // once their blocks have gone. The camera skips loading the tray.
+        let elapsed = batch.elapsed;
+        let spacing = 2.0 * batch.half.length();
+        let width = apart::runner(batch.half);
+        let watched = CORNER.as_vec3() - batch.half;
+        for (i, y, z) in [(39, TABLE, LANE), (40, watched.y - batch.half.y, watched.z)] {
+            self.slab(
+                &port,
+                Vec3::new(CORNER.x as f32 - reach - spacing, y - width, z - width),
+                Vec3::new(0.0, y, z + width),
+                i,
+                |s| s.paint(Paint::Slate).heat(RED),
+            );
+        }
+        let n = ((-CORNER.x as f32 + reach) / spacing).ceil() as u32;
+        for seed in 0..n {
+            let center = Vec3::new(-batch.half.x - (seed as f32 + 0.5) * spacing, TABLE + batch.half.y, LANE);
+            if !self.eye.sees(port.point(center), 0.5 * spacing * port.scale) {
+                continue;
+            }
+            let left = (1.0 - elapsed / (lifetime(batch.half) * duration(seed))) as f32;
+            if left <= 0.0 {
+                continue;
+            }
+            let piece = apart::Piece { center, left, number: seed + 100, ..block };
+            self.whole(&port, &piece, &|slab| slab.heat(RED).fade(fade));
         }
     }
 
@@ -377,6 +478,47 @@ impl<'w> Painter<'w> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use apm_core::twin::stock;
+
+    #[test]
+    fn drawn_section_has_the_heat_loss_of_the_furnace() {
+        // Fourier resistances per square metre. Sapphire at the design
+        // temperature, Kyocera fig. 2, germany.kyocera.com/products/fc/product/pdf/s_c_sapphire.pdf
+        let [_, h, w] = apm_core::Factory::demo().chamber;
+        let area = 2.0 * (h * w + (h + w) * INSIDE / METRE);
+        let delta = recycle::OVEN - apm_core::mill::MILLS_AT[1];
+        let port = GLASS / METRE;
+        let loss = delta * (area - port * port) * METRE / (LINER / 8.0 + INSULATION / 0.04) + delta * 8.0 * port;
+        assert!((loss / recycle::furnace(0.0).heater - 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn a_block_can_only_pass_an_open_door() {
+        assert!(COLD as f64 * f64::from(QUEUE) <= GAP);
+        assert!((COLD + 1) as f64 * f64::from(QUEUE) > GAP);
+        for frame in 0..1000 {
+            let phase = frame as f32 / 1000.0;
+            let centers = [-2, -1, 0, 1].map(|p| index(p, phase));
+            assert!(centers.windows(2).all(|w| w[1] - w[0] >= 1.0 - 1e-5));
+            assert_eq!(door(phase, true) * door(phase, false), 0.0);
+            for x in centers {
+                for (inlet, gate) in [(true, -0.5), (false, 0.5)] {
+                    if (x - gate).abs() < 0.5 {
+                        assert_eq!(door(phase, inlet), 1.0, "phase {phase}, center {x}, gate {gate}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn faster_and_slower_grains_share_the_stock_mean() {
+        let seconds = lifetime(Vec3::splat((0.5 * METRE * 0.3e-6) as f32));
+        let finish = |n| duration(n) * seconds;
+        assert!(finish(0) < seconds && finish(1) > seconds);
+        let mean = (0..100).map(finish).sum::<f64>() / 100.0;
+        assert!((mean / (stock::in_oven() * apm_core::mill::DAY) - 1.0).abs() < 1e-6);
+    }
 
     /// From the wheels, the eye goes on to the first tools that get their gas: the mill has to be drawn that far.
     #[test]

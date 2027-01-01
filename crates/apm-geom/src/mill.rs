@@ -22,20 +22,20 @@ use crate::{
 /// Length of the bay that a mill's hatch belongs to: a chamber three stages into the works, of a factory for cars.
 pub const BAY: f32 = 6.4e9 / 129_140_163.0;
 /// Thickness of one layer of carbon atoms, as [110] faces grow: zigzag rows, each over a groove of the layer below.
-pub const LAYER: f32 = DIAMOND * 0.353_553_4;
+pub const LAYER: f32 = (apm_core::mill::LAYER_HEIGHT * 1e9) as f32;
 /// Layers in a finished block.
-pub const LAYERS: usize = 88;
+pub const LAYERS: usize = apm_core::mill::LAYERS as usize;
 
 /// Tools around a drum. With fewer, it would be so thin that it bends when they pull.
 pub const TIPS: usize = 9;
 /// Pockets around a roller. It is smaller than a drum, because both have to fit under the ceiling.
 pub const SITES: usize = 6;
 /// Tools side by side on a drum, and their distance.
-pub const ROWS: usize = 9;
+pub const ROWS: usize = apm_core::mill::TILES[1] as usize;
 /// From one row of tools to the next: six pairs of atoms in a row that runs across the belt.
 pub const ROW: f32 = 6.0 * DIAMOND * 0.707_106_77;
 /// Tools that pass while one block does, and the gap behind it.
-pub const TIPS_PER_BLOCK: usize = 15;
+pub const TIPS_PER_BLOCK: usize = apm_core::mill::TILES[0] as usize + 1;
 /// From one tool to the next along the block: six rows of atoms.
 pub const PITCH: f32 = 6.0 * DIAMOND;
 /// Pairs of carbon atoms that a layer has on a tile.

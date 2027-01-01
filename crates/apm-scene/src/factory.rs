@@ -89,7 +89,7 @@ pub struct Least {
 
 impl Least {
     const COARSE: Self = Self { hull: 32.0, clear: 90.0, joints: 72.0 };
-    const FINE: Self = Self { hull: 11.0, clear: 30.0, joints: 40.0 };
+    const FINE: Self = Self { hull: 12.0, clear: 32.0, joints: 40.0 };
 
     /// From as few chambers as a slow machine can draw, at 0, to one more stage of them, at 1. There are nine times as many
     /// with every stage.

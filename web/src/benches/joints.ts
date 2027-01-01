@@ -97,7 +97,7 @@ export function joints({ joints, modulus, block, needed }: Samples, tearing: Tea
   return bench(
     "Computed",
     "We spread the strength of a simulated bolt evenly along the joint. We still need to model how a crack breaks individual bolts.",
-    choice("Bolt coverage", ["None", "Partial", "Full"], (index) => {
+    choice("Joint", ["Bare", "In the film", "Ideal"], (index) => {
       joint = joints[index]!;
       renew();
     }),
@@ -238,7 +238,7 @@ function curves(
   }
   label("A hard stop", left + 4, up(needed) + 10, "ink", "left");
   label("Blocks break", left + 4, up(bears(joint.faces, 10 ** LENGTHS.least)) + 11, "quiet", "left");
-  joints.forEach((one, i) => label(["None", "Partial", "Full"][i]!, right + 6, up(bears(one.faces, 10 ** LENGTHS.most)), one === joint ? "ink" : "quiet", "left"));
+  joints.forEach((one, i) => label(["Bare", "In the film", "Ideal"][i]!, right + 6, up(bears(one.faces, 10 ** LENGTHS.most)), one === joint ? "ink" : "quiet", "left"));
   const [x, y] = [across(Math.log10(metres)), up(bears(joint.faces, metres))];
   pen.beginPath();
   pen.arc(x, y, 6, 0, 2 * Math.PI);

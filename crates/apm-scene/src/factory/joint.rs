@@ -40,7 +40,7 @@ pub struct Seam {
     task: Task,
     /// Half the size of the part.
     pub half: Vec3,
-    /// The corner that it tips over, in units of the chamber.
+    /// Front end of the first row of bolts on the tipping side, in chamber units.
     pub hinge: Vec3,
 }
 
@@ -49,7 +49,12 @@ impl Factory {
     pub fn seam(&self, half: Vec3) -> Seam {
         let task =
             *self.schedule.tasks.iter().find(|task| split(task.cell) == [1, 2, 2]).expect("every cell is filled");
-        let corner = Vec3::new(-half.x, -half.y, half.z);
+        // Frame the first rail at the edge of the panel. Leave the corner
+        // strip for the latches on the end face.
+        use apm_core::strategy::latch::{FILMED, Panel, pattern::COMPUTER};
+        let rails = Panel::block(COMPUTER, FILMED)[1].rails();
+        let first = 0.5 * (1.0 - (rails - 1) as f64 * FILMED.area / FILMED.pitch / COMPUTER[0]);
+        let corner = Vec3::new(-half.x * (1.0 - 2.0 * first as f32), -half.y, half.z);
         Seam { task, half, hinge: home(&part(half, task.cell)) + corner }
     }
 
@@ -101,19 +106,37 @@ mod tests {
         }
     }
 
-    /// The key that opens the latches pushes their rails from in front or from behind, whichever is free. Then the part
-    /// moves up and to the left, away from what it was latched to.
+    /// Trace every key from its free edge to the outside of the stack.
+    /// Side keys enter from the left, end keys from above, bottom keys from
+    /// the nearer free end. Count each contact only when its second part arrives.
     #[test]
     fn a_key_can_reach_every_part() {
-        let factory = Factory::default();
-        let place = |cell: usize| factory.schedule.tasks.iter().find(|task| task.cell == cell).unwrap().place;
-        for cell in 0..super::super::RATIO.pow(3) {
-            let [left, up, back] = split(cell);
-            let gone = |neighbour: usize| place(neighbour) > place(cell);
-            assert!(left == 0 || gone(cell - 1), "nothing on the left of {cell}");
-            assert!(up == 2 || gone(cell + 3), "nothing on top of {cell}");
-            assert!(back == 0 || back == 2 || gone(cell - 9) || gone(cell + 9), "a free end of {cell}");
+        let mut filled = [false; 27];
+        let mut keys = [0; 3];
+        for task in Factory::default().schedule.tasks {
+            let cell = task.cell;
+            let [x, y, z] = split(cell);
+            let contacts = [x < 2, y > 0, z != 1];
+            if contacts[0] {
+                assert!(filled[cell + 1]);
+                assert!((1..=2 - y).all(|j| !filled[cell + 3 * j]));
+            }
+            if contacts[1] {
+                assert!(filled[cell - 3]);
+                let open = (1..=z).all(|k| !filled[cell - 9 * k]) || (1..=2 - z).all(|k| !filled[cell + 9 * k]);
+                assert!(open);
+            }
+            if contacts[2] {
+                assert!(filled[cell % 9 + 9]);
+                assert!((1..=x).all(|i| !filled[cell - i]));
+            }
+            for (total, contact) in keys.iter_mut().zip(contacts) {
+                *total += usize::from(contact);
+            }
+            filled[cell] = true;
         }
+        let side = super::super::RATIO;
+        assert_eq!(keys, [side * side * (side - 1); 3]);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use apm_geom::{
-    latch::{ACROSS, ALONG, BAR, DEEP, FITTED, FORWARD, LONG, PITCH as PITCHES},
+    latch::{ACROSS, ALONG, BAR, DEEP, FORWARD, LONG, PITCH as PITCHES},
     mill::{ROW, ROWS},
 };
 
@@ -55,38 +55,56 @@ const TAKES: f32 = 5.0;
 const GRIP: Vec3 = Vec3::new(13.9, 0.6, 0.9);
 const HIGH: f32 = 3.2;
 
-/// Who has to do with latches, by their numbers. That of a mill is the one of its first bay.
+/// Every third stack makes latch parts. Each bank has three floors,
+/// from the bottom up. The presses draw matching cuts from stock.
+const BANK: [Cut; 3] = [Cut::Guides, Cut::Rails, Cut::Slots];
+const LEVELS: usize = RATIO.pow(3);
+
 pub(in super::super) struct Makers {
-    /// Mills around the one that we follow, and what each makes.
-    mills: [(u32, Cut); 3],
-    /// Mills and chambers whose blocks have halves of latches in their front, and which of [`FITTED`] these are.
-    fitted: [(u32, usize); FITTED.len()],
-    /// The mill whose blocks go to the lane in front of it, next to the hatch: see [`Painter::lent`].
-    lender: u32,
+    first: u32,
+    presses: [u32; 4],
 }
 
 impl Makers {
-    /// Those on our way through the works: their first chamber, and the ones that we go to from there.
     pub(in super::super) fn around([first, outer, inner]: [u32; 3]) -> Self {
-        // The chamber below the last one, seen from the one before.
-        let below = feeder_number(outer, HERO - RATIO);
-        let [slots, guides] = [feeder_number(inner, HERO - RATIO), feeder_number(below, HERO)];
-        let rails = feeder_number(below, HERO + RATIO);
         Self {
-            mills: [(slots, Cut::Slots), (rails, Cut::Rails), (guides, Cut::Guides)],
-            fitted: [(slots, 0), (guides, 1), (inner, 2), (below, 3), (outer, 4), (first, 5)],
-            lender: feeder_number(below, HERO + RATIO - 1),
+            first: (0..3).fold(first, |room, _| feeder_number(room, 0)),
+            presses: [inner, feeder_number(outer, HERO - RATIO), outer, feeder_number(first, HERO - RATIO)],
         }
     }
 
-    /// Which of [`FITTED`] comes from the mill or chamber with that number, if one does.
-    pub(in super::super) fn fitted(&self, number: u32) -> Option<usize> {
-        self.fitted.iter().find(|(maker, _)| *maker == number).map(|(_, kind)| *kind)
+    fn cut(&self, number: u32) -> Option<Cut> {
+        // Each digit is a hatch in a three by three press. The front
+        // hatch leaves room for a donor directly behind the rail mill.
+        let mut index = number.wrapping_sub(self.first) as usize;
+        if index >= LEVELS * LEVELS || index % RATIO != RATIO - 1 {
+            return None;
+        }
+        let mut level = 0;
+        for scale in [1, RATIO, RATIO * RATIO] {
+            level += scale * (index / RATIO % RATIO);
+            index /= RATIO * RATIO;
+        }
+        // Keep the middle mill for plain blocks and one free floor at either end.
+        if [0, LEVELS / 2, LEVELS - 1].contains(&level) {
+            return None;
+        }
+        Some(BANK[(level - 1 - usize::from(level > LEVELS / 2)) % BANK.len()])
     }
 
-    /// Whether nothing comes through the hatch in front of that mill: its blocks go to the next lane.
+    /// The two stock sizes can be stacked and trimmed to the number of
+    /// whole pitches a face takes. Transfers between presses are not modelled.
+    pub(in super::super) fn fitted(&self, number: u32) -> Option<usize> {
+        match self.cut(number) {
+            Some(Cut::Slots) => Some(0),
+            Some(Cut::Guides) => Some(1),
+            _ => self.presses.iter().position(|&p| p == number).map(|p| p + 2),
+        }
+    }
+
+    /// The rear mill supplies the empty hatch at the foot of each rail belt.
     pub(in super::super) fn lends(&self, number: u32) -> bool {
-        number == self.lender
+        self.cut(number.wrapping_add(1)) == Some(Cut::Rails)
     }
 }
 
@@ -201,7 +219,7 @@ impl Mill<'_> {
 impl<'w> Painter<'w> {
     /// What a mill makes for latches, if it does.
     pub(super) fn cut(&self, bay: &Place) -> Option<Cut> {
-        self.latches.mills.iter().find(|(number, _)| *number == bay.number).map(|(_, cut)| *cut)
+        self.latches.cut(bay.number)
     }
 
     /// The same as [`Self::finished`] for blocks with slots, and rails.
@@ -230,21 +248,31 @@ impl<'w> Painter<'w> {
             // From afar, slots are too fine to be seen, or lost in haze: then something fills them.
             let slotted = self.slotted(mill.point(Vec3::new(x, SURFACE, HALF.y)), PITCH_OF_SLOTS * mill.scale())
                 * (1.0 - faded(mill.row, x));
-            let full = if cut == Cut::Rails { 1.0 } else { slotted };
-            for (tiles, layers, is_bare) in on_belt.stretches(mill.layers, slotted < 1.0) {
+            for (tiles, layers, is_bare) in on_belt.stretches(mill.layers, slotted > 0.0) {
                 let rows = 6 * tiles.start as i32..6 * tiles.end as i32;
-                if full < 1.0 && layers > 0 {
-                    let [from, to] = [tiles.start, tiles.end].map(|tile| corner(tile) + INSET);
-                    let front = HALF.y - DEEP * full - INSET;
-                    let top = layers as f32 * LAYER + RIM - INSET;
-                    let filling =
-                        span(Vec3::new(from, INSET, INSET - HALF.y), Vec3::new(to - 2.0 * INSET, top, front));
+                if layers == 0 {
+                    continue;
+                }
+                // Below the slot resolution draw just the outline. Neither
+                // the lips inside a plate nor the rail gaps can be seen.
+                if slotted <= 0.0 || (cut != Cut::Rails && slotted < 1.0) {
+                    let [from, to] = [rows.start, rows.end].map(|row| row as f32 * ACROSS - HALF.x);
+                    let [back, front] = if cut == Cut::Rails {
+                        use apm_core::strategy::latch::pattern::TALL;
+                        [BAR[0] - HALF.y, BAR[0] + TALL as f32 * ALONG - HALF.y]
+                    } else {
+                        [-HALF.y, HALF.y - DEEP * slotted]
+                    };
+                    let top = layers as f32 * LAYER + RIM;
+                    let filling = span(Vec3::new(from, 0.0, back) + INSET, Vec3::new(to, top, front) - INSET);
                     let look = |solid: Instance| solid.paint(paint).surface(layers, LAYERS - mill.layers, is_bare);
                     self.solid_like(mill, self.kits.mill.slab, number, pose * filling, look);
                 }
-                self.diamond(mill, cut, (number, paint, pose), rows, (layers, is_bare));
+                if slotted > 0.0 {
+                    self.diamond(mill, cut, (number, paint, pose), rows, (layers, is_bare));
+                }
             }
-            if cut == Cut::Guides && x >= LEAVES + DROPS {
+            if slotted > 0.0 && cut == Cut::Guides && x >= LEAVES + DROPS {
                 // From afar, they are hidden with their slots.
                 let hidden = 2.0 * HALF.y * OUT * (1.0 - slotted) * ramp(0.0, 20.0, x - LEAVES - DROPS);
                 self.rails(mill, block, pose * Affine3A::from_translation(Vec3::Z * (FORWARD - hidden)));
@@ -389,13 +417,22 @@ mod tests {
     use super::*;
 
     /// Layers in the blocks that we see being made, and in the tallest.
-    const TALLS: [usize; 2] = [60, LAYERS];
+    const TALLS: [usize; 2] = [apm_core::strategy::latch::pattern::FILM, LAYERS];
 
     /// Masks can only tell two kinds of pairs apart on a tile.
     #[test]
     fn masks_say_what_is_laid() {
         for (tall, cut) in TALLS.into_iter().flat_map(|tall| Cut::ALL.map(|cut| (tall, cut))) {
-            for below in [0, 1, 26, 27, 40, 41, tall - 2, tall - 1].map(|below| [tall, below]) {
+            for below in [
+                0,
+                1,
+                apm_core::strategy::latch::pattern::head(tall) - 1,
+                apm_core::strategy::latch::pattern::head(tall),
+                tall - 2,
+                tall - 1,
+            ]
+            .map(|below| [tall, below])
+            {
                 for (tile, across) in (0..TILES).flat_map(|tile| (0..ROWS).map(move |across| (tile, across))) {
                     let Mask(bits) = mask(cut, below, [tile, across]);
                     for (row, pair) in (0..6).flat_map(|row| (0..6).map(move |pair| (row, pair))) {
@@ -412,37 +449,53 @@ mod tests {
         }
     }
 
-    /// Whatever a press gets from its mills is in the block that it makes, and in the larger ones made from that.
     #[test]
-    fn blocks_have_what_the_mills_on_the_way_there_make() {
-        let row = |hatch: usize| hatch / RATIO;
-        let first = 7;
+    fn every_rail_mill_has_a_matching_guide_below_and_slot_above() {
+        use apm_geom::latch::FITTED;
+        let first = u32::MAX - 4;
         let outer = feeder_number(first, HERO);
         let inner = feeder_number(outer, HERO);
         let makers = Makers::around([first, outer, inner]);
-        // Follows each mill outwards: which row its blocks are in, counted in blocks from mills, and what is in them there.
-        let cut = |maker: u32| makers.mills.iter().find(|(mill, _)| *mill == maker).map(|(_, cut)| *cut);
-        let within = |chamber: u32| -> Vec<(usize, Cut)> {
-            let hatches = (0..RATIO).map(|row| RATIO * row + RATIO - 1);
-            hatches.filter_map(|hatch| cut(feeder_number(chamber, hatch)).map(|cut| (row(hatch), cut))).collect()
-        };
-        let below = feeder_number(outer, HERO - RATIO);
-        let kind = |number: u32| FITTED[makers.fitted(number).expect("it has to do with latches")];
-        let blocks = |rows: Vec<(usize, Cut)>| -> Vec<_> {
-            rows.into_iter().filter(|(_, cut)| *cut != Cut::Rails).collect()
-        };
-        assert_eq!(kind(inner).rows, blocks(within(inner)));
-        assert_eq!(kind(below).rows, blocks(within(below)));
-        // One mill has only rails, and one works for its hatch. What that would have made is missing.
-        assert!(within(below).contains(&(row(HERO + RATIO), Cut::Rails)));
-        assert!(makers.lends(feeder_number(below, HERO + RATIO - 1)) && kind(below).is_hollow);
-        let further = |rows: &[(usize, Cut)], hatch: usize, edge: usize| -> Vec<_> {
-            rows.iter().map(|(at, cut)| (at + edge * row(hatch), *cut)).collect()
-        };
-        let mut both = further(kind(below).rows, HERO - RATIO, 3);
-        both.extend(further(kind(inner).rows, HERO, 3));
-        assert_eq!(kind(outer).rows, both);
-        assert_eq!(kind(first).rows, further(&both, HERO, 9));
+        // Walk the hatches in physical order, independently of their numbers.
+        let mut levels = vec![first];
+        for _ in 0..3 {
+            levels = levels
+                .into_iter()
+                .flat_map(|room| (RATIO - 1..RATIO * RATIO).step_by(RATIO).map(move |h| feeder_number(room, h)))
+                .collect();
+        }
+        let route = levels.iter().position(|&n| n == feeder_number(inner, HERO)).unwrap();
+        assert_eq!(makers.cut(levels[route]), None);
+        assert_eq!(makers.cut(levels[route - 2]), Some(Cut::Rails));
+        let mut sets = 0;
+        for (i, &mill) in levels.iter().enumerate() {
+            if makers.cut(mill) == Some(Cut::Rails) {
+                assert!(makers.lends(mill.wrapping_sub(1)));
+                assert_eq!(FITTED[makers.fitted(levels[i - 1]).unwrap()].cut, Cut::Guides);
+                assert_eq!(FITTED[makers.fitted(levels[i + 1]).unwrap()].cut, Cut::Slots);
+                sets += 1;
+            }
+        }
+        assert_eq!(3 * sets, levels.iter().filter(|&&m| makers.cut(m).is_some()).count());
+        // One ordinary piece behind each slot and guide is replaced by
+        // its cut piece. The rails require a separate mill cycle.
+        use apm_core::strategy::latch::{Stock, pattern};
+        let stock = Stock::for_block(pattern::COMPUTER, pattern::FILM);
+        let pieces = LEVELS.pow(3) as f64;
+        let places = LEVELS.pow(2);
+        let mills = places - 2 * places / apm_core::supply::PLACES;
+        let banks =
+            (0..places).filter(|i| makers.cut(makers.first.wrapping_add(*i as u32)) == Some(Cut::Rails)).count();
+        assert_eq!(banks, sets * LEVELS / RATIO);
+        let cut = stock.each / banks as f64;
+        let plain = (pieces - 2.0 * stock.each) / (mills - 3 * banks) as f64;
+        let pace = cut.max(plain);
+        assert!(pace > pieces / mills as f64 && pace < 2.0 * pieces / mills as f64);
+        println!(
+            "{banks} mills per cut, {} plain. Cycles per block {} to {pace}",
+            mills - 3 * banks,
+            pieces / mills as f64
+        );
     }
 
     /// Tools come empty where there is to be a slot, and only there.

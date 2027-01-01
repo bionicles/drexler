@@ -520,18 +520,14 @@ impl Fixtures {
         let front = assets.plain(whole.facing(&[Vec3::Z]));
         let mut plain = |solids: Vec<Solid>, cell| assets.plain(Mesh::of(&solids, Detail::light(cell)));
         let slot = machines::tray_slot();
-        let slotted = |mut solids: Vec<Solid>| {
-            for solid in &mut solids {
-                if matches!(solid.paint, Paint::Floor | Paint::Ivory) {
-                    solid.shape = solid.shape.clone().minus(Shape::span(slot.min, slot.max, 0.));
-                }
-            }
-            solids
-        };
+        let mut frame = machines::frame();
+        for beam in &mut frame {
+            beam.shape = beam.shape.clone().minus(Shape::span(slot.min, slot.max, 0.));
+        }
         Self {
-            shell: [false, true].map(|rails| plain(slotted(machines::shell(rails)), 0.006)),
+            shell: [false, true].map(|rails| plain(machines::tray_room(rails), 0.006)),
             room: plain(machines::room(), 0.006),
-            frame: plain(slotted(machines::frame()), 0.006),
+            frame: plain(frame, 0.006),
             mosaic: machines::mosaic().map(|solids| plain(solids, 0.006)),
             shutter: plain(machines::shutter(), 0.006),
             press: machines::press().map(|solids| plain(solids, 0.05)),

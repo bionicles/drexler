@@ -145,18 +145,21 @@ In one pull the drive supplied 609 electronvolts, including drag. Subtract the d
 and scale by length. That gives {force:.0} nanonewtons per bolt and {full:.2} joules per square metre for a face
 covered in bolts. Some of the work could be heat. A crack might also run through the hollow block.
 
-In the film, slots cover only a ninth of a face. That gives {film:.2} joules per square metre, enough for
-about {fraction:.0}% of the stress at the crack. The table assumes bolts across the whole face.
+The joint in the film has shorter bolts, for its block is thinner, and bare margins. It takes {film:.2} joules per square metre.
+That bears about {fraction:.0}% of the stress at the crack, if all the work goes into tearing. The table assumes the longer bolts,
+all over the face.
 
 **Sliding a bolt.** At 25 and 50 metres a second a short slice gave mean forces of −0.010 and +0.003 nanonewtons.
 Even the stationary control gave −0.038. A full head gave 6.058 nanonewtons at 100.09 metres a second over
 one repeat after startup. Continuous lips kept it engaged. We still need to measure the force to unlock it
-and the drag at working speed. Try pulling the rail. With one nanonewton of drag per bolt, a pushed rail
+and the drag at working speed. The comb pulls the rails to lock them, and pushes them to open the joint. With one nanonewton of drag per bolt, a pushed rail
 buckles at {pitches:.1} spacings. For 300 bolts it needs less than {drag:.2} femtonewtons per bolt.
 
 **Perhaps the best answer is a mix.** Nobody ever takes the smallest blocks apart: a damaged one goes to the oven as a whole.
 So the pieces inside them could grow together for good, where they are pressed, and only blocks that arms handle would need
-bolts. That would save the smallest and most numerous latches. We have not worked it out.
+bolts. That saves the smallest and most numerous latches. On a small block, plates, bolts and rails take 14% of the volume, and the whole
+frame may have only 5%. On groups of nine blocks along each edge, they take 2%. We still need a way to join the blocks inside
+for good, a way to move rails that long, and spares for whole groups.
 
 The other faces of a block need latches, too. While the block is lifted, their heads have to get out of the way. So their
 holes have to be longer, and the block has to go up, then to the left, and then away from the last neighbour, by a few

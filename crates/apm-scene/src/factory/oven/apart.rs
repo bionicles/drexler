@@ -1,8 +1,8 @@
 //! A block that burns away in oxygen.
 //!
 //! From near, we see its corner, atom by atom: see [`crate::wearing`]. What leaves it flies off as carbon monoxide, one molecule for
-//! every carbon atom, of which we draw a few. It burns on to carbon dioxide in the gas. From afar, all sides move inwards, and what is behind them
-//! stays where it is. That all of them do so equally fast is a simplification: nobody has measured how fast each kind of face goes here.
+//! every carbon atom, of which we draw a few. It burns on to carbon dioxide in the gas.
+//! The large view shows uneven wear. The atomic view uses the separate corner simulation.
 
 use apm_geom::Paint;
 use glam::{Affine3A, Quat, Vec3};
@@ -29,7 +29,6 @@ pub(super) struct Piece<'w> {
     pub(super) work: Work<'w>,
     /// Where it is and how it lies, in units of the place that it is drawn in.
     pub(super) center: Vec3,
-    pub(super) turn: Quat,
     /// Half its size when it was whole, and how much of its thickness is left.
     pub(super) half: Vec3,
     pub(super) left: f32,
@@ -42,16 +41,18 @@ pub(super) struct Piece<'w> {
 /// A whole block.
 pub(super) fn block<'w>(half: Vec3, paint: Paint, center: Vec3) -> Piece<'w> {
     let work = Work::Cube { half: half / 3.0, paint, parts: Parts::Mixed };
-    Piece { work, center, turn: Quat::IDENTITY, half, left: 1.0, depth: 0, number: 7 }
+    Piece { work, center, half, left: 1.0, depth: 0, number: 7 }
 }
 
 impl<'w> Painter<'w> {
     /// Draws a block, or a piece of one, or what is left of it.
     pub(super) fn whole(&mut self, place: &Place, piece: &Piece<'w>, look: &impl Fn(Instance) -> Instance) {
+        // As the underside wears, the middle strip rests on the tray.
+        let settle = Vec3::Y * ((1.0 - piece.left) * piece.half.min_element());
         let mut draw = |work: Work<'w>, [low, high]: [Vec3; 2]| {
             let Some(part) = work.lump(self.kits.cubes(0.0)) else { return };
-            let middle = piece.center + piece.turn * (0.5 * (low + high));
-            let pose = Affine3A::from_scale_rotation_translation(high - low, piece.turn, middle);
+            let middle = piece.center - settle + 0.5 * (low + high);
+            let pose = Affine3A::from_scale_rotation_translation(high - low, Quat::IDENTITY, middle);
             part.draw(
                 self.out,
                 look(Instance::new(place.put(pose)).tag(NUMBERS + 20_000 + piece.number % 60_000)),
@@ -60,7 +61,8 @@ impl<'w> Painter<'w> {
         if piece.left >= 1.0 {
             return draw(piece.work, [-piece.half, piece.half]);
         }
-        for (cell, left) in remains(piece.half, piece.left) {
+        let close = self.eye.pixels(place.point(piece.center), piece.half.x * place.scale) > WIDE / 3.0;
+        for (cell, left) in remains(piece.half, piece.left, close.then_some(piece.number)) {
             draw(piece.work.contents(cell), left);
         }
     }
@@ -157,14 +159,34 @@ impl<'w> Painter<'w> {
     }
 }
 
-/// What is left of each of a block's 27 pieces, as boxes around its middle, when all its faces have moved inwards equally far.
-/// `half` is half the size of the whole block, and so much of its thickness is `left`.
-fn remains(half: Vec3, left: f32) -> impl Iterator<Item = (usize, [Vec3; 2])> {
-    let (kept, piece) = (half - (1.0 - left) * half.min_element(), half / 3.0);
-    (0..27).filter_map(move |cell| {
-        let home = 2.0 * piece * Vec3::from(split(cell).map(|n| n as f32 - 1.0));
-        let [low, high] = [(home - piece).max(-kept), (home + piece).min(kept)];
-        low.cmplt(high).all().then_some((cell, [low, high]))
+/// Half-width of the strip that rests on a runner.
+pub(super) fn runner(half: Vec3) -> f32 {
+    half.z / 9.0
+}
+
+/// Subdivide the visible faces into patches fixed to the crystal. Give one
+/// side the depth the other saves, so volume and burn time stay unchanged.
+/// Johnson et al. (1990), doi:10.1557/JMR.1990.2320, saw pits in air.
+/// The drawing allows up to a third more or less recession on each side.
+fn remains(half: Vec3, left: f32, rough: Option<u32>) -> impl Iterator<Item = (usize, [Vec3; 2])> {
+    let lost = (1.0 - left) * half.min_element();
+    let kept = half - lost;
+    let n = if rough.is_some() { 3 } else { 1 };
+    let piece = half / Vec3::new((3 * n) as f32, 3.0, (3 * n) as f32);
+    (0..9 * n * n).flat_map(move |column| {
+        let (x, z) = (column % (3 * n), column / (3 * n));
+        let shift = rough.filter(|_| z != 4).map_or(0.0, |seed| {
+            let bias = 2.0 * mills::noise(seed, column as u32) - 1.0;
+            bias * lost.min(kept.y) / 3.0
+        });
+        let offset = Vec3::Y * shift;
+        (0..3).filter_map(move |y| {
+            let index = Vec3::new(x as f32, y as f32, z as f32);
+            let base = 2.0 * piece * index - half;
+            let low = base.max(offset - kept);
+            let high = (base + 2.0 * piece).min(offset + kept);
+            low.cmplt(high).all().then_some((x / n + 3 * (y + 3 * (z / n)), [low, high]))
+        })
     })
 }
 
@@ -189,19 +211,31 @@ fn paint_of(work: &Work) -> Paint {
 mod tests {
     use super::*;
 
-    /// Every face moves inwards equally far, nothing behind them moves, and no piece is lost before a face gets to it.
+    #[test]
+    fn pits_never_fill_back_in() {
+        let half = Vec3::new(3.0, 1.0, 1.5);
+        let surface = |left| remains(half, left, Some(1)).collect::<Vec<_>>();
+        let start = surface(0.8);
+        assert!(start.iter().any(|(_, [_, b])| b.y > 0.8));
+        for (cell, [lo, hi]) in surface(0.6) {
+            assert!(start.iter().any(|(old, [a, b])| *old == cell && lo.cmpge(*a).all() && hi.cmple(*b).all()));
+        }
+    }
+
+    /// Roughness redistributes the loss between opposite faces.
     #[test]
     fn blocks_wear_away_from_outside() {
         let half = Vec3::new(3.0, 1.0, 1.5);
         for left in [0.99, 0.7, 0.4, 0.1] {
             let kept = half - (1.0 - left) * half.min_element();
-            let volume: f32 = remains(half, left).map(|(_, [low, high])| (high - low).element_product()).sum();
+            let volume: f32 =
+                remains(half, left, Some(7)).map(|(_, [low, high])| (high - low).element_product()).sum();
             assert!((volume / (8.0 * kept.element_product()) - 1.0).abs() < 1e-4, "{left}: {volume}");
         }
-        assert_eq!(remains(half, 0.99).count(), 27);
-        assert_eq!(remains(half, 0.0).count(), 0);
+        assert_eq!(remains(half, 0.99, None).count(), 27);
+        assert_eq!(remains(half, 0.0, None).count(), 0);
         // Of the shortest side, only the middle third is left, but some of every third of the longest.
-        let cells: Vec<_> = remains(half, 0.3).map(|(cell, _)| split(cell)).collect();
+        let cells: Vec<_> = remains(half, 0.3, None).map(|(cell, _)| split(cell)).collect();
         assert!(cells.iter().all(|[_, y, _]| *y == 1) && (0..3).all(|x| cells.iter().any(|cell| cell[0] == x)));
     }
 }

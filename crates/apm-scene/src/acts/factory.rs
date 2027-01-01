@@ -210,14 +210,14 @@ impl FactoryTour {
             let keys = vec![
                 (arrival, when(placed - 0.27)),
                 // It comes in from the side, and then straight down.
-                (within("latch", 0.20), lifted(0.0120)),
-                (within("latch", 0.34), lifted(0.0070)),
-                (within("latch", 0.48), lifted(0.0032)),
-                (within("latch", 0.58), lifted(0.0008)),
-                (within("latch", 0.66), when(placed + 0.0001)),
+                (within("latch", 0.187), lifted(0.0120)),
+                (within("latch", 0.304), lifted(0.0070)),
+                (within("latch", 0.424), lifted(0.0032)),
+                (within("latch", 0.513), lifted(0.0008)),
+                (within("latch", 0.60), when(placed + 0.0001)),
                 // The key pushes the rails, and leaves.
-                (within("latch", 0.80), when(placed + 0.0022)),
-                (within("latch", 0.99), when(placed + 0.0058)),
+                (within("latch", 0.76), when(placed + 0.0022)),
+                (within("latch", 0.97), when(placed + 0.0058)),
                 (cues.end("latch") + 0.8, when(placed + 0.02)),
             ];
             (seam, Beats { keys })

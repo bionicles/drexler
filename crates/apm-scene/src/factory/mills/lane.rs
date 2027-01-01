@@ -1,6 +1,5 @@
-//! A mill that makes rails makes no blocks, but the press behind its hatch needs some. They come from the mill in the lane
-//! behind it: next to the hatch, they are pushed to the front. The press goes without the ones that those had been for. They
-//! would be in the middle of the top of what it makes, where nobody will see that something is missing.
+//! A rail belt ends at the shaft. A hook takes one backing piece from
+//! the lane behind it to feed the empty hatch. That leaves a void in the backing.
 
 use apm_geom::machines::WALL;
 

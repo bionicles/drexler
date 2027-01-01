@@ -209,6 +209,24 @@ pub fn tray_slot() -> Aabb {
     Aabb { min: v(-0.5 - BEAM, -HALF.y + 0.5 * WALL, -edge), max: v(-0.26, TABLE, edge) }
 }
 
+/// Floor with a rectangular recess for the tray. Keep all four pieces
+/// flat. Thousands of these rooms are visible on the way out of the oven.
+pub fn tray_room(rails: bool) -> Vec<Solid> {
+    let mut room = shell(rails);
+    let floor = room.iter().position(|s| s.paint == Paint::Floor).expect("room floor");
+    let bounds = room.remove(floor).shape.bounds();
+    let slot = bounds.intersect(tray_slot());
+    let (a, b) = (bounds.min, bounds.max);
+    let mut lay = |lo, hi| room.push(Shape::span(lo, hi, 0.0).painted(Paint::Floor));
+    lay(a.with_x(slot.max.x), b);
+    let end = b.with_x(slot.max.x);
+    lay(a, end.with_y(slot.min.y));
+    let lip = a.with_y(slot.min.y);
+    lay(lip, end.with_z(slot.min.z));
+    lay(lip.with_z(slot.max.z), end);
+    room
+}
+
 /// Width of the beam between the two sliding ends, relative to them.
 pub const WEB: f32 = 0.7;
 
@@ -622,6 +640,23 @@ pub fn block() -> Mesh {
 mod tests {
     use super::*;
     use crate::{Detail, Mesh, Product};
+
+    #[test]
+    fn the_recess_only_removes_the_tray_volume() {
+        let volume = |b: Aabb| b.size().element_product();
+        let slot = tray_slot();
+        let floor = shell(true).into_iter().find(|s| s.paint == Paint::Floor).unwrap().shape.bounds();
+        let room = tray_room(true);
+        let mut kept = 0.0;
+        for slab in room.iter().filter(|s| s.paint == Paint::Floor) {
+            let b = slab.shape.bounds();
+            assert!(slab.shape.is_cuboid() && b.intersect(slot.grow(-1e-6)).is_empty());
+            kept += volume(b);
+        }
+        assert!((kept + volume(floor.intersect(slot)) - volume(floor)).abs() < 1e-7);
+        // A box costs at most twelve triangles.
+        assert!(Mesh::of(&room, Detail::light(0.006)).indices.len() <= 36 * room.len());
+    }
 
     #[test]
     fn rooms_are_as_large_from_afar_but_plainer() {

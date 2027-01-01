@@ -3,9 +3,13 @@
 //!
 //! Every joint between blocks would have one. We draw it in the joint that opens before our eyes.
 
+use apm_core::strategy::latch::{
+    FILMED, Panel,
+    pattern::{ENDS, SEAT, STOP},
+};
 use apm_geom::{
     Paint,
-    latch::{DEEP, PITCH, TRAVEL, size},
+    latch::{CROSSBAR, DEEP, PITCH, STEM, STOP_AT, TRAVEL, size},
 };
 use glam::{Affine3A, Quat, Vec3};
 
@@ -19,19 +23,21 @@ use crate::{
 /// between, they get deeper: so a face keeps its colour on the way, and does not flicker.
 const SUNK: [f32; 2] = [1.5, 4.0];
 /// When the rails slide, in cycles since the part was put down, and when the key is on its way.
-const SLIDES: [f32; 2] = [0.0002, 0.0020];
+const SLIDES: [f32; 2] = [SEAT, apm_core::schedule::KEY];
 const COMES: [f32; 2] = [0.0024, 0.0060];
 /// From how far away it comes, nm.
 const AWAY: f32 = 16.0;
 /// It hangs from the hand, and leaves with it. So far away, in chamber lengths, it fades.
 const LEAVES: [f32; 2] = [0.25, 0.35];
 /// How high above the joint the key's fingers end, nm, and the bar that joins them.
-pub const KEY: [f32; 2] = [15.0, 21.0];
+pub const KEY: [f32; 2] = CROSSBAR;
+const PLATE: f32 = 4.0;
 /// Length of the outermost chamber, nm.
-const OUTERMOST: f32 = 6.4e9;
+const OUTERMOST: f32 = (apm_core::factory::GARAGE[0] * 1e9) as f32;
 
 /// Room behind the rails into which they move when they are pushed aside, nm.
-const POCKET: f32 = TRAVEL + 0.6;
+const CAP: f32 = (STOP * 1e9) as f32;
+const POCKET: f32 = TRAVEL + ((ENDS - STOP) * 1e9) as f32;
 
 /// Which side of the joint a part is on.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,12 +128,17 @@ impl Painter<'_> {
         let (count, start) = tiles(face.size);
         let sunk = face.axes * Affine3A::from_scale(Vec3::new(1.0, face.relief, 1.0));
         for (i, k) in (0..count[0] as u32).flat_map(|i| (0..count[1] as u32).map(move |k| (i, k))) {
-            let at = Vec3::new(start + i as f32 * size()[0], 0.0, z - k as f32 * size()[1]);
+            let at = Vec3::new(start + i as f32 * size()[0], 0.0, z - CAP - k as f32 * size()[1]);
             let middle = at + 0.5 * Vec3::new(size()[0], 0.0, -size()[1]);
             let radius = 0.6 * size()[0] * face.axes.matrix3.x_axis.length() * face.place.scale;
             if self.eye.sees(face.place.point(face.axes.transform_point3(middle)), radius) {
                 let pose = sunk * Affine3A::from_translation(at);
-                self.out.draw(mesh, face.place.instance(1000 * (1 + layer) + 40 * i + k, pose).haze(face.haze));
+                self.out.draw(
+                    mesh,
+                    face.place
+                        .instance(1000 + (layer * count[0] as u32 + i) * count[1] as u32 + k, pose)
+                        .haze(face.haze),
+                );
             }
         }
     }
@@ -137,15 +148,21 @@ impl Painter<'_> {
         let (count, start) = tiles(face.size);
         let [long, wide] = face.size;
         let [low, high] = [low, high].map(|end| end * face.relief);
-        let back = count[1] * size()[1] + pocket;
+        let back = CAP + count[1] * size()[1] + pocket;
+        // Leave a slot for the fingers. The front strip bears against the ends
+        // of the rails as the comb pulls free. No head reaches the far pocket.
+        let stop = if pocket > 0.0 { STOP_AT * face.relief } else { low };
         let v = Vec3::new;
         let bars = [
             [v(0.0, low, -wide), v(start, high, 0.0)],
             [v(long - start, low, -wide), v(long, high, 0.0)],
             [v(start, low, -wide), v(long - start, high, -back)],
+            [v(start, stop, -CAP), v(long - start, high, 0.0)],
         ];
         for (number, bar) in bars.into_iter().enumerate() {
-            self.bar(face, number as u32, bar, Paint::Frame);
+            if bar[0].cmplt(bar[1]).all() {
+                self.bar(face, number as u32, bar, Paint::Frame);
+            }
         }
     }
 
@@ -154,12 +171,12 @@ impl Painter<'_> {
     fn key(&mut self, face: &Face, mesh: MeshId, from: Vec3, (tall, left): (f32, f32)) {
         let (count, start) = tiles(face.size);
         for i in 0..count[0] as u32 {
-            let at = from + Vec3::X * (start + i as f32 * size()[0]);
+            let at = from - Vec3::Z * CAP + Vec3::X * (start + i as f32 * size()[0]);
             let pose = face.axes * Affine3A::from_translation(at);
             self.out.draw(mesh, face.place.instance(500 + i, pose).haze(face.haze).fade(left));
         }
         // The plate that it hangs on, up to the hand.
-        let [near, far] = [TRAVEL + 0.5, TRAVEL + 4.0];
+        let [near, far] = [STEM[0] - CAP, TRAVEL + PLATE - CAP];
         let plate = [Vec3::new(start, KEY[1], near), Vec3::new(face.size[0] - start, tall, far)];
         let plate = self.beam(face, 10, plate.map(|corner| from + corner), Paint::Slate);
         self.out.draw(self.kits.mill.slab, plate.fade(left));
@@ -188,7 +205,8 @@ impl Factory {
 /// How many tiles fit on a face of this size along both edges, with a pocket behind them, and how far from its left edge they
 /// begin.
 fn tiles([long, wide]: [f32; 2]) -> ([f32; 2], f32) {
-    let count = [long / size()[0], (wide - POCKET) / size()[1]].map(f32::floor);
+    let panel = Panel::new([long, wide].map(|nm| f64::from(nm) * 1e-9), FILMED);
+    let count = [panel.groups as f32, panel.heads as f32];
     (count, 0.5 * (long - count[0] * size()[0]))
 }
 
@@ -197,13 +215,33 @@ mod tests {
     use super::*;
     use crate::{factory::Work, library::Cubes};
 
+    #[test]
+    fn the_film_uses_whole_mill_pieces_on_the_whole_face() {
+        use apm_core::strategy::latch::{pattern, samples};
+        let [long, _, wide] = pattern::COMPUTER.map(|m| (m * 1e9) as f32);
+        let ([across, along], rim) = tiles([long, wide]);
+        let plate = (long - 2.0 * rim) * (pattern::COMPUTER[1] as f32 * 1e9 - KEY[1]) * (TRAVEL + PLATE - STEM[0]);
+        let volume = plate + across * apm_geom::latch::comb_volume();
+        let kg = f64::from(volume) * 1e-27 * apm_core::material::MaterialId::Frame.get().lattice(1.0).density();
+        println!("comb incl plate {kg} kg");
+        assert!(
+            plate > 0.0
+                && kg < apm_core::strategy::latch::Stock::for_block(pattern::COMPUTER, pattern::FILM).kg[2]
+        );
+        let heads = across * along * apm_geom::latch::UNITS[0] as f32;
+        let work = f64::from(heads) * FILMED.work / (f64::from(long * wide) * 1e-18);
+        assert!(work > apm_core::strategy::latch::required_energy());
+        assert!((work - samples().joints[1].faces.energy).abs() < apm_core::joint::Faces::clean().energy);
+        assert!(rim >= (pattern::BACK * 1e9) as f32 && 2.0 * rim < 2.0 * (pattern::BACK * 1e9) as f32 + size()[0]);
+    }
+
     /// Rails that are pushed aside end in front of the rim, however long the face is.
     #[test]
     fn rails_have_room_to_move() {
         for wide in (400..4000).map(|n| 0.1 * n as f32) {
             let (count, _) = tiles([100.0, wide]);
-            let end = count[1] * size()[1] + TRAVEL;
-            assert!(end + 0.5 < count[1] * size()[1] + POCKET && count[1] * size()[1] + POCKET <= wide, "{wide}");
+            let end = CAP + count[1] * size()[1] + TRAVEL;
+            assert!(end < wide && end + size()[1] + POCKET - TRAVEL > wide, "{wide}");
         }
     }
 

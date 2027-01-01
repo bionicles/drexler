@@ -11,12 +11,13 @@
 
 use std::ops::Range;
 
+use apm_core::strategy::latch::pattern::{APART, BEHIND, FILM, LIP, RAILS, TALL, THICK, WIDTHS, head};
 use glam::{Vec3, Vec3Swizzles};
 
 use crate::{
     crystal::DIAMOND,
     mesh::Mesh,
-    mill::{LAYER, LAYERS, ROWS, TIPS_PER_BLOCK},
+    mill::{LAYER, ROWS, TIPS_PER_BLOCK},
     palette::Paint,
     shape::Aabb,
 };
@@ -30,36 +31,19 @@ pub const LONG: i32 = 6 * (TIPS_PER_BLOCK as i32 - 1);
 /// See above.
 pub const WIDE: i32 = 6 * ROWS as i32;
 
-/// From one rail to the next, in rows.
-const APART: i32 = 14;
-/// From one rail to the next, and from one bolt to the next: one for every block along the rail.
-pub const PITCH: [f32; 2] = [APART as f32 * ACROSS, LAYERS as f32 * LAYER];
+/// The computer block in the tour. One mesh is one mill output.
+pub const PITCH: [f32; 2] = [APART as f32 * ACROSS, FILM as f32 * LAYER];
 /// How far a rail moves to let go.
 pub const TRAVEL: f32 = 0.5 * PITCH[1];
-/// Rails, and bolts on each, in one mesh.
-pub const UNITS: [usize; 2] = [8, 2];
+/// Rails and heads per rail.
+pub const UNITS: [usize; 2] = [RAILS, 1];
 
-/// Half the width of a bolt's neck, of its head and the rail, of the opening between two lips, and of the room behind them, in
-/// rows.
-const NECK: i32 = 2;
-const HEAD: i32 = 4;
-const OPEN: i32 = 3;
-const ROOM: i32 = 5;
-/// Depth of the lips that hold the head, and of the room behind them, in pairs. These and all others are even, for on walls,
-/// neighbours pair up.
-const LIP: i32 = 16;
-const BEHIND: i32 = 8;
-/// Length of a bolt from the back of its rail to its head, in pairs, and thickness of the head and of the rail. The longer the
-/// neck between them, the more energy it takes to break it.
-const TALL: i32 = 44;
-const THICK: i32 = 4;
-/// Where the back of the rail is, in a mill.
-const FOOT: i32 = 4;
-/// In blocks of so many layers, layers with a bolt, and with lips. The rest is the hole, with room for the bolt: three layers more
-/// at each end. The number is odd, for only every other layer can end at a wall.
-const fn bolt(tall: usize) -> usize {
-    ((tall - 6) / 2 - 1) | 1
-}
+const NECK: i32 = WIDTHS[0];
+const HEAD: i32 = WIDTHS[1];
+const OPEN: i32 = WIDTHS[2];
+const ROOM: i32 = WIDTHS[3];
+/// Where the back of the rail is in its mill.
+const FOOT: i32 = THICK;
 /// How deep the latch reaches into each block.
 pub const DEEP: f32 = (LIP + BEHIND) as f32 * ALONG;
 
@@ -81,7 +65,7 @@ impl Cut {
     /// Half the width of a slot, or of a rail, in rows, for pair number `pair` across the belt and layer number `layer`, in a
     /// block with `tall` layers.
     fn half(self, tall: usize, pair: i32, layer: usize) -> i32 {
-        let is_bolted = layer < bolt(tall);
+        let is_bolted = layer < head(tall);
         match (self, WIDE - 1 - pair) {
             (Self::Slots, deep) if deep < LIP => {
                 if is_bolted {
@@ -189,15 +173,13 @@ fn around(x: f32, half: f32, y: [f32; 2], z: [f32; 2]) -> Bar {
 /// in front of the back of the block, and which way is up. What was at the bottom in the mill is now in front.
 fn lying(cut: Cut, y: impl Fn(f32) -> f32) -> Vec<Bar> {
     let nanometres = Vec3::new(ACROSS, LAYER, ALONG);
-    let bars = cut.boxes(LAYERS, 0..APART * UNITS[0] as i32, 0..LAYERS).into_iter().map(|bar| {
+    let bars = cut.boxes(FILM, 0..APART * UNITS[0] as i32, 0..FILM).into_iter().map(|bar| {
         let [a, b] = bar.map(|at| Vec3::new(at.x, y(at.z), -at.y) * nanometres.xzy());
         // Only what belongs to the latch: the rest of the block is drawn as part of it.
         let low = Vec3::new(f32::MIN, -DEEP, f32::MIN);
         [a.min(b).max(low), a.max(b).min(-low)]
     });
-    let near: Vec<Bar> = bars.filter(|[a, b]| (*b - *a).min_element() > 1e-3).collect();
-    let back = |n: usize| Vec3::NEG_Z * PITCH[1] * n as f32;
-    (0..UNITS[1]).flat_map(|n| near.iter().map(move |bar| bar.map(|corner| corner + back(n)))).collect()
+    bars.filter(|[a, b]| (*b - *a).min_element() > 1e-3).collect()
 }
 
 /// Top of the lower block: slots with holes.
@@ -215,16 +197,29 @@ fn bolted_rails() -> Vec<Bar> {
     lying(Cut::Rails, |pair| (FOOT as f32 + 0.5 * TALL as f32) - pair)
 }
 
+/// Bottom of the stop that catches the rail above the fingers. Leave
+/// half a pair of clearance above the tip.
+pub const STOP_AT: f32 = (TALL as f32 - 1.0) * 0.5 * ALONG;
+/// Levels of the crossbar, nm. The back of the plate clears the end stop.
+pub const CROSSBAR: [f32; 2] = [15.0, 21.0];
+/// Ends of the upright stems, measured from the tip along the rail, nm.
+pub const STEM: [f32; 2] = [TRAVEL + ALONG * 3.0, TRAVEL + ALONG * 9.0];
+
 /// The key: one finger for every rail. Its tips touch the ends of the rails at *z* = 0. Higher `up`, where there is more
 /// room, a bar holds them together.
 fn key(up: f32) -> Vec<Bar> {
-    const FINGER: f32 = 0.7;
+    const FINGER: f32 = NECK as f32 * ACROSS;
     // In front of the block.
-    let out = [TRAVEL + 0.5, TRAVEL + 2.0];
-    let [low, high] = [0.5 * TALL as f32 - THICK as f32, 0.5 * TALL as f32].map(|pairs| pairs * ALONG);
+    let out = STEM;
+    let [low, high] = [0.5 * TALL as f32 - THICK as f32 + 1.0, 0.5 * TALL as f32 - 1.0].map(|pairs| pairs * ALONG);
     let finger = |x| [around(x, FINGER, [low, high], [0.0, out[1]]), around(x, FINGER, [high, up], out)];
-    let bar = [Vec3::new(0.0, up, out[0]), Vec3::new(size()[0], up + 6.0, out[1])];
+    let bar = [Vec3::new(0.0, up, out[0]), Vec3::new(size()[0], up + (CROSSBAR[1] - CROSSBAR[0]), out[1])];
     rails().flat_map(finger).chain([bar]).collect()
+}
+
+/// Diamond in the part of the comb made for one tile, nm³.
+pub fn comb_volume() -> f32 {
+    key(CROSSBAR[0]).iter().map(|[lo, hi]| (*hi - *lo).element_product()).sum()
 }
 
 /// All of these boxes in one mesh.
@@ -250,23 +245,23 @@ pub fn parts(up: f32) -> [Mesh; 4] {
 pub struct Fitted {
     /// Blocks from mills along each of its edges.
     pub edge: usize,
-    /// Which rows of these have them, counted from below, and which half.
-    pub rows: &'static [(usize, Cut)],
-    /// Whether three blocks are missing in the middle of its top: the mill that makes the rails makes no blocks, so they are
-    /// needed elsewhere.
+    /// A complete front from the stock of either cut.
+    pub cut: Cut,
+    /// The top rear lane supplies backing pieces to the rail hatch.
     pub is_hollow: bool,
 }
 
-/// All kinds there are in the works: from two mills, from the chambers that they feed, and from the next three.
+/// One mill piece and the two sizes of panel assembled for stock.
+/// The final face takes whole mill pieces, including at the edges.
 pub const FITTED: [Fitted; 6] = {
     use Cut::{Guides, Slots};
     [
-        Fitted { edge: 1, rows: &[(0, Slots)], is_hollow: false },
-        Fitted { edge: 1, rows: &[(0, Guides)], is_hollow: false },
-        Fitted { edge: 3, rows: &[(0, Slots)], is_hollow: false },
-        Fitted { edge: 3, rows: &[(1, Guides)], is_hollow: true },
-        Fitted { edge: 9, rows: &[(1, Guides), (3, Slots)], is_hollow: false },
-        Fitted { edge: 27, rows: &[(10, Guides), (12, Slots)], is_hollow: false },
+        Fitted { edge: 1, cut: Slots, is_hollow: false },
+        Fitted { edge: 1, cut: Guides, is_hollow: false },
+        Fitted { edge: 3, cut: Slots, is_hollow: false },
+        Fitted { edge: 3, cut: Guides, is_hollow: true },
+        Fitted { edge: 9, cut: Slots, is_hollow: false },
+        Fitted { edge: 9, cut: Guides, is_hollow: false },
     ]
 };
 
@@ -283,37 +278,30 @@ impl Fitted {
     /// Its diamond, and its rails, as boxes in a cube of size 1 around the origin.
     fn bars(&self) -> [Vec<Bar>; 2] {
         let edge = self.edge as f32;
-        let whole = Vec3::new(LONG as f32, LAYERS as f32, WIDE as f32);
-        let placed = |cut: Cut, [column, row]: [usize; 2], forward: f32| {
-            let corner = Vec3::new(column as f32, row as f32, edge - 1.0 + forward);
-            let bars = cut.boxes(LAYERS, 0..LONG, 0..LAYERS).into_iter();
-            bars.map(move |bar| bar.map(|at| (corner + at / whole) / edge - 0.5)).collect::<Vec<_>>()
-        };
-        let each = |cut: Cut, row: usize, forward: f32| {
-            (0..self.edge).flat_map(move |column| placed(cut, [column, row], forward)).collect::<Vec<_>>()
-        };
-        let mut diamond: Vec<Bar> = self.rows.iter().flat_map(|(row, cut)| each(*cut, *row, 0.0)).collect();
-        let forward = FORWARD / (WIDE as f32 * ALONG);
-        let has_rails = |cut: &Cut| *cut == Cut::Guides;
-        let rails = self.rows.iter().filter(|(_, cut)| has_rails(cut));
-        let rails = rails.flat_map(|(row, _)| each(Cut::Rails, *row, forward)).collect();
-
-        // The rest of it, in rows and columns: whatever is above, below and behind them.
-        let mut fill = |[low, high]: [usize; 2], [back, front]: [usize; 2]| {
-            if low < high && back < front {
-                let [a, b] = [[0, low, back], [self.edge, high, front]];
-                diamond.push([a, b].map(|at| Vec3::from(at.map(|at| at as f32)) / edge - 0.5));
+        let whole = Vec3::new(LONG as f32, FILM as f32, WIDE as f32);
+        let front = edge - 1.0;
+        let sheet = |cut: Cut, forward: f32| {
+            let bars = cut.boxes(FILM, 0..LONG * self.edge as i32, 0..FILM);
+            let mut panel = Vec::new();
+            for row in 0..self.edge {
+                let corner = Vec3::new(0.0, row as f32, front + forward);
+                panel.extend(bars.iter().map(|bar| bar.map(|at| (corner + at / whole) / edge - 0.5)));
             }
+            panel
         };
-        let last = self.edge - 1;
-        let ends = self.rows.iter().map(|(row, _)| *row).chain([self.edge]);
-        let begins = std::iter::once(0).chain(self.rows.iter().map(|(row, _)| row + 1));
-        begins.zip(ends).for_each(|(from, to)| fill([from, to], [last, self.edge]));
+        let mut diamond = sheet(self.cut, 0.0);
+        let rails =
+            if self.cut == Cut::Guides { sheet(Cut::Rails, FORWARD / (WIDE as f32 * ALONG)) } else { vec![] };
+        let mut backing = |bottom, top, height| {
+            let low = Vec3::new(0.0, 0.0, bottom);
+            let high = Vec3::new(edge, height, top);
+            diamond.push([low, high].map(|p| p / edge - 0.5));
+        };
         if self.is_hollow {
-            fill([0, self.edge], [0, 1]);
-            fill([0, last], [1, last]);
-        } else {
-            fill([0, self.edge], [0, last]);
+            backing(0.0, 1.0, edge);
+            backing(1.0, front, front);
+        } else if self.edge > 1 {
+            backing(0.0, front, edge);
         }
         [diamond, rails]
     }
@@ -329,8 +317,24 @@ impl Fitted {
 mod tests {
     use super::*;
 
+    #[test]
+    fn mill_solids_weigh_what_the_stock_counts() {
+        let unit = f64::from(ACROSS * LAYER * ALONG) * 1e-27;
+        for tall in TALLS {
+            let volumes = apm_core::strategy::latch::volumes(tall);
+            for (cut, v) in Cut::ALL.into_iter().zip(volumes) {
+                let cells = cut
+                    .boxes(tall, 0..LONG, 0..tall)
+                    .into_iter()
+                    .map(|[a, b]| (b - a).element_product())
+                    .sum::<f32>();
+                assert!((f64::from(cells) * unit / (v * RAILS as f64) - 1.0).abs() < 1e-6);
+            }
+        }
+    }
+
     /// Layers in the blocks of the car's computer, and in the tallest that a mill can make.
-    const TALLS: [usize; 2] = [60, LAYERS];
+    const TALLS: [usize; 2] = [FILM, crate::mill::LAYERS];
 
     /// Whether any box of one list runs into one of the other, moved by `shift`.
     fn clash(a: &[Bar], b: &[Bar], shift: Vec3) -> bool {
@@ -402,14 +406,15 @@ mod tests {
     #[test]
     fn boxes_hold_what_is_laid() {
         for cut in Cut::ALL {
-            let boxes = cut.boxes(LAYERS, 0..LONG, 0..LAYERS);
-            for (layer, pair) in
-                [0, 40, 41, 87].into_iter().flat_map(|layer| (0..WIDE).map(move |pair| (layer, pair)))
+            let boxes = cut.boxes(FILM, 0..LONG, 0..FILM);
+            for (layer, pair) in [0, head(FILM) - 1, head(FILM), FILM - 1]
+                .into_iter()
+                .flat_map(|layer| (0..WIDE).map(move |pair| (layer, pair)))
             {
                 for row in 0..LONG {
                     let at = Vec3::new(row as f32 + 0.5, layer as f32 + 0.5, pair as f32 + 0.5);
                     let count = boxes.iter().filter(|[a, b]| at.cmpgt(*a).all() && at.cmplt(*b).all()).count();
-                    assert_eq!(count, usize::from(cut.keeps(LAYERS, at.x, pair, layer)), "{cut:?} {at}");
+                    assert_eq!(count, usize::from(cut.keeps(FILM, at.x, pair, layer)), "{cut:?} {at}");
                 }
             }
         }
@@ -430,7 +435,11 @@ mod tests {
 
     #[test]
     fn the_key_reaches_the_rails_and_nothing_else() {
+        let cap = (apm_core::strategy::latch::pattern::STOP * 1e9) as f32;
+        let stop = [[Vec3::Y * STOP_AT, Vec3::new(size()[0], DEEP, cap)]];
+        assert!(clash(&stop, &bolted_rails(), Vec3::Z * cap));
         let pushed = Vec3::NEG_Z * TRAVEL;
+        assert!(!clash(&stop, &key(CROSSBAR[0]), pushed));
         assert!(!clash(&guides(), &key(12.0), pushed) && !clash(&slots(), &key(12.0), pushed));
         assert!(clash(&bolted_rails(), &key(12.0), 0.1 * pushed), "it pushes them");
     }
@@ -445,16 +454,14 @@ mod tests {
     /// Wherever a block goes, it keeps its slots: a large one is the sum of those that it is made of.
     #[test]
     fn blocks_keep_what_the_mills_gave_them() {
-        let volume = |bars: &[Bar]| bars.iter().map(|[a, b]| (*b - *a).element_product()).sum::<f32>();
-        let whole = FITTED.map(|kind| volume(&kind.bars()[0]) * (kind.edge as f32).powi(3));
-        let [slots, guides, slotted, guided, both, all] = whole;
-        assert!((slotted - (24.0 + 3.0 * slots)).abs() < 1e-2, "{slotted}");
-        assert!((guided - (21.0 + 3.0 * guides)).abs() < 1e-2, "three are missing: {guided}");
-        // Nobody can see that further on.
-        assert!((both - (27.0 * 27.0 - 18.0 + 9.0 * (slots + guides))).abs() < 0.2, "{both}");
-        assert!((all - (27.0f32.powi(3) - 54.0 + 27.0 * (slots + guides))).abs() < 5.0, "{all}");
+        let volume = |bars: &[Bar]| bars.iter().map(|[a, b]| f64::from((*b - *a).element_product())).sum::<f64>();
         for kind in FITTED {
             let [diamond, rails] = kind.bars();
+            let [tile, bar] = FITTED[usize::from(kind.cut == Cut::Guides)].bars();
+            let n = kind.edge as f64;
+            let back = n * n * (n - 1.0) - if kind.is_hollow { n } else { 0.0 };
+            assert!((volume(&diamond) * n.powi(3) - back - n * n * volume(&tile)).abs() < 1e-3);
+            assert!((volume(&rails) * n.powi(3) - n * n * volume(&bar)).abs() < 1e-3);
             assert!(!clash(&diamond, &rails, Vec3::ZERO));
             let is_inside = |at: Vec3| at.abs().max_element() < 0.5 + 1e-5;
             assert!(diamond.iter().flatten().all(|at| is_inside(*at)), "{kind:?}");
@@ -466,7 +473,7 @@ mod tests {
         for kind in FITTED {
             let (block, rails) = kind.meshes();
             let triangles = [Some(block), rails].map(|mesh| mesh.map_or(0, |mesh| mesh.indices.len() / 3));
-            assert!(triangles[0] < 1200 * kind.edge && triangles[1] < 400 * kind.edge, "{triangles:?}");
+            assert!(triangles[0] + triangles[1] < 500 * kind.edge.pow(2), "{triangles:?}");
         }
     }
 }

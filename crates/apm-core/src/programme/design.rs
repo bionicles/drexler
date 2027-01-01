@@ -92,7 +92,7 @@ pub const CHANGES: &[Change] = &[
     },
     Change {
         name: "Put bolts all over every joint",
-        how: "As drawn, one mill in 27 makes slots, so bolts hold a ninth of a joint. Put slots across the whole face. Once the bolts open, raised pads touch one percent of the face. An arm lifts one edge to start a crack.",
+        how: "If only one mill in 27 makes slots, bolts hold a ninth of a joint. Put slots across the whole face, as in the film. Once the bolts open, raised pads touch one percent of the face. An arm lifts one edge to start a crack.",
         price: "Nine times as many mills for slots and rails, and moving parts in every block.",
         make: |design| design.bolted = 1.0,
     },
