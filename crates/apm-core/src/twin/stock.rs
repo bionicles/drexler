@@ -4,8 +4,12 @@ use std::collections::VecDeque;
 
 use serde::Serialize;
 
-use super::Line;
+use super::{
+    Line,
+    shelves::{ORDERS, Part},
+};
 use crate::{
+    carbon::{Balance, DIAMOND_C, Feed, HYDROGEN},
     mill::{DAY, FILLED},
     plan::CAR,
     recycle::{OVEN, Recycler, burns},
@@ -53,7 +57,9 @@ pub struct Carbon {
     pub oven: f64,
     /// Rejects on cold trays waiting for room.
     pub queued: f64,
-    /// See above.
+    /// Burned and awaiting conversion.
+    pub processing: f64,
+    /// Sorted feed.
     pub gas: f64,
     /// That has come as old cars, and as gas from outside.
     pub old: f64,
@@ -65,13 +71,33 @@ pub struct Carbon {
     pub lost: f64,
 }
 
+/// One cold rack with as much room as one order, besides the two working rows.
+pub const COLD: f64 = CARS - 1.0;
+
+/// Why the next order cannot start on time.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+pub enum Stop {
+    /// No more room for rejects.
+    Trays,
+    /// The matching spare is still on its way.
+    Part(usize, usize, crate::MaterialId),
+}
+
 /// What has happened after a while.
 #[derive(Clone, Debug, Serialize)]
 pub struct Shift {
     /// Days until the first car had to wait for blocks, if any had to.
     pub waited: Option<f64>,
+    /// Cause of the first wait.
+    pub stop: Option<Stop>,
+    /// Largest cold queue in car equivalents.
+    pub peak_queue: f64,
+    /// First missing part at the busiest hatch and days until the spare is restored.
+    pub repair: Option<(usize, usize, crate::MaterialId, f64)>,
     /// Where the carbon is at the end.
     pub carbon: Carbon,
+    /// All gas flows through this side, kg, including work in progress.
+    pub gases: Balance,
     /// Cars that left in each hour.
     pub hours: Vec<f64>,
 }
@@ -81,50 +107,43 @@ struct Moment {
     /// Days since the start.
     now: f64,
     carbon: Carbon,
+    laid: f64,
+    converted: f64,
     /// When something will be ready in the oven, and how much.
     oven: VecDeque<(f64, f64)>,
-    /// What the mills can make in a day, in cars, and the share of what they lay that fails and goes into the oven, too.
-    making: f64,
-    scrap: f64,
-    recovered: f64,
+    /// Separate conversion vessel with the same batch capacity and cycle as
+    /// the oven. This is a design target, not a measured synthesis time.
+    converting: VecDeque<(f64, f64)>,
+    peak: f64,
+    recycler: Recycler,
 }
 
 impl Moment {
-    /// Lets the oven and the mills work for so many `days`. Mills use gas from the oven first, and stop when so many cars' worth
-    /// of blocks is on the shelves.
-    fn pass(&mut self, days: f64, room: f64) {
-        let end = self.now + days;
-        let mut rejects = 0.0;
-        while self.now < end {
-            let until = self.oven.front().map_or(end, |(done, _)| end.min(*done));
-            let made = (self.making * (until - self.now)).min((room - self.carbon.shelves).max(0.0));
-            let laid = made / (1.0 - self.scrap);
-            let own = laid.min(self.carbon.gas);
-            self.carbon.gas -= own;
-            self.carbon.bought += laid - own;
-            self.carbon.shelves += made;
-            // Collect mill scrap on one tray per dock interval.
-            rejects += laid - made;
-            self.now = until;
-            while let Some((_, share)) = self.oven.pop_front_if(|(done, _)| *done <= until) {
-                self.carbon.oven -= share;
-                self.carbon.gas += share * self.recovered;
-                self.carbon.lost += share * (1.0 - self.recovered);
-            }
+    fn pass(&mut self, end: f64) {
+        while let Some((done, share)) = self.oven.pop_front_if(|(done, _)| *done <= end) {
+            self.convert(done);
+            self.now = done;
+            self.carbon.oven -= share;
+            self.carbon.processing += share;
+            debug_assert!(self.carbon.processing <= capacity() + 1e-10);
+            self.converting.push_back((done + in_oven(), share));
             self.burn(0.0);
         }
-        self.burn(rejects);
+        self.convert(end);
+        self.now = end;
     }
 
-    /// Takes an old car apart: so much of it is `bad`.
-    fn take_apart(&mut self, bad: f64) {
-        self.carbon.old += 1.0;
-        self.carbon.shelves += 1.0 - bad;
-        debug_assert!(self.carbon.shelves <= CARS + 1e-9, "blocks without a place");
-        self.burn(bad);
+    fn convert(&mut self, end: f64) {
+        while let Some((_, share)) = self.converting.pop_front_if(|(done, _)| *done <= end) {
+            self.carbon.processing -= share;
+            self.converted += share;
+            let b = Balance::diamond(share * CAR, Feed::Salvage(self.recycler.recovered));
+            let recovered = b.recovered / (CAR * DIAMOND_C);
+            self.carbon.gas += recovered;
+            self.carbon.lost += share - recovered;
+        }
     }
 
-    /// Puts something into the oven.
     fn burn(&mut self, bad: f64) {
         self.carbon.queued += bad;
         let admitted = self.carbon.queued.min(capacity() - self.carbon.oven);
@@ -133,61 +152,222 @@ impl Moment {
             self.carbon.oven += admitted;
             self.oven.push_back((self.now + in_oven(), admitted));
         }
+        self.peak = self.peak.max(self.carbon.queued);
     }
 
-    /// Days until the shelves hold a whole car.
-    fn wait(&self) -> f64 {
-        (1.0 - self.carbon.shelves).max(0.0) / self.making * (1.0 + 1e-9)
+    // Draw feed at the start of the interval. Count finished work in the
+    // shelf and its supply lane. A spare can only be picked after transit.
+    fn make(&mut self, made: f64, scrap: f64, end: f64) {
+        let laid = made / (1.0 - scrap);
+        self.laid += laid;
+        let own = laid.min(self.carbon.gas);
+        self.carbon.gas -= own;
+        let b = Balance::diamond(laid - own, Feed::Bought);
+        let per_car = DIAMOND_C * (1.0 + HYDROGEN);
+        self.carbon.bought += b.raw / per_car;
+        self.carbon.lost += b.purge / per_car;
+        self.pass(end);
+        self.carbon.shelves += made;
+        self.burn(laid - made);
+    }
+}
+
+/// One spare opposite each return position. A failed return leaves a
+/// hole. On the forward stroke the gate picks from the parallel row.
+/// The mills behind that hatch refill the vacancy through the three
+/// presses, in request order. The belt has one carrier per position,
+/// so each vacancy can have just one refill on its way.
+struct Rack {
+    free: f64,
+    spares: Vec<(crate::MaterialId, f64)>,
+}
+
+impl Rack {
+    fn new(row: &[Part], stock: f64) -> Self {
+        Self {
+            free: 0.0,
+            spares: row
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let stocked = (i as f64) < stock * row.len() as f64;
+                    (p.kind, if stocked { 0.0 } else { f64::INFINITY })
+                })
+                .collect(),
+        }
+    }
+
+    fn available(&self, i: usize, part: Part, now: f64) -> bool {
+        let (kind, ready) = self.spares[i];
+        kind == part.kind && ready <= now
+    }
+
+    fn take(&mut self, i: usize, part: Part, now: f64, rate: f64, travel: f64) -> f64 {
+        debug_assert!(self.available(i, part, now));
+        self.free = self.free.max(now) + part.mass / rate;
+        self.spares[i].1 = self.free + travel;
+        self.spares[i].1 - now
     }
 }
 
 impl Dock {
-    /// The one at the end of the film. Its shelves are as full as they can be with room for the next old car.
-    pub fn demo() -> Self {
-        Self { turn: 140.4 / DAY, stock: CARS - 1.0, recycler: Recycler::default() }
+    /// Each side runs the scene clock from −0.64 to 1.70 and back.
+    /// apm-scene/src/factory.rs, SWING. The other side is half a turn behind.
+    pub fn at_period(seconds: f64) -> Self {
+        Self { turn: 2.0 * (1.70 + 0.64) * seconds / DAY, stock: CARS - 1.0, recycler: Recycler::default() }
     }
 
-    /// Runs for so many `days`, with the mills of `line` behind the shelves.
+    /// One side on the film clock.
+    pub fn demo() -> Self {
+        Self::at_period(crate::factory::GARAGE_PERIOD)
+    }
+
+    /// Stop taking orders at the first delay. Finish work already ordered
+    /// up to the requested horizon. Each hatch has an equal share of the wall.
     pub fn run(&self, line: &Line, days: f64) -> Shift {
+        assert!(self.turn > 0.0 && days.is_finite() && days >= 0.0);
         let running = line.forecast(f64::INFINITY);
-        let making = running.blocks * line.renewed;
+        let rate = running.blocks * line.renewed / ORDERS.rows.len() as f64;
+        let mut racks: Vec<_> = ORDERS.rows.iter().map(|row| Rack::new(row, self.stock)).collect();
+        // The three presses take 3, 9 and 27 mill periods. Allow a full
+        // stocked arm period for the indexed belt to travel one row.
+        let pressing = (1..=super::works::STAGES).map(|n| 3u32.pow(n)).sum::<u32>();
+        let travel = (f64::from(pressing) * crate::mill::seconds_per_block(running.tools) + line.arms) / DAY;
+        let initial: f64 = ORDERS
+            .rows
+            .iter()
+            .zip(&racks)
+            .flat_map(|(row, r)| row.iter().zip(&r.spares))
+            .filter(|(_, (_, ready))| ready.is_finite())
+            .map(|(p, _)| p.mass)
+            .sum();
         let mut at = Moment {
             now: 0.0,
-            carbon: Carbon { shelves: self.stock, ..Carbon::default() },
+            laid: 0.0,
+            converted: 0.0,
+            carbon: Carbon { shelves: initial, ..Carbon::default() },
             oven: VecDeque::new(),
-            making,
-            scrap: running.scrap,
-            recovered: self.recycler.recovered,
+            converting: VecDeque::new(),
+            peak: 0.0,
+            recycler: self.recycler,
         };
-        let (mut waited, mut hours) = (None, vec![0.0; (days * 24.0).ceil() as usize]);
-        while at.now + self.turn <= days {
-            // Mills leave room for the old car that comes next.
-            at.pass(0.5 * self.turn, CARS - 1.0);
-            at.take_apart(1.0 - self.recycler.reuse);
-            // A new one can only begin if all of its blocks are there.
-            let wait = at.wait();
-            if wait > 0.0 {
-                waited = waited.or(Some(at.now));
+        let mut hours = vec![0.0; (days * 24.0).ceil() as usize];
+        let (mut waited, mut stop, mut repair) = (None, None, None);
+        let mut turn = 0;
+        let advance = |at: &mut Moment, racks: &[Rack], end: f64| {
+            let work: f64 = racks.iter().map(|r| (end.min(r.free) - at.now).max(0.0) * rate).sum();
+            at.make(work, running.scrap, end);
+        };
+        let loss = 1.0 - self.recycler.reuse;
+        // Spread wear over successive positions, once in fifty turns at
+        // the reference setting. Reverse the rows on return. Also remove
+        // the first part needed at the busiest hatch on the first turn.
+        while (turn + 1) as f64 * self.turn <= days {
+            advance(&mut at, &racks, (turn as f64 + 0.5) * self.turn);
+            let mut holes = Vec::new();
+            let mut bad = 0.0;
+            for (h, row) in ORDERS.rows.iter().enumerate() {
+                for (i, &part) in row.iter().enumerate().rev() {
+                    let phase = (turn + h + part.slot) as f64;
+                    let worn = ((phase + 1.0) * loss).floor() > (phase * loss).floor();
+                    if worn || (turn == 0 && h == ORDERS.busiest && i == 0) {
+                        holes.push((h, i, part));
+                        bad += part.mass;
+                    }
+                }
             }
-            if at.now + wait + 0.5 * self.turn > days {
+            // Reserve room for this load and the mill scrap for every job in flight.
+            // No off-site dump when the trays fill.
+            let committed: f64 = racks.iter().map(|r| (r.free - at.now).max(0.0) * rate).sum();
+            let reserve = (bad + committed) * running.scrap / (1.0 - running.scrap);
+            if at.carbon.queued + bad + reserve > COLD + capacity() - at.carbon.oven {
+                stop = Some(Stop::Trays);
+            } else {
+                at.carbon.old += 1.0;
+                at.carbon.shelves += 1.0 - bad;
+                at.burn(bad);
+                // Hold the return in its row until the whole order is ready.
+                // Check the holes in delivery order before releasing any spares.
+                if let Some(&(h, _, part)) =
+                    holes.iter().rev().find(|&&(h, i, p)| !racks[h].available(i, p, at.now))
+                {
+                    stop = Some(Stop::Part(h, part.slot, part.kind));
+                }
+            }
+            if stop.is_some() {
+                waited = Some(at.now);
                 break;
             }
-            at.pass(wait, CARS);
+            for (h, i, part) in holes.into_iter().rev() {
+                let delay = racks[h].take(i, part, at.now, rate, travel);
+                if h == ORDERS.busiest && i == 0 && turn == 0 {
+                    repair = Some((h, part.slot, part.kind, delay));
+                }
+            }
             at.carbon.shelves -= 1.0;
-            at.pass(0.5 * self.turn, CARS - 1.0);
+            turn += 1;
+            advance(&mut at, &racks, turn as f64 * self.turn);
             at.carbon.new += 1.0;
             let hour = ((at.now * 24.0) as usize).min(hours.len() - 1);
             hours[hour] += 1.0;
         }
-        at.pass(days - at.now, if at.carbon.old > at.carbon.new { CARS } else { CARS - 1.0 });
-        Shift { waited, carbon: at.carbon, hours }
+        advance(&mut at, &racks, days);
+        let carbon = at.carbon;
+        let gases = Balance::dock(
+            CAR * at.laid,
+            CAR * (at.converted + carbon.processing),
+            CAR * DIAMOND_C * carbon.bought,
+            CAR * DIAMOND_C * at.converted * self.recycler.recovered,
+        );
+        Shift { waited, stop, repair, peak_queue: at.peak, carbon, gases, hours }
     }
 }
+
+/// One reference wall on each side. Stop at the first missed turn or
+/// after two full wear cycles, whichever comes first.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Trial {
+    /// Period of one side, seconds.
+    pub seconds: f64,
+    /// Cars completed before the first wait.
+    pub cars: usize,
+    /// Hours from the first return to the first delay.
+    pub hours: Option<f64>,
+    /// Largest cold queue, in car equivalents.
+    pub cold: f64,
+    /// Missing hatch, slot, material and minutes until restocked.
+    pub repair: (usize, usize, crate::MaterialId, f64),
+}
+
+/// Reference trials at the film and loaded arm speeds, then one turn a day.
+pub static TRIALS: std::sync::LazyLock<[Trial; 3]> = std::sync::LazyLock::new(|| {
+    let line = Line::demo();
+    let stocked = Dock::at_period(line.arms);
+    [Dock::demo(), stocked, Dock { turn: 1.0, ..stocked }].map(|dock| {
+        let cycles = (2.0 / (1.0 - dock.recycler.reuse)).round();
+        let shift = dock.run(&line, dock.turn * cycles);
+        let (h, s, m, days) = shift.repair.expect("test return lacks a part");
+        Trial {
+            seconds: dock.turn * DAY,
+            cars: shift.carbon.new as usize,
+            hours: shift.waited.map(|t| t * 24.0),
+            cold: shift.peak_queue,
+            repair: (h, s, m, days * DAY / 60.0),
+        }
+    })
+});
 
 impl Carbon {
     /// What has come in, less what is still there or has left, if there was so much to begin with. It has to be 0.
     pub fn missing(&self, before: f64) -> f64 {
-        before + self.old + self.bought - self.shelves - self.queued - self.oven - self.gas - self.new - self.lost
+        before + self.old + self.bought
+            - self.shelves
+            - self.queued
+            - self.processing
+            - self.oven
+            - self.gas
+            - self.new
+            - self.lost
     }
 }
 
@@ -195,46 +375,83 @@ impl Carbon {
 mod tests {
     use super::*;
 
-    /// The last scene of the film for a day: as the narrator says, it lives off its stock for two hours, and then off what the mills
-    /// make.
     #[test]
-    fn the_last_scene_cannot_go_on_for_a_day() {
-        let (dock, line) = (Dock::demo(), Line::demo());
-        let shift = dock.run(&line, 1.0);
-        assert!(shift.carbon.missing(dock.stock).abs() < 1e-9, "{:?}", shift.carbon);
-        let hours = shift.waited.expect("it runs out") * 24.0;
-        assert!((1.8..2.4).contains(&hours), "{hours} hours");
-        assert!(shift.hours[0] > 24.0, "{:?}", shift.hours);
-        // After that, for every car the mills have to make what the oven took.
-        let (cars, mills) = (shift.hours[12..].iter().sum::<f64>() * 2.0, line.bottleneck().1);
-        println!("spare exhausted after {hours} h, midnight {:?}", shift.carbon);
-        assert!((cars / (mills / 0.02) - 1.0).abs() < 0.15, "{cars} cars a day, with mills for {mills}");
-    }
-
-    /// The oven is ten centimetres deep behind the whole wall. It has to be nearly empty, so that oxygen gets to every block.
-    #[test]
-    fn the_oven_keeps_up_with_the_mills_but_not_with_the_last_scene() {
-        let share = |cars: f64| cars * (1.0 - Recycler::default().reuse) * in_oven() / capacity();
-        assert!(share(50.0) < 1.0 && share(1.0 / Dock::demo().turn) > 1.0);
-        let dock = Dock::demo();
-        let shift = dock.run(&Line::demo(), in_oven());
-        println!("dock at one residence time {:?}, capacity {}", shift.carbon, capacity());
-        assert!(shift.carbon.queued > 0.0 && shift.carbon.oven <= capacity());
-        assert_eq!(shift.carbon.gas + shift.carbon.lost, 0.0);
-        // Only outside gas feeds the mills before any batch can finish.
-        let made = shift.carbon.shelves + shift.carbon.new - dock.stock - shift.carbon.old * dock.recycler.reuse;
-        assert!((shift.carbon.bought * (1.0 - Line::demo().forecast(f64::INFINITY).scrap) - made).abs() < 1e-10);
-        let after = dock.run(&Line::demo(), in_oven() + dock.turn);
-        assert!(after.carbon.lost > 0.0);
-        assert!(after.carbon.missing(dock.stock).abs() < 1e-9);
-        assert!(shift.carbon.missing(dock.stock).abs() < 1e-9);
+    fn spares_must_match_and_cannot_be_used_in_transit() {
+        let row = &ORDERS.rows[ORDERS.busiest];
+        let mut rack = Rack::new(row, 1.0);
+        let wrong = row.iter().find(|p| p.kind != row[0].kind).unwrap();
+        assert!(!rack.available(0, *wrong, 0.0));
+        let arrival = rack.take(0, row[0], 0.0, 1.0, 1.0);
+        assert!(!rack.available(0, row[0], 1.0));
+        assert!(rack.available(0, row[0], arrival));
     }
 
     #[test]
-    fn if_no_block_fails_nothing_is_ever_missing() {
-        let dock = Dock { recycler: Recycler { reuse: 1.0, recovered: 0.9 }, ..Dock::demo() };
-        let shift = dock.run(&Line::demo(), 1.0);
-        assert_eq!(shift.waited, None);
-        assert!((shift.carbon.new - 615.0).abs() < 2.0, "{:?}", shift.carbon);
+    fn ordered_returns_and_bounded_trays() {
+        let line = Line::demo();
+        let film = Dock::demo();
+        let stocked = Dock::at_period(line.arms);
+        for dock in [film, stocked, Dock { turn: 1.0, ..stocked }] {
+            let shift = dock.run(&line, dock.turn * 100.0);
+            println!(
+                "period {} first wait {:?} stop {:?} repair {:?} max cold {} {:?}",
+                dock.turn * DAY,
+                shift.waited.map(|t| t * 24.0),
+                shift.stop,
+                shift.repair,
+                shift.peak_queue,
+                shift.carbon
+            );
+            assert!(shift.peak_queue <= COLD && shift.carbon.oven <= capacity() + 1e-10);
+            assert!(shift.carbon.shelves <= CARS + 1e-10);
+            assert!(shift.carbon.missing(dock.stock).abs() < 1e-9);
+            // Weigh all external streams plus inventory. Processing gas is
+            // already in the CO₂ output. The tank contains sorted acetylene.
+            use crate::carbon::{DIOXIDE, OXYGEN};
+            let c = shift.carbon;
+            let b = shift.gases;
+            let blocks = CAR * (dock.stock + c.old - c.new - c.shelves - c.oven - c.queued);
+            let feed_c = CAR * DIAMOND_C * (c.bought - c.gas) - b.purge / (1.0 + HYDROGEN);
+            let water = b.water[0] - b.water[1];
+            let water_h = water * HYDROGEN / (HYDROGEN + OXYGEN / 4.0);
+            let co2_c = (b.dioxide[0] - b.dioxide[1]) / DIOXIDE;
+            let missing = [
+                blocks * DIAMOND_C + feed_c + co2_c,
+                blocks * (1.0 - DIAMOND_C) + feed_c * HYDROGEN + water_h - b.hydrogen,
+                b.oxygen[0] - b.oxygen[1] + water - water_h + co2_c * OXYGEN,
+            ];
+            assert!(missing.iter().all(|kg| kg.abs() < 1e-6), "{missing:?}");
+            assert!(
+                (b.delivered - b.solid[0] * (1.0 + HYDROGEN) - CAR * DIAMOND_C * (1.0 + HYDROGEN) * c.gas).abs()
+                    < 1e-6
+            );
+            assert_eq!(shift.waited.is_none(), dock.turn == 1.0);
+        }
+        // A faster exchange than the dock permits isolates shelf depletion.
+        for seconds in [crate::factory::GARAGE_PERIOD, line.arms] {
+            let dock = Dock { turn: seconds / DAY, ..film };
+            let shift = dock.run(&line, dock.turn * 100.0);
+            println!(
+                "shelf only {seconds} s: {} turns {:?} h {:?}",
+                shift.carbon.new,
+                shift.waited.map(|t| t * 24.0),
+                shift.stop
+            );
+            assert!(shift.waited.is_some() && shift.peak_queue <= COLD);
+        }
+        let overloaded =
+            Dock { recycler: Recycler { reuse: 0.0, ..film.recycler }, ..film }.run(&line, 3.0 * film.turn);
+        assert_eq!(overloaded.stop, Some(Stop::Trays));
+        assert!(overloaded.peak_queue <= COLD);
+        let early = film.run(&line, in_oven());
+        assert!(early.carbon.queued > 0.0 && early.carbon.gas == 0.0);
+        let converting = film.run(&line, in_oven() + film.turn);
+        assert!(converting.carbon.processing > 0.0 && converting.carbon.gas == 0.0);
+        let single = Dock { recycler: Recycler { reuse: 1.0, ..film.recycler }, ..film };
+        let shift = single.run(&line, film.turn * 4.0);
+        assert!(shift.waited.is_none() && shift.repair.is_some());
+        let empty = Dock { stock: 0.0, ..single }.run(&line, film.turn);
+        assert!(matches!(empty.stop,Some(Stop::Part(h,..)) if h==ORDERS.busiest));
+        assert_eq!(empty.carbon.new, 0.0);
     }
 }

@@ -1,21 +1,35 @@
 import { expect, test } from "bun:test";
 import steps from "../../assets/bench/round.json";
-import { states, TOOLS } from "./states";
 import type { Step } from "./round";
-import { all } from "./valleys";
+import { assess, states } from "./states";
+import { rate } from "./valleys";
 
 const round = steps as unknown as Step[];
-const WAITS = 187e-6;
+const missed = 1e-8;
+const clock = {
+  stays: 1e-5,
+  roller: { waits: 1.5e-4, daily: 1000, nominal: 900, force: 1, trip: 4e-4, pitch: 8e-4 },
+  exhaust: { missed, visits: 3, takes: 1, tries: 1 },
+};
+const sample = (steps: Step[], caps = 1) => assess(states(steps, clock, steps[0]!.hold!, caps), 318, missed, 0.16);
 
-test("what another tool changes are steps of the round", () => {
-  const names = new Set(round.map(({ name }) => name));
-  for (const { changes } of TOOLS) expect(Object.keys(changes).filter((name) => !names.has(name))).toEqual([]);
+test("the local score includes the ring but never gives odds for the round", () => {
+  const { round: whole, subset, tests } = sample(round);
+  expect(whole).toBeNull();
+  expect(subset).toBeGreaterThan(0);
+  expect(subset).toBeLessThan(sample([{ ...round[0]!, ring: undefined }, ...round.slice(1)]).subset!);
+  const unknown = round.filter((s) => s.transferUnchecked || s.closing || s.drives);
+  expect(tests.some((t) => unknown.some((s) => s.name === t.name))).toBe(false);
+  expect(sample(round.map((s) => s.transferUnchecked ? { ...s, climb: 10 } : s)).subset).toBe(subset);
 });
 
-test("an atom of silicon is no remedy: it hardly changes how likely a good round is", () => {
-  const [germanium, silicon] = TOOLS.map(({ keeps, changes }) =>
-    all(states(round, 1e-5, 2, { keeps, waits: WAITS }, changes).map(({ state }) => state), 348, 1, 1e-7, 0.1),
-  );
-  expect(silicon! / germanium!).toBeGreaterThan(0.7);
-  expect(silicon! / germanium!).toBeLessThan(1.4);
+test("each limit spends one allowance over the actual number and length of visits", () => {
+  const { tests } = sample(round, 2);
+  const visits = tests.flatMap(({ state }) => "stays" in state ? [state.visits] : []);
+  expect(visits).toEqual([1, 1, clock.exhaust.visits, clock.exhaust.visits, 2]);
+  for (const { state, limit } of tests) {
+    const perSecond = rate(limit, 318);
+    const loss = "keeps" in state ? -Math.expm1(-perSecond * state.waits) : Math.exp(-perSecond * state.stays) ** state.visits!;
+    expect(loss / missed).toBeCloseTo(1, 9);
+  }
 });

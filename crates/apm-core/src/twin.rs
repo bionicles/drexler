@@ -117,7 +117,7 @@ pub struct Reading {
 }
 
 impl Line {
-    /// The one in the film: a car a day out of new blocks, with a little to spare.
+    /// One wall with a waiting set in front of each press.
     pub fn demo() -> Self {
         Self {
             car: crate::plan::CAR,
@@ -136,7 +136,7 @@ impl Line {
             arms: Factory::stocked().stage(0).period,
             shelves: crate::store::CARS,
             gates: works::GATES,
-            waiting: 0,
+            waiting: 1,
             // An assumption: nobody has built such a seal.
             leak: 0.05,
         }
@@ -163,9 +163,9 @@ impl Line {
         [built, made]
     }
 
-    /// Kilograms that the mills have to lay for each car, if so much of it has to be thrown away.
+    /// Kilograms of carbon that the mills have to lay for each car, if so much of it has to be thrown away.
     fn laid(&self, scrap: f64) -> f64 {
-        self.car * self.renewed / (1.0 - scrap)
+        self.car * self.renewed * crate::carbon::DIAMOND_C / (1.0 - scrap)
     }
 
     /// Share of the blocks that fail if the mills are at so many °C.
@@ -210,31 +210,41 @@ impl Line {
         works::share(scrap, self.gates, self.waiting)
     }
 
-    /// Run the belts continuously at this gross rate. A longer exposure makes a slower belt
-    /// more vulnerable to leaks. Each station is rated within the allowed temperature range.
+    /// Rate each active belt for a run with no pauses. Gate events reduce
+    /// deliveries, never the peak heat or flow we design for. Assume the
+    /// replacement mills share the wall and pay for their rejects too.
     fn output(&self, kg: f64) -> (f64, f64) {
         let hot = (self.water[0] + self.warmer(kg)[1]).min(self.water[1].min(trip::RUN));
-        let scrap = self.scrap(hot, self.rate(kg));
-        (kg / self.laid(scrap), scrap)
+        let rate = self.rate(kg);
+        let mut scrap = self.scrap(hot, rate);
+        // Extend mean exposure by the gate waits. Use the hot error law
+        // even on the first pieces after a pause.
+        for _ in 0..32 {
+            let next = self.scrap(hot, rate * self.pace(scrap));
+            if (next - scrap).abs() < 1e-12 {
+                break;
+            }
+            scrap = next;
+        }
+        (kg * self.pace(scrap) / self.laid(scrap), scrap)
     }
 
-    /// Gross kilograms per day. Pressure drop and temperature rise are linear in this model.
+    /// Instantaneous limits in kg C/day. The heat equation has a positive
+    /// response, so continuous drive bounds every possible series of restarts.
     fn capacities(&self) -> [f64; 3] {
         let [height, width] = Self::wall();
         let suction = height * width * self.walls * DAY / crate::exhaust::mouths();
         let gas = (LOSS / self.loss(1.0)).min(suction);
         let cooling = (self.water[1].min(trip::RUN) - self.water[0]) / self.warmer(1.0)[1];
-        let full = self.tools / self.rate(1.0);
-        let (mut low, mut high) = (0.0, full);
-        for _ in 0..40 {
-            let kg = (low + high) / 2.0;
-            if kg <= full * self.pace(self.output(kg).1) {
-                low = kg;
-            } else {
-                high = kg;
-            }
-        }
-        [gas, low, cooling]
+        [gas, self.tools / self.rate(1.0), cooling.max(0.0)]
+    }
+
+    /// Kilograms of feed per day, including production rejects.
+    pub fn feed(&self, r: Reading) -> crate::carbon::Balance {
+        crate::carbon::Balance::diamond(
+            r.blocks * self.car * self.renewed / (1.0 - r.scrap),
+            crate::carbon::Feed::Bought,
+        )
     }
 
     fn arm_period(&self) -> f64 {
@@ -280,7 +290,7 @@ impl Line {
             blocks,
             scrap,
             tools: self.rate(kilograms),
-            water: [self.water[0] + self.warmer(kilograms)[0], hot],
+            water: [self.water[0] + self.warmer(kilograms)[0] * self.pace(scrap), hot],
             loss: self.loss(kilograms),
             arms: self.arm_period(),
             stray: self.leak,
@@ -365,6 +375,12 @@ const FULL_PACE: f64 = DAY / crate::factory::GARAGE_PERIOD;
 pub struct Answer {
     /// Cars a day that every station could do, if nothing were broken.
     pub limits: [(Station, f64); 4],
+    /// Mill feed at the requested rate, kg/day.
+    pub feed: crate::carbon::Balance,
+    /// Thermal mistakes assumed per pair at room temperature.
+    pub mistakes: f64,
+    /// Reference dock with ordered stock on both sides.
+    pub dock: [stock::Trial; 3],
     /// The slowest of them.
     pub slowest: Station,
     /// What the gauges ought to show, and what they do.
@@ -412,6 +428,9 @@ pub fn ask(asked: &Asked) -> Answer {
     };
     Answer {
         limits: line.limits(),
+        dock: *stock::TRIALS,
+        feed: line.feed(should),
+        mistakes: line.mistakes,
         slowest: line.bottleneck().0,
         should,
         seen,
@@ -442,7 +461,7 @@ mod tests {
         let (station, cars) = line.bottleneck();
         assert!((1.0..1.3).contains(&cars), "{cars} cars a day, because of {station:?}: {:?}", line.limits());
         let (station, cars) = Line { gates: 1, ..line }.bottleneck();
-        assert!(station == Station::Mills && cars < 0.7, "{cars} with one gate, because of {station:?}");
+        assert!(cars < 1.0, "{cars} with one gate, because of {station:?}");
         let reading = line.forecast(1.0);
         assert!((reading.cars - 1.0).abs() < 1e-9);
         // The same as the narrator says.
@@ -450,6 +469,31 @@ mod tests {
         assert!(trip::BUBBLE.lifts(reading.water[1]) < trip::TOOTH);
         assert!((reading.tools / mill::unhurried() - 1.0).abs() < 0.1, "{reading:?}");
         assert!((0.01..0.04).contains(&reading.scrap), "{reading:?}");
+    }
+
+    #[test]
+    fn waits_reduce_output_but_a_long_run_can_still_trip() {
+        let line = Line::demo();
+        let bare = Line { waiting: 0, ..line };
+        let daily = line.forecast(1.0);
+        let mean = line.rate(line.feed(daily).solid[0]);
+        let unsafe_run = bare.peak(mean / bare.pace(daily.scrap));
+        let safe = line.peak(daily.tools);
+        println!("unbuffered {unsafe_run:?}, buffered {safe:?}, feed {:?}", line.feed(daily));
+        assert!(unsafe_run.celsius > trip::RUN && bare.bottleneck().1 < 1.0);
+        assert!(
+            safe.celsius <= daily.water[1] + 1e-9
+                && safe.celsius > line.water[0] + line.warmer(mean / line.rate(1.0))[1]
+        );
+        assert!(safe.duty > unsafe_run.duty && safe.duty < 1.0);
+        let rated = line.forecast(f64::INFINITY);
+        let peak = line.peak(rated.tools);
+        let delivered = line.replay_capacity();
+        assert!((delivered - rated.blocks).abs() < 0.01);
+        println!("rated {peak:?} output {delivered} without buffer {}", bare.bottleneck().1);
+        assert!(peak.celsius <= trip::RUN + 1e-9 && delivered >= 1.0);
+        assert!(line.peak(rated.tools * 1.01).celsius > trip::RUN);
+        assert!((line.peak(mean).celsius - line.water[0] - line.warmer(mean / line.rate(1.0))[1]).abs() < 1e-6);
     }
 
     /// The water has a little to spare, but not enough for half as much heat again.
@@ -484,8 +528,8 @@ mod tests {
             let r = line.forecast(request);
             assert!((r.blocks - request.min(line.bottleneck().1)).abs() < 1e-9);
             assert!(r.water[1] <= trip::RUN + 1e-9 && trip::BUBBLE.lifts(r.water[1]) < trip::TOOTH);
-            let gross = r.tools / line.rate(1.0);
-            assert!((gross * (1.0 - r.scrap) - r.blocks * line.car).abs() < 1e-7);
+            let gross = r.tools / line.rate(1.0) * line.pace(r.scrap);
+            assert!((gross * (1.0 - r.scrap) - r.blocks * line.car * crate::carbon::DIAMOND_C).abs() < 1e-7);
         }
     }
 

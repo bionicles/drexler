@@ -123,11 +123,10 @@ export interface Facts {
   keys: { span: [number, number]; meanings: [string, string][] }[];
   samples: Samples;
   aim: Aim;
-  /** How long a tool has to hold its molecule from the roller to the first taker, s, and how rarely it may stay empty. */
-  roller: { waits: number; missed: number };
-  /** How hydrogen leaves the crystal that takes it out: what it takes, eV, how often it tries, 1/s, how rarely it may stay, and what
-   * it may have to climb to get on to the crystal, eV. */
-  exhaust: { takes: number; tries: number; missed: number; climbs: number };
+  /** Turns/s without and with rejects. Seconds at daily speed from duct to tool, tool to taker and drum to drum. Force in nN. */
+  roller: { nominal: number; daily: number; trip: number; waits: number; pitch: number; force: number };
+  /** Hydrogen release energy (eV), attempts/s, error allowance per step and number of crystals. */
+  exhaust: { takes: number; tries: number; missed: number; visits: number };
   /** How long a tool touches the place where it has work to do, s, at a car a day. */
   stays: number;
   /** How hard a part pulls at the edge of the hand that moves it, Pa, if a car takes so long, s: as we propose, and in the film. */

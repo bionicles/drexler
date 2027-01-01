@@ -82,7 +82,8 @@ pub struct Material {
 
 use Element::{C, H};
 
-const DIAMOND: &[(Element, f64)] = &[(C, 0.99), (H, 0.01)];
+// Treat each strut as a stack of independently capped mill pieces.
+const DIAMOND: &[(Element, f64)] = &[(C, crate::carbon::DIAMOND_C), (H, 1.0 - crate::carbon::DIAMOND_C)];
 /// Machinery of small diamond parts, with hydrogen on every surface.
 const MACHINERY: &[(Element, f64)] = &[(C, 0.97), (H, 0.03)];
 const NANOTUBES: &[(Element, f64)] = &[(C, 1.0)];

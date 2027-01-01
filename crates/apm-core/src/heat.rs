@@ -6,7 +6,7 @@
 use serde::Serialize;
 
 use crate::{
-    carbon::DIOXIDE,
+    carbon::{Balance, Feed},
     energy::{EXTERNAL, HEAT},
     mill, supply,
 };
@@ -107,7 +107,7 @@ impl Uses {
         Self {
             homes: watts * YEAR / HOME,
             water: watts * DAY / (ONCE / again),
-            for_carbon: WALL / DIOXIDE,
+            for_carbon: WALL / Balance::new([1.0, 0.0], Feed::Air).dioxide[0],
             electricity: watts * OF_CARNOT * (1.0 - OUTSIDE / mean),
         }
     }
@@ -257,6 +257,11 @@ impl Default for Cooler {
 }
 
 impl Cooler {
+    /// Whole pairs for a design speed of at most 10 m/s.
+    pub fn pairs(&self, watts: f64) -> f64 {
+        (self.draught(watts) / 10.0).ceil()
+    }
+
     /// How fast the air has to flow through the fans to take away so many watts, m/s.
     pub fn draught(&self, watts: f64) -> f64 {
         /// Heat capacity of air by volume, J/(m³·K).
@@ -536,11 +541,13 @@ mod tests {
         let pump = manifold.pumping(3.2);
         assert!(pump < 0.02 * load(CAR, DAY), "{pump} W");
         println!("headers spread {}, hydraulic {pump} W", manifold.uneven());
-        // Six pairs for the air route. The heat pump diverts part of the water heat.
+        // Size both fan banks for the air route.
         let watts = crate::carbon::FromAir::of(CAR).cooling;
         let fan = Cooler::default();
-        assert!(fan.draught(watts[0] / 6.0) < 10.0 && fan.draught(watts[1] / 2.0) < 10.0);
-        assert!(fan.draught(watts[0] / 5.0) > 10.0 && fan.draught(watts[1]) > 10.0);
+        for heat in watts {
+            let pairs = fan.pairs(heat);
+            assert!(fan.draught(heat / pairs) <= 10.0 && fan.draught(heat / (pairs - 1.0)) > 10.0);
+        }
     }
 
     #[test]

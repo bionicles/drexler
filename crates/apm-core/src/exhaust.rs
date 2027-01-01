@@ -17,8 +17,8 @@ pub const TOGETHER: f64 = 0.217 * EV;
 /// Ge lattice edge, m. Eight atoms per cube, one dimer per surface square.
 /// Ioffe Institute, Ge (300 K), https://www.ioffe.ru/SVA/NSM/Semicond/Ge/basic.html
 const CUBE: f64 = 5.658e-10;
-/// Hydrogens that have to leave the factory for each pair of carbon atoms laid: those of the acetylene.
-const LEAVE: f64 = 2.0;
+/// Hydrogens that have to leave the factory for each pair of carbon atoms laid: after capping.
+const LEAVE: f64 = 2.0 * crate::mill::SURPLUS;
 /// How wide a mill and its crystal are, m.
 const WIDTH: f64 = crate::supply::PLACE[1];
 /// How warm the hot room is, K.
@@ -89,12 +89,13 @@ pub fn escaped(extra: f64) -> f64 {
     let cold = MILLS_AT[1];
     let trip = (PASSAGE.long + extra) / PASSAGE.speed;
     let early = -(-trip * TRIES * (-LEAVING / (K_B * cold)).exp()).exp_m1();
-    early * (1.0 + RESIDUE) / (1.0 - RESIDUE) + PRESSURE * (-CHANGES).exp() * VOLUME / (K_B * cold)
+    crate::mill::SURPLUS
+        * (early * (1.0 + RESIDUE) / (1.0 - RESIDUE) + PRESSURE * (-CHANGES).exp() * VOLUME / (K_B * cold))
 }
 
 /// Cold pump displacement per kg of carbon, m³. The return lock has a separate vacuum port.
 pub const fn pumped() -> f64 {
-    (K_B * T_ROOM / PRESSURE + CHANGES * VOLUME) / crate::supply::CARBON
+    crate::mill::SURPLUS * (K_B * T_ROOM / PRESSURE + CHANGES * VOLUME) / crate::supply::CARBON
 }
 
 /// Area of distributed pump mouths, m² per kg/s, on the far side of the locks.
@@ -237,7 +238,7 @@ pub fn rounds_a_year() -> f64 {
     laid * LEAVE / 2.0 / (LONG_BELT * WIDTH / (CUBE * CUBE)) * YEAR
 }
 
-/// Heat per kg C, with no credit for recovery. Allow a full swing even on partly occupied sheets.
+/// Heat per kg C if all H leaves, with no credit for heat recovery. Allow a full swing even on partly occupied sheets.
 pub const SENSIBLE: f64 = CAPACITY * (HOT - MILLS_AT[0]) / crate::supply::CARBON / (1.0 - RESIDUE);
 
 #[cfg(test)]
@@ -289,14 +290,14 @@ mod tests {
         assert!(laid * escaped(0.0) < crate::twin::Line::demo().leak);
         println!("cold leakage {} per mill per s", laid * escaped(0.0));
         let [y, peak, heat] = cycle(8192);
-        let mouths = mouths() * crate::plan::CAR / crate::mill::DAY;
+        let mouths = mouths() * crate::plan::CAR * crate::carbon::DIAMOND_C / crate::mill::DAY;
         println!("pump mouths {mouths} m²");
         let [_, h, w] = crate::Factory::demo().chamber;
         assert!(mouths < h * w);
         println!(
             "coverage {y}, peak {peak} Pa, heater {} MJ/kg, pump {} m³/s, {CYCLES} cycles, {HOT_HOURS} h",
             heat / crate::supply::CARBON / 1e6,
-            pumped() * crate::plan::CAR / crate::mill::DAY
+            pumped() * crate::plan::CAR * crate::carbon::DIAMOND_C / crate::mill::DAY
         );
         assert!((cycle(4096)[0] - y).abs() < y * 0.001);
         assert!(

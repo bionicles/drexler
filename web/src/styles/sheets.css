@@ -139,6 +139,16 @@ i.motion { background: var(--teal); }
 .named label { margin-top: 6px; }
 .named label > span { grid-column: 1 / -1; margin-bottom: -14px; font-size: 15px; color: var(--quiet); }
 .trial .figures dd { font-size: 17px; }
+.trial .bench-results { margin: 10px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.trial .bench-results :is(th, td) { padding: 4px 0; }
+.trial .bench-results tr > :not(:first-child) { text-align: right; padding-left: 4px; }
+.trial .bench-results td { white-space: nowrap; }
+.trial .bench-results .late { color: color-mix(in srgb, var(--ink) 50%, var(--coral)); font-weight: 600; }
+.trial .climbs { float: right; width: 24%; }
+.trial .climbs i { display: block; height: 5px; margin: 3px 0; background: var(--teal); }
+.trial .climbs i + i { background: var(--ink); }
+.trial .bench-results + small + small, .trial small + p { margin-top: 8px; }
+.trial .bench-results tbody th { border-top: 1px solid var(--line); }
 
 @media (min-aspect-ratio: 1/1) {
   :root { --side: clamp(330px, 34vw, 430px); }

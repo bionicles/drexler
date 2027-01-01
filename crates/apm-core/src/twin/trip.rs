@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Heat that warms the mills on a square metre of wall by 1 K, J.
-const HEAT: f64 = FILL * DIAMOND_DENSITY * DIAMOND_HEAT * LONG_BELT;
+pub(super) const HEAT: f64 = FILL * DIAMOND_DENSITY * DIAMOND_HEAT * LONG_BELT;
 /// The most that one loaded tool can still give off, J: more than any of its steps does.
 const LOADED: f64 = 5.0 * EV;
 
@@ -34,7 +34,8 @@ impl Line {
     /// A film runs dry where the water leaves the wall: there it is hottest. The mills make so many `cars` a day.
     pub fn dry(&self, cars: f64) -> Dry {
         let reading = self.forecast(cars);
-        let kilograms = reading.blocks * self.laid(reading.scrap);
+        // Losing water during a long run is worse than losing it during a pause.
+        let kilograms = reading.tools / self.rate(1.0);
         let [height, width] = Self::wall();
         let flux = (self.heat - crate::energy::EXTERNAL) * kilograms / (DAY * height * width * self.walls);
         let warming = flux / HEAT;

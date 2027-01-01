@@ -83,7 +83,7 @@ static DAILY: std::sync::LazyLock<twin::Reading> = std::sync::LazyLock::new(|| L
 /// Seconds from one drum to the next at one car a day.
 pub fn between_drums() -> f64 {
     // Three stations per bay (apm-scene factory/mills), six lattice spacings per tool (apm-geom mill).
-    let speed = 6.0 * mill::DIAMOND * mill::TOOLS_AROUND * DAILY.tools;
+    let speed = mill::TILE * mill::DIAMOND * mill::TOOLS_AROUND * DAILY.tools;
     supply::BAY / 3.0 / speed
 }
 
@@ -319,7 +319,7 @@ pub const GAPS: &[Gap] = &[
                 mill::GALLERY_CLEARANCE * 1e9
             )
         },
-        missing: "In the film we reject two blocks in 108, five places apart. A spare takes fourteen places to arrive, so the second failure needs a second gate. The twin tries random failures at three gates and counts how often the shelf waits. Needles can miss buried defects and could react with bare diamond. The turns, clamps and supply of spares need a working design.",
+        missing: "In the film we reject two blocks in 108, five places apart. A spare takes fourteen places to arrive, so the second failure needs a second gate. The model gives each press a waiting bay for one set of 27 pieces. We need to fit the bay and test a restart. Needles can miss buried defects and could react with bare diamond. The turns, clamps and supply of spares need a working design.",
         closes_with: "Error rates from the first hundred placements on diamond. A tool that checks each pair and takes a wrong one off. Smaller blocks, of which fewer are spoilt.",
     },
     Gap {
@@ -330,11 +330,12 @@ pub const GAPS: &[Gap] = &[
             let line = Line::demo();
             let total = DAILY.arms;
             format!(
-                "The shelves behind the hatches average {} metres deep. Together they hold blocks for {} cars. But demand varies across the shape of the car. For two cars the busiest shelf needs {:.1} metres of blocks. If every shelf had the average depth, the first would run empty after {:.0} seconds on the film clock. Before the second car was finished, {:.0} percent would be empty. The mills work at the same rate everywhere. So the arms carry about {:.0} percent of the new blocks up through the rooms and down to another shelf. That adds {:.0} seconds to the {:.0} seconds of assembly for a car made entirely from new blocks, giving {:.0} seconds in all.",
+                "The shelves behind the hatches average {} metres deep. Together they hold blocks for {} cars. But demand varies across the shape of the car. For two cars the busiest shelf needs {:.1} metres of blocks. At equal depths the first missing batch comes {:.1} seconds into the film cycle. With room for only one order the first miss comes at {:.1} seconds and {:.0} percent of shelves run short. The mills work at the same rate everywhere. For fresh orders we allow the arms to carry about {:.0} percent of the new blocks up through the rooms and down to another shelf. That adds {:.0} seconds to the {:.0} seconds of assembly for a car made entirely from new blocks, giving {:.0} seconds in all.",
                 store::DEEP,
                 store::CARS,
                 store::CARS * shelves::deepest(),
                 shelves::order(store::DEEP).first.unwrap(),
+                shelves::order(store::DEPTH).first.unwrap(),
                 100.0 * shelves::order(store::DEPTH).empty,
                 50.0 * shelves::evening_out(),
                 total - line.arms,
@@ -342,8 +343,8 @@ pub const GAPS: &[Gap] = &[
                 total
             )
         },
-        missing: "Cut each shelf to the depth its orders need. The film draws equal shelves, shows only their ends in detail and leaves out the transfers. The outside view also leaves out the depth of the stockroom. Another product needs a different order of blocks. We have no machine to sort them.",
-        closes_with: "A sorting yard for blocks, and a simulation of a day in which orders change.",
+        missing: "Size each shelf for its own orders. The film draws equal shelves, shows only their ends in detail and leaves out the transfers. The outside view also leaves out the depth of the stockroom. Another product needs a different order of blocks. We have no machine to sort them.",
+        closes_with: "Route new orders through the arms with a time and a place for every transfer.",
     },
     Gap {
         title: "Taking blocks apart again",
@@ -368,10 +369,26 @@ pub const GAPS: &[Gap] = &[
         chapter: "Recycling",
         evidence: Evidence::Assumed,
         shown: || {
-            "Nothing carries blocks from a recycler back to a factory. Every machine is both. It takes an old car apart, and each block goes back to the place on the shelf that it came from, last one first. Then the machine runs forwards again, and builds the next car from that shelf. In the last scene, two of them take turns at one dock: a new car drives off, an old one backs in, and one machine builds while the other takes apart. Tests check that they never need the dock at the same time, and that even the smallest rooms are at rest when a machine turns around.".into()
+            let [film, stocked, daily] = *stock::TRIALS;
+            let (hatch, slot, kind, minutes) = film.repair;
+            format!(
+                "We sample four stages of the car. Each of {} hatches takes back its batches in reverse order. We reject each position once in fifty turns. We also remove the first {} batch at the busiest hatch, number {hatch}, slot {slot}. Each position has a matching spare in a second row. A return waits in its own row until every part is ready. The local mills refill this one through three presses and a belt in {minutes:.1} minutes. On the film clock each side takes {:.1} seconds per turn. The two sides alternate every {:.1} seconds. One side finishes {} cars before a wait at {:.2} hours. The cold rack fills to {:.0} percent. With five minutes for assembly each side takes {:.0} seconds per turn. Together they deliver every {:.0} seconds. One side finishes {} cars before a wait at {:.2} hours. At one turn a day we finish {} without waiting.",
+                shelves::HATCHES,
+                kind.get().name.to_lowercase(),
+                film.seconds,
+                film.seconds / 2.0,
+                film.cars,
+                film.hours.unwrap(),
+                film.cold * 100.0 / stock::COLD,
+                stocked.seconds,
+                stocked.seconds / 2.0,
+                stocked.cars,
+                stocked.hours.unwrap(),
+                daily.cars
+            )
         },
-        missing: "This only works for the same product over and over. For another one, the blocks have to be sorted first. A block that fails is taken out of the row, and its place has to be filled with a new one of just the same kind. We do not show that: spares would have to wait beside the gate. So every machine needs both an oven and mills behind its shelves. We show the mills in one machine and the oven in the other. And old cars would not come back in one piece, clean and all alike.",
-        closes_with: "A gate that puts a spare into the gap, and a simulation of a shelf after a hundred cars.",
+        missing: "Each side needs its own wall and oven. The model assumes identical cars, one material per sampled cell and a working gate between rows. The film omits this gate. Real damage may cluster.",
+        closes_with: "Remove a known part, watch the spare reach the right slot and time the refill.",
     },
     Gap {
         title: "Finding the damaged blocks",
@@ -397,14 +414,20 @@ pub const GAPS: &[Gap] = &[
         shown: || {
             let kg = CAR * (1.0 - recycle::Recycler::default().reuse);
             let oven = recycle::furnace(kg / DAY);
+            let gas = recycle::Recycler::default().gases(kg);
             format!(
-                "In oxygen at {:.0} °C a carbon atom leaves as carbon monoxide. A second oxygen atom makes carbon dioxide. Water and electricity can turn that gas back into acetylene, with oxygen to spare. Extrapolating the measured height loss in air gives {:.0} nanometres an hour per face if two faces share the loss. A block 300 nanometres thick takes {:.0} minutes. The trays hold {:.3} of a car’s blocks. The rest wait outside and only finished batches supply gas. A full sapphire face as drawn would lose 1.25 megawatts. With a two millimetre lining, ten centimetres of insulation and one sapphire window five centimetres square and as thick, all six sides lose {:.2} kilowatts at a skin temperature of 75 °C. Burning {kg:.0} kilograms of carbon a day supplies {:.2} kilowatts if the gases give up their heat.",
+                "In oxygen at {:.0} °C a carbon atom leaves as carbon monoxide. A second oxygen atom makes carbon dioxide. Water and electricity can turn that gas back into acetylene, with oxygen to spare. Extrapolating the measured height loss in air gives {:.0} nanometres an hour per face if two faces share the loss. A block 300 nanometres thick takes {:.0} minutes. The trays hold {:.3} of a car’s blocks. One cold rack holds another order. We stop accepting returns when there is no room. We allow a second batch time for conversion and sorting. A full sapphire face as drawn would lose 1.25 megawatts. With a two millimetre lining, ten centimetres of insulation and one sapphire window five centimetres square and as thick, all six sides lose {:.2} kilowatts at a skin temperature of 75 °C. Burning {kg:.0} kilograms of capped blocks daily gives {:.2} kilowatts from carbon alone. The oven consumes {:.2} kilograms of oxygen and makes {:.2} kilograms of water. To replace the blocks, add {:.2} kilograms of carbon dioxide. Synthesis takes {:.2} kilograms of water and makes {:.2} kilograms of oxygen.",
                 recycle::OVEN - 273.15,
                 recycle::burns(recycle::OVEN) * 3.6e12,
                 stock::in_oven() * DAY / 60.0,
                 stock::capacity(),
                 oven.wall / 1e3,
-                (oven.wall + oven.cooler - oven.heater) / 1e3
+                (oven.wall + oven.cooler - oven.heater) / 1e3,
+                gas.oxygen[0],
+                gas.water[1],
+                gas.dioxide[0],
+                gas.water[0],
+                gas.oxygen[1]
             )
         },
         missing: "We count the neighbours left after oxygen opens surface bonds. An atom on a flat face may have as few neighbours as one on an edge. We cannot tell which leaves first. Measure the rate in oxygen and heat loss through the locks, window and hot gas. Remove excess heat or supply any shortfall electrically.",
@@ -415,14 +438,18 @@ pub const GAPS: &[Gap] = &[
         chapter: "Recycling",
         evidence: Evidence::Assumed,
         shown: || {
+            let recycler = recycle::Recycler::default();
+            let gases = recycler.gases(1.0);
             let solid =
                 crate::MaterialId::Frame.get().fill * crate::BuildPlan::block_volume(&Factory::demo()) * 15.0;
             format!(
-                "We assume {:.0}% of returning blocks pass inspection. In fifteen years one radiation estimate gives a lost hydrogen per {:.0} frame blocks and a displaced atom per {:.0}. To lose at most two percent of the heavier motor blocks, radiation must leave fewer than {:.4} damaging events per hundred electronvolts. Replacing two percent of the blocks and a tenth of the burnt carbon takes about {:.1}% of the electricity of a new carbon product at a car a day.",
+                "We assume {:.0}% of returning blocks pass inspection. In fifteen years one radiation estimate gives a lost hydrogen per {:.0} frame blocks and a displaced atom per {:.0}. To lose at most two percent of the heavier motor blocks, radiation must leave fewer than {:.4} damaging events per hundred electronvolts. Assume we capture {:.0}% of the carbon dioxide. After sorting, {:.1}% of the burnt carbon reaches the mills. Replacing the rejects takes about {:.1}% of the electricity of a new carbon product at a car a day.",
                 recycle::Recycler::default().reuse * 100.0,
                 (solid * wear::BREAKS).recip(),
                 (solid * wear::OUT_OF_PLACE).recip(),
                 wear::limit(wear::motor_mass()),
+                recycler.recovered * 100.0,
+                100.0 * gases.recovered / gases.solid[0],
                 100.0 * Source::Used.electricity(CAR) / Source::New.electricity(CAR)
             )
         },
@@ -442,7 +469,7 @@ pub const GAPS: &[Gap] = &[
             // Free molecule under 1 nN. See apm-md/scripts/check_loading.py and web/assets/bench/loading.json.
             let path = 0.248;
             format!(
-                "The film shows three rows of sorting wheels. We allow {} stages outside the wall. Start with one percent impurities. Suppose three quarters of the acetylene passes each stage and the ratio of dirt to acetylene is fifty times higher in the rejects. Send rejects back one stage and discard only those from the first. Each delivered molecule costs {feed:.2} in feed and {visits:.0} passes through a stage. About {:.0} in a billion are impurities. Each tool meets just one pocket. At 75 °C and {:.1} bar, a grip of 0.62 electronvolts leaves eight pockets in a thousand empty. With {:.2} electronvolts that falls to {:.1} in a billion if every hit sticks. The pocket must then open as the tool bonds. The two steps together can cost only {barrier:.3} electronvolts at the cold end of the mill. At one nanonewton the path for a free molecule uses {path:.3}. Opening can add only {:.3} before the peak.",
+                "The film shows three rows of sorting wheels. We allow {} stages outside the wall. Start with one percent impurities. Suppose three quarters of the acetylene passes each stage and the ratio of dirt to acetylene is fifty times higher in the rejects. Send rejects back one stage and discard only those from the first. Each delivered molecule costs {feed:.2} in feed and {visits:.0} passes through a stage. About {:.0} in a billion are impurities. Each tool meets just one pocket. At 75 °C and {:.1} bar, a grip of 0.62 electronvolts leaves eight pockets in a thousand empty. With {:.2} electronvolts that falls to {:.1} in a billion if every hit sticks. The pocket must then hold on until it meets a tool. If it stayed uncovered for that whole way, about one in 2,000 would arrive empty. At this temperature, 170 billionths of a second without a cover are all that we can allow. Then it must open as the tool bonds. The two steps together can cost only {barrier:.3} electronvolts at the cold end of the mill. At one nanonewton the path for a free molecule uses {path:.3}. Opening can add only {:.3} before the peak.",
                 mill::STAGES,
                 impurities * 1e9,
                 pressure / 1e5,
@@ -451,7 +478,7 @@ pub const GAPS: &[Gap] = &[
                 barrier - path
             )
         },
-        missing: "Measurements on porous crystals cannot tell us how well a moving wheel separates the gases or how much acetylene it keeps. Nobody has calculated the path with the pocket opening.",
+        missing: "Measurements on porous crystals cannot tell us how well a moving wheel separates the gases or how much acetylene it keeps. Nobody has calculated how the lid of a pocket opens as the tool takes hold.",
         closes_with: "Computed binding energies for real pocket designs, for acetylene and for everything that comes with it. Crystals with pores that trap acetylene are today's analogue.",
     },
     Gap {
@@ -461,9 +488,9 @@ pub const GAPS: &[Gap] = &[
         shown: || {
             let pipe = works::piped() * works::MILLS as f64;
             format!(
-                "Hollow ribs carry acetylene across the cooling water. They are two micrometres wide inside, one every twenty. They occupy {:.2}% of the wall. At one car a day the gas passes through at about {:.2} metres a second. Allow {:.3} millimetres of pipe for the tallest pieces. A pipe takes the space of eight mills by eight. Reserve two places in {} for feed and return. Where a pipe crosses a shelf, {pipe:.0} of its {} lanes stay empty, leaving {:.2}% for solids. At one car a day we estimate a pressure loss of {:.2}%. Gas entering at one bar reaches the last rollers at about {:.2} bar. We test pocket filling down to {:.1} bar.",
+                "Hollow ribs carry acetylene across the cooling water. They are two micrometres wide inside, one every twenty. They occupy {:.2}% of the wall. At one car a day the gas passes through at about {:.2} metres a second. Allow {:.3} millimetres of pipe for the tallest pieces. A pipe takes the space of eight mills by eight. Reserve two places in {} for feed and return. Where a pipe crosses a shelf, {pipe:.0} of its {} lanes stay empty, leaving {:.2}% for solids. At one car a day we estimate a peak pressure loss of {:.2}%. Gas entering at one bar reaches the last rollers at about {:.2} bar. We test pocket filling down to {:.1} bar.",
                 100.0 * supply::RIBS.share(),
-                supply::speed_a_day(),
+                supply::speed_a_day() * DAILY.tools / mill::unhurried(),
                 supply::PIPE.long * 1e3,
                 supply::PLACES,
                 works::MILLS,
@@ -534,7 +561,7 @@ pub const GAPS: &[Gap] = &[
             let missed = mill::mistakes_allowed(mill::MAX_PAIRS) / mill::STEPS_PER_PAIR;
             let barrier = mill::overcome(between_drums(), missed, MILLS_AT[1]) / EV;
             format!(
-                "A belt about {:.1} millimetres long carries blocks past machines that each do one job on every tile. Wheels clear a groove of hydrogen, drums lay carbon pairs and more wheels cover the new row. Each layer takes 198 operations. The film shows {:.0} layers. The tallest piece needs {:.0} layers, a belt {:.3} millimetres long and room for {:.0} pairs. At two drums the film shows a calculation of one tool placing two pairs in succession on the same piece of diamond. The same 165 atoms take part throughout. At one car a day the next drum arrives in {:.2} milliseconds. To close a bond in time at 75 °C as often as we need, the barrier must be below {barrier:.2} electronvolts.",
+                "A belt about {:.1} millimetres long carries blocks past machines that each do one job on every tile. Wheels clear a groove of hydrogen, drums lay carbon pairs and more wheels cover the new row. Each layer has 198 tool positions. Some are idle at the edges. The film shows {:.0} layers. The tallest piece needs {:.0} layers, a belt {:.3} millimetres long and room for {:.0} pairs. At two drums the film shows a calculation of one tool placing two pairs in succession on the same piece of diamond. The calculation tracks 165 atoms and solves only the groups in contact. At one car a day the next drum arrives in {:.2} milliseconds. To close a bond in time at 75 °C as often as we need, the barrier must be below {barrier:.2} electronvolts.",
                 mill::BELT * 1e3,
                 mill::LAYERS,
                 mill::MAX_LAYERS,
@@ -543,7 +570,7 @@ pub const GAPS: &[Gap] = &[
                 between_drums() * 1e3
             )
         },
-        missing: "Only two of the 36 pairs in one tile of one layer were placed this way. Three pairs were there at the start. We moved the roller, the feet of the takers and the top of the tool. The model follows the atoms without heat. Its energies can be off by an electronvolt on bare diamond. The first pair made all its bonds while the tool pressed. For the second, we helped two neighbours move aside to let the last two bonds close. We need the height of that barrier. In small cut-outs, an accurate method finds 0.50 electronvolts for the first of these two bonds and 0.18 to 0.20 for the second. In cuts from a larger piece, it finds 0.61 and then 1.06 in one gap, and 1.23 in the next, along the ways that we have tried. At 75 °C, heat would need from hours to years for that, and it has less than a thousandth of a second. So these two bonds have to close while the tool still presses, as they did in the first round, or the row has to be filled in another order. We are trying both. Hydrogen on the two neighbours moved to the new pair. In the end, every bond is as it should be, and none of the diamond is lost. An accurate method has checked four pictures of a landing like the first one. They lead 0.22 electronvolts up before the first bond, and 4.9 down after the third. How exactly the tool has to aim is open: 0.03 nanometres too far along the row did no harm in one trial. In five trials with heat on bare diamond, each pair landed but a bond broke underneath. A smaller sample survived one such trial. Two hydrogens in the next groove protected the carbon bonds in four trials. In two of these a hydrogen moved at the rim. With only the working groove bare and the rim held still, both trials succeeded. We used fast, approximate quantum calculations with heavy hydrogen and fast tools. We cannot infer a failure rate from so few trials. A row has to stay bare until it is complete, for hydrogen on a pair reaches into the gap beside it and keeps the next one out. In one calculation without heat, takers moved only by their handles cleared a whole groove: ten hydrogens, each on its own taker. The first pair laid into that empty groove missed one of its bonds. Other takers began to cover two laid pairs, and the first hydrogens went where they should. One calculation from a bare groove to a covered row does not exist yet. The ends of the blocks lean, four layers out and four back. Those slopes are natural faces of diamond, and one hydrogen for each atom closes them. At the tips, some atoms take two. At the bottom of each notch, two rows of atoms face each other so closely that they bond to each other, by the learned force field, 0.16 to 0.17 nanometres apart. Each of these places was calculated by itself, but not yet a whole end. How the walls of slots inside a block are closed is open. At the end of the belt, the film also makes every block up to 0.07 nanometres thicker or thinner, so that it fits its place in the product exactly. A real block can only be a whole number of layers thick, so the sizes of products would have to follow that.",
+        missing: "Only two of the 36 pairs in one tile of one layer were placed this way. Three pairs were there at the start. We moved the roller, the feet of the takers and the top of the tool. The model follows the atoms without heat. Its energies can be off by an electronvolt on bare diamond. The first pair made all its bonds while the tool pressed. For the second, we helped two neighbours move aside to let the last two bonds close. In small cut-outs, an accurate method finds barriers of 0.50 electronvolts for the first of these two bonds and 0.18 to 0.20 for the second. In cuts from a deeper piece, it finds 0.61 and then 1.06 in one gap, and 1.23 and then 0.51 in the next, along the ways that we have tried. The highest points between the calculated pictures could lie higher still. At 75 °C, heat would need about 1.7 hours for the one gap and 2.5 years for the other. Pushing with one nanonewton all the way would cut the first to three minutes. But the tool is there for 11 millionths of a second. The edges of these pieces may be to blame: in a slab without edges, a fast method finds 0.004 and 0.03 electronvolts, and 0.41 for the first in a piece with edges. But the fast method puts such barriers too low, so the accurate one has to decide. If they stay, we need a landing that closes both bonds under the tool, or another order in which to fill the row. Hydrogen on the two neighbours moved to the new pair. In the end, every bond is as it should be, and none of the diamond is lost. An accurate method has checked four pictures of a landing like the first one. They lead 0.22 electronvolts up before the first bond, and 4.9 down after the third. How exactly the tool has to aim is open: 0.03 nanometres too far along the row did no harm in one trial. In five trials with heat on bare diamond, each pair landed but a bond broke underneath. A smaller sample survived one such trial. Two hydrogens in the next groove protected the carbon bonds in four trials. In two of these a hydrogen moved at the rim. With only the working groove bare and the rim held still, both trials succeeded. We used fast, approximate quantum calculations with heavy hydrogen and fast tools. We cannot infer a failure rate from so few trials. A row has to stay bare until it is complete, for hydrogen on a pair reaches into the gap beside it and keeps the next one out. In one calculation without heat, takers moved only by their handles cleared a whole groove: ten hydrogens, each on its own taker. The first pair laid into that empty groove missed one of its bonds. With three pairs in place, two more were laid between them, and ten hydrogens covered the row, each on the carbon it was meant for. Both pairs needed help with their last two bonds. So a run without help, from a bare groove to a covered row and on into the next row, does not exist yet. The ends of the blocks lean, four layers out and four back. Those slopes are natural faces of diamond, and one hydrogen for each atom closes them. At the tips, some atoms take two. At the bottom of each notch, two rows of atoms face each other so closely that they bond to each other, by the learned force field, 0.16 to 0.17 nanometres apart. Each of these places was calculated by itself, but not yet a whole end. How the walls of slots inside a block are closed is open. At the end of the belt, the film also makes every block up to 0.07 nanometres thicker or thinner, so that it fits its place in the product exactly. A real block can only be a whole number of layers thick, so the sizes of products would have to follow that.",
         closes_with: "The two rounds with heat, many times. Then the smallest piece of a block that repeats: a whole row with its clearing and covering, the next row, and an end that turns out and back. Then a scanning probe.",
     },
     Gap {
@@ -551,19 +578,30 @@ pub const GAPS: &[Gap] = &[
         chapter: "Bonding",
         evidence: Evidence::Open,
         shown: || {
-            "A block comes into view when it has some layers already. What the first one grows on can be seen here, but not in the film.".into()
+            let caps = mill::CAPS;
+            format!(
+                "An uncut piece with {:.0} layers has {:.0} carbon atoms. We count {:.0} hydrogens on the sides and {:.0} on the slopes. The slopes include {:.0} on tips that take two. Bonds across the notches need none. The top takes {:.0} and the torn underside needs as many. That leaves {:.0} on the block and {:.0} hydrogen molecules to pump away.",
+                mill::LAYERS,
+                2.0 * mill::BLOCK_PAIRS,
+                caps.sides,
+                caps.ends,
+                caps.tips,
+                caps.face,
+                caps.total(),
+                mill::SURPLUS * mill::BLOCK_PAIRS
+            )
         },
-        missing: "Every layer grows on the one below, so the first one needs bare diamond under it, and the finished block has to come off again. We have a design, and part of a proof. The belt carries rails of diamond with ridges, each of which ends in a single bare row of atoms. On each, the block begins with one row, and every layer reaches half a row further out on both sides, so that its slopes are natural faces of diamond. If they are 1.4 nanometres apart, they meet after four layers, and from there on the face is full. We checked atom by atom that every pair stands on something when it is laid. Right above the rail, there is only one bond where all other layers have two. In molecular dynamics, we tore a small piece with three ridges off its rail, twice. Both times, it came off just there: every atom of the rail stayed on the rail, and every atom of the block went with the block. So the next one can begin on the same rows. The step with which a layer reaches further out needs an order of its own, for the end of such a row has no foot under it. If the next foot is bare too early, that end swings on to it, and a new pair finds no place. So the end of the row is closed with hydrogen first. Then the next foot is cleared, and a pair is set on it alone: it stands there, and the tool lets go of it. Then a taker fetches one hydrogen from the end of the row, and the two bond, over a hill of about 0.24 electronvolts, and 1.4 downhill. The end could also bond to the upper carbon of the standing pair, which is hardly more difficult. But if a blunt tip holds that 0.06 nanometres aside, this way is closed: then even a forced approach ended in the right place. All that is from a learned force field, without heat. Accurate calculations and trials with heat are running. The bonds that tear when a block comes off have to be closed with hydrogen from below. And nobody has worked out how to make the first rail.",
-        closes_with: "Accurate quantum chemistry of how a pair bonds to its row, trials with heat, and a whole row laid that way.",
+        missing: "The count assumes a solid piece. We still need to reach the underside with hydrogen. The proposed rail has bare ridges 1.4 nanometres apart. Rows growing out from them meet after four layers. We checked that each pair has support in the drawing. Twice a small simulated piece came off three ridges without taking rail atoms with it. At a growing edge an open bond can grab the next support too soon. Leaving hydrogen on the edge until the next pair stands on its own avoids this in a calculation without heat. Removing that hydrogen lets the row join the pair over a rise of 0.24 electronvolts and a drop of 1.4. The wrong bond costs about as little. A tip holding one atom 0.06 nanometres aside blocked it in that model.",
+        closes_with: "Grow an edge with heat. Release the piece, cover the underside and use the same rail again. Show how to make the first rail.",
     },
     Gap {
         title: "Getting tools ready again",
         chapter: "Bonding",
         evidence: Evidence::Open,
         shown: || {
-            "Rollers press acetylene on to the empty tools, takers on two wheels fetch its two hydrogens, and a chain of small crystals of germanium takes these away. In our calculation, one tool goes through its round twice without a break, and every step begins where the last one ended. The roller presses with 4 billionths of a newton at most. Then both carbon atoms sit on the germanium, and the two atoms of germanium bond to each other, so that four atoms make a ring. In the pictures that we have checked, both takers go downhill, but they miss the moment in which the first hydrogen changes hands. After the round, the tool has the bonds with which it began, and its atoms are 0.01 nanometres from where they were, on average. In the ring, the tool holds its molecule by 1.4 to 1.6 electronvolts, by three accurate methods. Until the first taker comes, after 0.2 thousandths of a second, 1.15 would do.".into()
+            "Rollers press acetylene on to the empty tools, takers on two wheels fetch its two hydrogens, and a chain of small crystals of germanium takes these away. In our calculation, one tool goes through its round twice without a break, and every step begins where the last one ended. The roller presses with 3.7 billionths of a newton at most in one round, and 2.3 in the other. Then both carbon atoms sit on the germanium, and the two atoms of germanium bond to each other, so that four atoms make a ring. In the pictures that we have checked, both takers go downhill, but they miss the moment in which the first hydrogen changes hands. After the round, the tool has the bonds with which it began, and its atoms are 0.01 nanometres from where they were, on average. In the ring, we estimate that the tool holds its molecule by 1.44 electronvolts. Until the first taker comes, after 0.17 thousandths of a second, 1.16 would do.".into()
         },
-        missing: "The two rounds are without heat, and by a learned force field. The pocket of the roller is a smooth wall with a rim there, not made of atoms, and only the last six atoms of each taker are. By an accurate method, the way of both takers leads downhill in all pictures that it has checked, four for the first one and five for the second. The last part of the first one's way is still to come. With heat, in fast, approximate quantum mechanics, a taker fetched the hydrogen in 6 of 6 trials, and by the learned force field in 10 of 10, each aimed a little differently. If both takers come at the same moment, 1 of 3 fails. Then the takers have to be freed. A germanium atom bonds to one from the side, so that it lets go of its hydrogen on a crystal of germanium, over a hill of 0.05 to 0.19 electronvolts, by two accurate methods. Such methods put hills too low, by 0.16 or 0.31 on average. Up to 0.45 would do, if a taker that has failed meets two more crystals. Then the germanium is pulled off again. That takes 4.8 electronvolts and some 5 nanonewtons, six times for every pair of carbon atoms, and is most of the energy that the whole factory needs. Other takers fetch the hydrogen that covers the blocks from full crystals. By the learned force field, that has no hill. Wires of germanium 2 nanometres thick that were enclosed in silica melted even later than large pieces (Journal of Materials Chemistry 17, 2007, doi.org/10.1039/b616216a). But the lattice of diamond hardly fits that of germanium. Inside a crystal, atoms wander about 3 nanometres within a few hours of heat (Applied Physics Letters 93, 2008, doi.org/10.1063/1.3002294). Whether the open face keeps its shape, and for how many rounds, nobody has measured. Nose to nose, used takers could not get rid of their hydrogen, and on silver, gold, copper and palladium, they tear out atoms or stay stuck. The film shows the takers, their germanium and the crystals, with every atom, but the machine around them is only our sketch: how a wheel moves the germanium, and how a chain of links that small runs without wear.",
+        missing: "The two rounds are without heat, and by a learned force field. The pocket of the roller is a smooth wall with a rim there, not made of atoms, and only the last six atoms of each taker are. An accurate method has checked six pictures of each taker's way. The pictures miss part of both handovers, so we cannot say yet how long these take. With heat, in fast, approximate quantum mechanics, a taker fetched the hydrogen in 6 of 6 trials, and by the learned force field in 10 of 10, each aimed a little differently. If both takers come at the same moment, 1 of 3 fails. Then the takers have to be freed. A germanium atom bonds to one from the side, so that it lets go of its hydrogen on a crystal of germanium, over a hill of 0.05 to 0.19 electronvolts, by two accurate methods. Such methods put hills too low, by 0.16 or 0.31 on average. Up to 0.447 would do at the cold end of the mill, if a taker that has failed meets two more crystals. Then the germanium is pulled off again. That takes 4.8 electronvolts and some 5 nanonewtons, six times for every pair of carbon atoms, and is most of the energy that the whole factory needs. Other takers fetch the hydrogen that covers the blocks from full crystals. By the learned force field, that has no hill. Wires of germanium 2 nanometres thick that were enclosed in silica melted even later than large pieces (Journal of Materials Chemistry 17, 2007, doi.org/10.1039/b616216a). But the lattice of diamond hardly fits that of germanium. Inside a crystal, atoms wander about 3 nanometres within a few hours of heat (Applied Physics Letters 93, 2008, doi.org/10.1063/1.3002294). Whether the open face keeps its shape, and for how many rounds, nobody has measured. Nose to nose, used takers could not get rid of their hydrogen, and on silver, gold, copper and palladium, they tear out atoms or stay stuck. The film shows the takers, their germanium and the crystals, with every atom, but the machine around them is only our sketch: how a wheel moves the germanium, and how a chain of links that small runs without wear.",
         closes_with: "The round with heat, with a pocket, a taker and a crystal that are made of atoms all the way, and accurate heights for every hill. Then one tool on a scanning probe that is loaded a thousand times.",
     },
     Gap {
@@ -649,7 +687,7 @@ pub const GAPS: &[Gap] = &[
                 mill::stiffness_for(step, mill::HALFWAY)
             )
         },
-        missing: "The thin hydrogen tools fall short. A smaller target, errors that happen together or a tool torn off its mounting could spoil many more pieces.",
+        missing: "That is a target. How likely a whole round is to work, and so a whole block, is not known. The thin hydrogen tools fall short. A smaller target, errors that happen together or a tool torn off its mounting could spoil many more pieces.",
         closes_with: "Quantum chemistry of every step and its side reactions, then error rates measured over long sequences.",
     },
     Gap {
@@ -659,20 +697,21 @@ pub const GAPS: &[Gap] = &[
         shown: || {
             let work = energy::HEAT - energy::REACTION;
             format!(
-                "Each kilogram of carbon laid gives off {:.1} megajoules. The reaction supplies {:.1}. The drive takes {:.1}, the hydrogen equipment {:.1} and sorting {:.1}. The hydrogen bill includes {:.1} to free the gas and {:.2} to heat the strips. Purchased work for these steps is {:.2} times the book’s comparison with coal at {:.0} megajoules per kilogram. If springs return half the drive work, {:.0} megajoules of heat remain.",
+                "We estimate that each kilogram of carbon laid gives off {:.1} megajoules. The reaction supplies {:.1}. We count {:.3} taker releases per carbon pair including the sides. The drive takes {:.1}, the hydrogen equipment {:.1} and sorting {:.1}. The hydrogen bill includes {:.1} to free the gas and {:.2} to heat the strips. Purchased work for these steps is {:.2} times the book’s comparison with coal at {:.0} megajoules per kilogram. If springs return half the drive work, {:.0} megajoules of heat remain.",
                 energy::HEAT / 1e6,
                 energy::REACTION / 1e6,
+                energy::FREED,
                 energy::DRIVE / 1e6,
                 energy::EXHAUST / 1e6,
                 (energy::EXTERNAL - energy::EXHAUST) / 1e6,
-                exhaust::GRIP / supply::CARBON / 1e6,
-                exhaust::SENSIBLE / 1e6,
+                mill::SURPLUS * exhaust::GRIP / supply::CARBON / 1e6,
+                mill::SURPLUS * exhaust::SENSIBLE / 1e6,
                 work / energy::BOOK,
                 energy::BOOK / 1e6,
                 energy::SPARING / 1e6
             )
         },
-        missing: "We add rises in energy only while the drive moves the same atoms. Then we allow six pulls of 4.8 electronvolts per pair. We need forces along the whole path to check the work. We allow one electronvolt per hydrogen molecule leaving germanium and charge for all the heat put into the strips. The barrier to release sets the speed. Measure the heat separately. Scrap, making acetylene, water pumps, fans and construction cost extra.",
+        missing: "We add rises in energy only while the drive moves the same atoms. We allow 4.8 electronvolts per pull. The cost of closing the last bonds and the heat of surface reactions need measurement. We need forces along the whole path to check the work. We allow one electronvolt per hydrogen molecule leaving germanium and charge for all the heat put into the strips. The barrier to release sets the speed. Measure the heat separately. Scrap, making acetylene, water pumps, fans and construction cost extra.",
         closes_with: "A complete, step-by-step reaction sequence with computed energies.",
     },
     Gap {
@@ -681,20 +720,22 @@ pub const GAPS: &[Gap] = &[
         evidence: Evidence::Assumed,
         shown: || {
             let line = Line::demo();
-            let dock = stock::Dock::demo();
-            let reuse = Line { renewed: 1.0 - dock.recycler.reuse, ..line };
-            let shift = dock.run(&reuse, 1.0);
+            let gas = line.feed(*DAILY);
             format!(
-                "The control room uses a model of the line to interpret the gauges and try changes. One wall can supply {:.3} new cars a day. At one car a day the tools act {:.0} times a second and {:.2}% of the work goes to scrap. The belts slow down together. With two percent replacement each delivery uses only a fiftieth of a car from stock. One wall can then supply about {:.0} cars a day. At the dock’s film interval of {:.0} seconds the spare stock lasts about {:.1} hours and the oven queue grows.",
-                line.bottleneck().1,
+                "Assume {:.1} mistakes from heat per billion pairs at room temperature. The gate replay gives {:.2} new cars a day if every bond closes in time. At one a day the tools act {:.0} times a second while moving. The estimated reject rate is {:.2}%. Including rejects, make or buy {:.1} kilograms of acetylene per day. The sorter sends {:.1} kilograms back between stages, counting repeated passes. It discards {:.1} and delivers {:.1}. The pieces keep {:.2} kilograms of hydrogen and release {:.2}.",
+                line.mistakes * 1e9,
+                line.replay_capacity(),
                 DAILY.tools,
                 DAILY.scrap * 100.0,
-                reuse.bottleneck().1,
-                dock.turn * DAY,
-                shift.waited.unwrap_or(1.0) * 24.0
+                gas.raw,
+                gas.returned,
+                gas.purge,
+                gas.delivered,
+                gas.solid[1],
+                gas.hydrogen
             )
         },
-        missing: "The scrap estimate depends on how often hot tools fail, what enters through seals and how well the sorter and pockets work. We have yet to model simultaneous faults and wear during repairs.",
+        missing: "The tested paths miss the deadline for closing the bonds. We cannot rely on any output. The wall treats the car as capped diamond. The plan counts other materials by their assumed compositions. Their recipes are open.",
         closes_with: "Measure the error rates. Forecast a day on a small line before switching it on, then check the gauges against the forecast.",
     },
     Gap {
@@ -718,25 +759,32 @@ pub const GAPS: &[Gap] = &[
         evidence: Evidence::Calculated,
         shown: || {
             let [_, h, w] = Factory::demo().chamber;
-            let kg = CAR / (1.0 - DAILY.scrap);
+            let line = Line::demo();
+            let kg = line.feed(*DAILY).solid[0];
+            let peak = line.peak(DAILY.tools);
+            let bare = Line { waiting: 0, ..line };
+            let hz = DAILY.tools * works::share(DAILY.scrap, line.gates, line.waiting)
+                / works::share(DAILY.scrap, bare.gates, bare.waiting);
+            let direct = bare.peak(hz);
             let jacket = heat::Jacket::behind([h, w], kg, DAY);
             let channels = heat::Manifold::behind(jacket, w);
             let dry = Line::demo().dry(1.0);
             use twin::trip::{BUBBLE, RUN};
             format!(
-                "At one car a day the wall carries {:.2} megawatts including scrap. Water flows at {:.0} metres a second for {:.0} millimetres. It enters at 45 °C and leaves at {:.1} °C. The hottest mill reaches {:.1} °C. Supply and return channels are each {:.0} millimetres deep. The estimated variation in flow is {:.1}%. If the water stops, the hottest mill reaches 75 °C in about {:.1} milliseconds. Limit normal running to {RUN} °C. A hexane cell with a sealed space 30 nanometres deep then lifts its lid {:.2} nanometres. Before 75 °C it can lift a one nanometre catch against ten piconewtons.",
+                "At one car a day the wall carries {:.2} megawatts including scrap. Water flows at {:.0} metres a second for {:.0} millimetres. It enters at 45 °C and leaves at {:.1} °C. Without waiting bays, making up the stops at this reject rate would bring the hottest tip to {:.2} °C. With one waiting set at each press the hottest tip reaches {:.2} °C at the outlet of the slowest channel. We set the speed so even a long run without stops stays below the limit. Supply and return channels are each {:.0} millimetres deep. The estimated variation in flow is {:.1}%. If the water stops, the hottest mill reaches 75 °C in about {:.1} milliseconds. Limit normal running to {RUN} °C. A hexane cell with a sealed space 30 nanometres deep then lifts its lid {:.2} nanometres. Before 75 °C it can lift a one nanometre catch against ten piconewtons.",
                 heat::WALL * kg / DAY / 1e6,
                 jacket.speed,
                 jacket.length * 1e3,
                 DAILY.water[0],
-                DAILY.water[1],
+                direct.celsius,
+                peak.celsius,
                 channels.across[1] * 1e3,
                 channels.uneven() * 100.0,
                 dry.patience * 1e3,
                 BUBBLE.lifts(RUN) * 1e9
             )
         },
-        missing: "The wall depends on heat flowing along thin diamond partitions. Measure losses at the junctions. The drive must take its load off the catch. Test how far the lid shakes and how quickly the drive stops.",
+        missing: "We treat each column as one thermal mass and spread the work evenly. Test local heating during stops and starts. Measure losses at the junctions. The drive must take its load off the catch. Test how far the lid shakes and how quickly the drive stops.",
         closes_with: "Measure heat from the whole reaction sequence. Stop the water on a cooled test plate and measure the response.",
     },
     Gap {
@@ -748,13 +796,13 @@ pub const GAPS: &[Gap] = &[
             let light = twin::stack::LIGHT;
             let faces = exhaust::PASSAGE.share(supply::flux_a_day() * DAY / GARAGE_PERIOD);
             format!(
-                "A new car every {GARAGE_PERIOD} seconds would give off {:.2} gigawatts before scrap. Cold hydrogen carriers alone would need {:.1} back walls. Even a {light} kilogram car needs {:.0}. Leave a quarter of the wall for blocks and ignore pipes. At most {:.0} heavy cars a day could pass. The pumps impose a tighter limit. For {CAR} kilograms laid daily they must draw about {:.0} cubic metres a second at room temperature. Even if they catch three molecules in four, the openings need {:.2} square metres. With a separate pump face and room for pipes and scrap, a stack of plates can supply at most {:.2} new cars a day.",
-                heat::load(CAR, GARAGE_PERIOD) / 1e9,
+                "A new car every {GARAGE_PERIOD} seconds would give off {:.2} gigawatts before scrap. Cold hydrogen carriers alone would need {:.1} back walls. Even a {light} kilogram car needs {:.0}. Leave a quarter of the wall for blocks and ignore pipes. At most {:.0} heavy cars a day could pass. The pumps impose a tighter limit. For {CAR} kilograms of capped blocks daily they must draw about {:.0} cubic metres a second at room temperature. Even if they catch three molecules in four, the openings need {:.2} square metres. With a separate pump face and room for pipes and scrap, a stack of plates can supply at most {:.2} new cars a day.",
+                heat::load(CAR * carbon::DIAMOND_C, GARAGE_PERIOD) / 1e9,
                 faces,
                 faces * light / CAR,
                 line.rear_limit(),
-                exhaust::pumped() * CAR / DAY,
-                exhaust::mouths() * CAR / DAY,
+                exhaust::pumped() * CAR * carbon::DIAMOND_C / DAY,
+                exhaust::mouths() * CAR * carbon::DIAMOND_C / DAY,
                 line.depth_limit(store::DEEP)
             )
         },
@@ -766,10 +814,10 @@ pub const GAPS: &[Gap] = &[
         chapter: "Energy",
         evidence: Evidence::Calculated,
         shown: || {
-            let hot = Line::demo().water[0] + heat::warming_a_day();
-            let uses = heat::Uses::of(CAR, DAY, hot);
+            let hot = DAILY.water[0];
+            let uses = heat::Uses::of(Line::demo().feed(*DAILY).solid[0], DAY, hot);
             format!(
-                "For {CAR} kilograms of carbon laid daily, the water at the wall could warm about {:.0} homes or distil up to {:.0} cubic metres of water a day. The filters need 3 to 7 megajoules per kilogram of carbon dioxide. The wall supplies about {:.0}. A third option is an engine cooling the water from {:.1} °C to 45 °C against air at 20 °C. At half the ideal efficiency it would give about {:.0} kilowatts.",
+                "At one car a day including rejects, the water at the wall could warm about {:.0} homes or distil up to {:.0} cubic metres of water a day. The filters need 3 to 7 megajoules per kilogram of carbon dioxide. The wall supplies about {:.0}. A third option is an engine cooling the water from {:.1} °C to 45 °C against air at 20 °C. At half the ideal efficiency it would give about {:.0} kilowatts.",
                 uses.homes,
                 uses.water,
                 uses.for_carbon / 1e6,
@@ -803,9 +851,10 @@ pub const GAPS: &[Gap] = &[
         shown: || {
             let air = carbon::FromAir::of(CAR);
             // Use the fan pairs in heat::Cooler at an assumed air speed of at most 10 m/s.
-            let [mills, plant] = air.cooling.map(|w| (heat::Cooler::default().draught(w) / 10.0).ceil());
+            let [mills, plant] = air.cooling.map(|w| heat::Cooler::default().pairs(w));
             format!(
-                "Twenty fans draw air through filters. A heat pump uses the warm water to heat the filters to 100 °C. A car made of {CAR} kilograms of carbon holds the carbon of {:.2} tonnes of carbon dioxide. Making acetylene alone takes at least {:.0} billion joules of work. With half the ideal efficiency for both the heat pump and synthesis, a car takes {:.1} megawatt hours of electricity in all. To hold more carbon than that electricity releases, emissions must stay below {:.0} grams of carbon dioxide per kilowatt hour. Synthesis gives off another {:.2} megawatts at a car a day. For cooling we draw one pair of fans. Allow {mills} pairs for mill equipment and {plant} more for synthesis.",
+                "Before mill rejects the filters must catch {:.2} tonnes of carbon dioxide per car, including the gas lost in sorting. A heat pump uses the warm water to heat the filters to 100 °C. A car made of {CAR} kilograms of capped diamond holds the carbon of {:.2} tonnes of carbon dioxide. Making acetylene alone takes at least {:.0} billion joules of work. With half the ideal efficiency for both the heat pump and synthesis, a car takes {:.1} megawatt hours of electricity in all. To hold more carbon than that electricity releases, emissions must stay below {:.0} grams of carbon dioxide per kilowatt hour. Synthesis gives off another {:.2} megawatts at a car a day. For cooling we draw one pair of fans. Allow {mills} pairs for mill equipment and {plant} more for synthesis.",
+                air.gases.dioxide[0] / 1e3,
                 air.held / 1e3,
                 air.least / 1e9,
                 air.electricity / KWH / 1e3,
@@ -813,7 +862,7 @@ pub const GAPS: &[Gap] = &[
                 air.cooling[1] / 1e6
             )
         },
-        missing: "We assume the plant supplies pure gas. The plant, gas cleanup and losses still need a design.",
+        missing: "The same sorter handles bought and synthesized gas. Measure conversion, impurities and recovery. The calculation gives no credit for waste gas.",
         closes_with: "A pilot plant that makes a kilogram of clean acetylene from air, water and electricity.",
     },
     Gap {

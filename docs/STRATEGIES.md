@@ -166,7 +166,7 @@ harder, it does not lie down either. That is a hint and not a result: of six pul
 followed to its end.
 
 **Can heat help a misplaced pair lie down?** A leaning pair would give up 1.3 electronvolts by lying down,
-but needs at least 1.15 to start. At one car a day the next drum arrives in 0.86 milliseconds.
+but needs at least 1.15 to start. At one car a day the next drum arrives in 0.85 milliseconds.
 Even at 260 °C, only half the pairs would get over a barrier of 1.07 electronvolts in that time.
 In three trials at 180 °C beside a finished row, one pair lay down and two leaned on their neighbour.
 

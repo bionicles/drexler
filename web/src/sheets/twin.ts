@@ -2,10 +2,27 @@
 
 import { make, write } from "../dom";
 import { askTwin, type Answer, type Asked, type Facts, type Fault, type Reading, type Station } from "../engine";
-import { percent, rounded } from "../format";
+import { mass, percent, rounded } from "../format";
 import { BARS, EFFORTS, FAULTS, STATIONS, along, every, fullPace, verdict } from "../verdict";
 import { DayCurve } from "./day";
+import type { Balance } from "./plan";
 import type { Sheet } from "./sheet";
+
+interface Trial {
+  seconds: number;
+  cars: number;
+  hours: number | null;
+  cold: number;
+  repair: [hatch: number, slot: number, kind: string, minutes: number];
+}
+
+declare module "../engine" {
+  interface Answer {
+    feed: Balance;
+    dock: [film: Trial, stocked: Trial, daily: Trial];
+    mistakes: number;
+  }
+}
 
 /** Cars a day on the slider, as powers of ten. */
 const WANTED = { least: 0, most: 3.5, usual: 0 };
@@ -18,10 +35,10 @@ const REPAIR = { least: 1, most: 16, usual: 6 };
 /** What the gauges measure. */
 const GAUGES: [name: string, value: (reading: Reading) => string][] = [
   ["Cars a day", (it) => rounded(it.cars, 3)],
-  ["Blocks that fail", (it) => percent(it.scrap)],
-  ["Tool steps per second", (it) => rounded(it.tools, 3)],
+  ["New blocks rejected (assumed errors)", (it) => percent(it.scrap)],
+  ["Tool steps per second while running", (it) => rounded(it.tools, 3)],
   ["Water outlet temperature", (it) => `${rounded(it.water[0], 3)} °C`],
-  ["Peak mill temperature", (it) => `${rounded(it.water[1], 3)} °C`],
+  ["Mill temperature in a long run", (it) => `${rounded(it.water[1], 3)} °C`],
   ["Gas pressure loss", (it) => percent(it.loss)],
   ["Assembly time per car", (it) => `${rounded(it.arms, 3)} s`],
   ["Stray molecules per mill per second", (it) => rounded(it.stray, 2)],
@@ -32,6 +49,8 @@ export class TwinSheet {
   private readonly amount = make("output", {});
   private readonly result = make("p.lead", { "aria-live": "polite" });
   private readonly stations = make("dl.stations", {});
+  private readonly supply = make("p", {});
+  private readonly returns = make("p", {});
   private readonly year = make("p", {});
   private readonly way = make("ol.way", {});
   private readonly gauges = make("tbody", {});
@@ -111,6 +130,8 @@ export class TwinSheet {
       make("p", {}, "Test the proposed factory. How many cars should it deliver each day?"),
       make("div.mixer", {}, make("label", {}, wanted, this.amount)),
       this.result,
+      make("p.aside", {}, "The tested paths close bonds too slowly, so we cannot count on any output from this wall."),
+      this.supply,
       make("section", {}, make("h3", {}, "Capacity in cars per day"),
         make("small", {}, "Each tick means ten times the previous rate. The vertical line marks your target."), this.stations, this.year),
       make(
@@ -127,7 +148,7 @@ export class TwinSheet {
         make("h3", {}, "Break something"),
         make("p", {}, "Choose a fault. The model tries to identify it from imperfect gauge readings."),
         make("div.mixer", {}, make("label.breaks", {}, make("span", {}, "What breaks"), broken), make("small", { id: "fault-severity" }, "Fault severity as a share of the worst case"), make("label", {}, this.size, this.extent)),
-        make("table.gauges", {}, make("thead", {}, heading("Gauge", "Expected", "Actual")), this.gauges),
+        make("table.gauges", {}, make("thead", {}, heading("Gauge", "Model", "Simulated reading")), this.gauges),
         this.verdict,
         make("p", {}, "If the fault starts at 8:00, how long will repairs take?"),
         make("div.mixer", {}, make("label", {}, this.repair, this.lasts)),
@@ -145,7 +166,7 @@ export class TwinSheet {
         make("label.choice", {}, spares, make("span", {}, "A spare mill beside every nine")),
         this.wear,
       ),
-      make("section", {}, make("h3", {}, "Which shelves run out first?"), this.shelves),
+      make("section", {}, make("h3", {}, "Which shelves run out first?"), this.shelves, this.returns),
       make(
         "section",
         {},
@@ -158,7 +179,7 @@ export class TwinSheet {
         make(
           "p",
           {},
-          "The model calculates heat, water, gas flow and tool speed. It simulates mills waiting for spares or other mills. We estimate failures, seal leaks, acceptable pressure loss and the effect of heat on mistakes. Wear could be worse than the radiation estimate suggests. The design assumes that the sorter and loading pocket meet their targets. Neither has been demonstrated.",
+          "A spare set waits at each press. We use the heat and pressure loss during a long run and count pauses when calculating daily output. We estimate failures, seal leaks, acceptable pressure loss and the effect of heat on mistakes. Wear could be worse than the radiation estimate suggests. The design assumes that the sorter and loading pocket meet their targets. Neither has been demonstrated.",
         ),
       ),
     );
@@ -189,20 +210,22 @@ export class TwinSheet {
     const slowest = answer.limits.find(([station]) => station === answer.slowest)![1];
     write(
       this.result,
-      `${slowest >= wanted * 0.9999 ? "Yes" : "No"}. Capacity is ${rounded(slowest, 4)} cars per day, limited by ${STATIONS[answer.slowest].toLowerCase()}.`,
+      `With the assumed error rates, the limit is ${rounded(slowest, 3)} cars per day, limited by ${STATIONS[answer.slowest].toLowerCase()}.`,
     );
+    const { raw, returned, purge, delivered, hydrogen, solid } = answer.feed;
+    write(this.supply, `We assume ${rounded(answer.mistakes * 1e9, 3)} errors from heat per billion pairs at room temperature. At this pace we estimate ${percent(answer.should.scrap)} rejects including dirt, leaks and empty pockets. With bought gas the mills need ${mass(raw)} of acetylene a day before sorting. Counting repeated passes, the sorter sends ${mass(returned)} back between stages. It discards ${mass(purge)} and delivers ${mass(delivered)}. The diamond pieces keep ${mass(solid[1])} of hydrogen and release ${mass(hydrogen)}.`);
     const [low, high] = BARS;
     const scale = make("div", {}, make("dt", {}, "Log scale"), make("dd", {}, make("small.ticks", {},
       ...Array.from({ length: high - low + 1 }, (_, i) => make("span", {}, low + i >= 3 ? `${10 ** (low + i - 3)}k` : rounded(10 ** (low + i)))))));
     this.stations.replaceChildren(scale, ...answer.limits.map(([station, cars]) => this.bar(station, cars, station === answer.slowest)));
     const [average, bad, shelves] = answer.year;
-    write(this.year, `Over a simulated year with breakdowns, the average daily output is ${average.toFixed(2)}. On one day in twenty, output falls to ${bad.toFixed(2)} or less. Stored blocks never fall below the amount for ${rounded(shelves, 3)} cars.`);
+    write(this.year, `Counting stock by mass over a simulated year with breakdowns, the average daily output is ${average.toFixed(2)}. On one day in twenty, output falls to ${bad.toFixed(2)} or less. Stored blocks never fall below the amount for ${rounded(shelves, 3)} cars.`);
     this.found = answer.way.map(([change]) => change);
     this.go.hidden = !this.found.length;
     this.way.replaceChildren(
       ...(answer.way.length
-        ? answer.way.map(([change, cars]) => make("li", {}, make("span", {}, this.facts.changes[change]!.what, make("small", {}, EFFORTS[this.facts.changes[change]!.effort])), make("b", {}, rounded(cars, 4))))
-        : [make("li", {}, make("span", {}, "The line in the film is fast enough as it is."))]),
+        ? answer.way.map(([change, cars]) => make("li", {}, make("span", {}, this.facts.changes[change]!.what, make("small", {}, EFFORTS[this.facts.changes[change]!.effort])), make("b", {}, rounded(cars, 3))))
+        : [make("li", {}, make("span", {}, "The buffered wall meets this target on the assumed error rates."))]),
     );
     const last = answer.way.at(-1)?.[1] ?? Infinity;
     if (last < wanted * 0.9999) this.way.append(make("li", {}, make("span", {}, "Nothing else that we know of helps.")));
@@ -214,15 +237,19 @@ export class TwinSheet {
   }
 
   /** What becomes of the shelves: with mills that break, and with no more blocks than for one car. */
-  private tell({ silent: [worst, days], order }: Answer): void {
+  private tell({ silent: [worst, days], order, dock: [film, stocked, daily] }: Answer): void {
     write(this.days, every(this.asked.care.renewed));
     write(
       this.wear,
       `Just before replacement, ${percent(worst)} of shelves lose their supply. Our limit is 1%. Without replacement we reach it after ${days > 730 ? `${rounded(days / 365)} years` : `${rounded(days, 3)} days`}.`,
     );
+    const [hatch, , kind, minutes] = film.repair;
+    const run = ({ cars, hours }: Trial) =>
+      hours == null ? `${cars} cars without waiting` : `${cars} cars before a wait at ${rounded(hours, 4)} hours`;
+    write(this.returns, `We size each shelf for its orders. Each side has a reference wall and an oven. We track each hatch separately. We assume one in fifty returns fails and also remove a ${kind.toLowerCase()} part at hatch ${hatch}. A matching spare fills its place. The local mills need ${rounded(minutes, 3)} minutes to restore it. On the film clock each side takes ${rounded(film.seconds, 4)} seconds per turn and finishes ${run(film)}. With five-minute arm cycles each side takes ${rounded(stocked.seconds, 4)} seconds and finishes ${run(stocked)}. The two sides alternate every ${rounded(film.seconds / 2, 3)} seconds in the film and every ${rounded(stocked.seconds / 2, 3)} seconds under load. Rejects on cold trays peak at ${percent(film.cold)} of one car in the film run. At one turn a day we finish ${daily.cars} turns without a wait.`);
     write(
       this.shelves,
-      `Suppose we store enough blocks for one car on equally deep shelves. ${order.first === null ? "No shelf runs out." : `The first shelf empties ${rounded(order.first)} seconds into the film’s assembly cycle. By the end, ${percent(order.empty)} are empty.`} The floor needs more blocks than the hollow cabin. We need different shelf depths or a way to move blocks between shelves.`,
+      `Suppose we store enough blocks for one car on equally deep shelves. ${order.first === null ? "No shelf runs out." : `The first missing delivery comes ${rounded(order.first)} seconds into the film’s assembly cycle. By the end, ${percent(order.empty)} have missed a delivery.`} The floor needs more blocks than the hollow cabin. We need different shelf depths or a way to move blocks between shelves.`,
     );
   }
 
@@ -230,6 +257,6 @@ export class TwinSheet {
     const track = make("span.level", {}, make("i", {}), make("u", {}));
     track.style.setProperty("--reach", `${(100 * along(cars)).toFixed(1)}%`);
     track.style.setProperty("--wanted", `${(100 * along(this.asked.wanted)).toFixed(1)}%`);
-    return make("div", isSlowest ? { "data-slowest": "" } : {}, make("dt", {}, STATIONS[station]), make("dd", {}, track, make("b", {}, rounded(cars, 4))));
+    return make("div", isSlowest ? { "data-slowest": "" } : {}, make("dt", {}, STATIONS[station]), make("dd", {}, track, make("b", {}, rounded(cars, 3))));
   }
 }

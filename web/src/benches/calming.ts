@@ -1,6 +1,6 @@
 // Tools that are excited do not react, until they have calmed down: the sums behind the test bench for idle tools.
 
-const BOLTZMANN = 8.617333e-5;
+import { BOLTZMANN } from "./valleys";
 
 /** The share of tools that heat keeps excited, if that takes so much energy, eV, and there are three such states alike. */
 export function excited(energy: number, kelvin: number): number {

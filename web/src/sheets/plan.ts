@@ -5,9 +5,22 @@ import { DESIGN, type Design, type Engine, type Energy, type Material, type Plan
 import { capital, count, duration, length, mass, percent, rounded } from "../format";
 import type { Sheet } from "./sheet";
 
+export interface Balance {
+  raw: number;
+  returned: number;
+  purge: number;
+  delivered: number;
+  solid: [carbon: number, hydrogen: number];
+  hydrogen: number;
+  recovered: number;
+  dioxide: [input: number, output: number];
+  water: [input: number, output: number];
+  oxygen: [input: number, output: number];
+}
+
 declare module "../engine" {
   interface Plan {
-    streams: [acetylene: number, hydrogen: number, purge: number];
+    streams: Balance;
     book_ratio: number;
     max_fill: number;
   }
@@ -230,13 +243,13 @@ function energy(plan: Plan): HTMLElement[] {
 }
 
 function feedstock(plan: Plan): HTMLElement[] {
-  const [feed, hydrogen, purge] = plan.streams;
+  const { raw, returned, delivered, hydrogen, purge } = plan.streams;
   return [
     make(
       "section",
       {},
       make("h3", {}, "Raw material"),
-      make("p", {}, `Buy ${mass(feed + purge)} of acetylene. The sorter returns ${mass(purge)} in its reject stream and delivers ${mass(feed)}. ${hydrogen < 0 ? "Supply" : "Collect"} ${mass(Math.abs(hydrogen))} of hydrogen. The table counts atoms retained in the product.`),
+      make("p", {}, `Before mill rejects, buy ${mass(raw)} of acetylene. The sorter passes ${mass(returned)} back between stages, counting each pass. It discards ${mass(purge)} and delivers ${mass(delivered)}. ${hydrogen < 0 ? "Supply" : "Collect"} ${mass(Math.abs(hydrogen))} of hydrogen. The table counts atoms retained in the product.`),
       make(
         "table",
         {},
@@ -254,7 +267,9 @@ function feedstock(plan: Plan): HTMLElement[] {
   ];
 }
 
-function recycling({ recycling }: Plan): HTMLElement[] {
+function recycling({ recycling, mass: kg }: Plan): HTMLElement[] {
+  const { gases } = recycling as Plan["recycling"] & { gases: Balance };
+  const amount = (perKg: number) => mass(kg * perKg);
   return [
     make(
       "section",
@@ -263,7 +278,7 @@ function recycling({ recycling }: Plan): HTMLElement[] {
       make(
         "p",
         {},
-        `We assume the factory can reuse ${percent(recycling.blocks)} of the blocks. It remakes the rest from molecules, losing a tenth of their carbon. On carbon alone, the next build would use ${percent(recycling.energy / recycling.virgin_energy)} of the energy needed to start from scratch. This excludes standby heating.`,
+        `We assume the factory can reuse ${percent(recycling.blocks)} of the blocks. Of ${amount(gases.solid[0])} of carbon burned, ${amount(gases.recovered)} returns after sorting. The oven uses ${amount(gases.oxygen[0])} of oxygen and gives off ${amount(gases.water[1])} of water. To replace the rejects, add ${amount(gases.dioxide[0])} of carbon dioxide. Synthesis uses ${amount(gases.water[0])} of water and releases ${amount(gases.oxygen[1])} of oxygen. The next build would use ${percent(recycling.energy / recycling.virgin_energy)} of the energy needed to start from scratch. This excludes standby heating and the cost of making other materials.`,
       ),
     ),
   ];

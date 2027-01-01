@@ -55,10 +55,10 @@ an off-centre load. The chemical limits allow for 526,176 pairs in the tallest p
 | How far can the tip miss its target and still work? | at least 1.26 Å | at least 0.887 Å | under 1 % | 10 % |
 | How often is a tool too excited to react? | at most 1.7 × 10⁻⁸ per step | at most 2 × 10⁻⁷ per step | 39 % | 83 % |
 | In how many steps for each pair of carbon atoms can a mistake spoil the block? | at most 13 steps | at most 30 steps | 50 % | 96 % |
-| How high is the barrier with the pocket opening and the tool pressing at one nanonewton? | at most 0.418 eV | at most 0.597 eV | 13 % | 30 % |
+| How high is the barrier with the pocket opening and the tool pressing at one nanonewton? | at most 0.417 eV | at most 0.596 eV | 13 % | 30 % |
 | How often does a pocket come round empty? | at most 2.2 × 10⁻⁷ per turn | at most 6.6 × 10⁻⁶ per turn | 11 % | 21 % |
 | How often does a stray molecule get past a roller? | at most 2.2 × 10⁻⁷ per pair | at most 5.9 × 10⁻⁶ per pair | 63 % | 77 % |
-| How much heat do the mills and their equipment give off per kilogram of carbon? | at most 180 MJ/kg | at most 360 MJ/kg | 97 % | over 99 % |
+| How much heat do the mills and their equipment give off per kilogram of carbon? | at most 177 MJ/kg | at most 354 MJ/kg | 97 % | over 99 % |
 | How much energy per unit area does it take to tear a latched joint? | at least 3.86 J/m² | at least 3.86 J/m² | under 1 % | 55 % |
 | How strongly do two clean, flat diamond faces hold each other? | at least 0.004 J/m² | at least 4 × 10⁻⁵ J/m² | over 99 % | over 99 % |
 | How many particles land on a square metre of joint? | at most 1 per m² | at most 1,000 per m² | 9 % | 87 % |
@@ -135,7 +135,7 @@ that takes 72.7 doublings, or about 84 days if every copy works.
 
 | For each car | |
 | --- | --- |
-| Acetylene | $2,200 |
+| Acetylene | $2,100 |
 | Electricity for the drive, hydrogen, sorting and motion | $5,300 |
 | Electricity for cooling the mills to 200 kelvin | $8,000 |
 | Allowance for 2100 kilograms of factory structure spread over 1826 cars | $14 |

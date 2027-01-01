@@ -1,12 +1,9 @@
-//! One car out of exactly one car's worth of blocks: every hatch only gives what is on its own shelf, and some parts of a car are
-//! far more solid than others.
-//!
-//! The mills behind all shelves are alike. So over a day, they would fill some shelves too slowly, and others with more than
-//! anybody needs. Neighbours cannot help each other out, for what differs are whole regions of the car. But the arms, which only
-//! work for half a minute a day at that pace, can: they carry blocks from full shelves up to where the way to an empty one
-//! branches off, and down again.
+//! Sample the car in delivery order. Each hatch keeps its own stock.
+//! The fresh-car estimate allows two trips for each surplus batch.
+//! The dock replay uses local replacements.
 
 use serde::Serialize;
+use std::sync::LazyLock;
 
 use crate::{Factory, factory::GARAGE_PERIOD, store};
 
@@ -18,12 +15,81 @@ pub const NEEDS: [f64; 21] = [
     0.444, 0.469, 0.519, 0.568, 0.630, 0.790,
 ];
 
+// Same four splits as apm-geom/src/products/mod.rs. Each occupied centre
+// represents one batch of like parts. The order of the outer deliveries
+// changes slowest, since a feeder runs three times in one parent cycle.
+const LEVELS: u32 = 4;
+const SIDE: usize = 3usize.pow(LEVELS);
+/// Independently stocked rows behind the wall.
+pub(crate) const HATCHES: usize = SIDE * SIDE;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Part {
+    pub kind: crate::MaterialId,
+    pub slot: usize,
+    pub mass: f64,
+}
+
+pub(super) struct Orders {
+    pub rows: Vec<Vec<Part>>,
+    pub busiest: usize,
+    total: usize,
+}
+
+pub(super) static ORDERS: LazyLock<Orders> = LazyLock::new(|| {
+    // scripts/sample_shelves.rs records volumes and materials at the cell centres.
+    let (sizes, runs) = include_str!("car.rle").split_once('\n').unwrap();
+    let volumes: Vec<f64> = sizes.split_whitespace().map(|n| n.parse().unwrap()).collect();
+    let mut grid = Vec::with_capacity(SIDE.pow(3));
+    let mut count = 0;
+    for byte in runs.bytes().filter(|b| !b.is_ascii_whitespace()) {
+        if byte.is_ascii_digit() {
+            count = count * 10 + usize::from(byte - b'0');
+        } else {
+            grid.extend(std::iter::repeat_n(byte, count));
+            count = 0;
+        }
+    }
+    assert_eq!(grid.len(), SIDE.pow(3));
+    let mut cells = [[0; 3]; 9];
+    for task in crate::Schedule::stocked().tasks {
+        cells[task.hatch][task.delivery] = task.cell;
+    }
+    let mut rows = vec![Vec::new(); HATCHES];
+    let (mut mass, mut total) = (0.0, 0);
+    for (hatch, row) in rows.iter_mut().enumerate() {
+        for slot in 0..SIDE {
+            let mut index = 0;
+            let mut outer = 0;
+            for d in 0..LEVELS {
+                let cell = cells[hatch / 9usize.pow(d) % 9][slot / 3usize.pow(LEVELS - 1 - d) % 3];
+                if d == 0 {
+                    outer = cell;
+                }
+                index = index * 3 + cell % 3 + SIDE * (cell / 3 % 3 + SIDE * (cell / 9));
+            }
+            if grid[index] != b'.' {
+                let m = crate::material::MATERIALS[usize::from(grid[index] - b'A')];
+                let weight = volumes[outer] * m.fill * m.density;
+                row.push(Part { kind: m.id, slot, mass: weight });
+                mass += weight;
+                total += 1;
+            }
+        }
+    }
+    for p in rows.iter_mut().flatten() {
+        p.mass /= mass;
+    }
+    let busiest = (0..rows.len()).max_by_key(|&i| rows[i].len()).unwrap();
+    Orders { rows, busiest, total }
+});
+
 /// What happens to an order.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Order {
     /// Share of the shelves that run empty before the car is done.
     pub empty: f64,
-    /// Seconds after which the first of them does, if it needs its blocks evenly spread.
+    /// First unfilled delivery, seconds into the film period.
     pub first: Option<f64>,
 }
 
@@ -36,56 +102,64 @@ pub fn fullest() -> f64 {
 
 /// A car from shelves that are all `depth` metres deep, and full at the start.
 pub fn order(depth: f64) -> Order {
-    let lasts = depth / fullest();
-    // Between two twentieths, as if they changed evenly.
-    let share = |need: usize| {
-        let [low, high] = [NEEDS[need], NEEDS[need + 1]];
-        if high <= lasts { 0.0 } else { ((high - lasts) / (high - low)).min(1.0) }
-    };
-    let empty = (0..NEEDS.len() - 1).map(share).sum::<f64>() / (NEEDS.len() - 1) as f64;
-    Order { empty, first: (empty > 0.0).then_some(lasts / NEEDS[NEEDS.len() - 1] * GARAGE_PERIOD) }
+    let room = (depth / fullest() * SIDE as f64 + 1e-9).floor() as usize;
+    let missed = ORDERS.rows.iter().filter_map(|row| row.get(room).map(|p| p.slot));
+    let first = missed.clone().min().map(|slot| slot as f64 / SIDE as f64 * GARAGE_PERIOD);
+    Order { empty: missed.count() as f64 / ORDERS.rows.len() as f64, first }
 }
 
-/// The mean of all shelves' needs, and the share of a car's blocks that a mill makes for another shelf than its own.
+/// Mean and mean excess above a uniform allocation of places.
 fn mean_and_astray() -> [f64; 2] {
-    let between = || NEEDS.windows(2).map(|pair| 0.5 * (pair[0] + pair[1]));
-    let count = (NEEDS.len() - 1) as f64;
-    let mean = between().sum::<f64>() / count;
-    [mean, 0.5 * between().map(|need| (need - mean).abs()).sum::<f64>() / count / mean]
+    let mean = ORDERS.total as f64 / ORDERS.rows.len() as f64;
+    let excess: f64 = ORDERS.rows.iter().map(|row| (row.len() as f64 - mean).max(0.0)).sum();
+    [mean / SIDE as f64, excess / ORDERS.total as f64]
 }
 
 /// How much more the arms have to do for a car of new blocks, as a share of the work for the car itself, so that all mills can
 /// work alike: what is astray goes up through all stages, and down again.
 pub fn evening_out() -> f64 {
-    2.0 * mean_and_astray()[1]
+    static EXTRA: LazyLock<f64> = LazyLock::new(|| 2.0 * mean_and_astray()[1]);
+    *EXTRA
 }
 
 /// How many times as fast as on average the mills behind the busiest shelf would have to work if nobody evened the shelves out.
 pub fn busiest() -> f64 {
-    NEEDS[NEEDS.len() - 1] / mean_and_astray()[0]
+    (ORDERS.rows[ORDERS.busiest].len() as f64 / SIDE as f64) / mean_and_astray()[0]
 }
 
 /// The least depth with which no shelf runs empty, if all are equally deep, m.
 pub fn deepest() -> f64 {
-    NEEDS[NEEDS.len() - 1] * fullest()
+    (ORDERS.rows[ORDERS.busiest].len() as f64 / SIDE as f64) * fullest()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{CARS, DEEP, DEPTH};
+    use crate::store::{DEEP, DEPTH};
 
     /// What the list of gaps says about the stockroom.
     #[test]
     fn a_car_s_worth_of_blocks_is_not_enough_if_all_shelves_are_equal() {
         assert!((3.9..4.2).contains(&fullest()), "{} m", fullest());
         let even = order(DEPTH);
-        assert!((13.0..15.0).contains(&even.first.expect("some run empty")), "{even:?}");
-        assert!((0.3..0.6).contains(&even.empty), "{even:?}");
-        // The same for two cars in a row, from shelves that hold two.
-        let first = order(DEEP).first.expect("some run empty");
-        assert!((27.5..28.5).contains(&first) && even.empty > 0.4, "{first} s, {even:?}");
-        assert!((6.2..6.6).contains(&(CARS * deepest())), "{} m", CARS * deepest());
+        println!(
+            "equal shelves {even:?}, two {:?}, busiest {} of {}, {} parts, depth {}, extra {}",
+            order(DEEP),
+            ORDERS.busiest,
+            ORDERS.rows.len(),
+            ORDERS.total,
+            deepest(),
+            evening_out()
+        );
+        assert!(even.first.is_some() && even.empty > 0.0);
+        assert!(order(DEEP).first > even.first);
+        let mut sorted: Vec<_> = ORDERS.rows.iter().map(Vec::len).collect();
+        sorted.sort_unstable();
+        for (i, need) in NEEDS.iter().enumerate() {
+            let found = sorted[i * (sorted.len() - 1) / (NEEDS.len() - 1)] as f64 / SIDE as f64;
+            assert!((found - need).abs() < 0.03, "{found} vs {need}");
+        }
+        assert!(ORDERS.rows.iter().all(|r| r.windows(2).all(|pair| pair[0].slot < pair[1].slot)));
         // Cut to measure, they hold no more, and none runs empty.
         let [average, _] = mean_and_astray();
         assert!((average * fullest() / DEPTH - 1.0).abs() < 0.1, "{} m", average * fullest());

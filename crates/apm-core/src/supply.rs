@@ -17,7 +17,7 @@ use crate::{
 pub const PRESSURE: f64 = 1e5;
 /// Width of the pipe that brings it to the factory, m.
 pub const FEED: f64 = 0.03;
-/// Mass of a molecule of acetylene, kg; and of the two carbon atoms in it, which are all that stays.
+/// Mass of a molecule of acetylene, kg; and of the two carbon atoms in it. Some hydrogen stays in the caps.
 pub(crate) const MOLECULE: f64 = CARBON + 2.0 * Element::H.weight() * DALTON;
 pub(crate) const CARBON: f64 = 2.0 * Element::C.weight() * DALTON;
 /// Its width when two of them collide, m; and the viscosity of the gas, Pa·s.
@@ -37,7 +37,7 @@ pub fn volume(carbon: f64, pressure: f64, celsius: f64) -> f64 {
 /// Molecules that a square metre of the wall behind the mills needs in a second, if they make a car's blocks in a day.
 pub fn flux_a_day() -> f64 {
     let [_, height, width] = crate::Factory::demo().chamber;
-    molecules(CAR, 86_400.0) / (height * width)
+    molecules(CAR * crate::carbon::DIAMOND_C, crate::mill::DAY) / (height * width)
 }
 
 /// How fast the gas goes through the ribs behind them then, m/s.
@@ -163,7 +163,8 @@ mod tests {
 
     #[test]
     fn a_car_a_day_takes_sixteen_litres_of_gas_a_second() {
-        let litres = molecules(CAR, 86_400.0) * K_B * T_ROOM / PRESSURE * 1000.0;
+        let litres =
+            molecules(CAR * crate::carbon::DIAMOND_C, crate::mill::DAY) * K_B * T_ROOM / PRESSURE * 1000.0;
         assert!((litres - 15.6).abs() < 0.3, "{litres}");
         // What the list of gaps says: in the pipes, a molecule gets about a quarter as far as they are wide before it hits another.
         let [high, wide] = PIPE.inside;
@@ -174,7 +175,7 @@ mod tests {
     /// What the list of gaps says about pipes that are safe.
     #[test]
     fn twice_the_pressure_halves_inlet_volume() {
-        let flow = |p| volume(CAR / crate::mill::DAY, p, 45.0);
+        let flow = |p| volume(CAR * crate::carbon::DIAMOND_C / crate::mill::DAY, p, 45.0);
         assert_eq!(flow(PRESSURE), 2.0 * flow(2.0 * PRESSURE));
     }
 

@@ -4,7 +4,7 @@ import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { count, moment, quantity, rounded } from "../format";
 import { bench, moving, slider, type Paper } from "./bench";
-import { arrives, empty, leaves, type Gas } from "./filling";
+import { arrives, empty, leaves, transport, type Gas } from "./filling";
 
 /** Pockets side by side in the picture, and how often one of them gets a molecule there, 1/s. */
 const [ACROSS, DOWN] = [10, 6];
@@ -15,9 +15,11 @@ declare module "../engine" {
   }
 }
 
-export function pocket({ questions, warm, pocket: [grip, pressure, passes] }: Facts): HTMLElement {
+export function pocket({ questions, warm, roller, pocket: [grip, pressure, passes] }: Facts): HTMLElement {
   const limit = questions.find(({ id }) => id === "empty-pockets")!.limit as { AtMost: number };
   let gas: Gas = { pressure, kelvin: warm[1], grip };
+  const trip = roller.trip * roller.daily / roller.nominal;
+  let uncovered = trip;
   const full = Array.from({ length: ACROSS * DOWN }, () => true);
   let before = 0;
 
@@ -32,34 +34,45 @@ export function pocket({ questions, warm, pocket: [grip, pressure, passes] }: Fa
   });
   const slowed = make("small", {}, "");
   const [bare, stays, moves, enough] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
-  const share = (value: number) => (value < 1e-9 ? "practically none" : `one in ${count(1 / value)}`);
+  const [arrived, allowed] = [make("dd", {}), make("dd", {})];
+  const share = (value: number) => quantity(value, "", 3).trim();
+  const duration = (seconds: number) => seconds === 0 ? "0 ns" : seconds < 1e-6 ? quantity(seconds * 1e9, "ns", 3) : quantity(seconds * 1e6, "µs", 3);
   const renew = () => {
     write(slowed, `Watch acetylene enter and leave the pockets, slowed ${count(arrives(gas) / COMES)} times.`);
     write(bare, share(empty(gas)));
     write(stays, moment(1 / leaves(gas)));
-    const passing = empty(gas, passes);
-    write(moves, share(passing));
-    write(enough, `${passing <= limit.AtMost ? "Yes" : "No"}: at most one in ${count(1 / limit.AtMost)} may be empty`);
+    const { initial, atTool, allowed: budget } = transport(gas, passes, uncovered, limit.AtMost);
+    write(moves, share(initial));
+    write(arrived, share(atTool));
+    write(allowed, budget < 0 ? "Already too empty" : duration(Math.min(budget, trip)));
+    write(enough, `${atTool <= limit.AtMost ? "Yes" : "No"}. At most one in ${count(1 / limit.AtMost)} may be empty`);
   };
   const box = bench(
     "Rehearsed",
-    "Try the proposed trap at the end of the pipe. The strongest measured comparison here is 0.62 eV. A stronger grip also has to open in time. These sums let every molecule in that hits the mouth of an empty pocket.",
+    "We assume every hit sticks. A lid must keep the molecule in until the pocket opens. Its actual opening time is unknown.",
     picture,
     slowed,
     make(
       "div.mixer.named",
       {},
-      slider("Acetylene binding energy", { least: 0.2, most: 1.1, step: 0.01, value: gas.grip }, (value) => `${rounded((gas = { ...gas, grip: value }).grip, 3)} eV`, () => renew()),
+      slider("Assumed acetylene binding energy", { least: 0.2, most: 1.1, step: 0.01, value: gas.grip }, (value) => `${rounded((gas = { ...gas, grip: value }).grip, 3)} eV`, () => renew()),
       slider("Local pressure after pipe losses", { least: -2, most: 1.7, step: 0.05, value: 0 }, (value) => quantity((gas = { ...gas, pressure: pressure * 10 ** value }).pressure, "Pa"), () => renew()),
       slider("Temperature", { least: 200, most: 450, step: 0.05, value: gas.kelvin }, (value) => `${(gas = { ...gas, kelvin: value }).kelvin} K`, () => renew()),
     ),
+    make("p", {}, `The roller takes ${duration(trip)} to reach the tool at nominal speed. Outside the gas nothing refills the pocket. Assume a perfect seal while covered.`),
+    make("div.mixer.named", {},
+      // A square scale gives fine control near zero but still reaches the whole trip.
+      slider("Time uncovered on the trip", { least: 0, most: 1000, step: 1, value: 1000 },
+        (v) => duration(uncovered = trip * (v / 1000) ** 2), renew)),
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "Empty pockets at equilibrium"), bare),
+      make("div", {}, make("dt", {}, "Fraction empty in steady gas"), bare),
       make("div", {}, make("dt", {}, "Mean time in a pocket"), stays),
-      make("div", {}, make("dt", {}, `Empty after ${moment(passes)} in the mill`), moves),
-      make("div", {}, make("dt", {}, "Full enough on one encounter?"), enough),
+      make("div", {}, make("dt", {}, `Empty after ${moment(passes)} in the gas`), moves),
+      make("div", {}, make("dt", {}, "Longest safe exposure"), allowed),
+      make("div", {}, make("dt", {}, "Fraction empty at tool"), arrived),
+      make("div", {}, make("dt", {}, "Full enough at handoff?"), enough),
     ),
   );
   renew();

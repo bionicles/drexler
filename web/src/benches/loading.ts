@@ -23,7 +23,7 @@ const RESTS = 1;
 const TALL = 14.4;
 const MIDDLE = -0.9;
 
-export function loading({ pocket: [grip], roller: { missed }, stays, paints, warm }: Facts, parts: Part[]): HTMLElement {
+export function loading({ pocket: [grip], exhaust: { missed }, stays, paints, warm }: Facts, parts: Part[]): HTMLElement {
   const comes = parts[0]!;
   const way: Way = comes.checked.map(([step, energy]) => [comes.apart[step]!, energy]);
   const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -64,7 +64,7 @@ export function loading({ pocket: [grip], roller: { missed }, stays, paints, war
     write(left, `${rounded(climb, 3)} eV`);
     write(long, moment(takes(climb, kelvin)));
     // All but one in so many have to be on when the roller lets go.
-    write(time, `${enough(climb, kelvin, { seconds: stays, missed }) ? "Yes" : "No"}: the roller touches a tool for ${moment(stays)}, and hardly any may stay empty`);
+    write(time, `${enough(climb, kelvin, { seconds: stays, missed }) ? "Yes" : "No"}. At the daily pace the roller touches the tool for ${rounded(stays * 1e6, 3)} µs`);
   };
   const box = bench(
     "Computed",
@@ -80,7 +80,7 @@ export function loading({ pocket: [grip], roller: { missed }, stays, paints, war
         force = value;
         return `${rounded(value)} nN`;
       }, () => renew()),
-      slider("Energy to open the pocket before the peak", { least: 0, most: 1.1, step: 0.01, value: penalty }, (value) => `${rounded((penalty = value), 3)} eV`, () => renew()),
+      slider("Assumed cost to open the pocket before the peak", { least: 0, most: 1.1, step: 0.01, value: penalty }, (value) => `${rounded((penalty = value), 3)} eV`, () => renew()),
       slider("Temperature", { least: 100, most: 500, step: 0.05, value: kelvin }, (value) => `${(kelvin = value)} K`, () => renew()),
     ),
     make(
@@ -98,7 +98,7 @@ export function loading({ pocket: [grip], roller: { missed }, stays, paints, war
 const SAYS = [
   "Acetylene approaches from below and bonds to both germanium atoms.",
   "A second tool removes one hydrogen atom. The sampled energies fall, but the transfer itself is untested.",
-  "A third tool removes the other hydrogen. Two carbon atoms remain.",
+  "A third tool takes the other hydrogen. We still need the energy at the instant it changes hands.",
 ];
 
 /** The end of the tool and what comes to it, from the side. */

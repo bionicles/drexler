@@ -58,11 +58,11 @@ export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Land
   const renew = () => {
     write(says, step() > way.down - 1 ? PULLED : SAYS[way.bonds[Math.floor(step())]!]!);
     write(long, moment(takes(climb, kelvin)));
-    write(time, `${enough(climb, kelvin, { seconds: stays, missed }) ? "Yes" : "No"}: the tool stays for ${moment(stays)}, and hardly any pair may fail`);
+    write(time, `${enough(climb, kelvin, { seconds: stays, missed }) ? "Yes" : "No"}. At the daily pace the tool stays for ${rounded(stays * 1e6, 3)} µs`);
   };
   const box = bench(
     "Computed",
-    "The atoms were not shaken by heat here, and only a small piece of the diamond and the tool was calculated. Such energies are often off by 0.1 or 0.2 electronvolts. Nobody has done it with a real tool on diamond yet.",
+    "This cold test used a small piece. On cuts from a deeper row, the two lower bonds take too long on the paths we tried. See the layer experiment.",
     picture,
     says,
     colours("Teal is the tool, and grey is the diamond."),
@@ -85,7 +85,7 @@ export function landing({ exhaust: { missed }, paints, stays }: Facts, way: Land
       { "aria-live": "polite" },
       make("div", {}, make("dt", {}, "Energy barrier during descent"), make("dd", {}, `${rounded(climb)} eV`)),
       make("div", {}, make("dt", {}, "Mean time to cross"), long),
-      make("div", {}, make("dt", {}, "Is that fast enough?"), time),
+      make("div", {}, make("dt", {}, "Fast enough for this descent alone?"), time),
       make("div", {}, make("dt", {}, "Energy to remove the tool"), make("dd", {}, `${rounded(way.energy.at(-1)! - down.at(-1)![1])} eV`)),
     ),
   );

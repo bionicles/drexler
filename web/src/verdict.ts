@@ -77,10 +77,10 @@ export function fullPace([asItIs, light]: Answer["full"], rear?: Answer["rear"])
   const deep = ({ sheets, depth, heat, water }: Stack) =>
     `about ${rounded(sheets)} sheets of mills behind each other, ${length(depth)} deep. They give off ${rounded(heat / 1e9)} gigawatts of heat, and ${rounded(water[0])} cubic metres of water a second carry it away at ${rounded(water[1])} °C`;
   const none = "there is no room for the required stack";
-  const start = "All blocks are new in this comparison.";
+  const start = "This comparison assumes new blocks and tools that finish every bond in time.";
   if (rear && !asItIs && !light) {
     const [car, small, seconds, pumped, pumpedLight] = rear;
-    return `${start} The wall has too little room to remove hydrogen at that rate. Even before pipes and scrap, the limit is ${rounded(car)} cars per day, or ${rounded(small)} for a 420 kg car. With pumps, pipes and scrap, a three-metre stack supplies at most ${rounded(pumped, 3)} standard cars per day or ${rounded(pumpedLight, 3)} light cars per day. With blocks in stock, the arms and the work of moving blocks between shelves take ${rounded(seconds, 3)} seconds per car.`;
+    return `${start} The wall has too little room to remove hydrogen at that rate. Even before pipes and scrap, the limit is ${rounded(car)} cars per day, or ${rounded(small)} for a 420 kg car. With pumps, pipes and scrap, the upper limit for a three-metre stack is ${rounded(pumped, 3)} standard cars per day or ${rounded(pumpedLight, 3)} light cars per day. With blocks in stock, the arms and the work of moving blocks between shelves take ${rounded(seconds, 3)} seconds per car.`;
   }
   const other = asItIs?.depth === light?.depth ? "" : ` For one of 420 kilograms, ${light ? `it takes ${deep(light)}` : none}.`;
   return `${start} For this car, ${asItIs ? `that takes ${deep(asItIs)}` : none}.${other}`;

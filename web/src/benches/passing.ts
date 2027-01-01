@@ -1,6 +1,6 @@
 // A valley with two passes, a right one and a wrong one: the sums behind the test bench for rare mistakes.
 
-import { takes } from "./crossing";
+import { BOLTZMANN, rate } from "./valleys";
 
 /** How high both passes are above the valley, eV, and how warm it is, K. */
 export interface Valley {
@@ -11,7 +11,7 @@ export interface Valley {
 
 /** How often something in the valley crosses each pass, 1/s. */
 export function crosses({ right, wrong, kelvin }: Valley): { right: number; wrong: number } {
-  return { right: 1 / takes(right, kelvin), wrong: 1 / takes(wrong, kelvin) };
+  return { right: rate(right, kelvin), wrong: rate(wrong, kelvin) };
 }
 
 /** The share that takes the wrong pass. */
@@ -22,7 +22,7 @@ export function errs(valley: Valley): number {
 
 /** By how much the wrong pass has to be higher, eV, so that no larger share takes it. */
 export function margin(kelvin: number, share: number): number {
-  return 8.617333e-5 * kelvin * Math.log((1 - share) / share);
+  return BOLTZMANN * kelvin * Math.log((1 - share) / share);
 }
 
 /** How high the land is at a place from -1.6 to 1.6: the valley is in the middle, the right pass at -0.8 and the wrong one at 0.8. */

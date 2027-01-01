@@ -351,11 +351,15 @@ pub fn facts() -> Result<String, JsError> {
         pairs: f64,
         steps: f64,
     }
-    /// How long a tool has to hold its molecule from the roller to the first taker, s, and how rarely it may stay empty.
+    /// Tool turns per second before and after allowing for rejects. Times in seconds at the latter speed.
     #[derive(Serialize)]
     struct Roller {
+        nominal: f64,
+        daily: f64,
+        trip: f64,
         waits: f64,
-        missed: f64,
+        pitch: f64,
+        force: f64,
     }
     /// How hydrogen leaves the crystal that takes it out: what it takes, eV, how often it tries, 1/s, how rarely it may stay, and
     /// what it may have to climb to get on to the crystal, eV.
@@ -364,7 +368,7 @@ pub fn facts() -> Result<String, JsError> {
         takes: f64,
         tries: f64,
         missed: f64,
-        climbs: f64,
+        visits: i32,
     }
     #[derive(Serialize)]
     struct Facts {
@@ -403,9 +407,16 @@ pub fn facts() -> Result<String, JsError> {
     };
     let timeline = apm_scene::timeline::Timeline::load();
     let missed = mill::mistakes_allowed(mill::MAX_PAIRS) / mill::STEPS_PER_PAIR;
+    let daily = twin::Line::demo().forecast(1.0).tools;
+    let beat = (mill::TOOLS_AROUND * daily).recip();
+    // Roller angles in turns, from apm-scene/factory/mills (CAUGHT, MEETING).
+    // The duct is 0.30π from zero. Loading is a third turn after placement.
+    let travel = 0.30 / 2.0 - (1.0 / 3.0 - 0.75);
+    // Three drums per bay. Each beat advances the belt one tool spacing.
+    let spacing = f64::from(apm_geom::mill::BAY) / 3.0 / f64::from(apm_geom::mill::PITCH);
     Ok(serde_json::to_string(&Facts {
         paints: theme::swatches().map(swatch).collect(),
-        stays: mill::stays(),
+        stays: mill::ROLLER.touches / daily,
         hands: [Factory::stocked(), Factory::demo()]
             .map(|it| it.stage(0).period)
             .map(|period| [period, apm_core::strategy::grip::required(period)]),
@@ -426,7 +437,14 @@ pub fn facts() -> Result<String, JsError> {
             pairs: mill::MAX_PAIRS,
             steps: mill::STEPS_PER_PAIR,
         },
-        roller: Roller { waits: mill::TO_TAKER / mill::unhurried(), missed },
+        roller: Roller {
+            nominal: mill::unhurried(),
+            daily,
+            trip: travel * apm_geom::mill::SITES as f64 * beat,
+            waits: mill::TO_TAKER / daily,
+            pitch: spacing * beat,
+            force: mill::ROLLER.force * 1e9,
+        },
         pressure: exhaust::PRESSURE,
         vacancy: exhaust::each(missed),
         sheet: (300..=750)
@@ -446,12 +464,7 @@ pub fn facts() -> Result<String, JsError> {
             apm_core::supply::PRESSURE * (1.0 - twin::LOSS),
             mill::ENCOUNTERS_PER_SECOND.recip(),
         ],
-        exhaust: Exhaust {
-            takes: exhaust::LEAVING / EV,
-            tries: exhaust::TRIES,
-            missed,
-            climbs: exhaust::climbs(missed) / EV,
-        },
+        exhaust: Exhaust { takes: exhaust::LEAVING / EV, tries: exhaust::TRIES, missed, visits: exhaust::CHANCES },
         timeline,
     })?)
 }

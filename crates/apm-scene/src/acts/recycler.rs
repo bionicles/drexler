@@ -146,10 +146,10 @@ impl Recycler {
                 // Its needle jumps when we say so.
                 (within("check", 0.67), check::passing(first, 0.39)),
                 (within("check", 0.93), check::passing(first, 0.95)),
-                (within("shelf", 0.10), check::passing(first - 1, 0.0)),
-                (within("shelf", 0.35), check::passing(first - 1, 1.0)),
-                (within("shelf", 0.60), check::passing(first - 2, 0.0)),
-                (within("shelf", 0.90), check::passing(first - 2, 1.0)),
+                (within("shelf", 0.073), check::passing(first - 1, 0.0)),
+                (within("shelf", 0.23), check::passing(first - 1, 1.0)),
+                (within("shelf", 0.74), check::passing(first - 2, 0.0)),
+                (within("shelf", 0.942), check::passing(first - 2, 1.0)),
                 (within("worn", 0.02), check::passing(worn, 0.0)),
                 (within("worn", 0.30), check::passing(worn, 0.95)),
                 (within("worn", 0.62), check::pushing(worn, 0.0)),
@@ -335,7 +335,7 @@ fn journey(cues: &Cues, stages: i32, seam: &Seam, inside: [f32; 2]) -> Journey {
         .along(within("check", 0.20), needles(0.12))
         .along(within("check", 0.36), needles(0.052))
         .at(cues.end("check") - 0.5, needles(0.057))
-        .along(within("shelf", 0.35), shelf(gate + 0.55, 0.16))
+        .along(within("shelf", 0.23), shelf(gate + 0.55, 0.16))
         .along(cues.end("shelf"), shelf(gate + 0.50, 0.16))
         .along(within("worn", 0.12), shelf(gate + 0.22, 0.16))
         .along(within("worn", 0.55), shelf(gate + 0.26, 0.16))

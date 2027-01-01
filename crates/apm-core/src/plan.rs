@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 use crate::{
+    carbon::{Balance, Feed},
     energy::EnergyLedger,
     factory::{Factory, Stage},
     material::{Element, MaterialId},
@@ -79,8 +80,8 @@ pub struct BuildPlan {
     pub one_tip_years: f64,
     /// Tool tips needed to keep the mills level with the factory.
     pub tips_to_keep_pace: f64,
-    /// Delivered acetylene, net hydrogen export (negative means import) and rejected acetylene, kg.
-    pub streams: [f64; 3],
+    /// Bought feed, returns, waste and product, kg.
+    pub streams: Balance,
     /// Electricity compared with the book on the same carbon basis.
     pub book_ratio: f64,
     /// Energy per kilogram from raw feedstock.
@@ -134,16 +135,12 @@ impl BuildPlan {
         let kg =
             |element| feedstock.iter().filter(|line| line.element == element).map(|line| line.mass).sum::<f64>();
         let carbon = kg(Element::C);
-        let hydrogen = carbon * crate::carbon::HYDROGEN;
-        let delivered = carbon + hydrogen;
-        let purge = delivered * (mill::SORTER.balance(mill::STAGES)[0] - 1.0);
-        let streams = [delivered, hydrogen - kg(Element::H), purge];
+        let streams = Balance::new([carbon, kg(Element::H)], Feed::Bought);
         // Price the carbon route only. Chemistry to make other materials is unknown.
         let mut energy = EnergyLedger::from_feedstock(&factory, &Purifier::default());
         let book_ratio = (energy.bonding + energy.purification) / crate::energy::BOOK;
         let fraction = if mass > 0.0 { carbon / mass } else { 0.0 };
-        energy.bonding *= fraction;
-        energy.purification *= fraction;
+        energy = energy.for_batch(Balance::new([fraction, 1.0 - fraction], Feed::Bought));
         let recycling = Recycler::default().product(&energy, &EnergyLedger::from_blocks(&factory), fraction);
         let placements = atoms / mill::ATOMS_PER_MONOMER;
         let period = factory.stage(0).period;
@@ -206,7 +203,7 @@ mod tests {
     fn feedstock_balances_product_mass() {
         let plan = small_car();
         let supplied: f64 = plan.feedstock.iter().map(|line| line.mass).sum();
-        let [feed, out, _] = plan.streams;
+        let Balance { delivered: feed, hydrogen: out, .. } = plan.streams;
         assert!((feed - out - plan.mass).abs() < 1e-9);
         assert!(
             (plan.mill_power * plan.stages[0].period - plan.energy_total + plan.mass * plan.energy.motion) > 0.0
@@ -219,7 +216,7 @@ mod tests {
         for id in [MaterialId::Tread, MaterialId::Frame] {
             let design = Design { name: String::new(), length: 1.0, volumes: vec![(id, 1.0, None)] };
             let plan = BuildPlan::new(&design, Factory::demo());
-            let [gas, net, purge] = plan.streams;
+            let Balance { delivered: gas, hydrogen: net, purge, .. } = plan.streams;
             let c = gas / (1.0 + crate::carbon::HYDROGEN);
             assert!((c - plan.mass * share_of(id, Element::C)).abs() < 1e-10);
             assert!((gas - c - net - plan.mass * share_of(id, Element::H)).abs() < 1e-10);

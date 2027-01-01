@@ -2,14 +2,17 @@
 
 use serde::Serialize;
 
-use crate::{carbon::FROM_DIOXIDE, energy::EnergyLedger};
+use crate::{
+    carbon::{Balance, DIAMOND_C, Feed},
+    energy::EnergyLedger,
+};
 
 /// What happens to a retired product, by mass.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Recycler {
     /// Share of blocks that pass inspection and go straight back to the stockpile.
     pub reuse: f64,
-    /// Share of the carbon in all others that comes out of the oven as clean acetylene.
+    /// Assumed share of oven CO₂ captured before synthesis and sorting.
     pub recovered: f64,
 }
 
@@ -25,6 +28,8 @@ impl Default for Recycler {
 pub struct Loop {
     /// Blocks returned to the stockpile, kg.
     pub blocks: f64,
+    /// Burn and replace the failed share, kg.
+    pub gases: Balance,
     /// Carbon recovered as feedstock, kg.
     pub molecules: f64,
     /// Carbon lost from the loop, kg. Replace it with captured CO₂.
@@ -38,21 +43,24 @@ pub struct Loop {
 impl Recycler {
     /// Balances one kilogram.
     pub fn close(&self, from_feedstock: &EnergyLedger, from_blocks: &EnergyLedger) -> Loop {
-        self.product(from_feedstock, from_blocks, 1.0)
+        self.product(&from_feedstock.for_batch(Balance::diamond(1.0, Feed::Bought)), from_blocks, DIAMOND_C)
     }
 
     /// Carry the carbon fraction through synthesis. Count the other elements separately.
     pub fn product(&self, from_feedstock: &EnergyLedger, from_blocks: &EnergyLedger, carbon: f64) -> Loop {
         let blocks = self.reuse;
         let failed = 1.0 - blocks;
-        let molecules = failed * carbon * self.recovered;
+        let gases = Balance::new([failed * carbon, failed * (1.0 - carbon)], Feed::Oven(self.recovered));
+        let molecules = gases.recovered;
         Loop {
             blocks,
+            gases,
             molecules,
             lost: failed * carbon - molecules,
             // Down through the stages and up again. Rejected blocks also go through the oven, and as many are made anew.
             energy: 2.0 * from_blocks.motion
-                + failed * (carbon * BACK_TO_GAS + from_feedstock.bonding + from_feedstock.purification),
+                + gases.electricity()
+                + failed * (from_feedstock.bonding + from_feedstock.purification),
             virgin_energy: from_feedstock.total(),
         }
     }
@@ -94,32 +102,19 @@ pub fn furnace(kg_per_second: f64) -> Furnace {
     let window = 0.05_f64.powi(2);
     let delta = OVEN - crate::mill::MILLS_AT[1];
     let wall = delta * ((area - window) / (0.002 / 8.0 + 0.10 / 0.04) + window * 8.0 / 0.05);
-    // Complete oxidation through CO to cold CO₂. ATcT diamond, https://atct.anl.gov, species 1156.
-    let released =
-        kg_per_second * (crate::energy::CARBON_COMBUSTION + crate::carbon::DIAMOND / crate::carbon::MOL);
+    // Credit only the carbon, through CO to cold CO₂. ATcT diamond, https://atct.anl.gov, species 1156.
+    let released = kg_per_second
+        * DIAMOND_C
+        * (crate::energy::CARBON_COMBUSTION + crate::carbon::DIAMOND / crate::carbon::MOL);
     Furnace { wall, heater: (wall - released).max(0.0), cooler: (released - wall).max(0.0) }
 }
 
-/// Gas masses for burning carbon, recovering CO₂ and adding enough pure CO₂ to replace losses.
-/// 2 CO₂ + H₂O → C₂H₂ + 5/2 O₂. Hydrogen leaves separately after deposition.
-#[derive(Clone, Copy, Debug, Serialize)]
-pub struct Gases {
-    /// Oxygen consumed, makeup CO₂, water consumed, oxygen evolved, hydrogen evolved, kg.
-    pub masses: [f64; 5],
-}
 impl Recycler {
-    /// All five streams per batch.
-    pub fn gases(&self, burned: f64) -> Gases {
-        use crate::carbon::{DIOXIDE, HYDROGEN, OXYGEN};
-        Gases {
-            masses: [OXYGEN, (1.0 - self.recovered) * DIOXIDE, HYDROGEN + OXYGEN / 4.0, 1.25 * OXYGEN, HYDROGEN]
-                .map(|x| burned * x),
-        }
+    /// Burn and replace capped diamond pieces of this total mass, kg.
+    pub fn gases(&self, burned: f64) -> Balance {
+        Balance::diamond(burned, Feed::Oven(self.recovered))
     }
 }
-
-/// Energy to turn a kilogram of carbon back into acetylene, J. Burning it gives heat, and the rest is as for carbon from the air.
-const BACK_TO_GAS: f64 = FROM_DIOXIDE;
 
 #[cfg(test)]
 mod tests {
@@ -137,15 +132,9 @@ mod tests {
     fn the_loop_closes_and_costs_a_few_percent() {
         let recycler = Recycler::default();
         let burned = crate::plan::CAR * (1.0 - recycler.reuse);
-        let [oxygen, makeup, water, out, h] = recycler.gases(burned).masses;
-        assert!(((burned + oxygen) * recycler.recovered + makeup + water - burned - out - h).abs() < 1e-10);
-        // Check each element separately using atomic weights.
-        let (c, h_atom, o) = (crate::material::Element::C.weight(), crate::material::Element::H.weight(), 15.999);
-        let co2 = (burned + oxygen) * recycler.recovered + makeup;
-        let atoms = co2 / (c + 2.0 * o);
-        assert!((atoms * c - burned).abs() < 1e-10);
-        assert!((2.0 * water / (2.0 * h_atom + o) - h / h_atom).abs() < 1e-10);
-        assert!((2.0 * atoms + water / (2.0 * h_atom + o) - out / o).abs() < 1e-10);
+        let gases = recycler.gases(burned);
+        assert!(gases.recovered < gases.solid[0] * recycler.recovered);
+        assert!(gases.water[1] > 0.0 && gases.oxygen[1] > gases.oxygen[0]);
         let idle = furnace(0.0);
         let active = furnace(burned / crate::mill::DAY);
         println!("oven {active:?} streams {:?}", recycler.gases(burned));
@@ -155,11 +144,8 @@ mod tests {
             &EnergyLedger::from_feedstock(&factory, &Purifier::default()),
             &EnergyLedger::from_blocks(&factory),
         );
-        // What the narrator and the list of gaps say: two kilograms in a thousand have to be replaced.
-        assert!(
-            (ledger.lost - 0.002).abs() < 1e-9
-                && (ledger.blocks + ledger.molecules + ledger.lost - 1.0).abs() < 1e-12
-        );
+        assert!((ledger.molecules * crate::plan::CAR - gases.recovered).abs() < 1e-10);
+        assert!(((1.0 - ledger.blocks) * DIAMOND_C - ledger.molecules - ledger.lost).abs() < 1e-12);
         assert!(ledger.energy < 0.06 * ledger.virgin_energy, "{ledger:?}");
     }
 }

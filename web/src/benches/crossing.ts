@@ -1,9 +1,9 @@
 // How a molecule gets over a barrier: the sums behind the test bench for loading a tool.
 
-/** Boltzmann's and Planck's constants, eV/K and eV·s, and an electronvolt per ångström in nanonewtons. */
-const BOLTZMANN = 8.617333e-5;
-const PLANCK = 4.135668e-15;
-const NANONEWTON = 1 / 1.602177;
+import { BOLTZMANN, EV, rate } from "./valleys";
+
+// Work in eV per nN Å. BIPM (2019), https://doi.org/10.59161/AUEZ1291
+const NANONEWTON = 1e-9 * 1e-10 / EV;
 
 /** A way along which something was followed: how far apart, Å, and the energy, eV. It comes closer from step to step. */
 export type Way = [apart: number, energy: number][];
@@ -31,8 +31,7 @@ export function barrier(way: Way): number {
 
 /** How long it takes to get over it on average, s: Eyring's law. Without a barrier, as long as one try takes. */
 export function takes(climb: number, kelvin: number): number {
-  const heat = BOLTZMANN * kelvin;
-  return (PLANCK / heat) * Math.exp(climb / heat);
+  return 1 / rate(climb, kelvin);
 }
 
 /** Whether all but this share get over it within so many seconds. */

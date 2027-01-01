@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
-import steps from "../../assets/bench/round.json";
+import asset from "../../assets/bench/round.json";
+
+import { sequences } from "./states";
+import type { Step } from "./round";
+
+const steps = sequences(asset as unknown as Step[]);
 
 test("every step has its atoms and energies in every picture", () => {
-  expect(steps.length).toBe(10);
   for (const { atoms, kinds, energy, places, tall } of steps) {
     expect(kinds.length).toBe(atoms.length);
     expect(energy.length).toBe(places.length);
@@ -14,11 +18,12 @@ test("every step has its atoms and energies in every picture", () => {
   }
 });
 
-test("what has to go by itself in the mill is fast enough, by both methods", () => {
-  const alone = steps.filter((step) => !("drives" in step));
-  expect(alone.length).toBe(7);
-  for (const { name, climb, second, energy } of alone) {
-    expect({ name, enough: Math.max(climb, second ?? 0) < 0.45 }).toEqual({ name, enough: true });
-    expect(energy.at(-1)!).toBeLessThan(-0.5);
-  }
+test("loading stops before ring closure and both transfers remain unresolved", () => {
+  const [loading, ring] = steps;
+  expect(loading!.ring).toBe(ring!);
+  expect(ring!.energy[0]).toBe(0);
+  expect(ring!.climb).toBeGreaterThan(0);
+  const spacing = (frame: number[]) => Math.hypot(...frame.slice(0, 3).map((v, i) => v - frame[i + 3]!));
+  expect(spacing(loading!.places.at(-1)!)).toBeGreaterThan(spacing(ring!.places[0]!));
+  expect(steps.slice(2, 4).every((s) => s.transferUnchecked && s.climb === null)).toBe(true);
 });

@@ -7,8 +7,8 @@ all the way down to single atoms. You can explore the factory in a browser with 
 **The film delivers its first car after 49 seconds, then one every 30 seconds while stocks last.**
 The arms fail the load test at that speed. With blocks ready, our [calculations](docs/STRATEGIES.md)
 allow five minutes between cars. Moving new blocks to the right shelves brings that to about seven minutes.
-Making a whole set of new blocks takes about a day on one wall of mills. For that estimate we count
-1,300 kg of carbon per car. The motors, grips and closest passes still need tests.
+One wall of mills could make a whole set of new blocks in about a day, if its tools close every bond in time. On the ways
+tried so far, they do not. We count 1,300 kg of diamond per car, with hydrogen on its surfaces. The motors, grips and closest passes still need tests.
 
 ![Six moments of the tour: arms putting the car together, smaller chambers feeding larger ones, blocks in stock, a tool that has just laid two carbon atoms on diamond, water carrying heat away, and a damaged block burning in oxygen](docs/images/tour.webp)
 
@@ -22,11 +22,14 @@ With only one to five trials of each kind, we cannot tell how often a tool would
 
 **Two placements without heat.** One tool runs [twice without a break](crates/apm-md/data/two_rounds.txt)
 on the same piece of diamond. Each time, it picks up acetylene, gives its two hydrogens to other tools
-and lays the carbon pair. All 165 atoms are present throughout. The tool ends with the bonds it started with.
-For the second pair, two bonds close after the tool leaves. We helped the atoms past an energy barrier.
-On a larger piece, a more accurate method puts that barrier at 1.1 to 1.2 electronvolts along the ways tried so far.
-Heat would need hours or more for it, and has less than a thousandth of a second. So the tool has to close these bonds while
-it still presses, or the row has to grow in another order. We are trying both. On bare carbon, the model of the film the model can miss by as much as 1.3 electronvolts.
+and lays the carbon pair. We keep track of all 165 atoms, and work out the forces among those that are in contact.
+The tool ends with the bonds it started with. For the second pair, two bonds close after the tool leaves, and we
+had to help them over a barrier. On cuts from a deeper piece, a more accurate method finds barriers of up to 1.06
+electronvolts in one gap and 1.23 in the other. At 75 °C, heat would need about 1.7 hours and 2.5 years for these. The next
+drum comes after 0.85 milliseconds. The edges of such small pieces may be to blame: in a slab without
+edges, a fast method finds hardly any barrier. The accurate method has to check that next. If the barriers stay, the tool has
+to close these bonds while it still presses, or the row has to grow in another order. On bare carbon, the fast model
+used for the film can miss by more than an electronvolt.
 
 **What remains.** Try both placements together with heat. Check the energy at each step with a more
 accurate method. Then try a whole row, including the removal and return of hydrogen, the first layer
@@ -68,7 +71,7 @@ judges them.
 - **Plan the research.** Set a budget, and see which experiments tell most for the money. Suppose that one brings good
   news or bad, and the plan changes.
 - **Try an experiment.** Each of the 24 in the plan has a test bench on the page. Press acetylene on to a tool, and see its energy on the
-  way. Follow a tool through its whole round, picture by picture, with energies from quantum chemistry. Tear a joint of any size, or let
+  way. Follow a tool through the steps of its round, push its last two bonds shut, and see how much time they need. Tear a joint of any size, or let
   heat shake a tool, and see how often it misses. The pictures and energies behind the benches are in
   [`crates/apm-md/data`](crates/apm-md/data), where a text beside each file, or the line above each picture, says what it is and by which method.
 - **See it drawn differently.** Gouache, studio, electron microscope or blueprint. Light or dark follows your system.
@@ -78,12 +81,12 @@ judges them.
 | Scale | What happens | Where it comes from |
 |---|---|---|
 | 6.4 m to 4 µm | Four arms share 27 moves. Each of nine hatches can deliver three pieces in succession. A tray supports each piece until pickup. Fitted pads support the bottom layer | The same schedule runs at 14 scales. Each room has a third of the length and a third of the time of the room it feeds. The [load table](docs/STRATEGIES.md) covers all 14 stages |
-| 6 m | In the end, two machines take turns at one dock. Each builds a car, then takes an old one apart, and builds the next from the same shelf. So nobody has to carry blocks back | Our design. Tests check that the two are never in each other's way, and that even the smallest rooms are at rest when a machine turns around. For another product, blocks would have to be sorted first |
+| 6 m | In the end, two machines take turns at one dock. Each builds a car, then takes an old one apart, and builds the next from the same shelf. So nobody has to carry blocks back. In the model, a second row of shelves has a matching spare for each block that fails | Our design. Tests check that the two are never in each other's way, and that even the smallest rooms are at rest when a machine turns around. For another product, blocks would have to be sorted first |
 | 1.3 µm to 150 nm | In three stages, moving beams hold the pieces from above and lower them into place. Pushers send the blocks on | Tests sample the paths of parts, shoes and beams, compare loads with grip strength and estimate how much heat shakes a beam. The sliding joints still need tests |
 | 50 nm | Wheels clear hydrogen from a groove. Drums lay pairs of carbon atoms. More wheels cover the new row. Each layer takes 198 operations. Needles flag visible defects and three gates exchange flagged blocks for spares | The film shows 88 layers on a belt about 0.3 mm long. The tallest car piece needs 116 layers and a 0.394 mm belt. Its gates need extra clearance |
-| 50 nm | Sorting wheels supply acetylene. Two tools take its hydrogen atoms in turn and leave them on germanium. Cold strips carry the surplus to separate locks for heating and pumping | The film shows three sorting rows. The calculation needs five stages with gas returned between stages. The design needs a seal that keeps stray molecules away from bare diamond |
+| 50 nm | Sorting wheels supply acetylene. Two tools take its hydrogen atoms in turn and leave them on germanium. Cold strips carry the surplus to separate locks for heating and pumping | The film shows three sorting rows. The calculation needs five stages with gas returned between stages, and throws away a third of the acetylene. The design needs a seal that keeps stray molecules away from bare diamond |
 | 2 nm | A tool with two germanium atoms lays a pair of carbon atoms into the gap between two others, and then the next one | Two rounds of one tool without a break, in a learned force field (OrbMol) without heat: `crates/apm-md/scripts/two_rounds.py`. The film plays both landings at the drums that do this job. In [short simulations with heat](crates/apm-md/data/trials), five pairs landed on bare diamond and all five damaged it. One trial on a smaller sample did no harm. With two hydrogens in the next groove, all four trials kept the carbon bonds intact, though a hydrogen moved at the rim in two. With only the working groove bare and the rim held still, both trials succeeded |
-| 20 µm to 20 m | A water film takes heat from the mills. A heat pump can use some of it to free carbon dioxide from filters. Fans blow the rest away | At one new car a day the water warms from 45 to 48.4 °C. The hottest mill reaches 70 °C. We draw one pair of cooling fans. Allow six pairs for mill equipment and two for acetylene synthesis. The synthesis plant still needs a design |
+| 20 µm to 20 m | A water film takes heat from the mills. A heat pump can use some of it to free carbon dioxide from filters. Fans blow the rest away | At one new car a day the water warms from 45 to 48.4 °C. If each press has a spare set of parts waiting, the hottest mill reaches 70.6 °C, and without it 74.2 °C. Our limit is 72 °C. We draw one pair of cooling fans. Allow six pairs for mill equipment and three for acetylene synthesis. The synthesis plant still needs a design |
 | 10 nm | A key slides rails of bolts under the lips of slots. To release a block it must slide them back | Two short slices broke at the neck in simulated pulls. In a [separate slide](crates/apm-md/examples/bolt.rs), a full head moved only a fraction of the distance needed to unlock it and stayed under continuous lips. Run `BOLT_PERIODS=2 cargo run --release -p apm-md --example bolt -- slide 32 72 1 100` |
 | 2 nm | Two blocks snap together and are pulled apart, straight and from one edge | Molecular dynamics for small blocks. In a hard stop, a millimetre crack at the edge of the car’s skin needs 3.86 J/m² to stop it. The film’s bolts give an estimated 0.67. Bolts across the whole face could give 5.29. The proposed crash brake still needs room for 1.59 m of travel |
 | 800 nm to 1 nm | Oxygen burns damaged blocks at 700 °C. The oven design needs insulation and a small window. The film cuts away the insulation | The model counts the neighbours left after oxygen opens surface bonds. Extrapolating [height loss at 600 °C](https://arxiv.org/abs/1104.5075) with the [measured temperature dependence](https://doi.org/10.1557/JMR.1990.2320) gives about 108 nm/h per face if two faces share the loss. Both measurements were in air. The rate in oxygen needs a test |

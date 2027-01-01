@@ -25,12 +25,12 @@ export function sides(): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "This counts bonds in a fixed crystal. We simulated growth at the edge only without heat, using an approximate model.",
+    "The ends fit in the drawing. We still need to grow both turns and close the walls of the slots.",
     picture,
     make(
       "small",
       {},
-      "Blue-green and yellow: carbon of two blocks. Grey: their hydrogens. Red: two hydrogens of the same block that want the same place, 0.07 nanometres apart. There, the atoms bond to each other instead.",
+      "Blue-green and yellow: carbon of two blocks. Grey: their hydrogens. Red: two hydrogens of the same block that want the same place, 0.07 nanometres apart. We assume the two carbons bond to each other instead.",
     ),
     make(
       "div.mixer.named",

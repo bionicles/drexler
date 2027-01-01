@@ -5,6 +5,7 @@ import { make, write } from "../dom";
 import type { Facts } from "../engine";
 import { moment, percent, rounded } from "../format";
 import { bench, choice, moving, plot, slider } from "./bench";
+import { highest } from "./valleys";
 import { barrier, type Way } from "./crossing";
 import { balls, between, type Course, Energies, seen } from "./drawing";
 
@@ -34,9 +35,10 @@ declare module "../engine" {
   }
 }
 
-export function leaving({ exhaust, paints, pressure, vacancy, sheet }: Facts, hops: Hop[]): HTMLElement {
+export function leaving({ exhaust, stays, warm, paints, pressure, vacancy, sheet }: Facts, hops: Hop[]): HTMLElement {
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
+  const limit = highest(stays, warm[0], vacancy);
   let hop = hops[0]!;
   let share = 0.25;
   let celsius = 550;
@@ -83,7 +85,7 @@ export function leaving({ exhaust, paints, pressure, vacancy, sheet }: Facts, ho
         return `${value}%`;
       }, () => renew()),
     ),
-    plot(chart, "Energy from start (eV)", "Distance to site (Å)", `The dot follows the hydrogen near the crystal. The largest climb from an earlier low point must stay below ${rounded(exhaust.climbs, 3)} eV.`),
+    plot(chart, "Energy from start (eV)", "Distance to site (Å)", `The dot follows the hydrogen near the crystal. With ${exhaust.visits} independent visits at the daily speed, the cold mill allows at most ${rounded(limit, 3)} eV.`),
     make(
       "div.mixer.named",
       {},
@@ -92,9 +94,9 @@ export function leaving({ exhaust, paints, pressure, vacancy, sheet }: Facts, ho
     make(
       "dl.figures",
       { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, `Transfer barrier (limit ${rounded(exhaust.climbs, 3)} eV)`), climb),
+      make("div", {}, make("dt", {}, `Transfer barrier (limit ${rounded(limit, 3)} eV)`), climb),
       make("div", {}, make("dt", {}, "Energy released on transfer"), gain),
-      make("div", {}, make("dt", {}, `Time to ${percent(vacancy)} occupied sites at ${pressure} Pa, with three chances to transfer`), leave),
+      make("div", {}, make("dt", {}, `Time to ${percent(vacancy)} occupied sites at ${pressure} Pa, with ${exhaust.visits} chances to transfer`), leave),
     ),
   );
   renew();

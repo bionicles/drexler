@@ -23,7 +23,7 @@ export class DayCurve {
     this.box = make(
       "div.day",
       {},
-      make("p.measure", {}, "Stored blocks, measured in whole cars’ worth. Shading marks the repair. The line marks your selected time."),
+      make("p.measure", {}, "This fault test counts stock by mass. A missing part can stop assembly sooner. Shading marks the repair. The line marks your selected time."),
       make("div.scale", {}, this.top, make("span", {}, "0")),
       this.plot,
       make("div.hours", { "aria-hidden": "true" }, ...ticks),
@@ -66,7 +66,7 @@ export class DayCurve {
     if (!this.day) return;
     const n = Math.round((clamp(hour, 0, HOURS) / HOURS) * (this.day.shelves.length - 1));
     this.hour = (HOURS * n) / (this.day.shelves.length - 1);
-    const text = `At ${clock(this.hour)} the shelves hold enough blocks for ${rounded(this.day.shelves[n]!, 3)} cars. Output so far is ${rounded(this.day.cars[n]!, 3)} cars.`;
+    const text = `At ${clock(this.hour)} the blocks on the shelves weigh as much as ${rounded(this.day.shelves[n]!, 3)} cars. Output so far is ${rounded(this.day.cars[n]!, 3)} cars.`;
     write(this.reading, text);
     this.plot.setAttribute("aria-valuenow", String(this.hour));
     this.plot.setAttribute("aria-valuetext", text);

@@ -180,8 +180,8 @@ export const SCENES: Record<string, Scene> = {
   beginning: sight("The very first layer"),
   sides: sight("Growing a whole block"),
   machine: async (visit) => {
-    await bench("layer-computed", `document.querySelector(".trial > button").click()`)(visit);
-    await visit.tab.run(`document.querySelectorAll('#roadmap [data-experiment="layer-computed"] .trial canvas')[3].scrollIntoView()`);
+    await bench("layer-computed")(visit);
+    await visit.tab.run(`document.querySelector('#roadmap [data-experiment="layer-computed"] .trial .bench-results').scrollIntoView()`);
     await Bun.sleep(600);
   },
   seal: bench("seal-measured"),

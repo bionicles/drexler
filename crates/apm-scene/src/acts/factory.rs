@@ -246,22 +246,23 @@ impl FactoryTour {
             // The tool rests on the block while the pair lies down, and then goes up.
             [(within(line, down), meet - 0.05), (within(line, up), meet + 0.05), (within(line, gone), meet + 0.70)]
         };
-        for (chase, start, line) in
-            [(0, self.chases[0].0[0] - 1.0, "place"), (1, cues.start("sides") + 1.0, "sides")]
-        {
+        for (chase, start, line, shares) in [
+            (0, self.chases[0].0[0] - 1.0, "place", [0.40, 0.55, 0.85]),
+            (1, cues.start("sides") + 1.0, "sides", [0.33, 0.45, 0.69]),
+        ] {
             let Chased::Site(spots, _) = self.chases[chase].1 else { unreachable!("these are places") };
             let clock = self.run(press, duration, told(&keyed, |pitches| factory.belt_inverse(pitches)));
             let begin = factory.belt(clock.at(start));
             let meet = begin + spots[0].until_work(&self.layer, begin, 1.0);
             self.chases[chase].1 = Chased::Site(spots, meet);
             let mut keys = vec![(start, begin)];
-            keys.extend(meets(meet, line, [0.40, 0.55, 0.85]));
+            keys.extend(meets(meet, line, shares));
             // The same place on the block, when it has come to the next drum.
             let (last, end) = if chase == 0 {
                 let again = meet + between(spots, &self.layer);
-                keys.extend(meets(again, "order", [0.16, 0.33, 0.48]));
+                keys.extend(meets(again, "order", [0.17, 0.30, 0.43]));
                 // When it has gone, the last bonds close.
-                keys.extend([(within("order", 0.55), again + 0.88), (within("order", 0.66), again + 1.0)]);
+                keys.extend([(within("order", 0.625), again + 0.88), (within("order", 0.71), again + 1.0)]);
                 (again, cues.end("order"))
             } else {
                 (meet, cues.end(line))
@@ -278,14 +279,14 @@ impl FactoryTour {
         keyed.push(Beats {
             keys: vec![
                 (start, begin),
-                (within("flaw", 0.19), felt - 0.25),
-                (within("flaw", 0.22), felt + 0.25),
-                (within("flaw", 0.265), felt + 3.2),
-                (within("flaw", 0.335), lifted[0]),
-                (within("flaw", 0.42), lifted[1]),
-                (within("flaw", 0.48), lifted[2]),
-                (within("flaw", 0.71), next[0]),
-                (within("flaw", 0.79), next[1]),
+                (within("flaw", 0.166), felt - 0.25),
+                (within("flaw", 0.186), felt + 0.25),
+                (within("flaw", 0.226), felt + 3.2),
+                (within("flaw", 0.289), lifted[0]),
+                (within("flaw", 0.366), lifted[1]),
+                (within("flaw", 0.42), lifted[2]),
+                (within("flaw", 0.629), next[0]),
+                (within("flaw", 0.711), next[1]),
                 (cues.end("flaw") + 0.8, lifted[3] + 9.0),
             ],
         });
@@ -514,22 +515,23 @@ fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[V
         .along(cues.start("place") - 0.2, line(0, laid()[0].step, 14.0))
         .at(cues.start("place") + CLOSE, mill(site[0], tool, [14.0, 16.0], [15.0, 12.0]))
         .at(cues.end("place") + 0.6, mill(site[0], tool * 0.72, [5.0, 7.0], [21.0, 19.0]))
-        .at(within("order", 0.55), mill(site[1], tool * 0.72, [7.0, 9.0], [16.0, 15.0]))
+        .at(within("order", 0.17), mill(site[1], tool * 0.85, [6.0, 8.0], [18.0, 17.0]))
+        .at(within("order", 0.625), mill(site[1], tool * 0.72, [7.0, 9.0], [16.0, 15.0]))
         .at(cues.end("order") + 0.6, mill(site[1], tool * 1.9, [16.0, 20.0], [15.0, 12.0]))
         // The ends of the blocks. First straight back, until no post can get between.
         .at(cues.start("sides") + 0.25 * ARRIVED, line(0, laid()[1].step, 14.0))
         .along(cues.start("sides") + 0.62 * ARRIVED, tip(14.0))
         .at(cues.start("sides") + ARRIVED, mill(side[0] + lower, tool * 1.25, [24.0, 28.0], [20.0, 14.0]))
-        .at(cues.end("sides") + 0.6, mill(side[1] + lower, tool * 1.25, [32.0, 38.0], [22.0, 14.0]))
-        // On to the needles behind that drum, and then to the end of the belt.
+        .at(within("sides", 0.86), mill(side[1] + lower, tool * 1.25, [32.0, 38.0], [22.0, 14.0]))
+        // Without haste on to the needles, far behind that drum, and then to the end of the belt.
         .at(cues.start("flaw") + 3.0, mill(sights::needle(), v(1.9, 1.15, 1.0), [24.0, 28.0], [14.0, 12.0]))
-        .at(within("flaw", 0.26), mill(sights::needle(), v(2.6, 1.55, 1.0), [28.0, 32.0], [15.0, 12.0]))
+        .at(within("flaw", 0.221), mill(sights::needle(), v(2.6, 1.55, 1.0), [28.0, 32.0], [15.0, 12.0]))
         // First out of the mill, and then along it.
-        .at(within("flaw", 0.285), line(1, STEPS - 1, 20.0))
-        .along(within("flaw", 0.325), mill(sights::lofts()[0], v(84.0, 21.0, 12.0), [14.0, 44.0], [6.0, 9.0]))
-        .at(within("flaw", 0.58), mill(sights::lofts()[0], v(80.0, 20.0, 12.0), [16.0, 46.0], [6.0, 9.0]))
+        .at(within("flaw", 0.245), line(1, STEPS - 1, 20.0))
+        .along(within("flaw", 0.28), mill(sights::lofts()[0], v(84.0, 21.0, 12.0), [14.0, 44.0], [6.0, 9.0]))
+        .at(within("flaw", 0.509), mill(sights::lofts()[0], v(80.0, 20.0, 12.0), [16.0, 46.0], [6.0, 9.0]))
         // The next gate, for the second one.
-        .along(within("flaw", 0.69), mill(sights::lofts()[1], v(84.0, 21.0, 12.0), [17.0, 46.0], [7.0, 10.0]))
+        .along(within("flaw", 0.611), mill(sights::lofts()[1], v(84.0, 21.0, 12.0), [17.0, 46.0], [7.0, 10.0]))
         .at(cues.end("flaw") + 0.6, mill(sights::lofts()[1], v(80.0, 20.0, 12.0), [17.0, 46.0], [7.0, 10.0]))
         // Down floor by floor: a mill for slots, one for rails, and where both come together.
         .along(

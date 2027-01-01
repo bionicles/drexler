@@ -49,13 +49,14 @@ impl Line {
         let scrap = rated.scrap;
         let mass = self.laid(scrap) * cars / DAY;
         // Even a separate suction face behind the last plate has finite area.
-        if mass * mouths() > face {
+        let peak = mass / self.pace(scrap);
+        if peak * mouths() > face {
             return None;
         }
         let heat = mass * (self.heat - crate::energy::EXTERNAL);
         let water = crate::heat::stream(heat, rated.water[0] - self.water[0]);
-        let gas = supply::volume(mass, self.gas, rated.water[1]);
-        let carriers = PASSAGE.share(supply::molecules(mass, 1.0) / face);
+        let gas = supply::volume(peak, self.gas, rated.water[1]);
+        let carriers = PASSAGE.share(supply::molecules(peak, 1.0) / face);
         let left = 1.0 - ROWS - carriers - (2.0 * water / FLOWS[0] + gas / FLOWS[1]) / face;
         if left <= 0.0 {
             return None;
@@ -65,7 +66,7 @@ impl Line {
             Jacket { length: self.film[0], speed: self.film[1], ..Jacket::behind([height, width], 0.0, DAY) };
         let depth = sheets * (LONG_BELT + RIBS.long + Manifold::behind(jacket, width).across[1]);
         let extra = depth * (1.0 - sheets.recip());
-        let laid = supply::molecules(mass, 1.0) * rated.blocks / (cars * crate::mill::mills([height, width]));
+        let laid = supply::molecules(peak, 1.0) * rated.blocks / (cars * crate::mill::mills([height, width]));
         if laid * escaped(extra) > self.leak {
             return None;
         }
@@ -91,7 +92,7 @@ impl Line {
     /// Necessary bound, cars/day, even with no scrap and no pipes, for rear sheet transport.
     pub fn rear_limit(&self) -> f64 {
         let [h, w] = Self::wall();
-        (1.0 - ROWS) / PASSAGE.share(supply::molecules(self.car * self.renewed, DAY) / (h * w))
+        (1.0 - ROWS) / PASSAGE.share(supply::molecules(self.laid(0.0), DAY) / (h * w))
     }
 }
 

@@ -1,6 +1,6 @@
 """Writes what the page's bench shows about one whole round of a tool: web/assets/bench/round.json.
 
-    python3 bench_round.py
+    python3 bench_round.py  # with the NumPy and SciPy used by row_rates.py
 
 Each step is a way from ../data, where the atoms and the methods are explained. What is drawn are the pictures whose energy an accurate
 method has checked, or all of them where there is none yet. A letter says how an atom is drawn: G germanium, T carbon of a tool or of an
@@ -10,10 +10,11 @@ arm, C any other carbon, H hydrogen, and * what the step is about.
 import json
 
 from pictures import ROOT, pictures, places, publish
+from row_rates import EV, paths
 
 # Work in eV per nN Å. BIPM (2019), https://www.bipm.org/en/publications/si-brochure
 WORK = 1e-9 * 1e-10 / 1.602176634e-19
-PRESSED = 1.0  # by the roller that loads the tool, nN
+PRESSED = 1.0  # Assumed roller load in nN, apm-core/src/mill.rs ROLLER.
 
 
 def kinds(atoms, tools, about):
@@ -25,14 +26,18 @@ def climb(energies):
     return max(later - min(energies[: i + 1]) for i, later in enumerate(energies))
 
 
-def step(name, says, data, way, tools, about, by="r2scan", also="pbe0", hidden=(), keep=lambda number: True):
+def step(name, says, data, way, tools, about, by="r2scan", also="pbe0", hidden=(), keep=lambda number: True, **details):
     seen = [(energies, atoms) for which, number, energies, atoms in pictures(data) if which == way and by in energies and keep(number)]
     shown = [i for i in range(len(seen[0][1])) if i not in hidden]
     atoms = [seen[0][1][i] for i in shown]
     letters = "".join(kinds(seen[0][1], tools, about)[i] for i in shown)
     second = [energies[also] for energies, _ in seen if also in energies]
     top = max(range(len(seen)), key=lambda i: seen[i][0][by])
-    return finish(name, says, [atom for atom, _ in atoms], letters, [energies[by] for energies, _ in seen], [places(all_, shown) for _, all_ in seen], round(climb(second), 2) if also in seen[top][0] else None)
+    result = finish(name, says, [atom for atom, _ in atoms], letters, [energies[by] for energies, _ in seen],
+                    [places(all_, shown) for _, all_ in seen], round(climb(second), 3) if also in seen[top][0] else None)
+    if details.get("transferUnchecked"):
+        result["climb"] = None
+    return {**result, **details}
 
 
 def finish(name, says, atoms, letters, energy, where, second):
@@ -42,7 +47,7 @@ def finish(name, says, atoms, letters, energy, where, second):
     middle = [(min(near[axis::3]) + max(near[axis::3])) / 2 for axis in range(3)]
     where = [[round(value - middle[k % 3], 2) for k, value in enumerate(all_)] for all_ in where]
     tall = max(near[2::3]) - min(near[2::3])
-    return dict(name=name, says=says, atoms=atoms, kinds=letters, climb=round(climb(energy), 2), second=second, energy=[round(value, 3) for value in energy], tall=round(tall, 1), places=where)
+    return dict(name=name, says=says, atoms=atoms, kinds=letters, climb=round(climb(energy), 3), second=second, energy=[round(value, 3) for value in energy], tall=round(tall, 1), places=where)
 
 
 def loading():
@@ -56,50 +61,84 @@ def loading():
     work = comes["checked"][-1][1] - pressed[-1][1]
     energy = [e for _, e in pressed]
     settles = [e for e, _ in ring]
-    says = (f"The roller presses with {PRESSED:g} nanonewton. Its work accounts for {work:.2f} eV of the drop. "
-            f"The germanium atoms then bond in a separate calculation with a {climb(settles):.3f} eV climb. "
-            "The two paths start and end at slightly different shapes.")
-    result = finish("It is loaded", says, atoms, letters, energy, [comes["places"][at] for at, _ in pressed], None)
-    result["ring"] = finish("The ring closes", "The two germanium atoms meet.", atoms, letters, settles, [r for _, r in ring], None)
+    says = (f"Assume a {PRESSED:g} nN push on a free molecule. The roller supplies {work:.2f} eV. "
+            "We do not know how the pocket opens.")
+    result = finish("The roller loads the tool", says, atoms, letters, energy, [comes["places"][at] for at, _ in pressed], None)
+    result["ring"] = finish("The ring closes", "The two germanium atoms bond. This calculation starts at a different spacing. "
+                            "We do not know how fast the electrons rearrange.", atoms, letters, settles, [r for _, r in ring], None)
+    # ωB97M-V totals (hartree) in out/work/cpu/{better_hold_GeGe_empty,better_hold_acetylene,ring4_better}.txt.
+    # Transfer the paired minus triplet shift from r²SCAN, FINDINGS.md "HOLD, REFERENCE".
+    # Mardirossian & Head-Gordon (2016), doi:10.1063/1.4952647. CODATA conversion in row_rates.
+    result["hold"] = EV * ((-4737.348974 - 77.324291) - (-4814.728984) + (-4813.559943 + 4813.557))
+    return result
+
+
+def closing():
+    """One movie of the small cut. Keep every cut's energy zero, rest points and pair heights separate."""
+    frames = list(pictures("row_closing"))
+    atoms = frames[0][3]
+    pair = (4, 5)
+    names = {"bs": "Small piece", "triplet": "Small piece, other electron spins", "wb97mv": "Small piece, finer method"}
+    cuts = {}
+
+    def add(name, label, samples):
+        start = samples[0][0]
+        cuts[name] = dict(label=label, way=[[z, (e - start) * EV] for e, z, _ in samples],
+                          rests=[i for i, (_, _, rest) in enumerate(samples) if rest])
+
+    for name, samples in paths():
+        if name in names:
+            label = names[name]
+        else:
+            label = f"Deeper piece, {['first', 'second'][int(name.split()[1]) - 1]} gap"
+        add(name, label, samples)
+
+    # row_rates only times complete paths. Show the two hybrid points as a partial check.
+    if "wb97mv" not in cuts:
+        add("wb97mv", f"{len(atoms)} atoms · {names['wb97mv']}",
+            [(e["wb97mv"], sum(a[i][1][2] for i in pair) / len(pair), tag == "f0")
+             for tag, _, e, a in frames if "wb97mv" in e])
+
+    first = cuts["bs"]
+    where = [[v for _, position in a for v in position[:3]] for _, _, e, a in frames if "bs" in e]
+    result = finish("The two lower bonds close", "We guided the atoms on this small piece. The neighbours must let go first.", [name for name, _ in atoms],
+                    kinds(atoms, (), pair), [e for _, e in first["way"]], where, None)
+    result["closing"] = list(cuts.values())
     return result
 
 
 steps = [
     loading(),
-    step("The first hydrogen goes", "A taker comes up from below, and pulls the first hydrogen off. The checked pictures go downhill. They skip the moment the hydrogen changes hands.", "first_from_ring", "first", range(37), {39}),
-    step("The second hydrogen goes", "The pair of carbon atoms leans over to one side now. The next taker pulls the other hydrogen off. The checked pictures go downhill. There may be a climb between them.", "second_from_side", "second", range(37), {39}),
+    step("The first hydrogen goes", "A taker comes up from below, and pulls the first hydrogen off. The checked pictures go downhill. They skip the moment the hydrogen changes hands.", "first_from_ring", "first", range(37), {39}, transferUnchecked=True),
+    step("The second hydrogen goes", "The pair of carbon atoms leans over to one side now. The next taker pulls the other hydrogen off. The checked pictures go downhill. There may be a climb between them.", "second_from_side", "second", range(37), {39}, transferUnchecked=True),
     step(
-        "The pair is laid",
-        "The tool comes down between two pairs that lie on the diamond already, and presses. One bond forms after the other. Only four pictures have been calculated accurately, and it may be higher between them.",
+        "The pair lands",
+        "The pair lands between two others. Four checked pictures show three bonds forming. We may have missed a higher point.",
         "turned_landing", "down", range(30, 67), {28, 29}, hidden={*range(16, 21), 22, *range(67, 81)},
     ),
     step(
         "The tool is pulled off",
-        "The machine pulls, and the germanium lets go. The tool goes back to the shape that it had before it was loaded. This was calculated with the tool turned another way.",
-        "landing", "landing", range(30, 67), {28, 29}, hidden={*range(16, 21), 22, *range(67, 81)}, keep=lambda moved: float(moved) >= 1.2,
+        "The pair stays when the tool lifts. This test used a different tool angle.",
+        "landing", "landing", range(30, 67), {28, 29}, hidden={*range(16, 21), 22, *range(67, 81)}, keep=lambda moved: float(moved) >= 1.2, drives="machine",
     ),
-    step("A taker gives its hydrogen away", "A germanium atom has loosened the taker's grip. Now its hydrogen goes over to a crystal of germanium.", "onto_germanium", "first", (), {25}, hidden=range(9, 21)),
-    step("And the next one, too", "Beside it, the next taker puts another one.", "onto_germanium", "second", (), {25}, hidden=range(9, 21)),
+    closing(),
+    # Competing carbon grip, eV above separated parts. First site from onto_germanium.txt.
+    # Use the second site's lower estimate from out/work/studies/FINDINGS.md "GERMANIUM CRYSTAL: SECOND HYDROGEN".
+    # The learned model's 1.9 eV starts from a different minimum.
+    step("First H to crystal", "A germanium atom has loosened the taker's grip. Now its hydrogen goes over to a crystal of germanium.", "onto_germanium", "first", (), {25}, hidden=range(9, 21), crystal=True, wrong=2.36),
+    step("Second H to crystal", "Beside it, the next taker puts another one.", "onto_germanium", "second", (), {25}, hidden=range(9, 21), crystal=True, wrong=1.2),
     step(
         "The top of a block is closed",
-        "Some of the used takers have another way out: on the finished top of a block, they give their hydrogen to an open carbon.",
-        "onto_diamond", "gives", range(61, 72), {65}, hidden={*range(25, 29), *range(30, 45), 46, *range(48, 51), 52},
+        "A prepared taker gives hydrogen to the block. We still need to follow it from the crystal to this spot.",
+        "onto_diamond", "gives", range(61, 72), {65}, hidden={*range(25, 29), *range(30, 45), 46, *range(48, 51), 52}, cap=True,
     ),
     step(
         "The rest flies off",
-        "Where the crystal is hot, two neighbours leave together, as gas. This was measured, too, and takes only 1.65 eV.",
-        "leaving_pair", "leaves", (), {33, 34}, hidden=range(15, 31),
+        "On a separately heated crystal, two neighbours leave as gas. The crystal bench uses a measured barrier.",
+        "leaving_pair", "leaves", (), {33, 34}, hidden=range(15, 31), drives="heat",
     ),
-    step("The taker is made ready", "The machine pulls the used taker off its germanium. That bond gives way first. The line comes from a learned force field. Two accurate methods say that it takes 4.6 and 4.8 eV in all.", "pulling_off", "pulled", range(1, 10), (), by="net"),
+    step("The taker is made ready", "The machine pulls the used taker off its germanium. That bond gives way first. The line comes from a learned force field. Two accurate methods say that it takes 4.6 and 4.8 eV in all.", "pulling_off", "pulled", range(1, 10), (), by="net", drives="machine"),
 ]
-# Steps in which the machine does the work, or heat that the mill does not have. All others have to go by themselves.
-for one, drives in ((steps[4], "machine"), (steps[8], "heat"), (steps[9], "machine")):
-    one["drives"] = drives
-# The lowest wrong ways that we have found, eV above the beginning: a carbon of the taker grips the crystal. For the first taker by
-# r2SCAN (see onto_germanium.txt), for the second by the learned force field.
-steps[5]["wrong"], steps[6]["wrong"] = 2.36, 1.9
-for one in steps[1:3]:
-    one["transferUnchecked"] = True
 publish("round", steps)
 for one in steps:
     print(f'{one["name"]:34s} {len(one["places"]):2d} pictures, {len(one["atoms"])} atoms, {one["tall"]} Å tall, climbs {one["climb"]} / {one["second"]}, ends {one["energy"][-1]}')

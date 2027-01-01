@@ -1,5 +1,4 @@
-// One tool that goes through its round twice and lays two pairs on the same piece of diamond, in one film. All atoms are in the picture
-// from the beginning to the end. They come from crates/apm-md/data/two_rounds.xyz, by way of bench_twice.py.
+// One tool that goes through its round twice and lays two pairs on the same piece of diamond, in one film. The picture includes atoms outside the active group. See crates/apm-md/data/two_rounds.xyz, by way of bench_twice.py.
 
 import { calm } from "../calm";
 import { make, write } from "../dom";
@@ -54,7 +53,7 @@ export function twice({ paints }: Facts, film: Twice): HTMLElement {
   const tell = () => {
     const now = stage(film, at);
     write(name, now.turn ? "Second round" : "First round");
-    write(says, now.says);
+    write(says, now.says.includes("Heat") ? "The neighbours have to let go first. We guided the atoms here so the last two bonds could close." : now.says);
   };
   const pick = slider("Picture", { least: 0, most: last, step: 1, value: Math.round(at) }, (value) => {
     at = value;
@@ -80,7 +79,7 @@ export function twice({ paints }: Facts, film: Twice): HTMLElement {
     says,
     modes,
     make("div.mixer.named", {}, pick),
-    make("p", {}, make("small", {}, `All ${film.atoms.length} atoms are there from the first picture to the last. None is added, removed or swapped. We drove the roller, the bases of the hydrogen carriers and the top of the tool. For the second pair we also guided one step over an energy barrier that heat would have to overcome.`)),
-    make("p", {}, make("small", {}, "On bare diamond this model can misjudge a barrier by about one electronvolt. See the layer experiment in the roadmap for more detailed calculations of individual steps.")),
+    make("p", {}, make("small", {}, `We tracked all ${film.atoms.length} atoms. Only the groups working together entered each calculation. Three pairs were in place at the start. We guided the second new pair into its last two bonds.`)),
+    make("p", {}, make("small", {}, "On a deeper piece we had to help both pairs. Heat alone looks too slow on the paths we tried. The layer experiment shows the times.")),
   );
 }

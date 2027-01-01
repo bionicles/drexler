@@ -1,9 +1,9 @@
-// One round of a tool as a machine with states. Each step is a valley with several passes: the right one, the way back over it, and wrong
-// ones. This says how many tools get where in the time that they have, and how likely it is that all steps are good enough, although we
-// do not know the passes exactly.
-
-const BOLTZMANN = 8.617333e-5;
-const PLANCK = 4.135667e-15;
+// BIPM (2019), SI definitions, https://doi.org/10.59161/AUEZ1291
+export const EV = 1.602176634e-19;
+export const KB = 1.380649e-23;
+export const BOLTZMANN = KB / EV;
+export const ZERO_C = 273.15;
+const PLANCK = 6.62607015e-34 / EV;
 
 /** One step that has to happen by itself. All energies are in eV, and count from the beginning of the step. */
 export interface Valley {
@@ -34,7 +34,7 @@ export interface Shares {
   wrong: number;
 }
 
-/** How often something gets over such a pass, 1/s: Eyring's law. */
+/** How often something gets over such a pass, 1/s: Eyring (1935), doi:10.1063/1.1749604. */
 export function rate(pass: number, kelvin: number): number {
   const warm = BOLTZMANN * kelvin;
   return (warm / PLANCK) * Math.exp(-Math.max(0, pass) / warm);
@@ -64,76 +64,68 @@ export function highest(stays: number, kelvin: number, missed: number): number {
   return warm * Math.log(((warm / PLANCK) * stays) / Math.log(1 / missed));
 }
 
-/** By how much something has to be higher so that only `missed` of all take it, or go back, eV. */
-export function apart(kelvin: number, missed: number): number {
-  return BOLTZMANN * kelvin * Math.log(1 / missed);
-}
-
 /** The lowest pass that a state may have, eV, if so few may leave it within so many seconds. */
 export function lowest(waits: number, kelvin: number, missed: number): number {
   const warm = BOLTZMANN * kelvin;
-  return warm * Math.log(((warm / PLANCK) * waits) / missed);
+  return warm * Math.log(((warm / PLANCK) * waits) / -Math.log1p(-missed));
 }
 
-/** How likely it is that a step or a state in between is good enough, if each of its energies is off by about `off` eV, up or down, as by the bell curve. */
+/** Only the tools still at the start can try again. A wrong turn is final. */
+export function failure(step: Valley, kelvin: number): number {
+  const { late, wrong } = leave(step, kelvin);
+  let lost = 1;
+  for (let i = 0; i < (step.visits ?? 1); i++) lost = wrong + late * lost;
+  return lost;
+}
+
+/** Integrate a standard normal by slices. Tails beyond six standard deviations weigh less than 2 parts per billion. */
+function average(from: number, value: (z: number) => number): number {
+  const start = Math.max(-6, from);
+  if (start >= 6) return 0;
+  const width = (6 - start) / 48;
+  let sum = 0;
+  for (let i = 0; i < 48; i++) {
+    const z = start + (i + 0.5) * width;
+    sum += value(z) * Math.exp(-0.5 * z * z);
+  }
+  return sum * width / Math.sqrt(2 * Math.PI);
+}
+
+/** Fraction of assumed energies that pass the joint test. Draw energies once for all visits. */
 export function chance(state: State, kelvin: number, missed: number, off: number): number {
   if ("keeps" in state) {
     const spare = state.keeps - lowest(state.waits, kelvin, missed);
     return off ? below(spare / off) : Number(spare >= 0);
   }
-  const { right, wrong, falls, stays, visits = 1 } = state;
-  // On each of several visits, more may miss, but not more may go wrong.
-  const late = missed ** (1 / visits);
-  const [limit, least, margin] = [highest(stays, kelvin, late), apart(kelvin, late), apart(kelvin, missed)];
-  if (!off) return Number(right <= limit && falls >= least && (wrong === undefined || wrong - right >= margin));
-  const falling = below((falls - least) / off);
-  // For every height that the right pass may have, up to the limit: is the wrong one high enough above it?
-  const end = Math.min(5, (limit - right) / off);
-  if (end <= -5) return 0;
-  const steps = 40;
-  const wide = (end + 5) / steps;
-  let sum = 0;
-  for (let n = 0; n < steps; n++) {
-    const at = -5 + (n + 0.5) * wide;
-    const pass = Math.max(0, right + at * off);
-    sum += wide * Math.exp(-0.5 * at ** 2) * (wrong === undefined ? 1 : below((wrong - margin - pass) / off));
-  }
-  return (sum / Math.sqrt(2 * Math.PI)) * falling;
+  if (!off) return Number(failure(state, kelvin) <= missed);
+
+  // Even with no wrong way, equilibrium and one-way travel bound the search.
+  const late = missed ** (1 / (state.visits ?? 1));
+  const least = BOLTZMANN * kelvin * Math.log((1 - late) / late);
+  const ceiling = highest(state.stays, kelvin, late);
+  const pass = (falls: number, wrong?: number) => {
+    const fits = (right: number) => failure({ ...state, right, falls, wrong }, kelvin) <= missed;
+    if (ceiling < 0 || !fits(0)) return 0;
+    let [low, high] = [0, ceiling];
+    for (let i = 0; i < 26; i++) {
+      const mid = (low + high) / 2;
+      if (fits(mid)) low = mid;
+      else high = mid;
+    }
+    return below((low - state.right) / off);
+  };
+  const { wrong } = state;
+  return average((least - state.falls) / off, (z) => {
+    const falls = state.falls + off * z;
+    return wrong === undefined ? pass(falls) : average(-6, (w) => pass(falls, wrong + off * w));
+  });
 }
 
 /** The bell curve's share below a place. */
 export function below(at: number): number {
-  // Abramowitz and Stegun, 7.1.26: right to 1.5 · 10⁻⁷.
+  // Abramowitz and Stegun (1964), https://personal.math.ubc.ca/~cbm/aands/page_299.htm, 7.1.26, right to 1.5 · 10⁻⁷.
   const x = Math.abs(at) / Math.SQRT2;
   const t = 1 / (1 + 0.3275911 * x);
   const tail = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-(x ** 2));
   return at < 0 ? 0.5 * tail : 1 - 0.5 * tail;
-}
-
-/** The chance that all steps are good enough, if tools stay `longer` times as long as they do. */
-export function all(states: State[], kelvin: number, longer: number, missed: number, off: number): number {
-  return states.reduce((whole, state) => whole * chance(lengthened(state, longer), kelvin, missed, off), 1);
-}
-
-/** The same state if tools stay so many times as long where they have work to do. Drums turn more slowly then, so tools also wait longer. */
-export function lengthened(state: State, longer: number): State {
-  return "keeps" in state ? { ...state, waits: longer * state.waits } : { ...state, stays: longer * state.stays };
-}
-
-export interface Best {
-  kelvin: number;
-  longer: number;
-  chance: number;
-}
-
-/** The whole landscape: the chance at every temperature and for every time, row by row, and where it is best. */
-export function landscape(states: State[], kelvins: number[], times: number[], missed: number, off: number): { chances: number[][]; best: Best } {
-  const chances = times.map((longer) => kelvins.map((kelvin) => all(states, kelvin, longer, missed, off)));
-  let best: Best = { kelvin: kelvins[0]!, longer: times[0]!, chance: -1 };
-  chances.forEach((row, t) =>
-    row.forEach((chance, k) => {
-      if (chance > best.chance + 1e-9) best = { kelvin: kelvins[k]!, longer: times[t]!, chance };
-    }),
-  );
-  return { chances, best };
 }

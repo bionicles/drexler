@@ -21,7 +21,9 @@ pub const COMPONENT_ATOMS: f64 = 1000.0;
 /// every tile; and the layers in a block.
 pub const TILES: [f64; 2] = [14.0, 9.0];
 /// See [`TILES`].
-pub const PAIRS_PER_TILE: f64 = 36.0;
+pub const PAIRS_PER_TILE: f64 = TILE * TILE;
+// Rows per tile and pairs across each row. apm-geom/src/mill.rs, PITCH and ROW.
+pub(crate) const TILE: f64 = 6.0;
 /// Nominal layers for the mean output.
 pub const LAYERS: f64 = 88.0;
 /// The 0.63 m floor band of the car after sixteen three-way splits, rounded to diamond layers.
@@ -33,6 +35,49 @@ pub(crate) const DIAMOND: f64 = 0.3567e-9;
 pub const LAYER_HEIGHT: f64 = DIAMOND * std::f64::consts::FRAC_1_SQRT_2 / 2.0;
 /// Sites exposed to failure on the thickest piece.
 pub const MAX_PAIRS: f64 = TILES[0] * TILES[1] * PAIRS_PER_TILE * MAX_LAYERS;
+/// Permanent H on an uncut piece. Each zigzag shifts half a row per layer.
+/// At each turn one half-row bonds across the notch, leaving a double cap
+/// on the opposite tip. See apm-scene/src/layer.rs, begins, slope and closes.
+#[derive(Clone, Copy, Debug)]
+pub struct Caps {
+    /// One at each end of every zigzag.
+    pub sides: f64,
+    /// Upward and downward bonds without partners on the two slopes, including tips.
+    pub ends: f64,
+    /// Of the end caps, both H on each outer tip at a turn.
+    pub tips: f64,
+    /// Top, or the equally large underside after release.
+    pub face: f64,
+}
+
+impl Caps {
+    /// Count a piece with the last layer halfway along a four-layer slope.
+    pub const fn piece(layers: usize) -> Self {
+        let rows = TILES[0] * TILE;
+        let across = TILES[1] * TILE;
+        assert!(layers > 0);
+        let joins = layers - 1;
+        // Layer indices 2, 6, ... from the top, excluding either outer face.
+        let notches = (joins + 1) / 4;
+        Self {
+            sides: 2.0 * rows * layers as f64,
+            ends: 2.0 * across * (joins - notches) as f64,
+            tips: 2.0 * across * notches as f64,
+            face: 2.0 * rows * across,
+        }
+    }
+
+    /// H atoms still on the released piece.
+    pub const fn total(self) -> f64 {
+        self.sides + self.ends + 2.0 * self.face
+    }
+}
+
+/// Reference piece for gas, mass and work per pair.
+pub const CAPS: Caps = Caps::piece(LAYERS as usize);
+/// Fraction of acetylene hydrogen left for the exhaust.
+pub const SURPLUS: f64 = 1.0 - CAPS.total() / (2.0 * BLOCK_PAIRS);
+
 /// Length with a section for every layer of that piece, m.
 pub const LONG_BELT: f64 = BELT * MAX_LAYERS / LAYERS + EXTRA_GATES;
 /// Route three belts through one gallery. Stagger their three four-bay gates
@@ -79,11 +124,14 @@ pub const SORTER: Purifier = Purifier { inlet: 0.01, leak: 1.0 / 50.0 };
 /// Five stages leave margin below the impurity budget. Assume three quarters of the acetylene passes each.
 pub const STAGES: usize = 5;
 
+/// Assumed forward fraction of acetylene at one stage.
+pub const PASS: f64 = 0.75;
+
 impl Purifier {
     /// Raw acetylene, delivered impurity fraction and stage feeds per delivered molecule.
     /// Work upstream from one unit of each product. Across every cut, forward minus return is the product.
     pub const fn balance(&self, stages: usize) -> [f64; 3] {
-        let recovery = 0.75;
+        let recovery = PASS;
         let back = (1.0 - recovery) / recovery;
         let (mut gas, mut dirt, mut visits) = (1.0, 1.0, 0.0);
         let mut i = 0;
@@ -138,7 +186,7 @@ pub fn tool_rate(wall: [f64; 2], mass: f64, seconds: f64) -> f64 {
 /// The same for the factory that the film shows, while its mills make a car a day.
 pub fn unhurried() -> f64 {
     let [_, height, width] = crate::Factory::demo().chamber;
-    tool_rate([height, width], crate::plan::CAR / FILLED, DAY)
+    tool_rate([height, width], crate::plan::CAR * crate::carbon::DIAMOND_C / FILLED, DAY)
 }
 
 /// Seconds from one block of a mill to the next, if its tools act so often per second.
@@ -321,7 +369,7 @@ pub const KINDS_OF_MISTAKES: f64 = 6.0;
 /// tool, two hydrogens come off it, two come out of the groove, the pair is laid, and the tool lets go of it. Six belong to the two takers that
 /// cover the pair: each fetches a hydrogen from a crystal, a germanium atom loosens it, and the taker gives it to the block.
 ///
-/// The recipe has 15 more, away from the block: four used takers give their hydrogens to crystals, with the help of germanium (8), all six are
+/// For an interior pair the recipe has 15 more, away from the block: four used takers give their hydrogens to crystals, with the help of germanium (8), all six are
 /// pulled off the germanium (6), and two hydrogens leave as gas (1). Whoever fails to give its hydrogen away meets two more crystals.
 pub const STEPS_PER_PAIR: f64 = 13.0;
 
@@ -329,6 +377,38 @@ pub const STEPS_PER_PAIR: f64 = 13.0;
 /// are good.
 pub fn mistakes_allowed(pairs: f64) -> f64 {
     error_budget(pairs, 0.5) / KINDS_OF_MISTAKES
+}
+
+#[cfg(test)]
+#[test]
+fn four_bonds_per_carbon_including_both_turns() {
+    // Count C-C bonds independently. Double row coordinates so both hands
+    // have integer positions. Every row has two neighbours half a row away.
+    let rows = (TILE * TILES[0]) as i32;
+    let width = (TILE * TILES[1]) as usize;
+    let first = |z: usize| ((z + 2) % 8).min(8 - (z + 2) % 8) as i32;
+    let mut bonds = 0;
+    let mut tips = 0;
+    for z in 0..MAX_LAYERS as usize {
+        for r in 0..rows {
+            let x = first(z) + 2 * r;
+            bonds += 2 * width - 1;
+            if z > 0 {
+                for y in [x - 1, x + 1] {
+                    let present = (0..2 * rows).contains(&(y - first(z - 1)));
+                    if present || (z >= 2 && (0..2 * rows).contains(&(x - first(z - 2)))) {
+                        bonds += width;
+                    }
+                }
+            }
+        }
+        if z >= 2 && first(z) == first(z - 2) {
+            tips += 2 * width;
+        }
+        assert_eq!(Caps::piece(z + 1).tips as usize, tips);
+        let atoms = rows as usize * 2 * width * (z + 1);
+        assert_eq!(Caps::piece(z + 1).total() as usize + 2 * bonds, 4 * atoms);
+    }
 }
 
 #[cfg(test)]

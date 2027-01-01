@@ -36,7 +36,7 @@ export function shake({ tools, reach, allowed, pairs, steps }: Aim): HTMLElement
     write(far, `${between(trembles[1] * 1e10, trembles[0] * 1e10)} Å`);
     write(often, miss < 1e-15 ? "practically never" : `once in ${count(Number((1 / miss).toPrecision(2)))} tries`);
     // Every step for every pair has to go well.
-    const whole = Math.exp(-miss * pairs * steps);
+    const whole = Math.exp(Math.log1p(-miss) * pairs * steps);
     write(good, `${whole > 0.995 ? "nearly all" : whole < 0.005 ? "hardly any" : percent(whole)}${miss <= allowed ? "" : ", too few"}`);
     const [soft, stiff] = tools[tool]!.axes;
     const method = tools[tool]!.basis.replace("from how it trembles in our molecular dynamics", "from vibration in a molecular dynamics simulation");
@@ -56,14 +56,14 @@ export function shake({ tools, reach, allowed, pairs, steps }: Aim): HTMLElement
       "div.mixer.named",
       {},
       slider("Temperature", { ...HEAT, step: 2, value: heat }, (value) => `${(heat = value)} K`, () => renew()),
-      slider("Maximum allowed tip error", { least: 0.3, most: off, step: 0.02, value: off }, (value) => `${rounded((off = value), 3)} Å`, () => renew()),
+      slider("Assumed maximum tip error", { least: 0.3, most: off, step: 0.02, value: off }, (value) => `${rounded((off = value), 3)} Å`, () => renew()),
     ),
     make(
       "dl.figures",
       { "aria-live": "polite" },
       make("div", {}, make("dt", {}, "Typical thermal motion along each axis"), far),
       make("div", {}, make("dt", {}, "Chance of missing"), often),
-      make("div", {}, make("dt", {}, "Blocks without a miss"), good),
+      make("div", {}, make("dt", {}, "Blocks without an aiming miss, assuming independent tries"), good),
     ),
   );
   renew();

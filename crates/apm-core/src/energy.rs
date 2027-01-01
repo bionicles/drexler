@@ -28,9 +28,10 @@ const SLID: f64 = 0.036;
 /// What is left over when acetylene becomes diamond and hydrogen, J/kg, from their heats of formation.
 pub const REACTION: f64 = (carbon::ACETYLENE - 2.0 * carbon::DIAMOND) / (2.0 * carbon::MOL);
 
-/// How many takers have to be freed of a hydrogen for each pair of carbon atoms: they fetch two from the molecule and two from the groove
-/// where the pair is to go, and put them on crystals of germanium. Then they fetch two others from there, and cover the pair with them.
-pub const FREED: f64 = 6.0;
+/// Taker releases per pair. Strip both H, cap every new C, then clear
+/// only the sites with a partner above. The missing clears on the slopes
+/// and top balance the extra caps below and on the underside.
+pub const FREED: f64 = 6.0 + crate::mill::CAPS.sides / crate::mill::BLOCK_PAIRS;
 
 /// An electronvolt for each pair of carbon atoms, in J for each kilogram.
 const PER_PAIR: f64 = EV / CARBON;
@@ -42,7 +43,8 @@ pub const DRIVE: f64 = ((4.83 + 8.45) / 2.0 + FREED * 4.8) * PER_PAIR;
 /// Isothermal compression from one pascal to one bar at half ideal efficiency (design assumption).
 pub const COMPRESSION: f64 = thermal_energy(T_ROOM) * exhaust::LOG_RATIO / CARBON / 0.5;
 /// Electricity for the cold transfer and hot locks, J/kg. Assume electric resistance heaters.
-pub const EXHAUST: f64 = exhaust::GRIP / CARBON + exhaust::SENSIBLE + COMPRESSION;
+pub const EXHAUST: f64 = crate::mill::SURPLUS * PER_MOLECULE;
+const PER_MOLECULE: f64 = exhaust::GRIP / CARBON + exhaust::SENSIBLE + COMPRESSION;
 
 /// Charge kT ln(selectivity) on every stage feed, including recirculation. ln(50) = 2 ln(10) − ln(2).
 const SORTING: f64 =
@@ -83,6 +85,15 @@ impl EnergyLedger {
     pub fn from_blocks(factory: &Factory) -> Self {
         Self { motion: motion(factory), ..Self::default() }
     }
+    /// Scale the carbon recipe by carbon, pumps by exported H₂ and motion by total mass.
+    pub fn for_batch(self, batch: carbon::Balance) -> Self {
+        let [c, h] = batch.solid;
+        Self {
+            bonding: (self.bonding - EXHAUST) * c + PER_MOLECULE * batch.hydrogen.max(0.0) / carbon::HYDROGEN,
+            purification: self.purification * c,
+            motion: self.motion * (c + h),
+        }
+    }
     /// Sum over all uses.
     pub fn total(&self) -> f64 {
         self.bonding + self.purification + self.motion
@@ -93,13 +104,12 @@ impl EnergyLedger {
     }
 }
 
-/// What `mass` kilograms cost at 2026 prices in the United States, dollars: electricity for the mills, and acetylene, as if
-/// all of it were carbon.
+/// Dollars for mill electricity and raw acetylene for `mass` kg of capped diamond. Assumed US prices, 2026.
 pub fn price(mass: f64) -> [f64; 2] {
     const PER_KWH: f64 = 0.0914;
     const PER_KILOGRAM: f64 = 1.02;
-    let feed = SORTER.balance(STAGES)[0] * (1.0 + crate::carbon::HYDROGEN);
-    [EnergyLedger::demo().total() / KWH * PER_KWH * mass, feed * PER_KILOGRAM * mass]
+    let feed = carbon::Balance::diamond(mass, carbon::Feed::Bought);
+    [EnergyLedger::demo().for_batch(feed).total() / KWH * PER_KWH, feed.raw * PER_KILOGRAM]
 }
 
 /// At every stage, every gram is lifted once, with the arm that does it, and everything slides in rails and joints. We

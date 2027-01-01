@@ -49,11 +49,11 @@ const SHARED: f64 = 0.5;
 /// All that we know of. None is for free, and most have to be tried first.
 pub const CHANGES: [Change; 10] = [
     Change {
-        what: "Let one set of pieces wait in front of every press",
+        what: "Let a second set of pieces wait in front of every press",
         first: "A drawing: a press needs a bay for them, and something that brings them in.",
         effort: Effort::Drawing,
         needs_old_cars: false,
-        apply: |line| line.waiting = line.waiting.max(1),
+        apply: |line| line.waiting = line.waiting.max(2),
     },
     Change {
         what: "Let the water flow one and a half millimetres along the wall instead of three",

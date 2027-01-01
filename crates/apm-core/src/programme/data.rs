@@ -10,7 +10,7 @@ use Prior::{Decades, Plain};
 use Stake::{Everything, Redesign, Slower};
 
 /// Loading limit in eV at one car per day, rounded for the question table. See `limits_follow_from_the_model`.
-pub(super) const LOADING: f64 = 0.418;
+pub(super) const LOADING: f64 = 0.417;
 
 /// Conservative two-term expansion of 1 − 2^(−1/N) for the static question table.
 /// The test compares this with the full exponential.
@@ -142,7 +142,8 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How much heat do the mills and their equipment give off per kilogram of carbon?",
         unit: "MJ/kg",
         prior: Decades([20.0, 80.0, 160.0]),
-        limit: AtMost(180.0),
+        // Floor of external heat plus wall heat times the daily cooling capacity, checked below.
+        limit: AtMost(177.0),
         stake: Slower,
         otherwise: "At a car a day the hottest mills would exceed the 72 °C operating limit. Slow them down or add mills.",
         basis: "Chemistry sets a floor of 9. The steps of our recipe add up to 169 if no work is recovered.",
@@ -329,7 +330,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "layer-computed",
         name: "Compute one whole layer of diamond, step by step",
-        how: "Model every reaction from acetylene to a finished layer, including unwanted reactions and tool recovery. Single placements can work beside a finished row. We still need a reliable way to finish the edges. Ask a second group to repeat the work independently.",
+        how: "Model every reaction from acetylene to a finished layer, including unwanted reactions and tool recovery. Single placements can work beside a finished row, but on the ways tried so far, the last two bonds close far too slowly. Find out first whether they can close while the tool still presses. We still need a reliable way to finish the edges. Ask a second group to repeat the work independently.",
         kind: Computed,
         readings: &[
             reading("side-reactions", 0.10),
@@ -358,7 +359,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "pocket-computed",
         name: "Design a pocket that fills and a seam that holds",
-        how: "Simulate the atoms of one pocket and roller in acetylene with its usual impurities.",
+        how: "Follow one molecule from the gas to the tool, atom by atom. Include the usual impurities, the moving lid, and the time for which the pocket stays uncovered.",
         kind: Computed,
         readings: &[reading("empty-pockets", 0.7), reading("stray-gas", 2.0)],
         chance: 0.8,
@@ -370,7 +371,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "pocket-measured",
         name: "Measure how full the best acetylene trap gets",
-        how: "Count empty pockets after one 100 ns pass at 0.6 bar and 75 °C. Test stronger pockets with the tool opening them.",
+        how: "Count empty pockets after 100 ns at 0.6 bar and 75 °C, and again when they reach the tool. Test stronger pockets with the tool opening them.",
         kind: Bench,
         readings: &[reading("empty-pockets", 0.6)],
         chance: 0.8,

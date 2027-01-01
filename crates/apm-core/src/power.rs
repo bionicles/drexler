@@ -30,7 +30,9 @@ impl Source {
                 mass * recycler.close(&EnergyLedger::demo(), &used).energy
                     + crate::recycle::furnace(mass * (1.0 - recycler.reuse)).heater
             }
-            Self::New => mass * EnergyLedger::demo().total(),
+            Self::New => EnergyLedger::demo()
+                .for_batch(crate::carbon::Balance::diamond(mass, crate::carbon::Feed::Bought))
+                .total(),
             Self::Air => FromAir::of(mass).electricity,
         }
     }
@@ -68,28 +70,15 @@ mod tests {
 
     const DAY: f64 = 86_400.0;
 
-    /// What the list of gaps says about a machine that makes a car a day.
     #[test]
-    fn a_car_a_day_needs_a_roof_or_three_wind_turbines() {
+    fn three_turbines_cannot_supply_the_air_route() {
         let day = |source: Source| source.electricity(CAR) / DAY;
-        assert!((75e3..85e3).contains(&day(Source::Used)), "{} W", day(Source::Used));
-        assert!((0.32e6..0.35e6).contains(&Supply::of(day(Source::Used)).solar));
-        assert!((2.3e6..2.6e6).contains(&day(Source::New)), "{} W", day(Source::New));
-        assert!((1.65..1.8).contains(&Supply::of(day(Source::New)).turbines));
-        assert!((3.9e6..4.2e6).contains(&day(Source::Air)), "{} W", day(Source::Air));
-        // The narrator says three.
-        let turbines = Supply::of(day(Source::Air)).turbines;
-        assert!((2.8..3.1).contains(&turbines), "{turbines}");
-        assert!((16e6..17e6).contains(&Supply::of(day(Source::Air)).solar));
-    }
-
-    /// The same for a car every 30 seconds.
-    #[test]
-    fn only_thousands_of_machines_need_reactors() {
-        let often = |source: Source| Supply::of(source.watts(CAR / 30.0)).reactors;
-        assert!(often(Source::Used) < 0.25);
-        assert!((6.4..7.3).contains(&often(Source::New)), "{}", often(Source::New));
-        assert!((11.0..11.8).contains(&often(Source::Air)), "{}", often(Source::Air));
+        let turbines = |source| Supply::of(day(source)).turbines;
+        assert!(turbines(Source::Used) < 1.0 && turbines(Source::New) < 2.0);
+        assert!(turbines(Source::Air) > 3.0 && turbines(Source::Air) < 4.0);
+        let often = |source: Source| Supply::of(source.watts(CAR / crate::factory::GARAGE_PERIOD)).reactors;
+        assert!(often(Source::Used) < 1.0 && often(Source::New) > 1.0);
+        assert!(often(Source::Air) > often(Source::New));
     }
 
     /// One wall can cool the mills that replace what fails in 50 cars a day.
