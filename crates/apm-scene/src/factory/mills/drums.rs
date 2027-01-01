@@ -17,7 +17,7 @@ use crate::{
 /// From so many pixels a nanometre on, the tools in the front row are the recorded ones.
 const RECORDED_FROM: f32 = 26.0;
 /// Beats after which what a tool has brought counts as part of the block.
-pub(super) const NEW: f32 = 1.0;
+pub(super) const NEW: f32 = 1.7;
 
 /// One drum of a section.
 pub(super) struct Drum<'a> {

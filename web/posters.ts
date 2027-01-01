@@ -6,15 +6,15 @@ import { $ } from "bun";
 const root = `${import.meta.dir}/..`;
 for (const [name, dark] of [["light", 0], ["dark", 1]] as const) {
   const drawn = `${root}/out/poster-${name}.png`;
-  await $`cargo run -q --release -p apm-tools --bin story -- t=64 size=1200x1200 covered=0.42 density=1.5 dark=${dark} out=${drawn}`.cwd(root);
+  await $`cargo run -q --release -p apm-tools --bin story -- t=67 size=1200x1200 covered=0.42 density=1.5 dark=${dark} out=${drawn}`.cwd(root);
   await $`cwebp -quiet -q 74 ${drawn} -o ${import.meta.dir}/public/poster-${name}.webp`;
 }
 
 // A tool lays two carbon atoms and leaves, and we step back until we see its drum. Ten seconds, a little faster than in the tour.
 const size = "1200x630";
-const [from, to, seconds] = [319.5, 336, 10];
+const [from, to, seconds] = [396, 411, 10];
 const clip = `film -- size=${size} dark=1 share=0.4 from=${from} to=${to} fps=${(30 * seconds) / (to - from)}`.split(" ");
 await $`cargo run -q --release -p apm-tools --bin ${clip} | ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s ${size} -framerate 30 -i - -c:v libx264 -preset veryslow -crf 26 -pix_fmt yuv420p -movflags +faststart -an ${import.meta.dir}/public/preview.mp4`.cwd(root);
 const still = `${root}/out/preview.png`;
-await $`cargo run -q --release -p apm-tools --bin story -- t=328 columns=1 size=${size} dark=1 out=${still}`.cwd(root);
+await $`cargo run -q --release -p apm-tools --bin story -- t=404 columns=1 size=${size} dark=1 out=${still}`.cwd(root);
 await $`ffmpeg -v error -y -i ${still} -q:v 3 ${import.meta.dir}/public/preview.jpg`;

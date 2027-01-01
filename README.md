@@ -10,7 +10,7 @@ allow five minutes between cars. Moving new blocks to the right shelves brings t
 Making a whole set of new blocks takes about a day on one wall of mills. For that estimate we count
 1,300 kg of carbon per car. The motors, grips and closest passes still need tests.
 
-![Six moments of the tour: arms putting the car together, smaller chambers feeding larger ones, blocks in stock, a tool pulling a hydrogen atom off diamond, water carrying heat away, and a damaged block turning into gas](docs/images/tour.webp)
+![Six moments of the tour: arms putting the car together, smaller chambers feeding larger ones, blocks in stock, a tool that has just laid two carbon atoms on diamond, water carrying heat away, and a damaged block burning in oxygen](docs/images/tour.webp)
 
 Nobody has built this factory. We can test parts of the idea on a computer. The hardest step comes at the
 smallest scale, where a tool has to add two carbon atoms to a growing diamond and let go.
@@ -24,7 +24,9 @@ With only one to five trials of each kind, we cannot tell how often a tool would
 on the same piece of diamond. Each time, it picks up acetylene, gives its two hydrogens to other tools
 and lays the carbon pair. All 165 atoms are present throughout. The tool ends with the bonds it started with.
 For the second pair, two bonds close after the tool leaves. We helped the atoms past an energy barrier.
-We still need to measure its height. On bare carbon the model can miss by as much as 1.3 electronvolts.
+On a larger piece, a more accurate method puts that barrier at 1.1 to 1.2 electronvolts along the ways tried so far.
+Heat would need hours or more for it, and has less than a thousandth of a second. So the tool has to close these bonds while
+it still presses, or the row has to grow in another order. We are trying both. On bare carbon, the model of the film the model can miss by as much as 1.3 electronvolts.
 
 **What remains.** Try both placements together with heat. Check the energy at each step with a more
 accurate method. Then try a whole row, including the removal and return of hydrogen, the first layer

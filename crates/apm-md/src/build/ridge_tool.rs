@@ -83,7 +83,8 @@ fn read(line: &str) -> Option<ToolAtom> {
 mod tests {
     use super::*;
 
-    /// Every carbon has four bonds, except in the socket; the pair has a triple one; germanium has three.
+    /// Every carbon has four bonds, except in the socket. The pair holds together by a triple one. While the tool carries it, one of its
+    /// carbons leans over and is held by both germanium atoms, and one of these then has four bonds and not three.
     #[test]
     fn every_atom_of_the_tool_is_held() {
         /// Bonds to what is higher than this are in the socket, Å.
@@ -101,12 +102,12 @@ mod tests {
         for atom in &tool {
             let bonds = tool.iter().filter(|other| bonded(atom, other)).count();
             let expected = match (atom.kind, atom.part) {
-                (Kind::Hydrogen, _) => 1,
-                (Kind::Germanium, _) => 3,
-                (Kind::Carbon, Part::Pair) => 2,
-                (Kind::Carbon, _) => 4,
+                (Kind::Hydrogen, _) => 1..=1,
+                (Kind::Germanium, _) => 3..=4,
+                (Kind::Carbon, Part::Pair) => 2..=3,
+                (Kind::Carbon, _) => 4..=4,
             };
-            assert!(bonds == expected || atom.at.z > SOCKET, "{bonds} bonds: {atom:?}");
+            assert!(expected.contains(&bonds) || atom.at.z > SOCKET, "{bonds} bonds: {atom:?}");
         }
         assert_eq!(tool.iter().filter(|atom| atom.kind == Kind::Germanium).count(), 2);
     }

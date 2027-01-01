@@ -259,9 +259,9 @@ impl FactoryTour {
             // The same place on the block, when it has come to the next drum.
             let (last, end) = if chase == 0 {
                 let again = meet + between(spots, &self.layer);
-                keys.extend(meets(again, "order", [0.16, 0.26, 0.42]));
+                keys.extend(meets(again, "order", [0.16, 0.33, 0.48]));
                 // When it has gone, the last bonds close.
-                keys.extend([(within("order", 0.50), again + 0.88), (within("order", 0.62), again + 1.0)]);
+                keys.extend([(within("order", 0.55), again + 0.88), (within("order", 0.66), again + 1.0)]);
                 (again, cues.end("order"))
             } else {
                 (meet, cues.end(line))
@@ -513,8 +513,8 @@ fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[V
         // It gets closer only when it is there: between two posts, and not through one.
         .along(cues.start("place") - 0.2, line(0, laid()[0].step, 14.0))
         .at(cues.start("place") + CLOSE, mill(site[0], tool, [14.0, 16.0], [15.0, 12.0]))
-        .at(cues.end("place") + 0.6, mill(site[0], tool * 0.72, [5.0, 7.0], [10.0, 9.0]))
-        .at(within("order", 0.5), mill(site[1], tool * 0.72, [7.0, 9.0], [10.0, 9.0]))
+        .at(cues.end("place") + 0.6, mill(site[0], tool * 0.72, [5.0, 7.0], [21.0, 19.0]))
+        .at(within("order", 0.55), mill(site[1], tool * 0.72, [7.0, 9.0], [16.0, 15.0]))
         .at(cues.end("order") + 0.6, mill(site[1], tool * 1.9, [16.0, 20.0], [15.0, 12.0]))
         // The ends of the blocks. First straight back, until no post can get between.
         .at(cues.start("sides") + 0.25 * ARRIVED, line(0, laid()[1].step, 14.0))
@@ -559,11 +559,11 @@ fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[V
         // From the front: between the walls that keep the gas out, one sees from no other side what the takers do.
         .along(cues.start("pockets") + 2.5, mill(sights::roller(), v(7.0, 5.0, 3.0), [6.0, 8.0], [5.0, 3.0]))
         .at(
-            within("pockets", 0.42),
+            within("pockets", 0.50),
             mill(sights::roller() + v(0.3, 0.9, 0.0), v(3.9, 2.9, 2.0), [2.0, 4.0], [5.0, 2.0]),
         )
         .at(
-            within("pockets", 0.68),
+            within("pockets", 0.725),
             mill(sights::roller() + v(-1.5, 2.2, 0.6), v(1.7, 1.25, 1.0), [11.0, 14.0], [24.0, 8.0]),
         )
         .at(
