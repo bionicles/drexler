@@ -2,16 +2,17 @@
 
 use serde::Serialize;
 
-use crate::{line, strategy::grip, units::VIOLET};
+use crate::{line, strategy::grip};
 
 /// The final chamber of the book's demo: a one-car garage (length, height, depth in metres).
 pub const GARAGE: [f64; 3] = [6.4, 3.2, 3.9];
+/// How many times smaller the next chamber is, in every direction.
+pub const RATIO: usize = 3;
 /// Time the outermost chamber needs for one product (C15), at the reference arm speed.
 pub const GARAGE_PERIOD: f64 = 30.0;
 /// Chambers with arms from the garage down to stock.
 pub const CAR_STAGES: u32 = 14;
-/// Line speed, m/s. In the arm film this setting gives 3.6 m/s mean loaded speed,
-/// 7.3 m/s median peak and 10.3 m/s fastest carry (apm-scene arm tests).
+/// Line speed, m/s. In the film the median peak of a loaded hand is then [`crate::energy::HAND_SPEED`]; a test of the arms in apm-scene checks it.
 pub const REFERENCE_SPEED: f64 = 1.1;
 /// Fraction of the chamber's length that the product fills.
 pub const PRODUCT_FILL: f64 = 3.9 / 6.4;
@@ -74,7 +75,7 @@ impl Factory {
     pub fn demo() -> Self {
         Self {
             chamber: GARAGE,
-            ratio: 3,
+            ratio: RATIO as u32,
             stages: CAR_STAGES,
             method: Method::Arms,
             arms: 4,
@@ -180,11 +181,6 @@ impl Factory {
         const EARLIER: f64 = 1.265;
         let series = self.stage(0).period * (self.series() - 1.0);
         if self.method == Method::Line { series * line::LEAD } else { series * EARLIER }
-    }
-
-    /// First stage whose *product* is too small to see with visible light.
-    pub fn microscope_stage(&self) -> Option<u32> {
-        self.all_stages().find(|stage| stage.product < VIOLET).map(|stage| stage.index)
     }
 
     /// Total parts snapped into place, over all stages, for one product.

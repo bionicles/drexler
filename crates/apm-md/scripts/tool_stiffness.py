@@ -16,8 +16,8 @@ import sys
 
 import numpy as np
 from tblite.interface import Calculator
+from units import BOHR, HARTREE
 
-HARTREE, BOHR = 27.211386, 0.529177
 NUMBER = {"H": 1, "C": 6, "Ge": 32}
 NEWTON_PER_METRE = 16.0218  # 1 eV/Å²
 

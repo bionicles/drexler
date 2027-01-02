@@ -23,12 +23,6 @@ pub fn in_oven() -> f64 {
     THICK / (2.0 * burns(OVEN)) / DAY
 }
 
-/// Tray volume for the grains in flight, m³.
-pub fn oven_holds(cars: f64, bad: f64) -> f64 {
-    let blocks = CAR / (PACKING * crate::heat::DIAMOND_DENSITY);
-    cars * bad * blocks * in_oven()
-}
-
 /// Cars of blocks that fit on separate trays. Keep half the hot volume clear for oxygen.
 pub fn capacity() -> f64 {
     let [_, h, w] = crate::Factory::demo().chamber;

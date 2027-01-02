@@ -5,7 +5,10 @@
 //! arms serve the top row, take turns at the middle column, and stay above the floor arms. Nobody goes back
 //! to a rest pose: between parts, an arm waits in front of the hatch it will serve next.
 
-use apm_core::{Task, schedule::Pace};
+use apm_core::{
+    Task,
+    schedule::{PACES, Pace},
+};
 use apm_geom::{
     machines::{HAND, HEIGHT, LINKS, RAILS, SHOULDER, TABLE, WALL},
     shape::{smooth_max, smooth_min},
@@ -64,7 +67,7 @@ const FLOOR: Style = Style {
     way_back: -0.223,
     overlap: [0.316, 0.52],
     soft: 1.3,
-    pace: Pace { reach: 0.446, carry: 1.365, back: 1.030 },
+    pace: PACES[0],
 };
 
 const CEILING: Style = Style {
@@ -80,7 +83,7 @@ const CEILING: Style = Style {
     way_back: -0.135,
     overlap: [0.843, 1.0],
     soft: 1.2,
-    pace: Pace { reach: 0.443, carry: 1.408, back: 0.983 },
+    pace: PACES[1],
 };
 
 /// Wrist positions along the flow that [`Style::foot`] refers to: a hatch, the nearest seats, the farthest.

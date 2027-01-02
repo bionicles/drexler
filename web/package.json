@@ -1,6 +1,6 @@
 {
   "name": "drexler-web",
-  "version": "11.5",
+  "version": "11.6",
   "private": true,
   "license": "Apache-2.0 OR MIT",
   "type": "module",

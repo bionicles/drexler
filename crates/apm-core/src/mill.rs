@@ -301,7 +301,8 @@ impl Tool {
 pub const CONTACT: f64 = 0.1 / TOOLS_AROUND;
 /// Seat at beat three. The first taker meets the strip at four and a half.
 pub const TO_TAKER: f64 = 1.5 / TOOLS_AROUND;
-/// Handle load limit, N, for every driven stroke.
+/// The most that a handle should bear while it places atoms, N. Its seat, at about 200 N/m, then gives way by 15 pm, and that is how
+/// well it has to aim. A tool that only pulls something off need not heed this: there, the next weakest bond counts.
 pub const HANDLE: f64 = 3e-9;
 /// Time for one meeting at the reference rate, s.
 pub fn stays() -> f64 {
@@ -404,7 +405,11 @@ mod tests {
         assert!(stays() * rate < 1.0 / TOOLS_AROUND);
         // The other way round: all pairs of the car, shared by all tools that lay them, which are empty most of the time.
         let pairs = crate::plan::CAR / (2.0 * 12.011 * crate::units::DALTON);
-        let tools = mills([3.2, 3.9]) * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
+        let tools = mills([crate::factory::GARAGE[1], crate::factory::GARAGE[2]])
+            * PAIRS_PER_TILE
+            * LAYERS
+            * TOOLS_AROUND
+            * TILES[1];
         let each = pairs / tools / 86_400.0 / FILLED;
         assert!((each * (TILES[0] + 1.0) / TILES[0] / rate - 1.0).abs() < 0.01, "{each} {rate}");
         assert!((BLOCK_PAIRS / (0.5 * 176.2 * 29.96 * 13.62 * 11.10) - 1.0).abs() < 0.01);

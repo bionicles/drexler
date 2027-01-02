@@ -400,13 +400,6 @@ impl Field {
         self.carried += self.slab.water_capacity() * speed * upstream * seconds;
     }
 
-    /// Temperature at `depth` (0 in the middle of the slab, 1 at its wall) and `along` (0 where water enters, 1 where
-    /// it leaves), K above the incoming water.
-    pub fn slab_at(&self, depth: f64, along: f64) -> f64 {
-        let cell = |share: f64, cells: usize| ((share * cells as f64) as usize).min(cells - 1);
-        self.kelvin[cell(along, self.along) * (self.across + 1) + cell(depth, self.across)]
-    }
-
     /// Temperature of the water at `along`, K above the incoming water.
     pub fn water_at(&self, along: f64) -> f64 {
         let column = ((along * self.along as f64) as usize).min(self.along - 1);
@@ -434,6 +427,9 @@ impl Field {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The wall behind the garage.
+    const GARAGE_WALL: [f64; 2] = [crate::factory::GARAGE[1], crate::factory::GARAGE[2]];
 
     /// Runs a field until nothing changes any more.
     fn settled(slab: Slab, power: f64) -> Field {
@@ -486,7 +482,7 @@ mod tests {
     #[test]
     fn speed_comes_from_stock_and_from_used_blocks() {
         assert!((2800.0..3000.0).contains(&walls_for(30.0)), "almost three thousand walls");
-        let plate = Jacket::behind([3.2, 3.9], CAR, DAY);
+        let plate = Jacket::behind(GARAGE_WALL, CAR, DAY);
         let headers = Manifold::behind(plate, 3.9);
         // Stacking the same plates behind one another also stacks the water channels.
         let length = walls_for(30.0) * (mill::LONG_BELT + GAP + headers.across[1]);
@@ -502,7 +498,7 @@ mod tests {
     /// What the narrator says.
     #[test]
     fn the_water_carries_away_the_load() {
-        let jacket = Jacket::behind([3.2, 3.9], CAR, DAY);
+        let jacket = Jacket::behind(GARAGE_WALL, CAR, DAY);
         let flow = jacket.gap * jacket.speed * 3.2 * 3.9 / jacket.length;
         assert!((flow / stream(WALL * CAR / DAY, warming_a_day()) - 1.0).abs() < 1e-9);
     }
@@ -517,21 +513,21 @@ mod tests {
         assert!(uses.for_carbon > Uses::CAPTURE[1]);
         assert!(uses.electricity < WALL * CAR / DAY * (1.0 - 293.0 / mill::MILLS_AT[0]), "{} W", uses.electricity);
         // The slower the water flows, the warmer it leaves: here, at more than 95 °C if it comes at 25.
-        let slow = Jacket { speed: 0.08, ..Jacket::behind([3.2, 3.9], CAR, DAY) };
+        let slow = Jacket { speed: 0.08, ..Jacket::behind(GARAGE_WALL, CAR, DAY) };
         assert!(slow.warming() > 95.0 - 25.0, "{} K", slow.warming());
     }
 
     /// A square metre of a cooker's plate gives off about 70 kilowatts.
     #[test]
     fn the_wall_gives_off_more_than_two_cookers() {
-        let jacket = Jacket::behind([3.2, 3.9], CAR, 86_400.0);
+        let jacket = Jacket::behind(GARAGE_WALL, CAR, 86_400.0);
         let plate = 1800.0 / (std::f64::consts::PI * 0.09 * 0.09);
         assert!(jacket.flux > 2.0 * plate, "{}", jacket.flux / plate);
     }
 
     #[test]
     fn water_gets_to_every_film_and_heat_into_the_air() {
-        let jacket = Jacket::behind([3.2, 3.9], CAR, 86_400.0);
+        let jacket = Jacket::behind(GARAGE_WALL, CAR, 86_400.0);
         let manifold = Manifold::behind(jacket, 3.9);
         assert!(manifold.through_film() > 2.0 * manifold.along());
         assert!(manifold.uneven() < 0.1, "{} of it is lost on the way", manifold.uneven());
@@ -549,7 +545,7 @@ mod tests {
 
     #[test]
     fn the_film_behind_the_factory_warms_as_much_as_the_narrator_says() {
-        let jacket = Jacket::behind([3.2, 3.9], CAR, 86_400.0);
+        let jacket = Jacket::behind(GARAGE_WALL, CAR, 86_400.0);
         assert!(jacket.warming() < jacket.inside(mill::LONG_BELT));
         assert!(jacket.film() < 2.8, "{} K", jacket.film());
         let inside = jacket.inside(mill::BELT);

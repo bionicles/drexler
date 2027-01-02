@@ -3,8 +3,7 @@
 use serde::Serialize;
 
 use crate::{
-    acts::{Act, factory::FactoryTour},
-    ease::window,
+    acts::factory::FactoryTour,
     frame::Frame,
     library::Kits,
     shot::{Orbit, Viewport},
@@ -36,25 +35,16 @@ pub struct Status {
 pub struct Director {
     timeline: Timeline,
     kits: Kits,
-    acts: Vec<Box<dyn Act>>,
-    /// Who takes the stage when: (time, act), in order.
-    cast: Vec<(f32, usize)>,
+    tour: FactoryTour,
 }
 
 impl Director {
-    /// Rehearses all acts against the timeline.
+    /// Rehearses the tour against the timeline.
     pub fn new(kits: Kits) -> Self {
         let timeline = Timeline::load();
         let cues = timeline.cues();
-        let acts: Vec<Box<dyn Act>> =
-            vec![Box::new(FactoryTour::new(&cues, timeline.duration, &kits.products[0], &kits.layer))];
-        let mut cast: Vec<(f32, usize)> = acts
-            .iter()
-            .enumerate()
-            .flat_map(|(number, act)| act.entrances(&cues).into_iter().map(move |t| (t, number)))
-            .collect();
-        cast.sort_by(|a, b| a.0.total_cmp(&b.0));
-        Self { timeline, kits, acts, cast }
+        let tour = FactoryTour::new(&cues, timeline.duration, &kits.products[0], &kits.layer);
+        Self { timeline, kits, tour }
     }
 
     /// The geometry handles all scenes share.
@@ -71,25 +61,17 @@ impl Director {
     pub fn compose(&self, t: f32, view: &Viewport, orbit: &Orbit, out: &mut Frame) -> Status {
         out.clear();
         out.jiggle_clock = t;
-        out.veil = self.veil(t);
-        let playing = self.cast.iter().rfind(|(start, _)| *start <= t).map_or(0, |(_, act)| *act);
+        out.veil = 0.0;
         let mut detail = *view;
         // Looking down the length of the works exposes many adjacent mills.
         let oblique = crate::ease::ramp(0.14, 0.70, orbit.yaw.abs()) * crate::ease::ramp(1., 1.78, orbit.distance);
         detail.height *= 1. - 0.61 * oblique;
         loop {
-            let status = self.acts[playing].compose(t, &self.kits, &detail, orbit, out);
+            let status = self.tour.compose(t, &self.kits, &detail, orbit, out);
             if self.kits.fits(out, &mut detail) {
                 return status;
             }
             out.clear();
         }
-    }
-
-    /// Dips to the background wherever one act hands over to another.
-    fn veil(&self, t: f32) -> f32 {
-        const DIP: f32 = 0.45;
-        let cuts = self.cast.iter().skip(1).map(|(cut, _)| *cut);
-        cuts.map(|cut| window(cut - DIP, cut, cut, cut + DIP, t)).fold(0.0, f32::max)
     }
 }

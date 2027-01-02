@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::{
     Factory,
     material::{Element, MaterialId},
-    mill::{ATOMS_PER_MONOMER, BLOCK_PAIRS, DAY, GERMANIUM},
+    mill::{DAY, GERMANIUM},
     units::DALTON,
 };
 
@@ -204,9 +204,6 @@ pub fn growth(per_day: f64) -> Growth {
     Growth { copy, mass, doublings, time: doublings * copy / BUSY }
 }
 
-/// Atoms in a block from a mill.
-pub const BLOCK_ATOMS: f64 = BLOCK_PAIRS * ATOMS_PER_MONOMER;
-
 /// Mass of the factory without what is in stock, kg: floors, walls and arms take up a tenth of every chamber, and are made of
 /// the same hollow blocks as the frame of the car.
 pub fn mass(factory: &Factory) -> f64 {
@@ -233,6 +230,7 @@ pub fn germanium(carbon_per_day: f64, queue: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mill::ATOMS_PER_MONOMER;
 
     #[test]
     fn half_of_the_stages_can_be_built_today() {

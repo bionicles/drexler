@@ -61,9 +61,6 @@ asks a different question. How likely is the design to meet each requirement?
 fewer than 30 of 100 hydrogen atoms come off diamond after two years, leave diamond. If fewer than 20 of 100 places on
 diamond take carbon, with two different tools, this design has no basis. Then end it.
 
-**Tests left out of this plan**
-
-
 ## What we don't know
 
 We expect about one answer in ten to fall outside the ranges below. The frame joint and the single motor

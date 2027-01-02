@@ -17,8 +17,8 @@ import sys
 import numpy as np
 from pyscf import dft, gto
 from scipy.optimize import minimize
+from units import BOHR, HARTREE
 
-HARTREE, BOHR = 27.211386, 0.529177
 # Ångström per unit of the minimiser, which keeps its first step short.
 SCALE = 0.2
 # Most steps of a relaxation, which starts from the geometry of the potential.

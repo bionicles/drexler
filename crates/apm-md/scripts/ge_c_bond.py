@@ -21,8 +21,8 @@ import sys
 import numpy as np
 from pyscf import dft, gto
 from scipy.optimize import minimize
+from units import BOHR, HARTREE, NANONEWTON
 
-HARTREE, BOHR, NANONEWTON = 27.211386, 0.529177, 1.602177
 element = sys.argv[1]
 functional, basis = (sys.argv[2:] + ["b3lyp", "def2-svp"])[:2] if len(sys.argv) > 3 else ("b3lyp", "def2-svp")
 density = {}

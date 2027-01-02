@@ -14,8 +14,8 @@ import sys
 import numpy as np
 from pyscf import dft, gto, lib
 from pyscf.geomopt import geometric_solver
+from units import HARTREE
 
-HARTREE = 27.211386
 case = sys.argv[1]
 lib.num_threads(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
 

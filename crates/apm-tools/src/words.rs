@@ -47,12 +47,6 @@ pub fn number(value: f64) -> String {
     }
 }
 
-/// Odds of one in so many, with one digit that counts.
-pub fn one_in(chance: f64) -> String {
-    let size = 10_f64.powf(chance.recip().log10().floor());
-    number((chance.recip() / size).round() * size)
-}
-
 fn superscript(power: i32) -> String {
     let digit = |c: char| match c {
         '-' => '⁻',

@@ -12,7 +12,7 @@ use apm_geom::mill::{PITCH, STEPS};
 use glam::Vec3;
 
 use super::{
-    Act, FOLLOWED,
+    FOLLOWED,
     clock::{Beats, Clock, Hurry, told, untold},
     key::{self, Key},
     recycler::{self, Recycler},
@@ -630,12 +630,9 @@ fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[V
         .at(outside(cues), Look::at_stage(0.0, &COOLED, stages))
 }
 
-impl Act for FactoryTour {
-    fn entrances(&self, _: &Cues) -> Vec<f32> {
-        vec![0.0]
-    }
-
-    fn compose(&self, t: f32, kits: &Kits, view: &Viewport, orbit: &Orbit, out: &mut Frame) -> Status {
+impl FactoryTour {
+    /// Draws the moment `t` (seconds from the start of the story).
+    pub fn compose(&self, t: f32, kits: &Kits, view: &Viewport, orbit: &Orbit, out: &mut Frame) -> Status {
         let stages = self.model.stages as i32;
         if let Some(status) = self.holds.draw(t, kits, view, orbit, out) {
             return status;

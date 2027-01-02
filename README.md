@@ -4,15 +4,21 @@ In chapter 10 of [*Radical Abundance*](https://www.amazon.com/dp/1610391136) (20
 imagines a factory that builds a car from blocks. Smaller rooms make those blocks from smaller blocks,
 all the way down to single atoms. You can explore the factory in a browser with WebGPU.
 
-**The film delivers its first car after 49 seconds, then one every 30 seconds while stocks last.**
+> **This is an open problem, not a finished design.**
+> *Works in calculations without heat:* one tool lays three pairs of carbon atoms side by side on diamond.
+> *Fails so far:* the same at 75 °C. Only 2 of 39 trials ended right.
+> *Wanted:* ideas and checks. Start at [where we are stuck](#where-we-are-stuck), and
+> [open an issue](https://github.com/bionicles/drexler/issues).
+
+The film delivers its first car 49 seconds after you press the button, then one every 30 seconds while stocks last.
 The arms fail the load test at that speed. With blocks ready, our [calculations](docs/STRATEGIES.md)
 allow five minutes between cars. Moving new blocks to the right shelves brings that to about seven minutes.
 A wall twelve per cent wider than the room could supply 1.03 new cars a day if every bond closes in time. The car weighs an estimated 1,424 kg including brakes, guards and fasteners. We price the whole mass as diamond for the wall calculation. The motors, grips and closest passes still need tests.
 
 The proposed car has a single grown frame under a skin of narrow strips. The truss members are
 5 mm long and 0.43 mm thick. About 300 quarter-turn screws hold 42 replaceable parts.
-The service cutaway shows 40 removable groups on the car, including six protective guards.
-The two proposed brake banks are on a separate stand. The service bay tests
+The service cutaway shows 40 of them on the car, including six guards. The other two, the banks of the
+proposed crash brake, are on a stand beside it. The service bay tests
 the body whole. A failed body goes through the crusher and into the oven as 300 nm grains.
 
 ![Six moments of the tour: arms putting the car together, smaller chambers feeding larger ones, blocks in stock, a tool that has just laid two carbon atoms on diamond, water carrying heat away, and a grain burning in oxygen](docs/images/tour.webp)
@@ -20,31 +26,42 @@ the body whole. A failed body goes through the crusher and into the oven as 300 
 Nobody has built this factory. We can test parts of the idea on a computer. The hardest step comes at the
 smallest scale, where a tool has to add two carbon atoms to a growing diamond and let go.
 
-**Three placements without heat.** In [one calculation](crates/apm-md/data/close_row.txt), ten takers
+### Three placements without heat
+
+In [one calculation](crates/apm-md/data/close_row.txt), ten takers
 clear a groove in a repeating slab of diamond. One tool picks up acetylene three times. Two takers take
 the hydrogens each time. The tool puts carbon pairs at sites 0 and 2, then in the gap at site 1.
 Only the loading wall, taker feet and tool handle are driven. No force guides a carbon into its bond.
 Three new bonds form on the last press. The fourth closes on the first lift. All 275 atoms are
 accounted for, and the tool recovers its original contacts. If the tool turns back early, the three
-presses take 2.40, 2.66 and 2.73 nN, each calculated by itself. Our design limit is 3 nN. But the aim
-is a knife edge: of eight small changes, by 0.1 Å or one degree, four leave a bond open.
+presses take 2.40, 2.66 and 2.73 nN, each calculated by itself. We aim to stay below 3 nN,
+for then the seat of the tool gives way by no more than 15 pm. But the aim is a knife edge: of eight small changes, by 0.1 Å or one degree, four leave a bond open.
 
-**With heat, it mostly fails.** We repeated the last landing at 75 °C with a fast learned model, along
+### With heat, it mostly fails
+
+We repeated the last landing at 75 °C with a fast learned model, along
 ten different ways. The gap between two pairs came out right in 1 of 15 trials. Otherwise the pair took hold of a
-neighbour too early, or stayed tied to the tool. Beside only one neighbour, 1 of 12 landed in its place, and with hydrogen on the next place none of 6.
+neighbour too early, or stayed tied to the tool. Beside only one neighbour, 1 of 12 landed in its place. With hydrogen on the next
+place, and the tool straight, slanted or turned, none of 12 did.
 The tool moves millions of times too fast in these trials. They show what goes wrong, not how often it
 would. Here is [the list](crates/apm-md/data/trials/warm_row.txt).
 
-**Where we are stuck.** How can a tool lay a pair so that it ends right every time, while the atoms
+### Where we are stuck
+
+How can a tool lay a pair so that it ends right every time, while the atoms
 shake? Perhaps in rows without gaps, with every next place covered until it is needed. Perhaps with
 another tool, or on silicon first, where laboratories already move single atoms. Ideas are welcome.
 
-**What else is open.** How every tool gets exactly one molecule, in the right shape. How a taker gets rid of its
+### What else is open
+
+How every tool gets exactly one molecule, in the right shape. How a taker gets rid of its
 hydrogen without too strong a pull. The first layer, the sloping ends and the underside of a block, and how two blocks grow
 together. And who makes the first tools: as far as we know, nobody can yet. Even success would give us
 only solid diamond. We have no recipe for the materials in the motors, batteries or tyres.
 
-**We build on others.** The idea to join parts into larger parts, stage by stage, was worked out by
+### We build on others
+
+The idea to join parts into larger parts, stage by stage, was worked out by
 [Merkle (1997)](https://doi.org/10.1088/0957-4484/8/1/005). Tools with germanium that lay pairs of carbon on this very face of diamond
 were calculated by [Mann, Peng, Freitas and Merkle (2004)](https://doi.org/10.1166/jctn.2004.008) and in the third part of the same
 [series](https://www.molecularassembler.com/Papers/JCTNPengFeb06.pdf) (2006), also for a pair that goes into a gap. A

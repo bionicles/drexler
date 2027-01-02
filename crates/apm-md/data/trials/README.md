@@ -1,7 +1,7 @@
-# Trials with heat, the good ones and the bad ones
+# Trials at room temperature and above, the good ones and the bad ones
 
 A tool lays a pair of carbon atoms on diamond C(110), or closes a finished place with hydrogen. All forces come from fast, approximate
-quantum mechanics (GFN2-xTB), at 300 K. Each trial is one run with one row of random numbers. **They are far too few to say how often
+quantum mechanics (GFN2-xTB), at room temperature (300 K). The newest trials, at 75 °C, have [their own list](warm_row.txt). Each trial is one run with one row of random numbers. **They are far too few to say how often
 it goes well.** They show what can go wrong, and which idea deserves the next month of work.
 
 Judge them yourself. The script compares every bond of the diamond before and after:

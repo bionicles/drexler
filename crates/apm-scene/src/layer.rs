@@ -217,12 +217,6 @@ impl Hand {
         }
     }
 
-    /// Which row and which pair of a tile is at this place. What closes a row at its end belongs to its last pair.
-    pub fn row_and_pair(self, at: Vec3) -> [i32; 2] {
-        let pair = (at.z / (2.0 * LAYER)).floor() as i32;
-        [(at.x / DIAMOND - self.shift()).round() as i32, pair.clamp(0, PAIRS as i32 - 1)]
-    }
-
     /// Where the middle of the first row is, in rows.
     pub fn shift(self) -> f32 {
         if self == Self::Mirrored { 0.5 } else { 0.0 }

@@ -25,11 +25,11 @@ import sys
 import numpy as np
 
 from fast_quantum import Atoms, say, tool_end
+from units import MASS
 
 TOO_HIGH = 2.0  # eV: nobody waits for that
 BOND = {"CC": 1.75, "CH": 1.35, "CGe": 2.35, "GeH": 1.8, "HH": 0.95, "GeGe": 2.8, "CSi": 2.25, "HSi": 1.75, "SiSi": 2.7}
 LENGTH = {"CC": 1.45, "CH": 1.1, "CGe": 1.97, "GeH": 1.55, "HH": 0.76, "GeGe": 2.5, "CSi": 1.87, "HSi": 1.48, "SiSi": 2.35}
-MASS = {"H": 1.008, "C": 12.011, "Si": 28.085, "Ge": 72.63}
 K, PLANCK = 8.617333e-5, 4.135668e-15  # eV/K, eV s
 QUANTUM = 0.0646541  # eV, of a vibration with 1 eV/(\u00c5\u00b2 u)
 WAITS = 1e-3  # s

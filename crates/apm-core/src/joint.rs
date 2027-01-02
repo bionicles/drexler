@@ -14,10 +14,6 @@ pub const CONTACT: f64 = 0.3e-9;
 /// Stiffness of solid diamond, Pa.
 pub const DIAMOND_MODULUS: f64 = crate::material::MATERIALS[crate::material::MaterialId::Frame as usize].modulus;
 
-/// Force to open a joint between two blocks that do not bend, by lifting them at one edge, as a share of what it takes to
-/// pull them straight apart. From our molecular dynamics (`peel`), for faces a few nanometres wide.
-pub const RIGID_FROM_AN_EDGE: f64 = 0.46;
-
 // A short crack at a free edge raises stress intensity by 12%.
 // T. L. Anderson (2017), Fracture Mechanics, doi:10.1201/9781315370293, ch. 2.
 const EDGE: f64 = 1.12;

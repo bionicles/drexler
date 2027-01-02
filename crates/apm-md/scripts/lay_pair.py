@@ -61,8 +61,9 @@ import time
 from pathlib import Path
 
 import numpy as np
+from units import BOHR, HARTREE
+from units import MASS as MASSES
 
-HARTREE, BOHR = 27.211386, 0.529177
 A = 3.567
 STEP, RISE, BOND = A / 2**0.5, A / 8**0.5, A * 3**0.5 / 4
 NUMBER = {"H": 1, "C": 6, "Si": 14, "Ge": 32}
@@ -74,7 +75,7 @@ tip_file, out = sys.argv[1:3]
 key = dict(a.split("=") for a in sys.argv[3:])
 num = lambda k, d: float(key.get(k, d))
 # Heavy hydrogens allow a longer step and leave what is favoured unchanged, but they are slower to change places.
-MASS = {"H": 1.008 if num("light", 0) else 4.0, "C": 12.011, "Si": 28.086, "Ge": 72.63}
+MASS = MASSES if num("light", 0) else MASSES | {"H": 4.0}
 
 
 def lattice(reach):

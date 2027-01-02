@@ -15,7 +15,7 @@ const CHAMBER: f32 = 0.46;
 /// Half-size of the main chamber.
 const HALF: Vec3 = v(0.5, 0.5 * HEIGHT, 0.5 * DEPTH);
 /// Each stage is a third of the size of the next.
-const RATIO: f32 = 3.0;
+const RATIO: f32 = apm_core::factory::RATIO as f32;
 /// Middle and left end of the feeder chambers, and left end of the smaller stages and mills behind them.
 const FEEDER: f32 = -0.5 - 0.5 / RATIO;
 const FEEDER_END: f32 = -0.5 - 1.0 / RATIO;

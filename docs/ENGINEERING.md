@@ -6,21 +6,21 @@
 
 - **The film fails the load test.** The arms finish a car every 30 seconds on screen. Our estimates
   suggest that the design meets about 10 of 25 requirements. It needs all of them.
-- **Nine changes bring that to about 15.** A grown seam still needs a fracture test.
+- **Eight changes bring that to about 15.** A grown seam still needs a fracture test.
   Smaller blocks reduce scrap. Slower arms mean fewer cars per hour from stock.
 - **Aiming is still hard.** Heat shakes the tools. We need to measure how far each tip can miss and still
-  make the right bond. A stiffer support or a colder mill could help.
+  make the right bond. A stiffer support could help.
 - **7 of the 18 sizes look within reach today.** Another 5 would stretch the makers of silicon
   machines. A workshop could start by testing one chamber with parts made elsewhere.
-- **The costs we can count add up to about $17,000 per car.** The first experiments could cost $5.7 million to $20 million.
+- **The costs we can count add up to about $8,400 per car.** The first experiments could cost $5.7 million to $20 million.
   The next steps might cost $170 million to $680 million. We have no construction budget for a working factory.
 
 ## 1. From a drawing to a design with margins
 
 We count 1,424 kilograms of new carbon blocks per car. The load calculation gives the arms 300 seconds
 between cars with the blocks in place. Moving blocks between shelves brings that to 407 seconds.
-Supplying those blocks takes about a day on one wall of mills. The cold design below is a separate proposal.
-We have yet to show that its extra tools, belts and cooling equipment fit.
+Supplying those blocks takes about a day on one wall of mills. The design below is a separate proposal.
+We have yet to show that its extra tools and belts fit.
 
 Each row includes all the changes above it. The last column adds up the estimated chances of meeting the
 individual requirements. It cannot tell us the chance of meeting them all together.
@@ -34,25 +34,27 @@ individual requirements. It cannot tell us the chance of meeting them all togeth
 | 4 | **Prepare the whole strut end**. Remove hydrogen from both ends in a vacuum press. Aim to pair two sites in three. | The body can only be reused whole. | 12.3 |
 | 5 | **Give each tool a queue**. Add waiting places in the lock. Give the ring a thousand times as long to close before inspection. | A thousand batches waiting at the lock, plus space to check them. | 12.7 |
 | 6 | **Stand the tools on a wide base**. The tip alone can reach a stiffness of 13 N/m in our calculations. Make its support stiff enough to keep most of that advantage. | None. | 13.0 |
-| 7 | **Cool the mills**. Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys. | Electricity for cooling, see the table. | 13.6 |
-| 8 | **Align the ends locally**. Measure the residual gap and move each support separately before pressing. | A separate actuator and position measurement for each support. | 14.1 |
-| 9 | **Roll, and repair every week**. Allow one percent slip on rollers. On small sleds, two motors pull from opposite sides. Four sets of teeth take turns pushing. Provide a second set of mills and make spare parts on site. | More parts, and a small arm for repairs. | 15.2 |
+| 7 | **Align the ends locally**. Measure the residual gap and move each support separately before pressing. | A separate actuator and position measurement for each support. | 13.5 |
+| 8 | **Roll, and repair every week**. Allow one percent slip on rollers. On small sleds, two motors pull from opposite sides. Four sets of teeth take turns pushing. Provide a second set of mills and make spare parts on site. | More parts, and a small arm for repairs. | 14.6 |
 
 ### What the two designs require
 
 The [research plan](ROADMAP.md) includes separate tests of a frame joint and a single motor. Here the car's
 skin sets the tear test. The motor must accelerate the whole sled and overcome friction. The grip must carry
 an off-centre load. The chemical limits allow for 526,176 pairs in the tallest piece and a mill as hot as
-75 °C before shutdown. The proposed mill runs at 200 K.
+75 °C before shutdown.
+
+Both designs run their mills warm. Cold would steady the tools, but also hold back the steps that heat has to
+finish: closing a ring, landing a molecule, letting go of hydrogen. And it would take more electricity than all the rest.
 
 | Question | Film design | Proposed design | Chance for film design | Chance for proposal |
 | --- | --- | --- | --- | --- |
 | Can another laboratory place carbon on silicon, too? | yes | yes | 75 % | 75 % |
 | Can a tool take a chosen hydrogen atom off diamond? | yes | yes | 60 % | 60 % |
 | Can a tool put carbon on diamond, where we choose? | yes | yes | 55 % | 55 % |
-| How much higher is the energy barrier for the easiest unwanted reaction? | at least 0.537 eV | at least 0.266 eV | 10 % | 73 % |
+| How much higher is the energy barrier for the easiest unwanted reaction? | at least 0.537 eV | at least 0.463 eV | 10 % | 21 % |
 | How stiff is the tip of the tool? | at least 10.8 N/m | at least 10.8 N/m | 3 % | 30 % |
-| How far can the tip miss its target and still work? | at least 1.26 Å | at least 0.887 Å | under 1 % | 10 % |
+| How far can the tip miss its target and still work? | at least 1.26 Å | at least 1.17 Å | under 1 % | 1 % |
 | How often is a tool too excited to react? | at most 1.7 × 10⁻⁸ per step | at most 2 × 10⁻⁷ per step | 39 % | 83 % |
 | In how many steps for each pair of carbon atoms can a mistake spoil the block? | at most 13 steps | at most 30 steps | 50 % | 96 % |
 | How high is the barrier for a molecule already caught to close its ring on the head? | at most 0.592 eV | at most 0.77 eV | 30 % | 50 % |
@@ -73,23 +75,9 @@ an off-centre load. The chemical limits allow for 526,176 pairs in the tallest p
 | How many flaws does radiation leave in a block? | at most 0.167 per 100 eV | at most 0.835 per 100 eV | over 99 % | over 99 % |
 | How well does heat cross a stack of small parts? | at least 0.347 W/(m·K) | at least 0.347 W/(m·K) | 37 % | 37 % |
 
-### How cold should the mills be?
-
-Cold makes tools steadier and wrong reactions rarer. But the wanted reactions get slower, too. At each temperature, a
-wanted step may have no higher barrier than this if it is to happen in a microsecond. A tool that presses can lower it.
-
-| Mills at | Good enough, of 25 | Barrier of a wanted step, at most | Electricity for cooling, for each car |
-| --- | --- | --- | --- |
-| 300 K | 14.7 | 0.35 eV | $0 |
-| 250 K | 14.9 | 0.29 eV | $3,600 |
-| **200 K** | 15.2 | 0.23 eV | $9,100 |
-| 150 K | 15.4 | 0.17 eV | $18,000 |
-| 100 K | 15.7 | 0.12 eV | $36,000 |
-| 77 K | 15.8 | 0.09 eV | $52,000 |
-
 ## 2. Who can build which part today?
 
-The factory is one machine in 18 sizes. Each size can be tested by itself, because it needs nothing from the smaller
+The factory is one machine in 18 sizes: 14 rooms with arms, three with beams, and the mills. Each size can be tested by itself, because it needs nothing from the smaller
 ones but blocks.
 
 | Sizes | Chambers | Parts they join | Who could build it | What is missing |
@@ -137,9 +125,8 @@ that takes 72.8 doublings, or about 84 days if every copy works.
 | --- | --- |
 | Acetylene | $2,400 |
 | Electricity for the drive, hydrogen, sorting and motion | $6,000 |
-| Electricity for cooling the mills to 200 kelvin | $9,100 |
-| Allowance for 2100 kilograms of factory structure spread over 1826 cars | $14 |
-| **Together** | **$17,000** |
+| Allowance for 2100 kilograms of factory structure spread over 1826 cars | $7 |
+| **Together** | **$8,400** |
 
 The table charges for the gas the sorter discards. It values the structure at the same price per kilogram as the blocks. It leaves out scrap, fans, water pumps,
 labour, rent, safety, insurance and the cost of developing the machine.

@@ -109,10 +109,10 @@ impl Placement for OnTheFlatFace {
         434.0 / 90.0
     }
     fn beside_a_neighbour(&self) -> Option<(Tries, Evidence)> {
-        Some((tries(0, 41), Evidence::ForceField))
+        None
     }
     fn beside_a_row(&self) -> Option<(Tries, Evidence)> {
-        None
+        Some((tries(0, 41), Evidence::ForceField))
     }
     fn first_of_a_row(&self) -> Option<(Tries, Evidence)> {
         Some((tries(24, 24), Evidence::ForceField))

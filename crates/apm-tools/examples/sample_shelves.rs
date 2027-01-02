@@ -1,7 +1,6 @@
 //! Four splits, as in apm-geom's shelf test. Save outer volumes and
 //! runs of material letters along x. A dot is empty space.
-//! Compile against apm-geom and its apm-core and glam dependencies,
-//! then run in apm-core/src/twin. Keep geometry out of the core dependency tree.
+//! Run it in crates/apm-core/src/twin. It lives here because apm-core does not know apm-geom.
 use apm_core::material::MATERIALS;
 use apm_geom::Product;
 use glam::UVec3;

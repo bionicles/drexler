@@ -1,14 +1,14 @@
 //! From the factory as drawn to one with margins.
 //!
 //! The film gives the arms 30 seconds per car. Size the error allowance for the tallest piece
-//! and the hottest mill. Compare that with smaller pieces, slower arms and colder mills.
+//! and the hottest mill. Compare that with smaller pieces and slower arms.
 //! A [`Design`] says how the factory is run and built; [`Design::questions`] works out what it then asks of nature.
 
 use serde::Serialize;
 
 use super::{Belief, Limit, Prior, QUESTIONS, Question, data::LOADING};
 use crate::{
-    energy::{EnergyLedger, HEAT},
+    energy::EnergyLedger,
     factory::{Factory, GARAGE_PERIOD},
     mill::{MAX_PAIRS, mistakes_allowed},
     strategy::{
@@ -18,8 +18,6 @@ use crate::{
     units::{EV, KWH, T_ROOM, thermal_energy},
 };
 
-/// Share of the best possible cooling that large machines reach.
-const COOLING: f64 = 0.35;
 /// Dollars for a kilowatt-hour.
 const PER_KWH: f64 = 0.0914;
 
@@ -28,8 +26,6 @@ const PER_KWH: f64 = 0.0914;
 pub struct Design {
     /// Seconds for a car, from blocks in stock.
     pub period: f64,
-    /// How cold the mills are, K.
-    pub temperature: f64,
     /// Pairs of carbon atoms in the blocks that they make.
     pub pairs: f64,
     /// Steps for each pair that the mills have room for.
@@ -109,12 +105,6 @@ pub const CHANGES: &[Change] = &[
         make: |design| design.braced = true,
     },
     Change {
-        name: "Cool the mills",
-        how: "Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys.",
-        price: "Electricity for cooling, see the table.",
-        make: |design| design.temperature = 200.0,
-    },
-    Change {
         name: "Align the ends locally",
         how: "Measure the residual gap and move each support separately before pressing.",
         price: "A separate actuator and position measurement for each support.",
@@ -138,7 +128,6 @@ impl Design {
     pub const fn drawn() -> Self {
         Self {
             period: GARAGE_PERIOD,
-            temperature: crate::mill::MILLS_AT[1],
             pairs: MAX_PAIRS,
             steps: crate::mill::STEPS_PER_PAIR,
             mills: 1.0,
@@ -165,11 +154,6 @@ impl Design {
         design
     }
 
-    /// The same at another temperature of the mills.
-    pub fn at(self, temperature: f64) -> Self {
-        Self { temperature, ..self }
-    }
-
     /// How often one step may go wrong in each way, so that half of the blocks are good.
     fn error_per_step(&self) -> f64 {
         mistakes_allowed(self.pairs) / self.steps
@@ -180,22 +164,6 @@ impl Design {
     fn drive(&self) -> f64 {
         let small = Factory::demo().stage(grip::SMALL);
         grip::load(small.chamber[0], self.period).drive + self.sliding * grip::SLIDING
-    }
-
-    /// What it costs to cool the mills, dollars for each kilogram of product that gives off `heat` J/kg.
-    pub fn cooling(&self, heat: f64) -> f64 {
-        let work = (T_ROOM / self.temperature - 1.0).max(0.0) / COOLING;
-        work * heat / KWH * PER_KWH
-    }
-
-    /// The highest barrier that a wanted step may have if it is to happen in a microsecond at this temperature, eV. A tool that
-    /// presses can lower it, but cold helps the wanted steps no more than the others.
-    pub fn wanted(&self) -> f64 {
-        const TRIES: f64 = 1e13;
-        const TIME: f64 = 1e-6;
-        const LEFT_OUT: f64 = 1e-6;
-        // All but one in a million have happened by then.
-        thermal_energy(self.temperature) / EV * (TRIES * TIME / -f64::ln(LEFT_OUT)).ln()
     }
 
     /// The questions with the limits that this design sets, and with what we believe about the changed parts.
@@ -224,8 +192,7 @@ impl Design {
     /// if that is something else.
     fn compared(&self, drawn: &Self, question: &Question) -> (f64, Option<Prior>) {
         let ratio = |of: &dyn Fn(&Self) -> f64| of(self) / of(drawn);
-        let heat = |design: &Self| thermal_energy(design.temperature);
-        let margin = |design: &Self| heat(design) * design.error_per_step().recip().ln();
+        let margin = |design: &Self| design.error_per_step().recip().ln();
         let pace = |design: &Self| design.period;
         match question.id {
             "side-reactions" => (ratio(&margin), None),
@@ -279,11 +246,11 @@ impl Design {
         factory.arm_work() + sliding
     }
 
-    /// Acetylene, electricity including assembly, and mill cooling, dollars.
-    pub fn running(&self, mass: f64) -> [f64; 3] {
+    /// Acetylene, and electricity including assembly, dollars.
+    pub fn running(&self, mass: f64) -> [f64; 2] {
         let [electricity, acetylene] = crate::energy::price(mass);
         let assembly = (self.motion() - EnergyLedger::demo().motion) * mass * PER_KWH / KWH;
-        [acetylene, electricity + assembly, mass * self.cooling(HEAT)]
+        [acetylene, electricity + assembly]
     }
 }
 
@@ -332,16 +299,5 @@ mod tests {
             );
             assert!(b > a - 0.02, "{}: {a} to {b}", question.id);
         }
-    }
-
-    #[test]
-    fn colder_is_surer_and_dearer() {
-        let steps: Vec<(f64, f64, f64)> = [300.0, 250.0, 200.0, 150.0, 100.0, 77.0]
-            .map(|t| Design::proposed().at(t))
-            .iter()
-            .map(|design| (design.temperature, design.answered(), design.running(crate::plan::CAR)[2]))
-            .collect();
-        println!("{steps:?}");
-        assert!(steps.windows(2).all(|pair| pair[1].1 > pair[0].1 && pair[1].2 > pair[0].2));
     }
 }

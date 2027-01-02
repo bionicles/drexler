@@ -352,12 +352,6 @@ impl Simulation {
         &self.positions
     }
 
-    /// Writes the current positions in the form [`Trajectory::sample`] uses.
-    pub fn positions_f32(&self, out: &mut Vec<[f32; 3]>) {
-        out.clear();
-        out.extend(self.positions.iter().map(|x| x.as_vec3().to_array()));
-    }
-
     /// Pairs of atoms bonded at the current positions, see
     /// [`BondTable::formed`](crate::bond_table::BondTable::formed).
     pub fn bonds(&self) -> Vec<(u32, u32)> {

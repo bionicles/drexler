@@ -9,14 +9,17 @@
 //! Lengths are in units of the chamber's length and times in units of its period, so one description serves every
 //! stage. A product is at *phase* 1 when it reaches the place where the next larger chamber takes it over.
 
-use crate::{factory::PRODUCT_FILL, schedule::EXIT_AT};
+use crate::{
+    factory::{self, PRODUCT_FILL},
+    schedule::EXIT_AT,
+};
 
 /// Distance from one product to the next along the flow: its own length, and a gap to tell them apart. For blocks from the
 /// mills, that is 90 rows of atoms, so that all of them lie the same way under the tools.
 pub const PITCH: f64 = PRODUCT_FILL + 0.038_401;
 
 /// Parts that follow each other out of the same hatch.
-const RATIO: f64 = 3.0;
+const RATIO: f64 = factory::RATIO as f64;
 
 /// Where the centre of a part is when the chamber takes it over from its feeder. Feeders stand against the left
 /// wall, and let go of their products at [`EXIT_AT`] of their own.

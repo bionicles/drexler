@@ -31,7 +31,7 @@ use crate::{
 };
 
 /// Shrink ratio between stages.
-pub const RATIO: usize = 3;
+pub use apm_core::factory::RATIO;
 /// Where the infinitely nested feeder chambers converge: x = −½ − (⅓ + ⅑ + …), at the window. The
 /// path to it goes through the middle hatch next to the window at every stage.
 pub const LIMIT: Vec3 = Vec3::new(-1.0, 0.0, 0.5 * DEPTH);
@@ -1233,18 +1233,6 @@ impl Factory {
             Work::Cube { half, .. } => Some(half),
             _ => None,
         }
-    }
-
-    /// The kinds of block that the stage-`depth` chamber on the [way](Route) builds in the cycles after `cycles`, if
-    /// they are blocks of one kind.
-    pub fn hero_paints(&self, product: &ProductKit, cycles: f64, depth: u32, count: i64) -> Vec<Option<Paint>> {
-        let outermost = ordered(product, i64::MAX);
-        let now = self.hero_cycles(cycles, depth).floor() as i64;
-        let paint = |cycle| match self.hero_work(&outermost, depth, cycle, false) {
-            Work::Cube { paint, .. } => Some(paint),
-            _ => None,
-        };
-        (now..now + count).map(paint).collect()
     }
 
     /// A moment soon after `cycles` when the chambers on the [way](Route) at all these `depths` have something to

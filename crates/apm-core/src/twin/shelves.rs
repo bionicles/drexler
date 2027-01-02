@@ -35,7 +35,7 @@ pub(super) struct Orders {
 }
 
 pub(super) static ORDERS: LazyLock<Orders> = LazyLock::new(|| {
-    // scripts/sample_shelves.rs records volumes and materials at the cell centres.
+    // The example sample_shelves in apm-tools records volumes and materials at the cell centres.
     let (_, runs) = include_str!("car.rle").split_once('\n').unwrap();
     let mut grid = Vec::with_capacity(SIDE.pow(3));
     let mut count = 0;

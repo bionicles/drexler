@@ -235,8 +235,8 @@ one into each gap between two others. On bare diamond beside a finished row, fou
 succeed with shortcuts. Only one of four in the gaps leaves the diamond intact.
 The last row of a tile goes into a trench between two finished ones, and there it works in one of one for each step. Where
 the block ends, the last pair of a row has a neighbour on one side only, but no open ridge on the other. There, it works in
-two of two. The mill in the film lays its pairs in this order. A tile has six pairs in a row, for an odd number would always
-leave one of them with a single neighbour. Nine tools sit side by side on a drum, and a layer takes 36
+two of two. The mill in the film lays its pairs in this order. Tiles repeat along the row, so each needs an
+even number of pairs, and has six. A row that ends needs an odd number. Nine tools sit side by side on a drum, and a layer takes 36
 such drums, and 162 wheels that clear the grooves and cover the rows.
 
 **A tool that keeps the pair flat.** Two bridges of carbon can tie the two germanium atoms together, so that the pair is the

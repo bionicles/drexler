@@ -11,8 +11,8 @@ inner carbon, the carbon it hangs from and the last hydrogen relax. B3LYP/def2-S
 import numpy as np
 from pyscf import dft, gto
 from scipy.optimize import minimize
+from units import BOHR, HARTREE, NEWTON_PER_METRE
 
-HARTREE, BOHR, NEWTON_PER_METRE = 27.211386, 0.529177, 16.02177
 TIP, FREE, STEP = 2, [0, 1, 3], 0.1
 density = None
 

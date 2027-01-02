@@ -18,8 +18,8 @@ import sys
 import numpy as np
 
 from fast_quantum import Atoms, say, tool_end
+from units import NANONEWTON
 
-PUSH = 1.602177  # nN for 1 eV/Å
 GERMANIUM_OR = {"Ge": 1.0, "Si": 0.955}
 REACH = {"C": 1.54, "Si": 1.87, "Ge": 1.96}
 
@@ -108,7 +108,7 @@ def main():
         say(
             come=round(0.1 * step, 1),
             energy=round(e - far, 3),
-            push=[round(PUSH * float(slope[g].sum(axis=0) @ -w), 2) for g, w in zip(groups, ways)],
+            push=[round(NANONEWTON * float(slope[g].sum(axis=0) @ -w), 2) for g, w in zip(groups, ways)],
             left=[both.distance(k, n + k) for k in (0, 1)],
             taken=[both.distance(tip, n + k) for k, tip in enumerate(tips)],
         )

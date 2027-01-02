@@ -5,6 +5,8 @@
 
 use serde::Serialize;
 
+use crate::factory::RATIO;
+
 /// Phase at which the first and last parts snap into place.
 const PLACING: [f32; 2] = [0.108, 0.845];
 /// Phase interval during which the finished product slides out of the chamber.
@@ -52,6 +54,10 @@ pub struct Pace {
     pub back: f32,
 }
 
+/// The pace of the two arms on the floor, and that of the two under the ceiling. Found together with their paths.
+pub const PACES: [Pace; 2] =
+    [Pace { reach: 0.446, carry: 1.365, back: 1.030 }, Pace { reach: 0.443, carry: 1.408, back: 0.983 }];
+
 /// One arm carrying one part from one hatch to its place.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Task {
@@ -88,13 +94,7 @@ pub struct Schedule {
 impl Schedule {
     /// Allow time to take the tray and to peel the pads after placement.
     pub fn stocked() -> Self {
-        let mut plan = Self::new(3, &CREW, |arm| {
-            if arm < 2 {
-                Pace { reach: 0.446, carry: 1.365, back: 1.030 }
-            } else {
-                Pace { reach: 0.443, carry: 1.408, back: 0.983 }
-            }
-        });
+        let mut plan = Self::new(RATIO, &CREW, |arm| PACES[arm / 2]);
         for task in &mut plan.tasks {
             task.start -= TRANSFER;
             task.end += TRANSFER;

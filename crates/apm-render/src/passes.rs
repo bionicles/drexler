@@ -175,11 +175,6 @@ impl Renderer {
         }
     }
 
-    /// Internal resolution, pixels.
-    pub fn internal_size(&self) -> (u32, u32) {
-        self.targets.size
-    }
-
     /// Selects a style by index into [`STYLES`], compiling it on first use.
     pub fn set_style(&mut self, index: usize) {
         self.style = index.min(STYLES.len() - 1);

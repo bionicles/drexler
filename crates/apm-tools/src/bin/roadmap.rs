@@ -100,7 +100,8 @@ fn skipped(plan: &Plan) -> String {
         let asks: Vec<&str> = asks.map(|question| question.ask).collect();
         format!("- **{}.** “{}” Every plausible answer is good enough.\n", experiment.name, asks.join("” “"))
     };
-    EXPERIMENTS.iter().filter(|experiment| !is_planned(experiment)).map(line).collect()
+    let list: String = EXPERIMENTS.iter().filter(|experiment| !is_planned(experiment)).map(line).collect();
+    if list.is_empty() { list } else { format!("**Tests left out of this plan**\n\n{list}\n") }
 }
 
 fn page() -> String {
@@ -144,10 +145,7 @@ asks a different question. How likely is the design to meet each requirement?
 fewer than 30 of 100 hydrogen atoms come off diamond after two years, leave diamond. If fewer than 20 of 100 places on
 diamond take carbon, with two different tools, this design has no basis. Then end it.
 
-**Tests left out of this plan**
-
-{skipped}
-## What we don't know
+{skipped}## What we don't know
 
 We expect about one answer in ten to fall outside the ranges below. The frame joint and the single motor
 are component tests. The [engineering plan](ENGINEERING.md) asks what the whole car needs, including the

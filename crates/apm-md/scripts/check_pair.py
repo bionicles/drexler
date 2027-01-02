@@ -23,13 +23,13 @@ import sys
 import time
 
 from pyscf import gto
+from units import HARTREE
 
 if "--cpu" in sys.argv:
     from pyscf import dft
 else:
     from gpu4pyscf import dft
 
-HARTREE = 27.211386
 FUNCTIONAL = next((word[len("--by=") :] for word in sys.argv if word.startswith("--by=")), "r2scan")
 ELECTRONS = {"H": 1, "C": 6, "Si": 14, "Ge": 32}
 

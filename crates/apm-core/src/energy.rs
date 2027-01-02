@@ -123,10 +123,6 @@ impl EnergyLedger {
     pub fn total(&self) -> f64 {
         self.bonding + self.purification + self.motion
     }
-    /// Sum in kilowatt-hours per kilogram.
-    pub fn total_kwh(&self) -> f64 {
-        self.total() / KWH
-    }
 }
 
 /// Dollars for mill electricity and raw acetylene for `mass` kg of capped diamond. Assumed US prices, 2026.

@@ -103,7 +103,7 @@ like that. The first pair of a row is easier or harder, so it is listed as well.
 | **Pairs on the ridged face, bare**. The face (110) has zigzag rows of carbon with grooves between them. All hydrogen is taken off it once. Then a tool with two germanium atoms lays one pair after another across a groove, which leaves a bare face for the next layer. Only the finished block gets hydrogen again. | 1 | 2 of 3, simulated, with fast, approximate quantum mechanics | 2 of 3, simulated, with fast, approximate quantum mechanics | 1 of 4, simulated, with fast, approximate quantum mechanics | 33 % | not tried | Beside a finished row, half of the pairs lean on their neighbour. And every place of a bare face takes whatever hits it, so the vacuum has to be five times better. |
 | **Pairs on the ridged face, covered**. The same face and the same tool, but hydrogen stays on the face, except in the two places where the pair goes. | 3 | 2 of 2, simulated, with fast, approximate quantum mechanics | 0 of 2, simulated, with fast, approximate quantum mechanics | not tried | 25 % | not tried | The second pair of a row bonded to the first one instead of the diamond. |
 | **One carbon at a time**. A tool sets down one carbon with two hydrogens. Another takes one of these off, and the next carbon goes there. | 6 | 5 of 5, simulated, with fast, approximate quantum mechanics | 0 of 5, simulated, with fast, approximate quantum mechanics | not tried | 14 % | not tried | The second carbon went to the wrong place every time. |
-| **Pairs on the flat face, covered**. Diamond's flat face (111) stays covered with hydrogen. One tool takes hydrogens off where they are in the way, the next lays a pair, and others put hydrogen back. | 5 | 24 of 24, simulated, with a force field | 0 of 41, simulated, with a force field | not tried | 2 % | not tried | Beside a finished row, there is no room for the tool. |
+| **Pairs on the flat face, covered**. Diamond's flat face (111) stays covered with hydrogen. One tool takes hydrogens off where they are in the way, the next lays a pair, and others put hydrogen back. | 5 | 24 of 24, simulated, with a force field | not tried | 0 of 41, simulated, with a force field | 2 % | not tried | Beside a finished row, there is no room for the tool. |
 
 To estimate the chance of success we add one success and one failure to the trials in the hardest place.
 That gives four successes in four trials a score of five in six. These scores help choose what to try next.
@@ -146,8 +146,8 @@ one into each gap between two others. On bare diamond beside a finished row, fou
 succeed with shortcuts. Only one of four in the gaps leaves the diamond intact.
 The last row of a tile goes into a trench between two finished ones, and there it works in one of one for each step. Where
 the block ends, the last pair of a row has a neighbour on one side only, but no open ridge on the other. There, it works in
-two of two. The mill in the film lays its pairs in this order. A tile has six pairs in a row, for an odd number would always
-leave one of them with a single neighbour. Nine tools sit side by side on a drum, and a layer takes 36
+two of two. The mill in the film lays its pairs in this order. Tiles repeat along the row, so each needs an
+even number of pairs, and has six. A row that ends needs an odd number. Nine tools sit side by side on a drum, and a layer takes 36
 such drums, and 162 wheels that clear the grooves and cover the rows.
 
 **A tool that keeps the pair flat.** Two bridges of carbon can tie the two germanium atoms together, so that the pair is the

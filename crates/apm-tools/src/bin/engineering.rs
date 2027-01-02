@@ -4,7 +4,7 @@ use apm_core::{
     Factory,
     body::CAR,
     ladder::{self, FIRST_ARM, Maker, RUNGS, Rung, Size},
-    mill::DAY,
+    mill::{DAY, MILLS_AT},
     programme::{Belief, CHANGES, Change, Design, EXPERIMENTS, LATER, Limit, QUESTIONS, Question},
     strategy::latch::required_energy,
     twin::Line,
@@ -50,17 +50,6 @@ fn question(drawn: &Question, proposed: &Question) -> String {
     format!("| {} | {} | {} | {before} | {after} |\n", drawn.ask, asks(drawn), asks(proposed))
 }
 
-fn temperature(kelvin: f64) -> String {
-    let design = Design::proposed().at(kelvin);
-    let mark = if kelvin == Design::proposed().temperature { "**" } else { "" };
-    format!(
-        "| {mark}{kelvin:.0} K{mark} | {:.1} | {:.2} eV | {} |\n",
-        design.answered(),
-        design.wanted(),
-        dollars(design.running(CAR)[2]),
-    )
-}
-
 /// Stages of the same kind that the same people could build, in one line.
 fn sizes(list: &[Size]) -> String {
     let same = |a: &Size, b: &Size| a.maker == b.maker;
@@ -97,14 +86,13 @@ fn page() -> String {
     let changes: String = CHANGES.iter().enumerate().map(|(i, it)| change(i + 1, it)).collect();
     let questions: String =
         drawn.questions().iter().zip(&proposed.questions()).map(|(a, b)| question(a, b)).collect();
-    let temperatures: String = [300.0, 250.0, 200.0, 150.0, 100.0, 77.0].map(temperature).concat();
     let list = ladder::sizes(&factory);
     let growth = ladder::growth(CAR);
     let line = Line::demo();
     let day = line.forecast(1.0);
     let carbon = line.feed(day).solid[0];
-    let [acetylene, bonding, cooling] = proposed.running(CAR);
-    let per_kilogram = (acetylene + bonding + cooling) / CAR;
+    let [acetylene, bonding] = proposed.running(CAR);
+    let per_kilogram = (acetylene + bonding) / CAR;
     let own = ladder::share_of_factory(&factory, per_kilogram, CARS);
     let knowledge = EXPERIMENTS.iter().fold([0.0, 0.0], |sum, it| [sum[0] + it.cost[0], sum[1] + it.cost[1]]);
     let after = LATER.iter().fold([0.0, 0.0], |sum, it| [sum[0] + it.cost[0], sum[1] + it.cost[1]]);
@@ -121,7 +109,7 @@ fn page() -> String {
 - **{changes_count} changes bring that to about {holds_proposed:.0}.** A grown seam still needs a fracture test.
   Smaller blocks reduce scrap. Slower arms mean fewer cars per hour from stock.
 - **Aiming is still hard.** Heat shakes the tools. We need to measure how far each tip can miss and still
-  make the right bond. A stiffer support or a colder mill could help.
+  make the right bond. A stiffer support could help.
 - **{today} of the {all} sizes look within reach today.** Another {stretch} would stretch the makers of silicon
   machines. A workshop could start by testing one chamber with parts made elsewhere.
 - **The costs we can count add up to about {total} per car.** The first experiments could cost {knowledge}.
@@ -131,8 +119,8 @@ fn page() -> String {
 
 We count {car} kilograms of new carbon blocks per car. The load calculation gives the arms {period:.0} seconds
 between cars with the blocks in place. Moving blocks between shelves brings that to {transfers:.0} seconds.
-Supplying those blocks takes about a day on one wall of mills. The cold design below is a separate proposal.
-We have yet to show that its extra tools, belts and cooling equipment fit.
+Supplying those blocks takes about a day on one wall of mills. The design below is a separate proposal.
+We have yet to show that its extra tools and belts fit.
 
 Each row includes all the changes above it. The last column adds up the estimated chances of meeting the
 individual requirements. It cannot tell us the chance of meeting them all together.
@@ -146,22 +134,17 @@ individual requirements. It cannot tell us the chance of meeting them all togeth
 The [research plan](ROADMAP.md) includes separate tests of a frame joint and a single motor. Here the car's
 skin sets the tear test. The motor must accelerate the whole sled and overcome friction. The grip must carry
 an off-centre load. The chemical limits allow for {pairs} pairs in the tallest piece and a mill as hot as
-{hot:.0} °C before shutdown. The proposed mill runs at {kelvin:.0} K.
+{hot:.0} °C before shutdown.
+
+Both designs run their mills warm. Cold would steady the tools, but also hold back the steps that heat has to
+finish: closing a ring, landing a molecule, letting go of hydrogen. And it would take more electricity than all the rest.
 
 | Question | Film design | Proposed design | Chance for film design | Chance for proposal |
 | --- | --- | --- | --- | --- |
 {questions}
-### How cold should the mills be?
-
-Cold makes tools steadier and wrong reactions rarer. But the wanted reactions get slower, too. At each temperature, a
-wanted step may have no higher barrier than this if it is to happen in a microsecond. A tool that presses can lower it.
-
-| Mills at | Good enough, of {count} | Barrier of a wanted step, at most | Electricity for cooling, for each car |
-| --- | --- | --- | --- |
-{temperatures}
 ## 2. Who can build which part today?
 
-The factory is one machine in {all} sizes. Each size can be tested by itself, because it needs nothing from the smaller
+The factory is one machine in {all} sizes: 14 rooms with arms, three with beams, and the mills. Each size can be tested by itself, because it needs nothing from the smaller
 ones but blocks.
 
 | Sizes | Chambers | Parts they join | Who could build it | What is missing |
@@ -199,7 +182,6 @@ that takes {doublings:.1} doublings, or about {days:.0} days if every copy works
 | --- | --- |
 | Acetylene | {acetylene} |
 | Electricity for the drive, hydrogen, sorting and motion | {bonding} |
-| Electricity for cooling the mills to {kelvin:.0} kelvin | {cooling} |
 | Allowance for {mass:.0} kilograms of factory structure spread over {cars:.0} cars | {own} |
 | **Together** | **{total}** |
 
@@ -229,7 +211,7 @@ Each result below would end the part of the project that depends on it.
         today = list.iter().filter(|size| matches!(size.maker, Maker::Workshop | Maker::Watchmaker)).count(),
         stretch = list.iter().filter(|size| size.maker == Maker::Foundry).count(),
         all = list.len(),
-        total = dollars(acetylene + bonding + cooling + own),
+        total = dollars(acetylene + bonding + own),
         knowledge = between(knowledge),
         later = between(after),
         sizes = sizes(&list),
@@ -244,8 +226,6 @@ Each result below would end the part of the project that depends on it.
         days = growth.time / DAY,
         acetylene = dollars(acetylene),
         bonding = dollars(bonding),
-        cooling = dollars(cooling),
-        kelvin = proposed.temperature,
         mass = (ladder::mass(&factory) / 100.0).round() * 100.0,
         cars = CARS,
         own = dollars(own),
@@ -254,7 +234,7 @@ Each result below would end the part of the project that depends on it.
         period = proposed.period,
         transfers = day.arms,
         pairs = number(drawn.pairs),
-        hot = drawn.temperature - 273.15,
+        hot = MILLS_AT[1] - 273.15,
         car = number(CAR),
     )
 }
