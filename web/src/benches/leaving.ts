@@ -30,7 +30,6 @@ declare module "../engine" {
     pressure: number;
     vacancy: number;
     sheet: [occupied: number, seconds: number | null][];
-    seals: [gap: number, eV: number][];
     motor_mass: number;
   }
 }
@@ -38,10 +37,10 @@ declare module "../engine" {
 export function leaving({ exhaust, stays, warm, paints, pressure, vacancy, sheet }: Facts, hops: Hop[]): HTMLElement {
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
-  const limit = highest(stays, warm[0], vacancy);
+  const limit = highest(stays, warm[0], exhaust.missed);
   let hop = hops[0]!;
   let share = 0.25;
-  let celsius = 550;
+  let celsius = 470;
 
   const step = () => share * (hop.places.length - 1);
   const picture = moving("A hydrogen carrier comes down on a pair of germanium atoms, and its hydrogen goes over", 0.8, (paper, seconds) => {
@@ -70,7 +69,7 @@ export function leaving({ exhaust, stays, warm, paints, pressure, vacancy, sheet
   };
   const box = bench(
     "Computed",
-    "The atoms were not shaken by heat here, and only a small piece of the crystal was calculated. How the pairs leave has been measured, at 230 to 280 degrees. The estimate assumes rapid hopping, single atoms as well as pairs, and 1 eV binding per molecule. Sheet lifetime is unknown.",
+    "The picture shows a germanium crystal for comparison. The strip carries isolated pairs. We use the release rate measured on the crystal at 230 to 280 °C and assume one electronvolt of binding. A lone hydrogen needs separate repair. Sheet lifetime is unknown.",
     choice("Hydrogen transfer", ["First hydrogen", "Second hydrogen"], (index) => {
       hop = hops[index]!;
       renew();
@@ -85,7 +84,7 @@ export function leaving({ exhaust, stays, warm, paints, pressure, vacancy, sheet
         return `${value}%`;
       }, () => renew()),
     ),
-    plot(chart, "Energy from start (eV)", "Distance to site (Å)", `The dot follows the hydrogen near the crystal. With ${exhaust.visits} independent visits at the daily speed, the cold mill allows at most ${rounded(limit, 3)} eV.`),
+    plot(chart, "Energy from start (eV)", "Distance to site (Å)", `The dot follows the hydrogen near the crystal. For one visit at the daily speed, the cold mill allows at most ${rounded(limit, 3)} eV.`),
     make(
       "div.mixer.named",
       {},
@@ -96,7 +95,7 @@ export function leaving({ exhaust, stays, warm, paints, pressure, vacancy, sheet
       { "aria-live": "polite" },
       make("div", {}, make("dt", {}, `Transfer barrier (limit ${rounded(limit, 3)} eV)`), climb),
       make("div", {}, make("dt", {}, "Energy released on transfer"), gain),
-      make("div", {}, make("dt", {}, `Time to ${percent(vacancy)} occupied sites at ${pressure} Pa, with ${exhaust.visits} chances to transfer`), leave),
+      make("div", {}, make("dt", {}, `Time to ${percent(vacancy)} occupied sites at ${pressure} Pa`), leave),
     ),
   );
   renew();

@@ -22,6 +22,7 @@ pub const MILL: &[Meaning] = &[
     ("Coral", "carbon on its way to it"),
     ("Tool", "tools"),
     ("Germanium", "germanium"),
+    ("Mustard", "earlier pairs in the groove"),
     ("Carbon", "carbon"),
     ("Hydrogen", "hydrogen"),
 ];

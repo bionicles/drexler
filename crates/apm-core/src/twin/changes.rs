@@ -3,7 +3,6 @@
 use serde::Serialize;
 
 use super::{Line, Station, stack::LIGHT};
-use crate::supply::PRESSURE;
 
 /// How hard it is to change something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -42,12 +41,8 @@ pub struct Change {
     pub(super) apply: fn(&mut Line),
 }
 
-/// How much of their time mills lay carbon if they only make solid pieces, and presses leave the empty places out. An
-/// assumption: nobody has worked out a timetable for that.
-const SHARED: f64 = 0.5;
-
 /// All that we know of. None is for free, and most have to be tried first.
-pub const CHANGES: [Change; 10] = [
+pub const CHANGES: [Change; 9] = [
     Change {
         what: "Let a second set of pieces wait in front of every press",
         first: "A drawing: a press needs a bay for them, and something that brings them in.",
@@ -70,18 +65,11 @@ pub const CHANGES: [Change; 10] = [
         apply: |line| line.film[1] = line.film[1].max(2.0 * crate::heat::FILM[1]),
     },
     Change {
-        what: "Feed the gas at three bar instead of one",
-        first: "A hazard assessment of the whole acetylene system, including ignition and isolation.",
+        what: "Give the locks a second bank of pumps",
+        first: "Measure flow through the mouths and the pressure at the last strip.",
         effort: Effort::Test,
         needs_old_cars: false,
-        apply: |line| line.gas = line.gas.max(3.0 * PRESSURE),
-    },
-    Change {
-        what: "Make hollow blocks out of solid pieces, and leave the empty places to the presses",
-        first: "A timetable that shares the pieces of every mill among nine times as many presses. One layout is there: 984 solid pieces, in a grey block that has room for 19,683.",
-        effort: Effort::Drawing,
-        needs_old_cars: false,
-        apply: |line| line.solid = line.solid.max(SHARED),
+        apply: |line| line.pumps = line.pumps.max(2.0),
     },
     Change {
         what: "Let every tool act ten thousand times a second",
@@ -92,25 +80,17 @@ pub const CHANGES: [Change; 10] = [
     },
     Change {
         what: "Build a lighter car, of 420 kilograms",
-        first: "Hollow blocks from a mill, and a frame that passes simulated crashes.",
+        first: "Fewer struts and a frame that passes simulated crashes.",
         effort: Effort::Research,
         needs_old_cars: false,
-        // Its blocks take up as much room as before, so tools have as much to do, unless they leave out what is empty.
-        apply: |line| {
-            if line.car > LIGHT {
-                if line.solid < SHARED {
-                    line.solid *= LIGHT / line.car;
-                }
-                line.car = LIGHT;
-            }
-        },
+        apply: |line| line.car = line.car.min(LIGHT),
     },
     Change {
-        what: "Take old cars, and make only one block in fifty anew",
-        first: "A block that is latched and released a thousand times, and checked every time.",
+        what: "Reuse tested bodies and parts",
+        first: "Measure how many shells and parts pass inspection after service.",
         effort: Effort::Research,
         needs_old_cars: true,
-        apply: |line| line.renewed = line.renewed.min(0.02),
+        apply: |line| line.renewed = line.renewed.min(1. - crate::recycle::Recycler::default().reuse()),
     },
     Change {
         what: "Run five separate mill walls side by side",
@@ -120,7 +100,7 @@ pub const CHANGES: [Change; 10] = [
         // Even with zero scrap, 24 light cars a day need this many pump faces.
         apply: |line| {
             let [h, w] = Line::wall();
-            line.walls *= (24.0 * LIGHT / crate::mill::DAY * crate::exhaust::mouths() / (h * w)).ceil();
+            line.walls *= (24.0 * LIGHT / crate::mill::DAY * super::suction_area() / (h * w)).ceil();
         },
     },
     Change {

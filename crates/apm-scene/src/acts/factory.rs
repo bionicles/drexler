@@ -22,9 +22,8 @@ use crate::{
     ease::{linstep, ramp},
     factory::{
         Factory, LIMIT, Moment, RATIO, STOCK_BAYS, Site, WORKS_STAGES, jacket,
-        joint::Seam,
         mills::sights::{self, Spot},
-        swinging,
+        press::Seam,
     },
     frame::Frame,
     journey::{Journey, Look, glide},
@@ -37,9 +36,10 @@ use crate::{
 
 /// Cycle count at which the finished car sits on the dock with everything put away.
 const AT_REST: f64 = 1.22;
-/// The drums that we look at closely: they lay pairs into the first two gaps of a row, as calculated.
+/// The drums that we look at closely: they lay pairs into the open site and the gap of a row, as calculated.
 fn laid() -> [Spot; 2] {
-    layer::calculated().map(|step| Spot { section: 0, step })
+    let [first, _, gap] = layer::calculated();
+    [first, gap].map(|step| Spot { section: 0, step })
 }
 /// The wheel that gives an atom at the tip of a block its second hydrogen.
 fn tip() -> Spot {
@@ -86,12 +86,15 @@ pub struct FactoryTour {
     /// The last car of the tour.
     last: i64,
     recycler: Recycler,
+    bay: super::bay::Bay,
     /// What the mills do.
     layer: Layer,
     /// The first of the blocks with a fault, in the mill that we look into.
     faulty: i64,
-    /// The joint that is latched before our eyes.
+    /// The joint that is pressed before our eyes.
     seam: Option<Seam>,
+    joining: [f32; 2],
+    holds: super::holds::Corner,
 }
 
 /// Something in the mill that the camera moves along with.
@@ -119,8 +122,21 @@ impl Chased {
             Self::Site(spots, meeting) => {
                 let gone = pitches - meeting;
                 let [from, to] = spots.map(|spot| spot.meeting(layer));
-                let on = ramp(0.2, 0.9, (gone / between(*spots, layer).max(1.0)) as f32);
-                from + Vec3::new(gone as f32 * PITCH, 0.30, (to - from).z * on)
+                let u = (gone / between(*spots, layer).max(1.0)) as f32;
+                // Follow site 0 to 2 and back one site to the gap.
+                let on = 2. * ramp(0.08, 0.45, u) - ramp(0.55, 0.86, u);
+                let up = if from == to {
+                    0.30
+                } else {
+                    0.035 + 0.26 * ramp(0.32, 0.72, gone.abs().min((gone - between(*spots, layer)).abs()) as f32)
+                };
+                let site = from + Vec3::new(gone as f32 * PITCH, up, (to - from).z * on);
+                let age = (gone - between(*spots, layer)) as f32;
+                if from == to || age < 0.62 {
+                    return site;
+                }
+                let tool = spots[1].returning(layer, age.min(8.));
+                site.lerp(tool, ramp(0.62, 1.35, age)).lerp(to + Vec3::Y * 2.6, ramp(6.7, 8.1, age))
             }
             Self::Molecule(molecule) => molecule.at(layer, pitches),
         }
@@ -135,7 +151,7 @@ impl FactoryTour {
         let stages = model.stages as i32;
         let deep = [cues.start("kinds") - 0.5, outside(cues)];
         let factory = Factory::default().with_works(model.stages);
-        let recycler = Recycler::new(cues, duration, &model, &factory, car);
+        let recycler = Recycler::new(cues, duration, &model);
         let mut tour = Self {
             factory,
             reel: reel(cues),
@@ -159,9 +175,12 @@ impl FactoryTour {
             heat: [cues.start("spent") + 1.0, outside(cues) - 6.0],
             last: i64::MAX,
             recycler,
+            bay: super::bay::Bay::new(cues),
             layer: layer.clone(),
             faulty: 0,
             seam: None,
+            joining: [cues.start("join"), cues.end("join")],
+            holds: super::holds::Corner::new(cues),
             model,
         };
         tour.plan(cues, duration, car);
@@ -194,11 +213,11 @@ impl FactoryTour {
         };
         let mut moments: Vec<f64> = successors(next(earliest), |cycles| next(cycles + SPELL)).collect();
         moments.sort_by(|a, b| (a - usual).abs().total_cmp(&(b - usual).abs()));
-        // A block is put down and latched when the narrator speaks of it. That is in one of the cycles there, and does not
+        // A block is put down and pressed when the narrator speaks of it. That is in one of the cycles there, and does not
         // change what else there is to do.
         let last = self.model.stages - 1;
         let within = |line: &str, share: f32| cues.start(line) + share * (cues.end(line) - cues.start(line));
-        let latched = |wanted: f64| {
+        let pressed = |wanted: f64| {
             let wanted = wanted + 0.5 * SPELL;
             let half =
                 self.factory.hero_half(car, (i64::MAX, false), wanted, last).expect("the block is a full one");
@@ -210,25 +229,23 @@ impl FactoryTour {
             let keys = vec![
                 (arrival, when(placed - 0.27)),
                 // It comes in from the side, and then straight down.
-                (within("latch", 0.163), lifted(0.0120)),
-                (within("latch", 0.271), lifted(0.0070)),
-                (within("latch", 0.383), lifted(0.0032)),
-                (within("latch", 0.465), lifted(0.0008)),
-                (within("latch", 0.60), when(placed + 0.0001)),
-                // The key pushes the rails, and leaves.
-                (within("latch", 0.80), when(placed + 0.0022)),
-                (within("latch", 0.97), when(placed + 0.0058)),
-                (cues.end("latch") + 0.8, when(placed + 0.02)),
+                (within("join", 0.09), lifted(0.009)),
+                (within("join", 0.205), lifted(0.00034)),
+                (within("join", 0.58), lifted(0.000335)),
+                (within("join", 0.677), lifted(0.00006)),
+                (within("join", 0.77), when(placed)),
+                (cues.end("join"), when(placed + 0.004)),
+                (cues.end("join") + 5.5, when(placed + 0.015)),
             ];
             (seam, Beats { keys })
         };
         let dive = |n: u16| cues.start("third") + (arrival - cues.start("third")) * f32::from(n) / 200.0;
-        let (on_time, (seam, latching)) = moments
+        let (on_time, (seam, pressing)) = moments
             .into_iter()
             .map(|wanted| {
-                let latched = latched(wanted);
-                let late = |hurry| hurried(hurry).cycles_at(arrival) < latched.1.keys[0].1;
-                (hurried(Hurry::just_in_time(span, PACE, late)), latched)
+                let pressed = pressed(wanted);
+                let late = |hurry| hurried(hurry).cycles_at(arrival) < pressed.1.keys[0].1;
+                (hurried(Hurry::just_in_time(span, PACE, late)), pressed)
             })
             .find(|(tour, _)| (0..=200).all(|n| tour.is_busy(car, dive(n))))
             .expect("at some moment within reach, every chamber on the way in is at work");
@@ -236,7 +253,7 @@ impl FactoryTour {
         self.seam = Some(seam);
         let factory = self.factory.clone();
         // All clocks count the pitches of the belt.
-        let keys = latching.keys.into_iter().map(|(t, cycles)| (t, factory.belt(cycles))).collect();
+        let keys = pressing.keys.into_iter().map(|(t, cycles)| (t, factory.belt(cycles))).collect();
         let mut keyed = vec![Beats { keys }];
         self.clock = self.run(press, duration, told(&keyed, |pitches| factory.belt_inverse(pitches)));
 
@@ -246,28 +263,62 @@ impl FactoryTour {
             // The tool rests on the block while the pair lies down, and then goes up.
             [(within(line, down), meet - 0.05), (within(line, up), meet + 0.05), (within(line, gone), meet + 0.70)]
         };
-        for (chase, start, line, shares) in [
-            (0, self.chases[0].0[0] - 1.0, "place", [0.40, 0.55, 0.85]),
-            (1, cues.start("sides") + 1.0, "sides", [0.33, 0.45, 0.69]),
-        ] {
+        for (chase, start) in [self.chases[0].0[0] - 1.0, cues.start("sides") + 1.0].into_iter().enumerate() {
             let Chased::Site(spots, _) = self.chases[chase].1 else { unreachable!("these are places") };
             let clock = self.run(press, duration, told(&keyed, |pitches| factory.belt_inverse(pitches)));
             let begin = factory.belt(clock.at(start));
             let meet = begin + spots[0].until_work(&self.layer, begin, 1.0);
             self.chases[chase].1 = Chased::Site(spots, meet);
             let mut keys = vec![(start, begin)];
-            keys.extend(meets(meet, line, shares));
+
             // The same place on the block, when it has come to the next drum.
             let (last, end) = if chase == 0 {
                 let again = meet + between(spots, &self.layer);
-                keys.extend(meets(again, "order", [0.156, 0.267, 0.39]));
-                // When it has gone, the last bonds close.
-                keys.extend([(within("order", 0.651), again + 0.88), (within("order", 0.727), again + 1.0)]);
+                // Heights of the sampled shapes, in beats either side
+                // of contact. Hands roll at the speed of the moving tile.
+                let second = 0.5 * (meet + again);
+                for (at, line, keys_at) in [
+                    (
+                        meet,
+                        "place",
+                        &[
+                            (0.14, -0.55),
+                            (0.245, -0.36),
+                            (0.415, -0.05),
+                            (0.626, 0.05),
+                            (0.757, 0.565),
+                            (0.91, 1.31),
+                        ][..],
+                    ),
+                    (second, "order", &[(0.002, -0.59), (0.021, -0.05), (0.028, 0.05), (0.047, 0.62)]),
+                    // Frame 216, three contacts at 217, fourth on lift at 218.
+                    (
+                        again,
+                        "order",
+                        &[
+                            (0.091, -0.55),
+                            (0.145, -0.39),
+                            (0.206, -0.191),
+                            (0.242, -0.05),
+                            (0.255, 0.05),
+                            (0.282, 0.251),
+                            (0.33, 0.62),
+                            (0.389, 1.28),
+                            (0.423, 3.0),
+                            (0.467, 4.5),
+                            (0.507, 6.55),
+                            (0.589, 7.8),
+                        ],
+                    ),
+                ] {
+                    keys.extend(keys_at.iter().map(|&(share, age)| (within(line, share), at + age)));
+                }
                 (again, cues.end("order"))
             } else {
-                (meet, cues.end(line))
+                keys.extend(meets(meet, "sides", [0.33, 0.45, 0.69]));
+                (meet, cues.end("sides"))
             };
-            keys.push((end + 2.0, last + 1.8));
+            keys.push((end + 2.0, last + if chase == 0 { 10. } else { 1.8 }));
             keyed.push(Beats { keys });
         }
         // A needle feels a fault, and at the end of the belt, another block is lifted out.
@@ -290,22 +341,10 @@ impl FactoryTour {
                 (cues.end("flaw") + 0.8, lifted[3] + 9.0),
             ],
         });
-        // Rails go down at a pace that one can follow.
-        let clock = self.run(press, duration, told(&keyed, |pitches| factory.belt_inverse(pitches)));
-        let (start, end) = (cues.start("fitted") + 1.0, cues.end("fitted") + 1.0);
-        let begin = factory.belt(clock.at(start));
-        let steady = 5.0 * f64::from(end - start - 3.0);
-        keyed.push(Beats {
-            keys: vec![
-                (start, begin),
-                (start + 1.5, begin + 3.5),
-                (end - 1.5, begin + 3.5 + steady),
-                (end, begin + 7.0 + steady),
-            ],
-        });
         let told = told(&keyed, |pitches| factory.belt_inverse(pitches));
         // Back at the car, the one that is on the bench is the last. It is finished in good time.
         self.last = table.at(self.deep[1] - 6.0).floor() as i64 + 1;
+        self.factory.return_order = Some(self.last - 1);
         let done = self.last as f64 - 1.0 + AT_REST;
         let hurry = self.hurries[0];
         let last = Hurry::just_in_time([self.deep[1] - 1.0, self.recycler.from - 0.5], [0.2, 12.0], |last| {
@@ -370,11 +409,6 @@ impl FactoryTour {
         self.clock.at(t)
     }
 
-    /// What the clocks of both machines show in the end, when each of them builds a car, takes an old one apart, and so on.
-    fn both(&self, t: f32) -> Option<[f64; 2]> {
-        self.recycler.turns(t).map(|turns| [swinging(turns), swinging(turns + 1.0)])
-    }
-
     /// Where the camera is while it is behind the last chamber with arms.
     fn look(&self, t: f32) -> Look {
         let look = self.journey.view(t);
@@ -395,35 +429,36 @@ fn reel(cues: &Cues) -> Reel {
     let side = Shot::new(v(0.10, -0.07, 0.0), v(0.36, 0.17, 0.20), [8.0, 32.0], [10.0, 16.0]);
     let dock = Shot::new(v(0.72, -0.07, 0.0), v(0.44, 0.18, 0.24), [34.0, 38.0], [12.0, 15.0]);
 
-    Reel::default()
-        .at(0.0, Shot { half: whole.half * 1.12, ..whole })
-        .at(cues.start("wall") - 0.5, whole)
-        .at(cues.start("wall") + 3.5, wall)
-        .at(cues.end("wall") - 1.5, wall)
-        .at(cues.end("press") + 0.6, whole)
-        .at(cues.end("wait"), wall)
-        .at(cues.start("arrive") + 3.0, bench)
-        .at(cues.start("inside") + 0.5, bench)
-        .at(cues.start("inside") + 4.0, close)
-        .at(cues.end("thirty"), side)
-        .at(cues.start("exit") + 2.5, dock)
-        .at(cues.end("exit") + 0.5, dock)
-        .at(cues.start("follow") + 2.5, NESTED)
-        .at(cues.start("smallest"), NESTED)
-        .at(cues.start("electron") + 1.0, GRIP)
-        .at(outside(cues), COOLED)
-        .at(outside(cues) + 2.0, COOLED)
-        .at(outside(cues) + 5.5, FILTERS)
-        .at(cues.end("rise") + 0.5, FILTERS)
-        // The last car is finished, and rolls out.
-        .at(cues.start("once") + 2.5, bench)
-        .at(cues.start("once") + 4.0, bench)
-        .at(cues.start("once") + 6.5, PARKED)
-        .at(cues.start("reverse"), PARKED)
-        .at(cues.start("reverse") + 4.0, recycler::ARRIVING)
-        .at(recycler::enters(cues), recycler::UNDONE)
-        // From here on, the camera is with the recycler.
-        .at(cues.start("honest") + 5.0, recycler::BOTH)
+    super::bay::camera(
+        cues,
+        Reel::default()
+            .at(0.0, Shot { half: whole.half * 1.12, ..whole })
+            .at(cues.start("wall") - 0.5, whole)
+            .at(cues.start("wall") + 3.5, wall)
+            .at(cues.end("wall") - 1.5, wall)
+            .at(cues.end("press") + 0.6, whole)
+            .at(cues.end("wait"), wall)
+            .at(cues.start("arrive") + 3.0, bench)
+            .at(cues.start("inside") + 0.5, bench)
+            .at(cues.start("inside") + 4.0, close)
+            .at(cues.end("thirty"), side)
+            .at(cues.start("exit") + 2.5, dock)
+            .at(cues.end("exit") + 0.5, dock)
+            .at(cues.start("follow") + 2.5, NESTED)
+            .at(cues.start("smallest"), NESTED)
+            .at(cues.start("electron") + 1.0, GRIP)
+            .at(outside(cues), COOLED)
+            .at(outside(cues) + 2.0, COOLED)
+            .at(outside(cues) + 5.5, FILTERS)
+            .at(cues.end("rise") + 0.5, FILTERS)
+            // The last car is finished, and rolls out.
+            .at(cues.start("once") + 2.5, dock)
+            .at(cues.start("once") + 4.0, dock)
+            .at(cues.start("once") + 6.5, PARKED)
+            .at(cues.start("reverse"), PARKED),
+    )
+    // From here on, the camera is with the recycler.
+    .at(cues.start("honest"), recycler::BOTH)
 }
 
 /// Keeps the limit point in view: the zoom converges on it.
@@ -448,7 +483,7 @@ const PARKED: Shot =
     Shot::new(Vec3::new(0.86, -0.10, 0.0), Vec3::new(0.38, 0.16, 0.22), [28.0, 34.0], [13.0, 16.0]);
 
 /// From the stockroom to the molecules, and back to the car. `chases`: where the things that the camera moves along with
-/// are when it joins them, and when it leaves them. `seam`: the joint that is latched, once we know its size.
+/// are when it joins them, and when it leaves them. `seam`: the joint that is pressed, once we know its size.
 fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[Vec3; 2]; 3]) -> Journey {
     let v = Vec3::new;
     let last = f64::from(stages - 1);
@@ -489,8 +524,12 @@ fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[V
         .at(cues.start("kinds") - 0.5, arms(&GRIP))
         .at(cues.start("kinds") + 3.0, arms(&KINDS))
         .at(cues.end("kinds") - 1.5, arms(&KINDS))
-        .at(cues.start("latch") + 5.0, joint(0.0068))
-        .at(cues.end("latch") + 0.2, joint(0.0056))
+        .at(within("join", 0.105), joint(0.015))
+        .at(within("join", 0.23), joint(0.00046))
+        .at(within("join", 0.56), joint(0.000445))
+        .at(within("join", 0.735), joint(0.000285))
+        .at(cues.end("join"), joint(0.000305))
+        .at(cues.start("holds") + 5., joint(0.008))
         .along(cues.start("store") + 1.8, arms(&shelf(0.9)))
         .along(cues.end("store") - 1.0, arms(&shelf(3.0)))
         .along(cues.end("source") + 1.2, arms(&shelf(STOCK_BAYS as f32 - 1.5)))
@@ -513,11 +552,19 @@ fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[V
         .along(cues.end("bare") - 1.5, clearing(9.0))
         // It gets closer only when it is there: between two posts, and not through one.
         .along(cues.start("place") - 0.2, line(0, laid()[0].step, 14.0))
-        .at(cues.start("place") + CLOSE, mill(site[0], tool, [14.0, 16.0], [15.0, 12.0]))
-        .at(cues.end("place") + 0.6, mill(site[0], tool * 0.72, [5.0, 7.0], [21.0, 19.0]))
-        .at(within("order", 0.156), mill(site[1], tool * 0.85, [6.0, 8.0], [18.0, 17.0]))
-        .at(within("order", 0.651), mill(site[1], tool * 0.72, [7.0, 9.0], [16.0, 15.0]))
-        .at(cues.end("order") + 0.6, mill(site[1], tool * 1.9, [16.0, 20.0], [15.0, 12.0]))
+        .at(cues.start("place") + CLOSE, mill(site[0], tool, [20., 24.], [15., 15.]))
+        .at(within("place", 0.34), mill(site[0], tool * 0.34, [61., 63.], [25., 25.]))
+        .at(within("place", 0.70), mill(site[0], tool * 0.28, [72., 72.], [17., 17.]))
+        .at(within("place", 0.94), mill(site[0], tool * 0.8, [36., 38.], [32., 28.]))
+        .along(within("order", 0.024), mill(site[1], tool * 0.71, [36., 38.], [32., 28.]))
+        .at(within("order", 0.092), mill(site[1], tool * 0.78, [37., 39.], [30., 26.]))
+        .at(within("order", 0.196), mill(site[1], tool * 0.24, [62., 64.], [24., 24.]))
+        .at(within("order", 0.297), mill(site[1], tool * 0.245, [73., 73.], [17., 17.]))
+        .at(within("order", 0.391), mill(site[1], tool * 0.92, [20., 22.], [13., 12.]))
+        .at(within("order", 0.427), mill(site[1], tool * 1.06, [6., 8.], [4., 5.]))
+        .at(within("order", 0.502), mill(site[1], tool * 1.2, [4., 6.], [5., 5.]))
+        .at(within("order", 0.597), mill(site[1], tool * 2.9, [19., 25.], [15., 14.]))
+        .at(cues.end("order") + 0.6, mill(site[1], tool * 3.6, [16., 20.], [15., 12.]))
         // The ends of the blocks. First straight back, until no post can get between.
         .at(cues.start("sides") + 0.25 * ARRIVED, line(0, laid()[1].step, 14.0))
         .along(cues.start("sides") + 0.62 * ARRIVED, tip(14.0))
@@ -533,39 +580,17 @@ fn journey(cues: &Cues, stages: i32, seam: Option<&Seam>, [site, side, gas]: [[V
         // The next gate, for the second one.
         .along(within("flaw", 0.611), mill(sights::lofts()[1], v(84.0, 21.0, 12.0), [17.0, 46.0], [7.0, 10.0]))
         .at(cues.end("flaw") + 0.6, mill(sights::lofts()[1], v(80.0, 20.0, 12.0), [17.0, 46.0], [7.0, 10.0]))
-        // Down floor by floor: a mill for slots, one for rails, and where both come together.
-        .along(
-            cues.start("slots") + 3.4,
-            mill(sights::latch_mill(1), v(27.0, 11.5, 7.0), [22.0, 26.0], [10.0, 12.0]),
-        )
-        .at(
-            cues.end("slots") - 0.4,
-            mill(sights::latch_mill(1) + v(5.0, 1.0, 0.0), v(15.0, 8.0, 5.0), [26.0, 32.0], [14.0, 16.0]),
-        )
-        .at(
-            cues.start("bolts") + 2.0,
-            mill(sights::latch_mill(2) + v(5.0, 0.0, 0.0), v(18.0, 9.0, 5.0), [22.0, 28.0], [10.0, 12.0]),
-        )
-        .at(
-            cues.end("bolts") - 0.4,
-            mill(sights::latch_mill(2) + v(8.0, 0.0, 0.0), v(16.0, 8.0, 5.0), [30.0, 36.0], [12.0, 14.0]),
-        )
-        .along(cues.start("fitted") + 2.6, mill(sights::shaft(), v(56.0, 28.0, 12.0), [20.0, 26.0], [6.0, 8.0]))
-        .at(
-            cues.end("fitted") + 0.6,
-            mill(sights::shaft() + v(12.0, -8.0, 4.0), v(38.0, 20.0, 10.0), [26.0, 32.0], [9.0, 11.0]),
-        )
         .along(cues.start("rate") + 3.0, line(0, STEPS - 2, 30.0))
         .at(cues.start("alone"), line(0, STEPS - 2, 32.0))
         .at(cues.end("alone") - 1.0, line(0, STEPS - 2, 100.0))
         // From the front: between the walls that keep the gas out, one sees from no other side what the takers do.
         .along(cues.start("pockets") + 2.5, mill(sights::roller(), v(7.0, 5.0, 3.0), [6.0, 8.0], [5.0, 3.0]))
         .at(
-            within("pockets", 0.50),
+            within("pockets", 0.49),
             mill(sights::roller() + v(0.3, 0.9, 0.0), v(3.9, 2.9, 2.0), [2.0, 4.0], [5.0, 2.0]),
         )
         .at(
-            within("pockets", 0.725),
+            within("pockets", 0.75),
             mill(sights::roller() + v(-1.5, 2.2, 0.6), v(1.7, 1.25, 1.0), [11.0, 14.0], [24.0, 8.0]),
         )
         .at(
@@ -612,6 +637,9 @@ impl Act for FactoryTour {
 
     fn compose(&self, t: f32, kits: &Kits, view: &Viewport, orbit: &Orbit, out: &mut Frame) -> Status {
         let stages = self.model.stages as i32;
+        if let Some(status) = self.holds.draw(t, kits, view, orbit, out) {
+            return status;
+        }
         let is_deep = (self.deep[0]..self.deep[1]).contains(&t);
         let inside = self.recycler.look(t);
         let shot = match inside {
@@ -619,17 +647,30 @@ impl Act for FactoryTour {
             None if is_deep => self.look(t).shot(stages),
             None => self.reel.view(t),
         };
-        let (eye, camera, seen) = shot.frame(view, orbit);
+        let (eye, mut camera, mut seen) = shot.frame(view, orbit);
+        // Use a long lens on the tip. A wide lens makes all three edges
+        // converge inside the picture, exposing the simulation boundary.
+        let lens = if let Some(look) = inside {
+            let nm = shot.half.x * (self.model.chamber[0] * 1e9 * (RATIO as f64).powf(-look.zoom)) as f32;
+            1. + 3. * ramp(32., 2., nm)
+        } else {
+            1.
+        };
+        if lens > 1. {
+            camera.fov_y = 2. * ((0.5 * camera.fov_y).tan() / lens).atan();
+            camera.focus *= lens;
+            seen = crate::factory::Eye::new(&camera, view.aspect, view.height, view.fineness);
+        }
         out.camera = camera;
         let recycling = t > self.recycler.from;
         let zoom = inside.map_or_else(|| self.zoom(t), |look| look.zoom);
         out.nanometres = (self.model.chamber[0] * 1e9 * (RATIO as f64).powf(-zoom)) as f32;
 
         let heat = ramp(self.heat[0], self.heat[0] + 1.5, t) * (1.0 - ramp(self.heat[1] - 1.0, self.heat[1], t));
-        // One car for the finale, and a steady stream of them during the dive. In the end, one at a time.
-        let both = self.both(t);
+        // Steady production on the dive and during the final time lapse.
+        let both = self.recycler.turns(t);
         let orders = if both.is_some() {
-            1
+            i64::MAX
         } else if recycling {
             0
         } else if t >= self.deep[1] - 4.0 {
@@ -640,22 +681,20 @@ impl Act for FactoryTour {
         // While the recycler is magnified, everything grows away from what we look at.
         let about = (inside.is_some()).then(|| recycler::SITE.limit());
         let site = Site::default();
-        // Whoever ordered the one before the last has come for it while we were inside.
+        // The service shuttle collects the last delivery.
         let collected = match both {
             Some(_) => i64::MIN,
-            None if t >= self.deep[1] - 4.0 => self.last - 1,
+            None if t >= self.deep[1] - 4.0 => self.last,
             None => i64::MIN,
         };
         let blur =
             inside.or(is_deep.then(|| self.look(t))).and_then(|look| look.bays_deep()).map_or(0.0, store::blur);
-        let cycles = both.map_or(self.cycles_at(t), |[factory, _]| factory);
-        // The platform serves whichever has a car outside.
-        let is_next_door = both.is_some_and(|[_, recycler]| recycler > 1.0);
+        let cycles = both.unwrap_or_else(|| self.cycles_at(t));
         let moment = Moment {
             cycles,
             orders,
             collected,
-            has_platform: !is_next_door,
+            has_platform: true,
             time: self.cycles_at(t) + self.recycler.undone(t),
             stages,
             zoom,
@@ -672,17 +711,31 @@ impl Act for FactoryTour {
         }
         if inside.is_some() || (zoom == 0.0 && t >= self.deep[1]) {
             let moment = self.recycler.moment(t, moment);
-            self.factory.draw(kits, 0, &moment, seen, out);
+            if inside.is_none() {
+                self.bay.draw(t, both, self.factory.return_order_distance(cycles), eye, kits, out);
+            }
             if let Some(look) = inside {
                 let flip = Vec3::new(-1.0, 1.0, 1.0);
                 // Not the eye less the centre: at this magnification, both are too large for that.
                 let (offset, ..) = Shot { center: Vec3::ZERO, ..shot }.frame(view, orbit);
-                let from = look.eye(flip * offset, stages);
+                let from = look.eye(
+                    flip * (offset + camera.rotation.conjugate() * Vec3::Z * camera.focus * (1. - 1. / lens)),
+                    stages,
+                );
                 let batch = self.recycler.batch(t);
                 self.factory.draw_oven(kits, &kits.products[0], batch, &moment, (from, seen), out);
             }
         }
-        self.status(t, zoom, view, &camera)
+        let [a, b] = self.joining;
+        let progress = (t - a) / (b - a);
+        let mut status = self.status(t, zoom, view, &camera);
+        if (0.191..1.11).contains(&progress) {
+            let (offset, ..) = Shot { center: Vec3::ZERO, ..shot }.frame(view, orbit);
+            self.seam.as_ref().unwrap().draw(progress, stages, self.look(t).eye(offset, stages), kits, out);
+            status.legend =
+                vec![("Block", "carbon"), ("Hydrogen", "hydrogen"), ("Tool", "taker"), ("Coral", "open bond")];
+        }
+        status
     }
 }
 
@@ -702,7 +755,7 @@ impl FactoryTour {
         let at_water = !recycling && is_deep && self.look(t).is_behind(jacket::WALL[0] + 1.5);
         let in_mill = !recycling && !among_arms && !at_water && zoom > f64::from(DEEPEST) + 0.6;
         let (place, clock) = match depth {
-            _ if recycling => self.recycler.whereabouts(t, arms),
+            _ if recycling => self.recycler.whereabouts(t, &self.bay),
             _ if at_water => ("Cooling water".into(), self.clock.rate(t) * self.model.stage(0).period),
             _ if in_mill => ("Molecular mill".into(), self.slowdown_of_mills(t)),
             _ if stock.is_some() => (stock.unwrap_or_default(), self.slowdown(t)),
@@ -720,7 +773,7 @@ impl FactoryTour {
             None if self.recycler.shows_atoms(t) => key::ATOMS,
             None => &[],
         };
-        let has_arms = !in_mill && !at_water && depth < arms && bays.is_none();
+        let has_arms = !recycling && !in_mill && !at_water && depth < arms && bays.is_none();
         Status {
             view_width: width,
             place,
@@ -755,12 +808,12 @@ mod tests {
         let first = tour.model.stage(0).period as f32
             * Factory::default().schedule().tasks.iter().map(|task| task.pick).fold(f32::INFINITY, f32::min);
         assert!((first + 19.0 - 21.0).abs() < 0.5, "the first part is lifted {} s after the button", first + 19.0);
-        let greeted = cues.start("arrive") - press;
-        assert!((greeted - 21.0).abs() < 1.5, "greeted {greeted} s after the button");
+        let pickup = press + 19.0 + first;
+        assert!((cues.start("arrive")..cues.start("arrive") + 2.).contains(&pickup), "first pickup at {pickup}");
         assert!((tour.cycles_at(press + 49.0) - 1.0).abs() < 0.01, "the car is done 49 s after the button");
         // The door opens (phase 0.83–1) while the exit line is spoken.
-        let leaving = press + 19.0 + 0.88 * 30.0;
-        assert!((cues.start("exit") - 3.0..cues.end("exit")).contains(&leaving), "{leaving}");
+        let leaving = press + 49.0;
+        assert!((cues.start("exit") - 3.0..=cues.start("exit") + 3.0).contains(&leaving), "{leaving}");
     }
 
     #[test]
@@ -775,6 +828,42 @@ mod tests {
     }
 
     #[test]
+    fn service_car_stays_together_until_gripped() {
+        let (tour, cues, _) = tour();
+        let mut library = crate::library::tests::outline();
+        library.equip();
+        let kits = &library.kits;
+        let car = &kits.products[0];
+        let mut frame = Frame::default();
+        let view = Viewport::new((960, 540), 1., [0.; 2], 1.);
+        // Follow the actual draw list, including the handover at the
+        // platform. The rejected shell at the crusher is a second copy.
+        for tick in (10. * cues.start("once")) as i32..(10. * cues.end("worn")) as i32 {
+            let t = tick as f32 * 0.1;
+            frame.clear();
+            tour.compose(t, kits, &view, &Orbit::default(), &mut frame);
+            for unit in &car.service {
+                let drawings = &frame.meshes[unit.mesh.0 as usize];
+                let mut live = drawings.iter().filter(|d| d.extent[1] != 0xa702);
+                let d = live.next().unwrap_or_else(|| panic!("missing {:?} at {t}", unit.part));
+                assert!(live.next().is_none());
+                assert_eq!(d.dissolved(), 0.);
+                if t <= cues.start("reverse") {
+                    // A rolling wheel has the axle as its fixed point.
+                    let p = if unit.part == crate::service::Part::Wheel {
+                        Vec3::new(unit.end * 1.3, 0.31, 0.) / car.chamber
+                    } else {
+                        Vec3::ZERO
+                    };
+                    let spot = glam::Affine3A::from_translation(p);
+                    let body = frame.meshes[car.body_mesh().0 as usize][0];
+                    assert!(d.moved(spot).at().distance(body.moved(spot).at()) < 0.001, "{:?} at {t}", unit.part);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_tour_ends_with_a_finished_car_and_never_hurries_much() {
         let (tour, _, _) = tour();
         assert!((tour.cycles_at(tour.recycler.from) - (tour.last as f64 - 1.0 + AT_REST)).abs() < 0.02);
@@ -782,21 +871,12 @@ mod tests {
     }
 
     #[test]
-    fn in_the_end_both_machines_build_and_take_apart() {
-        let (tour, cues, duration) = tour();
-        // That begins where the factory is out of sight.
-        let begins = (0..).map(|tick| tick as f32 * TICK).find(|t| tour.both(*t).is_some()).expect("it does");
-        assert!(tour.recycler.look(begins).expect("the camera is inside").zoom > NEARBY + 1.0);
-        let back = cues.start("honest") + 5.0;
-        let clocks = |t: f32| tour.both(t).expect("they are running");
-        // How often a car has just been finished.
-        let finished = |machine: usize| {
-            let at = |n: usize| clocks(back + (duration - back) * n as f32 / 1000.0)[machine];
-            (0..1000).filter(|&n| at(n) < 1.0 && at(n + 1) >= 1.0).count()
-        };
-        assert!([0, 1].iter().all(|machine| finished(*machine) >= 1), "both build");
-        assert!(finished(0) + finished(1) >= 3, "{} and {} cars", finished(0), finished(1));
-        assert!(clocks(back + 1.0)[1] < clocks(back)[1], "at first, the recycler still takes a car apart");
+    fn the_service_line_runs_alongside_the_builder_at_five_times_speed() {
+        let (tour, cues, end) = tour();
+        let start = cues.start("honest");
+        let turns = |t| tour.recycler.turns(t).unwrap();
+        assert!(tour.recycler.look(start).is_none());
+        assert!((turns(end) - turns(start) - (end - start) as f64 / 6.).abs() < 1e-3);
     }
 
     /// What a chamber makes depends on when we get there. Where the car is hollow, it has nothing to do, and nor has

@@ -14,7 +14,11 @@ import { machine } from "./machine";
 /** One step, as the script writes it. */
 export interface Step extends Course {
   ring?: Step;
-  hold?: number;
+  peaks?: number[];
+  lifts?: number[];
+  short?: number[];
+  reset?: number;
+  forces?: number[];
   closing?: Cut[];
   transferUnchecked?: boolean;
   crystal?: boolean;
@@ -86,10 +90,13 @@ export function round(facts: Facts, source: Step[]): HTMLElement {
   const [name, says] = [make("b", {}, ""), make("small", {}, "")];
   const [asks, climb, second, ends, end] = [make("dt", {}), make("dd", {}), make("dd", {}), make("dt", {}), make("dd", {})];
   const renew = () => {
-    const { climb: rise, closing, ring, wrong, cap } = step();
+    const { climb: rise, closing, wrong, cap } = step();
     const energy = relative();
     write(name, `${now + 1}. ${step().name}`);
-    const status = closing ? "Too slow on small pieces with edges, fast enough in slabs without."
+    const { peaks, lifts, reset } = step();
+    const status = peaks && lifts ? `The highest samples on the three pushes are ${peaks.map(v => rounded(v, 3)).join(", ")} nN. On the way out they are ${lifts.map(v => rounded(v, 3)).join(", ")} nN. We allow ${facts.drum.force} nN.`
+      : reset ? `One short interval averages ${rounded(reset, 3)} nN against a limit of ${facts.drum.force} nN.`
+      : closing ? "Too slow on small pieces with edges, fast enough in slabs without."
       : wrong !== undefined ? `We assume the tool could stick to the crystal over a ${wrong} eV climb.`
       : cap ? "" : "Time to finish this step is not known.";
     write(says, [step().says, status].filter(Boolean).join(" "));
@@ -97,7 +104,7 @@ export function round(facts: Facts, source: Step[]): HTMLElement {
     write(climb, rise === null ? "Not known" : `${rounded(rise, 3)} eV`);
     write(second, step().second === null ? "Not calculated yet" : `${rounded(step().second!)} eV`);
     const last = energy.at(-1)!;
-    write(ends, ring ? "Drop including roller work" : last < 0 ? "Net energy decrease" : "Net energy increase");
+    write(ends, last < 0 ? "Net energy decrease" : "Net energy increase");
     write(end, `${rounded(Math.abs(last), 4)} eV`);
   };
   const pick = slider("Step of the round", { least: 1, most: steps.length, step: 1, value: 1 }, (value) => {
@@ -112,9 +119,9 @@ export function round(facts: Facts, source: Step[]): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "Each step models a small group of atoms without thermal motion. The paths may miss barriers between frames. For a simulation of two cycles with one tool, see “Growing a whole block” under “What’s real?”.",
+    "Each step models a small group of atoms without thermal motion. The paths may miss barriers between frames. The three placements used a smooth wall for loading.",
     make("p", {}, make("b", {}, "Chance of finishing a round or block"), " — Not known"),
-    make("small", {}, "The two lower bonds are too slow on small pieces with edges. In slabs without edges they look fast enough, but the landing there has not been calculated yet. We still need the pocket handoff, both hydrogen transfers, a complete landing and a tool reset. These pictures come from separate tests."),
+    make("small", {}, "In a slab without edges one head placed three pairs. Here it fills the gap between the first two. The small piece that follows is a separate test. Loading in the lock, inspection and resetting the takers still need testing."),
     make("p", {}, name),
     picture,
     colours("Teal marks the tool or a hydrogen carrier. Grey marks the surface."),

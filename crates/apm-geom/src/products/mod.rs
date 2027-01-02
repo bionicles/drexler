@@ -3,6 +3,7 @@
 //! To add one, write a function returning a [`Product`] and list it in [`Product::catalogue`].
 
 mod car;
+pub use car::service_surfaces;
 mod chip;
 mod drone;
 mod factory;
@@ -175,9 +176,10 @@ mod tests {
 
     use apm_core::{
         Factory,
+        body::CAR,
         material::Element,
         mill,
-        plan::{BuildPlan, CAR, Design},
+        plan::{BuildPlan, Design},
         schedule::{CREW, Pace, Schedule},
         twin::shelves::NEEDS,
         units::DALTON,
@@ -263,9 +265,9 @@ mod tests {
         assert!((fine.mass / CAR - 1.0).abs() < 0.025, "{} kg", fine.mass);
         // Every block comes out of 27 cubed pieces from a mill, or would, if it were solid.
         let piece = 2.0 * mill::BLOCK_PAIRS * Element::C.weight() * DALTON;
-        let filled = fine.mass / (fine.blocks * 27f64.powi(3) * piece);
+        let filled = (fine.mass - apm_core::body::EXTRA) / (fine.trays * 27f64.powi(3) * piece);
         assert!((filled / mill::FILLED - 1.0).abs() < 0.03, "{filled}");
-        let deep = store::depth(&Factory::demo(), fine.blocks);
+        let deep = store::depth(&Factory::demo(), fine.trays);
         assert!((0.93..=1.0).contains(&(deep / store::DEPTH)), "{deep} m");
     }
 

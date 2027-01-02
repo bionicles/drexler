@@ -1,0 +1,42 @@
+How far to press
+
+Use the repeating slab and the head in close_row.xyz. At sites 0 and 2,
+try turning the handle back short of 1.30 Å. The gap between those sites
+has a different stroke. See close_row.txt and close_grip.txt for that one.
+
+Run scripts/printing_press.py with the quantum Python, one BLAS thread and
+one OpenMP thread. It uses tblite and SlabRelax from close_row.py. It
+needs no force-field server. The input is the rounded slab file. Unrounded
+restarts or a different electronic solution could change the outcome.
+
+Each group starts again from the 2.00 Å picture. Settle the atoms at this
+height, then lower the handle in one step and lift to 1.60 Å. Move only
+atoms 6, 12, 15, 23, 24, 29, 30 and 34. Hold the bottom of the slab fixed.
+All other atoms are free. Use GFN2-xTB (Bannwarth et al., 2019,
+https://doi.org/10.1021/acs.jctc.8b01176). There is no nuclear heat. See
+row_shapes.py for the electronic temperature and stopping test.
+
+Each title gives a group, handle height in Å, electronic energy in eV,
+three components of external force in nN, their resultant and the largest
+remaining free gradient component in eV/Å. Sum the gradients of the eight
+held handle atoms before taking the length. Each row lists an element,
+x, y, z in Å and the permanent number in close_row.xyz. Distances use
+the nearest image in the same cell. Compare energies within one group.
+
+group       start frame    stop Å   push nN  lift nN   two feet on lift, Å
+press111        112          1.40     2.768    1.539      1.481  1.459
+press160        161          1.40     2.378    1.562      2.704  1.494
+press160b       161          1.38     2.407    1.511      2.704  1.494
+
+A foot is the nearest distance from each new carbon to a slab carbon.
+In the first group, carbons 37 and 38 stay down. The lift differs from
+frame 114 by 0.0035 Å RMS over the whole system. In both other trials
+carbon 41 stays clear of the floor and carbon 42 bonds. Both lifts differ
+from frame 163 by 0.131 Å RMS and by up to 1.31 Å on one atom.
+
+A separate first-site push to 1.50 Å reached 2.43 nN with the wrong
+contacts. Its lift did not converge. It is excluded from these pictures.
+The first and second sites are independent restarts. These samples cannot
+bound the force between them or establish that the second pair would
+stay defective after a longer lift. The work estimate uses the complete
+three strokes in close_grip.txt, not these trials.

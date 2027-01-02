@@ -1,7 +1,4 @@
-//! A car that hits a wall. Its frame must not take the blow: a hollow block with a crack tears more easily than the joints
-//! between blocks do. So something at the front has to give way before that, and turn the blow into heat. Bolts would not do:
-//! each breaks only once. Smooth tubes that slide through tight collars rub on every millimetre of their way, and what they
-//! have taken up does not come back.
+//! A friction brake turns a blow into heat along the whole sliding stroke.
 
 use std::f64::consts::PI;
 
@@ -26,8 +23,7 @@ pub struct Brake {
     pub way: f64,
 }
 
-/// The one that we would try, at the front. The collars are built from blocks with bolts, so they may have a spot that has not bonded. That is
-/// why they are thick and long, and do not press hard.
+/// A bank on each side of the nose.
 pub const BRAKE: Brake = {
     // Choose pressure so the peak push at a hole stays under 1.5 MPa in the
     // frame. Round the stroke up to the next cm for a stop on six tubes.
@@ -119,11 +115,13 @@ impl Brake {
     }
 
     /// Mass of tubes and collars, kg. Each tube must span the collar at full stroke.
-    pub fn mass(self) -> f64 {
-        let ring = |outer: f64, inner: f64| PI * (outer * outer - inner * inner);
+    pub const fn mass(self) -> f64 {
+        const fn ring(outer: f64, inner: f64) -> f64 {
+            PI * (outer * outer - inner * inner)
+        }
         let Brake { tubes, tube: [outer, wall], collar: [thick, long], way, .. } = self;
         let volume = ring(outer + thick, outer) * long + ring(outer, outer - wall) * (long + way);
-        tubes * volume * MaterialId::Frame.get().density
+        tubes * volume * crate::material::MATERIALS[MaterialId::Frame as usize].density
     }
 
     /// How far they slide until a car of `mass` kilograms stops from this `speed`, m.
@@ -160,9 +158,9 @@ impl Brake {
 mod tests {
     use super::*;
     use crate::{
+        body::CAR,
         joint::DIAMOND_MODULUS,
-        plan::CAR,
-        strategy::latch::{BOLT, Bolts, FLAW, Latch},
+        strategy::latch::{FLAW, grown_face},
     };
 
     const WEIGHT: f64 = 9.81;
@@ -203,8 +201,8 @@ mod tests {
     fn collars_are_stretched_but_do_not_break_or_burn() {
         let [tighter, stretched] = BRAKE.collars();
         assert!(tighter > 0.0 && tighter < BRAKE.tube[1]);
-        // Even if a millimetre of a joint at their edge has not bonded.
-        let bears = Bolts.shut(1.0).strength_with_edge_flaw(FLAW, DIAMOND_MODULUS);
+        // Even if a micrometre of a joint at their edge has not bonded.
+        let bears = grown_face(1.0).strength_with_edge_flaw(FLAW, DIAMOND_MODULUS);
         assert!(bears > stretched, "{stretched} Pa of {bears}");
         let warmer = BRAKE.warmer(energy(LADEN, SPEED));
         assert!((7.0..9.0).contains(&warmer), "{warmer} K");
@@ -225,14 +223,5 @@ mod tests {
             }
         }
         assert!(BRAKE.mass() < LADEN - CAR);
-    }
-
-    /// Why there are no bolts instead: a hollow beam, 11 cm wide and high on both sides of the car, that shears one plane of them in
-    /// each micron. Assume that one bolt in 40 breaks.
-    #[test]
-    fn bolts_would_not_do_because_each_breaks_only_once() {
-        let planes = 2.0 * 0.8 / 1e-6 * 0.11 * 0.11 * 2f64.sqrt();
-        let taken = planes / BOLT.area * BOLT.work / 40.0;
-        assert!(taken < 0.05 * energy(LADEN, SPEED), "{taken} J");
     }
 }

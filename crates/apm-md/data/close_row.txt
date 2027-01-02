@@ -1,0 +1,146 @@
+close_row.xyz follows one tool through three loads in a groove five pairs long.
+It puts pairs at sites 0 and 2 and fills the gap at site 1. Sites 3 and 4 stay
+bare. The groove repeats along the row and across it. A covered row stands
+beside it. Five carbon layers, the bottom one held, separate the tool from
+the underside. The unit cell is five times ALONG by twice ACROSS by 30 Å
+(two_rounds.py). The empty space above separates the slabs. The tools also
+repeat. This is a calculation without heat. Frame numbers do not measure time.
+
+Each picture lists the atoms calculated together, in Å. The last column is
+the permanent number. Groups out of contact wait. Use the nearest periodic
+image for distances on the slab. The 275 distinct numbers need not be dense.
+
+  0–36       one tool, with germanium at 0 and 1
+  37–48      three acetylene molecules, C C H H in each
+  57–92      six takers, six atoms each, for the hydrogens on the molecules
+  117–246    starting slab, 90 carbons and 40 hydrogens
+  247–306    ten takers to clear the groove
+Numbers 49–56 and 93–116 are reserved for the two unused sites.
+
+Frames 0–72 show the empty tool, the slab and the ten separate transfers.
+Hydrogens 217–226 leave, in number order, on tips 247, 253, 259, 265, 271,
+277, 283, 289, 295 and 301. The frame named bare is the cleared groove.
+Frames 73–124, 125–173 and 174–228 show loading, removal of both hydrogens,
+placement, withdrawal, the resting slab and a check of the empty tool.
+The tool has the same internal contacts on each return. The slab finishes
+with 96 carbons and 30 hydrogens. There is no covering step in this run.
+
+The roller is a pocket with a smooth floor and rim. It moves sideways by
+0.05 Å near contact on the third pass. The centred third load slipped.
+Roller forces peak at 3.30, 2.92 and 2.97 nN. Only the roller, the feet of
+the takers and the top of the tool are driven. The tool first appears above
+each site after a rigid move from the loading station. No spring draws a
+carbon toward a bond. The landing heights label the handle motion and do
+not give the distance to a carbon.
+
+On the third press, offset the handle by −0.7 Å along the row and +0.4 Å
+across it and tilt by 12° around (1,−1,0) through the nominal pair centre.
+Apply these changes in thirds from height 2.0 to 1.4 Å. Lift at 1.15 Å,
+undoing the tilt and offsets along the same line.
+
+Frame    45–140   46–129   45–42    46–37   nearest C–Ge    Å
+216       3.405    3.207    2.533    2.939      1.88
+217       2.464    1.538    1.459    1.499      2.21
+218       1.516    1.501    1.508    1.496      2.99
+227       1.501    1.501    1.502    1.502      tool away
+
+Both neighbours and one support catch the pair on the press. The other
+support catches it on the first lift, in the same step as the last Ge–C
+contact breaks. The order within that step is unknown. No further wait
+appears. At the outside edge of the three pairs, 38 approaches 146 across
+the seam to 1.745 Å in frame 217. They finish 1.790 Å apart. At each rest
+the list of contacts matches the lattice, using 1.75 Å for C–C. Distance
+alone cannot settle bond order, especially near this threshold.
+
+The handle forces are the sums of the gradients on the held tool atoms.
+Work sums the average force at each end of a step times each atom's move,
+including the tilt. Positive work counts only steps that cost work.
+The samples can miss force peaks or energy barriers between pictures.
+
+Site    peak nN    net eV    positive eV
+0         3.459     0.792       1.344
+2         3.461     0.744       1.302
+1         2.730     0.829       1.100
+
+close_grip.txt gives the individual samples. Each pass has its own energy
+reference because different groups of atoms meet. GFN2-xTB gives all slab
+shapes. OrbMol gives the isolated loading and taker steps. The largest
+remaining force component on the moving slab or tool atoms in a slab
+calculation is 0.080 eV/Å or less. The first taker on the second load has
+a residual of 0.423 eV/Å in frame 143. Those isolated shapes are approximate.
+No calculation here measures the chance of a successful cycle.
+
+Run ../scripts/close_row.py WORK with SOCKET set as in learned.py.
+Each saved picture has its input coordinates. Resume in the same directory.
+Run close_audit.py WORK --table close_grip.txt to check all the contacts at
+rest and the work. Run python -m unittest close_test in the scripts folder
+to check the exported movie independently.
+
+Electronic check on the actual gap placement
+
+close_gap.txt gives the two layers separately. Subtract the GFN2 cut from
+the GFN2 energy of the slab and tool together and add the r²SCAN energy of
+that same cut. Here the 44 atoms include the two germanium atoms, six row
+carbons, twelve supporting carbons and 24 hydrogen caps. The end sites
+stay bare. This cut differs from the tool-free cuts in close_energies.txt.
+The initial spins alternate along the row. No search over all spin states
+was made. The results are energies at the recorded positions.
+
+With frame 211 as zero, the highest sampled energy is +0.258 eV in frame
+216. The next two steps are down by 6.363 and 1.487 eV. Frame 226, after
+withdrawal, failed the final check without damping. Its accurate energy is
+open. The pictures leave gaps between samples and cannot establish a rate
+for a moving handle. The check uses only one cut size for the handoff.
+
+Run close_gap.py WORK 211 212 215 216 217 218 --table close_gap.txt on the
+saved pictures. The energies in the table use full precision coordinates.
+
+Earlier lifts on the isolated sites
+
+These two recordings branch from frames 112 and 161 at height 2.00 Å.
+Turn back at 1.40 instead of 1.30 Å. On site 0 go straight to 1.40.
+On site 2 stop at 1.60 and 1.50 on the way. Lift through 1.90, 2.80,
+3.55 and 4.30 Å. Each file gives the force in nN and cumulative work in
+eV starting at 2.00 Å. The work above starts farther away.
+
+File              site   peak nN   net eV   lower contacts at last lift (Å)
+close_early1.xyz    0      2.395    0.440        1.460   1.460
+close_early2.xyz    2      2.662    0.485        1.460   1.459
+
+On site 0 the second foot goes from 2.882 to 1.476 Å on the first lift.
+On site 2 both feet close on the press. Both trials end with the same
+contacts as the corresponding withdrawal in close_row.xyz. The returning
+tool has slightly different coordinates. The two trials are independent.
+
+Run close_stroke.py WORK 1 --stop 1.4 --film close_early1.xyz and
+close_stroke.py WORK 2 --film close_early2.xyz on the saved row directory.
+
+How far the third press can miss
+
+Start from frame 216. Change one setting for the final press and lift.
+Keep a shift fixed during withdrawal. For the tilt test change the angle
+at full tilt and unwind it on the same schedule. Stop at release with
+both feet below 1.65 Å and all contacts matching the reference, or when
+the force exceeds 3 nN. If a foot stays open, follow the tool out and
+let the slab settle alone if it has separated.
+
+Change           peak nN   45–140   46–129   last check (Å)
+along  +0.1 Å     2.678     1.514    1.502   released on first lift
+along  −0.1 Å     3.106     2.403    2.903   stopped on first lift
+across +0.1 Å     1.915     2.263    1.560   open at rest
+across −0.1 Å     2.694     1.512    1.501   released on second lift
+higher  0.1 Å     0.707     5.731    5.765   pair left with tool
+lower   0.1 Å     2.490     1.513    1.502   released on second lift
+tilt   +1°        2.043     2.264    1.560   open at rest
+tilt   −1°        2.564     1.517    1.501   released on first lift
+
+There is no demonstrated margin of ±0.1 Å or ±1°. The eight trials
+sample individual directions. They give no success probability.
+close_misses.xyz compares three separate rests with the tool gone.
+In both misses, carbon 42 comes within 1.75 Å of support 140. Each
+open arrangement lies 2.806 eV above the closed one by GFN2. The energy
+needed to get from one to the other is unknown.
+
+Run close_stroke.py WORK 3 --shift DX DY DZ or use --angle DEG for
+the change in tilt. For the −0.1 Å shift along the row use --damping
+0.25 to settle the electronic calculation.

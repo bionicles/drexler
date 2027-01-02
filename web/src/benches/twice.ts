@@ -73,7 +73,7 @@ export function twice({ paints }: Facts, film: Twice): HTMLElement {
   tell();
   return bench(
     "Computed",
-    "We simulated the forces without heat and represented the roller as a smooth pocket. This cycle has yet to be tested in a laboratory.",
+    "This test uses a smooth wall to prepare the ring without heat. Printing needs the same ring from the lock. This cycle has yet to be tested in a laboratory.",
     make("p", {}, name),
     picture,
     says,

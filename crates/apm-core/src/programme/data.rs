@@ -9,8 +9,8 @@ use Limit::{AtLeast, AtMost};
 use Prior::{Decades, Plain};
 use Stake::{Everything, Redesign, Slower};
 
-/// Loading limit in eV at one car per day, rounded for the question table. See `limits_follow_from_the_model`.
-pub(super) const LOADING: f64 = 0.417;
+/// Trial closure limit in the lock, eV. See `limits_follow_from_the_model`.
+pub(super) const LOADING: f64 = 0.5918;
 
 /// Conservative two-term expansion of 1 − 2^(−1/N) for the static question table.
 /// The test compares this with the full exponential.
@@ -105,37 +105,37 @@ pub const QUESTIONS: &[Question] = &[
         limit: AtMost(crate::mill::STEPS_PER_PAIR),
         stake: Redesign,
         otherwise: "Each step adds its own mistakes, so more than half of the blocks have a flaw, even with the best steps on paper. Smaller blocks from the mill would help.",
-        basis: "Our recipe has 28 steps for each pair, and 13 of them can spoil the block. The others happen at the crystals, where a taker that fails can try again, or when it is pulled off its germanium. If those counted as well, it would be 28. No tool has done all of them yet.",
+        basis: "Thirteen steps can spoil the block. That count assumes we catch a failed hydrogen return or taker reset away from the work. Test for a damaged taker before it meets another head.",
     },
     Question {
         id: "loading",
-        ask: "How high is the barrier with the pocket opening and the tool pressing at one nanonewton?",
+        ask: "How high is the barrier for a molecule already caught to close its ring on the head?",
         unit: "eV",
         prior: Plain([0.25, 0.77, 1.30]),
         limit: AtMost(LOADING),
         stake: Redesign,
         otherwise: "The mill needs another feedstock, or a detour to prepare it.",
-        basis: "The sampled path for a free molecule gives 0.248 eV under load. If opening costs anywhere from zero to the proposed 1.05 eV grip before the peak, the sum spans 0.25 to 1.30 eV. The joint path is unknown.",
+        basis: "Both carbons can first bind to one germanium. Samples on a path to the ring rise by 0.235 eV. We allow a second wait as long as the gas dose with the door closed. A competing reaction could win much sooner.",
     },
     Question {
         id: "empty-pockets",
-        ask: "How often does a pocket come round empty?",
+        ask: "How often does a checked head carry a wrong load or none?",
         unit: "per turn",
         prior: Decades([4.8e-9, 8e-3, 5e-2]),
-        limit: AtMost(SHARE),
+        limit: AtMost(SHARE / crate::mill::STEPS_PER_PAIR),
         stake: Redesign,
-        otherwise: "A missing molecule is a flaw in the block. The roller offers one pocket per tool.",
-        basis: "At 75 degrees and 0.6 bar, with 100 ns to fill and every hit sticking, a 0.62 eV pocket misses eight in a thousand. A proposed 1.05 eV pocket misses five in a billion. The upper tail allows for bouncing.",
+        otherwise: "A bare head can bond to a taker. Stop the lane and reject the block.",
+        basis: "No prompt ring formed in 96 short simulated shots. Longer encounters and inspection have to be tested together.",
     },
     Question {
         id: "stray-gas",
-        ask: "How often does a stray molecule get past a roller?",
+        ask: "How much gas follows a strip into the mill?",
         unit: "per pair",
         prior: Decades([3e-14, 2e-8, 1e-2]),
-        limit: AtMost(SHARE),
+        limit: AtMost(crate::supply::STRAYS / crate::supply::capacity()),
         stake: Redesign,
-        otherwise: "Every stray molecule leaves a flaw. The walls have to fit the rollers more closely, or the mill needs pumped rooms between the gas and the blocks.",
-        basis: "Our sum for the slit beside a roller, for each pair of carbon atoms laid. Counting two 28 nm seals per roller, including the ends, open gaps of half a nanometre pass about thirteen million per pair at mean output. If molecules have to squeeze in, it depends on how hard that is: here, 0.6 to 1.4 eV. That goes with 0.36 nanometres between the hydrogens of both faces, give or take 0.02. Nobody has measured it.",
+        otherwise: "Extend the pump time or shorten the warm trip.",
+        basis: "Count both gases left in the lock and molecules that leave the moving strip. Gas carried on the backing needs measuring.",
     },
     Question {
         id: "heat-per-kilogram",
@@ -143,21 +143,21 @@ pub const QUESTIONS: &[Question] = &[
         unit: "MJ/kg",
         prior: Decades([20.0, 80.0, 160.0]),
         // Floor of external heat plus wall heat times the daily cooling capacity, checked below.
-        limit: AtMost(177.0),
+        limit: AtMost(179.0),
         stake: Slower,
         otherwise: "At a car a day the hottest mills would exceed the 72 °C operating limit. Slow them down or add mills.",
-        basis: "Chemistry sets a floor of 9. The steps of our recipe add up to 169 if no work is recovered.",
+        basis: "Chemistry sets a floor of 9. The steps of our recipe assume that returning strips recover 90% of the heat spent warming them.",
     },
     // Do the parts hold together, and come apart?
     Question {
         id: "tough-joints",
-        ask: "How much energy per unit area does it take to tear a latched joint?",
+        ask: "How much energy per unit area does it take to split a grown diamond seam?",
         unit: "J/m²",
         prior: Decades([0.2, 3.0, 100.0]),
-        limit: AtLeast(1.5),
+        limit: AtLeast(crate::strategy::latch::required_energy()),
         stake: Everything,
-        otherwise: "A sudden stop could crack the car wherever a millimetre of the joint failed to bond.",
-        basis: "The component test covers the frame. Bare faces give 0.09, solid diamond about 24 and a hollow block about 7. The car’s skin sets a higher requirement in the engineering plan.",
+        otherwise: "A one micrometre flaw at a strut or strip edge can run in a crash.",
+        basis: "Seven body loads with a one millimetre cut. Allow twice the network stress at a shoulder.",
     },
     Question {
         id: "adhesion",
@@ -166,7 +166,7 @@ pub const QUESTIONS: &[Question] = &[
         prior: Decades([0.01, 0.07, 0.25]),
         limit: AtLeast(0.004),
         stake: Redesign,
-        otherwise: "Not even everyday loads hold, if a spot of a tenth of a millimetre has not bonded. Every joint then needs latches from the start.",
+        otherwise: "A hand could drop a piece during pickup.",
         basis: "0.09 by theory, 0.14 to 0.27 simulated, 0.004 to 0.06 measured on faces that were not quite flat.",
     },
     Question {
@@ -176,7 +176,7 @@ pub const QUESTIONS: &[Question] = &[
         prior: Decades([0.3, 100.0, 3000.0]),
         limit: AtMost(1.0),
         stake: Redesign,
-        otherwise: "Nearly every large joint has a spot that did not bond. Joints have to bear that, or be opened and closed again.",
+        otherwise: "Nearly every large joint has a spot that did not bond. Reject the piece if the flaw is too large.",
         basis: "100 to 1,000 in the best clean rooms. A sealed chamber could do far better, and one with rubbing parts worse.",
     },
     Question {
@@ -184,10 +184,10 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How accurately can a millimetre-sized part settle into place?",
         unit: "m",
         prior: Decades([1e-8, 3e-7, 2e-6]),
-        limit: AtMost(2e-7),
+        limit: AtMost(5e-8),
         stake: Redesign,
         otherwise: "The step between two parts stays open, and the next stage inherits it.",
-        basis: "0.4 to 1 micron with silicon keys, placed slowly by hand.",
+        basis: "Stretching a five millimetre member by about fifty nanometres spends the energy left for alignment.",
     },
     // Do the machines run?
     Question {
@@ -212,13 +212,13 @@ pub const QUESTIONS: &[Question] = &[
     },
     Question {
         id: "crystal-rounds",
-        ask: "How many heating cycles can a germanium sheet survive?",
+        ask: "How many heating cycles can the same printing head survive?",
         unit: "rounds",
         prior: Decades([1e3, 1e6, 1e10]),
         limit: AtLeast(crate::exhaust::CYCLES),
         stake: Slower,
-        otherwise: "The crystals that take hydrogen out of the mills last less than a year, and have to be replaced or grown afresh.",
-        basis: "Count trips through the hot lock and hours at 550 °C separately from transfers on the cold crystal. We have no lifetime measurement for the sheet.",
+        otherwise: "Short strips need replacement more often than once a year.",
+        basis: "Cycle each head between the lock and work. Check the carbon cage and the position of both germanium atoms after each bake.",
     },
     Question {
         id: "grip",
@@ -228,7 +228,7 @@ pub const QUESTIONS: &[Question] = &[
         limit: AtLeast(NEEDED),
         stake: Redesign,
         otherwise: "Parts are dropped, unless arms move much more slowly or grippers get larger.",
-        basis: "A carpet of coated nanotubes holds 20,000 Pa and lets go. We estimate 2.8 million Pa for a latched pad with a millimetre flaw at the edge. No flaw may exceed a tenth of the pad width. The target here is for the film speed.",
+        basis: "A carpet of coated nanotubes holds 20,000 Pa and lets go. Four pairs of flat pads share the load in the calculation. No hand has demonstrated that sharing.",
     },
     // Average over a tooth pitch in web/src/benches/sparking.ts. Maxwell pressure
     // ε₀E²/2 times 0.0159 at E = 10.8 GV/m divided by 30. Copper data at larger gaps
@@ -278,7 +278,10 @@ pub const QUESTIONS: &[Question] = &[
         ask: "How well does heat cross a stack of small parts?",
         unit: "W/(m·K)",
         prior: Decades([0.02, 0.2, 3.0]),
-        limit: AtLeast(0.36),
+        limit: AtLeast(
+            (crate::energy::HEAT - crate::energy::EXTERNAL) * crate::plan::CAR * crate::mill::LONG_BELT
+                / (crate::mill::DAY * 3.2 * 3.9 * 2.0 * 100.0),
+        ),
         stake: Slower,
         otherwise: "The far end of the mills gets 100 degrees warmer than the water, even at a car a day.",
         basis: "Faces that only touch conduct 0.1 to 40 megawatts for each square metre and degree. Walls of diamond that go all the way through help.",
@@ -305,8 +308,8 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "loading-computed",
-        name: "Compute how acetylene gets on to the tool",
-        how: "Calculate a path with a pocket that opens as the tool presses. Track where the pocket loses its grip, the work done by the drive and what happens if a second molecule arrives. The path for a free molecule is only a starting point.",
+        name: "Follow a molecule to the loaded ring",
+        how: "Start molecules at random in the cool lock. Check both spins, broken bonds and second arrivals. Follow survivors to the first taker.",
         kind: Computed,
         readings: &[reading("loading", 0.10)],
         chance: 0.95,
@@ -330,7 +333,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "layer-computed",
         name: "Compute one whole layer of diamond, step by step",
-        how: "Model every reaction from acetylene to a finished layer, including unwanted reactions and tool recovery. Single placements can work beside a finished row, but on small pieces the last two bonds close far too slowly. In slabs without edges they look fast enough. Lay a whole row in such a slab first, without any help. We still need a reliable way to finish the edges. Ask a second group to repeat the work independently.",
+        how: "Model every reaction from acetylene to a finished layer, including unwanted reactions and tool recovery. One tool has placed three pairs on a repeating slab without guiding the carbon. Check both feet after shorter pushes. Keep every handle under three nanonewtons, including the taker as it comes free. Then fill the whole row in the slab and check it with heat. We still need a reliable way to finish the edges. Ask a second group to repeat the work independently.",
         kind: Computed,
         readings: &[
             reading("side-reactions", 0.10),
@@ -358,8 +361,8 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "pocket-computed",
-        name: "Design a pocket that fills and a seam that holds",
-        how: "Follow one molecule from the gas to the tool, atom by atom. Include the usual impurities, the moving lid, and the time for which the pocket stays uncovered.",
+        name: "Design the printing strip and its lock",
+        how: "Trace nine heads through both doors, over a drum and back. Check gas, heat and bending under load. Try a shorter landing and measure the pull on each handle.",
         kind: Computed,
         readings: &[reading("empty-pockets", 0.7), reading("stray-gas", 2.0)],
         chance: 0.8,
@@ -370,8 +373,8 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "pocket-measured",
-        name: "Measure how full the best acetylene trap gets",
-        how: "Count empty pockets after 100 ns at 0.6 bar and 75 °C, and again when they reach the tool. Test stronger pockets with the tool opening them.",
+        name: "Test the load check blind",
+        how: "Mix empty heads, correct rings and damaged molecules. Inspect each before printing. Count wrong ones that pass. Print with one head, recover it and repeat. Check every pull against three nanonewtons.",
         kind: Bench,
         readings: &[reading("empty-pockets", 0.6)],
         chance: 0.8,
@@ -382,8 +385,8 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "seal-measured",
-        name: "Measure whether gas creeps through a flat contact",
-        how: "Press a flat lid onto tiny wells. Look for a bulge in the thin membrane above each well as gas leaks in.",
+        name: "Measure gas carried out of the lock",
+        how: "Pump the lock with loaded strips inside. Send them past bare diamond. Count adsorbed molecules after a known number of trips.",
         kind: CleanRoom,
         readings: &[reading("stray-gas", 1.0)],
         chance: 0.45,
@@ -431,7 +434,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "joints-computed",
         name: "Compute how joints tear, at every size",
-        how: "Model blocks from 3 nanometres to a metre across. Compare flat faces, ridges, hooks and latches. Leave some patches unbonded.",
+        how: "Compute cracks in crossed strips and a truss beside a window. Remove members and vary the seam angle.",
         kind: Computed,
         readings: &[reading("tough-joints", 0.50)],
         chance: 0.95,
@@ -442,8 +445,8 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "joints-torn",
-        name: "Tear joints with latches",
-        how: "Etch ridges, hooks and dovetails into silicon chips, press them together and split them with a blade.",
+        name: "Split a grown strut",
+        how: "Strip matching diamond ends in vacuum. Vary twist and gap. Press, map the missed sites and split from a known edge flaw.",
         kind: CleanRoom,
         readings: &[reading("tough-joints", 0.30)],
         chance: 0.75,
@@ -478,8 +481,8 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "seating-measured",
-        name: "Drop keyed parts into place",
-        how: "Have a fast machine place millimetre-sized silicon blocks with matching grooves a thousand times. Then stack them ten high.",
+        name: "Close the gap between strut ends",
+        how: "Bring two supported struts together a thousand times. Measure the gap, tilt and twist before and after pressing.",
         kind: Bench,
         readings: &[reading("seating", 0.15)],
         chance: 0.85,
@@ -503,7 +506,7 @@ pub const EXPERIMENTS: &[Experiment] = &[
     Experiment {
         id: "grips-tested",
         name: "Test grips that let go",
-        how: "Repeatedly pull grippers off silicon and diamond in a vacuum. Compare charged strips with sliding hooks a hundred times the size of our bolts.",
+        how: "Repeatedly pull grippers off silicon and diamond in a vacuum. Compare charged strips with four pairs of pads peeled in turn.",
         kind: CleanRoom,
         readings: &[reading("grip", 0.12)],
         chance: 0.7,
@@ -514,8 +517,8 @@ pub const EXPERIMENTS: &[Experiment] = &[
     },
     Experiment {
         id: "crystal-cycled",
-        name: "Load and empty a germanium crystal, again and again",
-        how: "Put hydrogen on clean germanium in vacuum. Heat the sheet to 550 °C and pump the gas away at one pascal. Count cycles and hours at temperature. Use a scanning tunnelling microscope to find single atoms and pairs left behind, and steps that move on the surface.",
+        name: "Print and reload the same nine heads",
+        how: "Remove hydrogen in a closed lock. Pump and cool before filling. Check each ring, print and give the head two hydrogens. Count missing caps, shifted atoms and failed seats.",
         kind: Bench,
         readings: &[reading("crystal-rounds", 0.8)],
         chance: 0.85,
@@ -677,7 +680,7 @@ mod tests {
         factory::GARAGE_PERIOD,
         heat::{Slab, WALL, power_density},
         joint::{DIAMOND_MODULUS, Faces},
-        mill::{HALFWAY, LONG_BELT, MAX_PAIRS, MILLS_AT, ROLLER, STEPS_PER_PAIR, mistakes_allowed, stiffness_for},
+        mill::{HALFWAY, LONG_BELT, MAX_PAIRS, MILLS_AT, STEPS_PER_PAIR, mistakes_allowed, stiffness_for},
         units::{EV, thermal_energy},
     };
 
@@ -720,19 +723,18 @@ mod tests {
         let per_pair = mistakes_allowed(MAX_PAIRS);
         let per_step = per_pair / STEPS_PER_PAIR;
         agrees("idle-tools", per_step);
-        agrees("stray-gas", per_pair);
-        agrees("empty-pockets", per_pair);
+        agrees("stray-gas", crate::twin::Line::demo().leak / crate::supply::capacity());
+        agrees("empty-pockets", per_step);
         agrees("radiation", crate::twin::wear::limit(crate::twin::wear::motor_mass()));
         // The two belong together: a softer tool has to be allowed to miss by more.
         agrees("tool-stiffness", stiffness_for(per_step, limit("tolerance") * 1e-10));
         assert!(limit("tolerance") * 1e-10 <= HALFWAY, "from there on, the next place is closer");
         // Mistakes happen most often in the hottest mills, and molecules get on to tools most slowly in the coolest.
-        let [cool, hot] = MILLS_AT;
+        let [_, hot] = MILLS_AT;
         agrees("side-reactions", thermal_energy(hot) / EV * per_step.recip().ln());
         let line = crate::twin::Line::demo();
-        let period = line.forecast(1.0).tools.recip();
-        let loading = ROLLER.overcomes(period, per_step, cool) / EV;
-        assert!((limit("loading") - loading).abs() <= 0.0005);
+        let loading = crate::mill::overcome(crate::supply::FILL, per_step, crate::units::T_ROOM) / EV;
+        assert!((limit("loading") - loading).abs() <= 0.0005, "{loading}");
         agrees("steps-per-pair", per_pair * (limit("side-reactions") * EV / thermal_energy(hot)).exp());
         // At a car a day, no mill may get too warm.
         let (_, cars) = line
@@ -745,14 +747,9 @@ mod tests {
         let warmest = crate::twin::Line { heat: limit("heat-per-kilogram") * 1e6, ..line };
         assert!(warmest.forecast(1.0).cars >= 1.0 - 1e-9);
         assert!(HEAT / 1e6 < limit("heat-per-kilogram"));
-        // Loads on joints of frame blocks, with a flaw at their edge: a crash with one of 1 mm, and every day with one of 0.1 mm. Every day is
-        // twice what a bump does that throws the car up with three times its weight: `scripts/weigh_car.py`.
-        const EVERY_DAY: f64 = 2.0 * 0.12e6;
-        let frame = DIAMOND_MODULUS * 0.05 / 9.0;
-        let holds =
-            |energy: f64, flaw: f64| Faces { energy, strength: f64::MAX }.strength_with_edge_flaw(flaw, frame);
-        assert!((holds(limit("tough-joints"), 1e-3) / crate::strategy::latch::NEEDED - 1.0).abs() < 0.05);
-        assert!((holds(limit("adhesion"), 1e-4) / EVERY_DAY - 1.0).abs() < 0.05);
+        let seam = Faces { energy: limit("tough-joints"), strength: f64::MAX };
+        let stress = seam.strength_with_edge_flaw(crate::strategy::latch::FLAW, DIAMOND_MODULUS);
+        assert!((stress / crate::strategy::latch::NEEDED - 1.).abs() < 0.01);
         // Rubbing at all stages, at a car every 30 seconds, against what the film of water takes before it boils. The ledger reckons with the
         // middle of what we believe, and nearly all of its motion is rubbing.
         let question = QUESTIONS.iter().find(|question| question.id == "friction").unwrap();

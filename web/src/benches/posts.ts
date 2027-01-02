@@ -1,11 +1,10 @@
-// A small hand holds a piece of diamond, and is pulled off: once told to hold, and once told to let go. It has bolts that slide shut, or
-// strips with charges.
+// Compare independent pads with charged strips.
 
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { duration, length, percent, quantity, rounded } from "../format";
+import { duration, length, quantity, rounded } from "../format";
 import { bench, choice, moving, plot, slider, type Paper } from "./bench";
-import { bearsFlaw, charged, field, latched, type Post, stays } from "./pulling";
+import { bearsFlaw, charged, field, carrier, type Post, stays } from "./pulling";
 
 /** The hand comes down, is told what to do, and is pulled up, s. Then it is the other way's turn. */
 const DOWN = 1;
@@ -15,12 +14,12 @@ const ROUND = DOWN + PULLS + RESTS;
 /** Clean faces lose electrons in fields of some 10¹⁰ V/m. One stays far below, V/m. */
 const STRONGEST = 1e9;
 
-export function posts({ hands, samples: { joints, modulus } }: Facts): HTMLElement {
+export function posts({ hands, samples: { joints, pad_modulus: modulus } }: Facts): HTMLElement {
   let needed = hands[0]![1];
-  const bolts = joints.at(-1)!.faces;
+  const pads = joints[0]!.faces;
   let post: Post = { volts: 15, gap: 10e-9, touches: 5e-4, pitch: 100e-9 };
-  let [hasBolts, broken, flaw] = [true, 0, 1e-3];
-  const strength = (on: boolean) => bearsFlaw(hasBolts ? latched(bolts, on, broken) : on ? charged(post) : stays(post), modulus, flaw);
+  let [hasPads, broken, flaw] = [true, 0, 1e-3];
+  const strength = (on: boolean) => bearsFlaw(hasPads ? carrier(pads, on, broken) : on ? charged(post) : stays(post), modulus, flaw);
 
   /** Which way is tried, how far the pull has got, 0–1 of the largest one, and whether it still holds. */
   const at = (seconds: number) => {
@@ -30,7 +29,7 @@ export function posts({ hands, samples: { joints, modulus } }: Facts): HTMLEleme
     const force = (Math.min(Math.max(turn - DOWN, 0), PULLS) / PULLS) * largest;
     return { on, turn, force, holds: force < strength(on), largest };
   };
-  const picture = moving("A hand on a spring holds a block of diamond, until it is pulled too hard", 0.7, (paper, seconds) => pulling(paper, hasBolts ? null : post, at(seconds), flaw));
+  const picture = moving("A hand on a spring holds a block of diamond, until it is pulled too hard", 0.7, (paper, seconds) => pulling(paper, hasPads ? null : post, at(seconds), flaw));
   const chart = moving("Breaking stress while holding and after release", 0.5, (paper) => record(paper, strength, needed));
 
   const [on, off, between, does, note] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {}), make("small", {})];
@@ -42,17 +41,17 @@ export function posts({ hands, samples: { joints, modulus } }: Facts): HTMLEleme
     write(does, most < needed ? "No, it is too weak" : most < 2 * least ? "It holds, but hardly lets go" : `Yes: ${rounded(most / least)} times as strong as when it lets go`);
     write(
       note,
-      hasBolts
-        ? "The enlarged bolts slide under the edges of their slots. Their actual spacing is 11 nanometres."
+      hasPads
+        ? "Four pairs share the load. We lift one pair at a time after bonding."
         : field(post) > STRONGEST
           ? "In such a field, sparks may fly from one strip to the next."
           : "The gap and the strips are drawn far too large.",
     );
   };
-  const latch = make(
+  const pairs = make(
     "div.mixer.named",
     {},
-    slider("Broken bolts", { least: 0, most: 0.95, step: 0.01, value: broken }, (value) => percent((broken = value)), () => renew()),
+    slider("Missing pairs", { least: 0, most: 3, step: 1, value: broken }, (value) => String((broken = value)), () => renew()),
   );
   const strips = make(
     "div.mixer.named",
@@ -62,11 +61,11 @@ export function posts({ hands, samples: { joints, modulus } }: Facts): HTMLEleme
   );
   const box = bench(
     "Rehearsed",
-    "We simulated one bolt breaking and calculated the pull of charged strips. How well either grip works after a million uses remains unknown.",
-    choice("Grip mechanism", ["Sliding bolts", "Charged strips"], (index) => {
-      hasBolts = !index;
-      latch.hidden = !hasBolts;
-      strips.hidden = hasBolts;
+    "We calculated the pull of flat pads and charged strips. How well either grip works after a million uses remains unknown.",
+    choice("Grip mechanism", ["Four pairs of pads", "Charged strips"], (index) => {
+      hasPads = !index;
+      pairs.hidden = !hasPads;
+      strips.hidden = hasPads;
       renew();
     }),
     choice("Time for a car", hands.map(([seconds]) => duration(seconds)), (index) => {
@@ -80,7 +79,7 @@ export function posts({ hands, samples: { joints, modulus } }: Facts): HTMLEleme
       {},
       slider("Width of the unbonded edge", { least: -8, most: -2, step: 0.1, value: Math.log10(flaw) }, (value) => length((flaw = 10 ** value)), () => renew()),
     ),
-    latch,
+    pairs,
     strips,
     plot(chart, "Breaking stress (Pa)", "Gripper state", "Each tick is ten times the last. The dashed line marks the required grip."),
     make(
@@ -98,7 +97,7 @@ export function posts({ hands, samples: { joints, modulus } }: Facts): HTMLEleme
 
 type State = { on: boolean; turn: number; force: number; holds: boolean; largest: number };
 
-/** With charged strips, or with bolts if there is no `post`. */
+/** With charged strips, or with pads if there is no `post`. */
 function pulling({ pen, width, height, colour }: Paper, post: Post | null, { on, turn, force, holds, largest }: State, flaw: number): void {
   const middle = 0.5 * width;
   const table = 0.93 * height;
@@ -122,26 +121,11 @@ function pulling({ pen, width, height, colour }: Paper, post: Post | null, { on,
   box(middle - 0.5 * wide, face - thick, wide, thick, colour("line"));
   const shut = on ? Math.min(1, Math.max(0, (turn / DOWN - 0.6) / 0.4)) : 0;
   if (post) charges(shut > 0 && post.volts > 0);
-  else bolted();
-
-  // Each slot is wide on its left, where the head of a bolt goes in, and narrow on its right. There, one looks at the lip behind the neck.
-  function bolted(): void {
-    const count = 5;
-    const each = wide / count;
-    const [lip, deep, head, neck] = [0.045 * height, 0.13 * height, 0.045 * height, 0.12 * each];
-    for (let n = 0; n < count; n++) {
-      const x = middle - 0.5 * wide + (n + 0.06) * each;
-      pen.fillStyle = colour("paper");
-      pen.fillRect(x, table - block, 0.44 * each, deep);
-      pen.fillRect(x, table - block + lip, 0.88 * each, deep - lip);
-      const at = x + 0.22 * each + shut * 0.44 * each;
-      const torn = on && !holds;
-      pen.fillStyle = colour("coral");
-      // If it is pulled too hard, the necks break, and the heads stay behind.
-      const low = torn ? table - block : face;
-      pen.fillRect(at - 0.18 * each, low + lip + 3, 0.36 * each, head);
-      if (torn) pen.fillRect(at - 0.5 * neck, low + 0.6 * lip, neck, 0.4 * lip + 4);
-      pen.fillRect(at - 0.5 * neck, face, neck, torn ? 0.3 * lip : lip + 4);
+  else {
+    const pairs = on ? 4 : 1;
+    for (let i = 0; i < pairs; i++) {
+      const x = middle + ((i + 0.5) / pairs - 0.5) * wide;
+      box(x - wide / 12, face - 0.04 * height, wide / 6, 0.04 * height, colour("coral"));
     }
   }
 

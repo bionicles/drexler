@@ -15,6 +15,7 @@ pub mod journey;
 pub mod layer;
 pub mod library;
 pub mod recording;
+mod service;
 pub mod shot;
 pub mod story;
 mod surface;

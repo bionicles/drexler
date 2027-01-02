@@ -4,9 +4,9 @@ use apm_geom::mill::{AXES, DUCT, ROTORS, ROW, ROWS, TALL};
 use glam::Vec3;
 
 use super::{
-    BAY, DRUMS, FLOOR, HELD, LAYER, LAYERS, LOADED, PITCH, SECTION, SURFACE,
+    BAY, DRUMS, HELD, LOADED, PITCH, SECTION, SURFACE,
     gas::{self, Roller, SETTLING, bound},
-    has_work, latches, met, next_time, scrap,
+    has_work, met, next_time, scrap,
 };
 use crate::layer::{Hand, Layer, Step, first_to_lay, in_the_open};
 
@@ -40,6 +40,13 @@ impl Spot {
         Vec3::new(drum(self.section, self.step), SURFACE + at.y, FRONT + at.z - 0.5 * ROW)
     }
 
+    /// Follow the returning end of the tool around to its roller and takers.
+    pub fn returning(self, layer: &Layer, age: f32) -> Vec3 {
+        self.meeting(layer)
+            + Vec3::Y * (super::DRUM + super::ABOVE)
+            + Vec3::from(apm_geom::mill::tool_at(age * super::STEP).translation)
+    }
+
     /// Pitches that the belt has to move until one of its tools has something to do, if it has moved so many, but not less than
     /// `least`.
     pub fn until_work(self, layer: &Layer, pitches: f64, least: f64) -> f64 {
@@ -58,16 +65,6 @@ pub fn needle() -> Vec3 {
 /// See [`needle`].
 pub fn lofts() -> [Vec3; 2] {
     scrap::lofts()
-}
-
-/// Where the last layer is laid on what a mill makes for latches, so many floors below: slots on the first, and rails on the
-/// second.
-pub fn latch_mill(floor: usize) -> Vec3 {
-    Vec3::new(drum(LAYING, 2), 0.35 * LAYERS as f32 * LAYER + FLOOR - floor as f32 * latches::STOREY, FRONT)
-}
-/// Where rails are taken from one mill down to the next.
-pub fn shaft() -> Vec3 {
-    latches::shaft()
 }
 
 /// What happens to a block with a fault, and when: pitches that the belt has moved.

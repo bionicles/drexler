@@ -7,6 +7,7 @@
 //! Claim numbers such as `C16` refer to `docs/source/radical-abundance-ch10-paraphrase.md`.
 
 pub mod beam;
+pub mod body;
 pub mod carbon;
 pub mod crash;
 pub mod energy;

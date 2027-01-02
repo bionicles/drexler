@@ -12,9 +12,8 @@ pub const EXIT: [f32; 2] = [0.88, 1.0];
 /// Where a finished product stops, just outside the exit: its centre, from the chamber's, in chamber lengths.
 pub const EXIT_AT: f64 = 0.825;
 
-/// Fraction of a chamber cycle reserved for one key stroke. The film lets
-/// the joint settle for 0.0002 first (apm_scene::factory::latch::SLIDES).
-pub const KEY: f32 = 0.002;
+/// Trial allowance per pad transfer, as a fraction of the chamber cycle.
+pub const TRANSFER: f32 = 0.002;
 
 /// Which arm fetches each part, and from which hatch, in the order the parts are placed. Arms 0 and 1 stand on
 /// the floor at the back and at the window; 2 and 3 hang above them. Hatches are numbered `k + 3j`, with `j` up
@@ -87,10 +86,7 @@ pub struct Schedule {
 }
 
 impl Schedule {
-    /// Same loaded paths as the film. Arrive one key stroke early to lock
-    /// the pads. After placement lock the joint, then unlock the pads.
-    /// Spend one stroke less in the empty return. The spare time between
-    /// tasks covers the other two strokes.
+    /// Allow time to take the tray and to peel the pads after placement.
     pub fn stocked() -> Self {
         let mut plan = Self::new(3, &CREW, |arm| {
             if arm < 2 {
@@ -100,11 +96,11 @@ impl Schedule {
             }
         });
         for task in &mut plan.tasks {
-            task.start -= KEY;
-            task.end += KEY;
+            task.start -= TRANSFER;
+            task.end += TRANSFER;
         }
         for phase in &mut plan.offsets {
-            *phase -= KEY;
+            *phase -= TRANSFER;
         }
         plan
     }
@@ -218,8 +214,8 @@ mod tests {
     fn both_handoffs_fit_between_deliveries() {
         let plan = Schedule::stocked();
         for (n, task) in plan.tasks.iter().enumerate() {
-            assert!(plan.presented(task) <= task.pick - KEY + 1e-6);
-            assert!(task.start < task.pick - KEY && task.place + 2.0 * KEY < task.end);
+            assert!(plan.presented(task) <= task.pick - TRANSFER + 1e-6);
+            assert!(task.start < task.pick - TRANSFER && task.place + 2.0 * TRANSFER < task.end);
             let next = plan.tasks[n + 1..].iter().find(|next| next.arm == task.arm);
             assert!(task.end < next.map_or(EXIT[0], |next| next.start));
         }

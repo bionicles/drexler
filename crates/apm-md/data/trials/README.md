@@ -26,6 +26,13 @@ uv run --python 3.11 --with numpy crates/apm-md/scripts/audit_trials.py crates/a
 
 The surfaces were prepared for these trials. None of them was left behind by an earlier trial.
 
+## The newest trials
+
+[`warm_row.txt`](warm_row.txt) lists the landings of the calculated row, repeated at 75 °C with a learned model for crystals
+(`scripts/warm_row.py`, judged by `scripts/warm_judge.py`). Most of them fail: the pair takes hold of its neighbour too early, or stays
+tied to the tool. The older trials above began closer to the surface, with hydrogen all around and with another method. Why
+they went better is an open question.
+
 ## How to repeat them
 
 `NAME.txt` is the log, and `NAME.xyz` holds some of the pictures on the way. All began like this, in the folder `crates/apm-md/scripts`:

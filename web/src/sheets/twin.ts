@@ -21,6 +21,7 @@ declare module "../engine" {
     feed: Balance;
     dock: [film: Trial, stocked: Trial, daily: Trial];
     mistakes: number;
+    faulty: number;
   }
 }
 
@@ -39,7 +40,7 @@ const GAUGES: [name: string, value: (reading: Reading) => string][] = [
   ["Tool steps per second while running", (it) => rounded(it.tools, 3)],
   ["Water outlet temperature", (it) => `${rounded(it.water[0], 3)} °C`],
   ["Mill temperature in a long run", (it) => `${rounded(it.water[1], 3)} °C`],
-  ["Gas pressure loss", (it) => percent(it.loss)],
+  ["Strip capacity in use", (it) => percent(it.traffic)],
   ["Assembly time per car", (it) => `${rounded(it.arms, 3)} s`],
   ["Stray molecules per mill per second", (it) => rounded(it.stray, 2)],
 ];
@@ -130,7 +131,7 @@ export class TwinSheet {
       make("p", {}, "Test the proposed factory. How many cars should it deliver each day?"),
       make("div.mixer", {}, make("label", {}, wanted, this.amount)),
       this.result,
-      make("p.aside", {}, "No calculation has laid a whole row without help yet, so we cannot count on any output from this wall."),
+      make("p.aside", {}, "The wider reference wall includes the strip guides and heat paths. No calculation has laid a whole row without help yet."),
       this.supply,
       make("section", {}, make("h3", {}, "Capacity in cars per day"),
         make("small", {}, "Each tick means ten times the previous rate. The vertical line marks your target."), this.stations, this.year),
@@ -138,7 +139,7 @@ export class TwinSheet {
         "section",
         {},
         make("h3", {}, "How to reach the target"),
-        make("label.choice", {}, old, make("span", {}, "Allow reuse of blocks from old cars")),
+        make("label.choice", {}, old, make("span", {}, "Reuse tested bodies and parts")),
         this.way,
         make("div.links", {}, this.go, undo),
       ),
@@ -179,7 +180,7 @@ export class TwinSheet {
         make(
           "p",
           {},
-          "A spare set waits at each press. We use the heat and pressure loss during a long run and count pauses when calculating daily output. We estimate failures, seal leaks, acceptable pressure loss and the effect of heat on mistakes. Wear could be worse than the radiation estimate suggests. The design assumes that the sorter and loading pocket meet their targets. Neither has been demonstrated.",
+          "A spare set waits at each press. We size the guides and cooling for a long run. Pauses reduce daily output. We assume that loaded strips can be checked and seated in time and that the bearings cost little power. Neither has been demonstrated.",
         ),
       ),
     );
@@ -210,10 +211,10 @@ export class TwinSheet {
     const slowest = answer.limits.find(([station]) => station === answer.slowest)![1];
     write(
       this.result,
-      `With the assumed error rates, the limit is ${rounded(slowest, 3)} cars per day, limited by ${STATIONS[answer.slowest].toLowerCase()}.`,
+      `At the assumed error rates, ${STATIONS[answer.slowest].toLowerCase()} sets the limit at ${rounded(slowest, 4)} cars per day.`,
     );
     const { raw, returned, purge, delivered, hydrogen, solid } = answer.feed;
-    write(this.supply, `We assume ${rounded(answer.mistakes * 1e9, 3)} errors from heat per billion pairs at room temperature. At this pace we estimate ${percent(answer.should.scrap)} rejects including dirt, leaks and empty pockets. With bought gas the mills need ${mass(raw)} of acetylene a day before sorting. Counting repeated passes, the sorter sends ${mass(returned)} back between stages. It discards ${mass(purge)} and delivers ${mass(delivered)}. The diamond pieces keep ${mass(solid[1])} of hydrogen and release ${mass(hydrogen)}.`);
+    write(this.supply, `We assume ${rounded(answer.mistakes * 1e9, 3)} errors from heat per billion pairs at room temperature. We allow ${rounded(answer.faulty * 1e9, 3)} faulty loads per billion after inspection. At this pace we estimate ${percent(answer.should.scrap)} rejects including dirt, leaks, bad loads and losses at the presses. With bought gas the mills need ${mass(raw)} of acetylene a day before sorting. Counting repeated passes, the sorter sends ${mass(returned)} back between stages. It discards ${mass(purge)} and delivers ${mass(delivered)}. The diamond pieces keep ${mass(solid[1])} of hydrogen and release ${mass(hydrogen)}.`);
     const [low, high] = BARS;
     const scale = make("div", {}, make("dt", {}, "Log scale"), make("dd", {}, make("small.ticks", {},
       ...Array.from({ length: high - low + 1 }, (_, i) => make("span", {}, low + i >= 3 ? `${10 ** (low + i - 3)}k` : rounded(10 ** (low + i)))))));
@@ -243,10 +244,10 @@ export class TwinSheet {
       this.wear,
       `Just before replacement, ${percent(worst)} of shelves lose their supply. Our limit is 1%. Without replacement we reach it after ${days > 730 ? `${rounded(days / 365)} years` : `${rounded(days, 3)} days`}.`,
     );
-    const [hatch, , kind, minutes] = film.repair;
+    const [, , kind, minutes] = film.repair;
     const run = ({ cars, hours }: Trial) =>
       hours == null ? `${cars} cars without waiting` : `${cars} cars before a wait at ${rounded(hours, 4)} hours`;
-    write(this.returns, `We size each shelf for its orders. Each side has a reference wall and an oven. We track each hatch separately. We assume one in fifty returns fails and also remove a ${kind.toLowerCase()} part at hatch ${hatch}. A matching spare fills its place. The local mills need ${rounded(minutes, 3)} minutes to restore it. On the film clock each side takes ${rounded(film.seconds, 4)} seconds per turn and finishes ${run(film)}. With five-minute arm cycles each side takes ${rounded(stocked.seconds, 4)} seconds and finishes ${run(stocked)}. The two sides alternate every ${rounded(film.seconds / 2, 3)} seconds in the film and every ${rounded(stocked.seconds / 2, 3)} seconds under load. Rejects on cold trays peak at ${percent(film.cold)} of one car in the film run. At one turn a day we finish ${daily.cars} turns without a wait.`);
+    write(this.returns, `Each side has its own wall and oven. We reject one shell in twenty and one part in fifty. The first car also lacks a ${kind.toLowerCase()} assembly. A matching spare fills its place. The shared mills need ${rounded(minutes, 3)} minutes to restore it. On the film clock each side takes ${rounded(film.seconds, 4)} seconds per turn and finishes ${run(film)}. With five-minute arm cycles each side takes ${rounded(stocked.seconds, 4)} seconds and finishes ${run(stocked)}. The two sides alternate every ${rounded(film.seconds / 2, 3)} seconds in the film and every ${rounded(stocked.seconds / 2, 3)} seconds under load. Rejects on cold trays peak at ${percent(film.cold)} of one car in the film run. At one turn a day we finish ${run(daily)}.`);
     write(
       this.shelves,
       `Suppose we store enough blocks for one car on equally deep shelves. ${order.first === null ? "No shelf runs out." : `The first missing delivery comes ${rounded(order.first)} seconds into the film’s assembly cycle. By the end, ${percent(order.empty)} have missed a delivery.`} The floor needs more blocks than the hollow cabin. We need different shelf depths or a way to move blocks between shelves.`,

@@ -10,6 +10,7 @@
 #products :checked + span { color: var(--ink); border-color: var(--coral); }
 #products :focus-visible + span, .switch :focus-visible + span { outline: 2px solid var(--teal); outline-offset: -2px; border-radius: 4px; }
 
+#design:disabled { opacity: 0.5; }
 #design { width: max-content; margin-top: 10px; }
 .magnify { display: grid; grid-template-columns: auto 1fr; margin-top: 6px; font-size: 14px; }
 .magnify output { grid-column: 2; padding-left: 6px; text-align: right; white-space: nowrap; color: var(--quiet); }

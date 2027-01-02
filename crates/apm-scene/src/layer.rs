@@ -312,13 +312,13 @@ impl Layer {
     }
 }
 
-/// The two steps of the last layer that our calculation of two rounds shows as they are: pairs go into the first two gaps of the fifth row,
+/// Three successive drums in the fifth row, two isolated sites then the gap,
 /// with a finished row on one side, and a covered groove on the other. All their neighbours are on the same tile.
-pub fn calculated() -> [usize; 2] {
-    static STEPS_OF_IT: LazyLock<[usize; 2]> = LazyLock::new(|| {
+pub fn calculated() -> [usize; 3] {
+    static STEPS_OF_IT: LazyLock<[usize; 3]> = LazyLock::new(|| {
         const ROW: usize = 4;
         let laid: Vec<usize> = numbers(&Plan::new(0).steps, |step| step.deed == Deed::Lay).collect();
-        [0, 1].map(|gap| laid[ROW * PAIRS + PAIRS / 2 + gap])
+        [1, 2, 3].map(|pass| laid[ROW * PAIRS + pass])
     });
     *STEPS_OF_IT
 }
@@ -337,7 +337,7 @@ pub fn first_to_lay() -> usize {
     numbers(&Plan::new(0).steps, |step| step.deed == Deed::Lay).next().expect("every layer lays carbon")
 }
 
-/// Which of the two rounds this step of the last layer belongs to, if any.
+/// Which of the three rounds this step of the last layer belongs to, if any.
 pub fn round_of(step: usize) -> Option<usize> {
     calculated().iter().position(|calculated| *calculated == step)
 }
@@ -350,11 +350,11 @@ pub fn at_the_tip() -> usize {
 
 /// The atoms on a tile in the middle when a round begins that has been calculated.
 pub fn around(round: usize) -> &'static [Atom] {
-    static ATOMS: LazyLock<[Vec<Atom>; 2]> = LazyLock::new(|| [0, 1].map(|round| during(round, 0)));
+    static ATOMS: LazyLock<[Vec<Atom>; 3]> = LazyLock::new(|| [0, 1, 2].map(|round| during(round, 0)));
     &ATOMS[round]
 }
 
-/// The carbon atoms on that tile that both rounds lay theirs on.
+/// The carbon atoms on that tile that all rounds lay theirs on.
 pub fn below_rounds() -> &'static [Atom] {
     static ATOMS: LazyLock<Vec<Atom>> = LazyLock::new(|| floor(0, Tile::Inner));
     &ATOMS
@@ -481,7 +481,9 @@ impl Plan {
                 let other = atom.at + atom.down - atom.up;
                 plan.clear(capped(other, atom.up), meets(atom), meets(atom));
             }
-            for pair in (0..PAIRS).step_by(2).chain((1..PAIRS).step_by(2)) {
+            // Fill alternate sites first. Start the return pass in the
+            // middle so the next drum sees both recorded neighbours.
+            for pair in [0, 2, 4, 3, 1, 5] {
                 let [a, b] = [atoms[2 * pair], atoms[2 * pair + 1]];
                 plan.step(Deed::Lay, 0.5 * (a.at + b.at), laid);
                 [a, b].iter().for_each(|atom| plan.comes(Atom::new(atom.at, Paint::Block), laid));

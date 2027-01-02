@@ -16,7 +16,6 @@ use std::f32::consts::{PI, TAU};
 use apm_core::{line, schedule::EXIT_AT};
 use apm_geom::{
     Paint, facet,
-    latch::Cut,
     machines::{DEPTH, HEIGHT, TABLE},
     mill::{BAY, DRUM, LAYER, LAYERS, PITCH, POCKET, ROLL, SITES, STEPS, TIPS, TIPS_PER_BLOCK, TOOL},
 };
@@ -26,8 +25,6 @@ pub(super) mod afar;
 mod blocks;
 mod drums;
 mod gas;
-mod lane;
-mod latches;
 mod rooms;
 mod scrap;
 pub mod sights;
@@ -35,8 +32,6 @@ mod takers;
 
 use afar::{MIST, Make};
 pub(super) use blocks::OnBelt;
-use blocks::Progress;
-pub(super) use latches::Makers;
 
 use super::{Painter, Place, Row, Work, slot};
 use crate::{
@@ -141,6 +136,7 @@ pub(super) fn far_end() -> f32 {
 }
 
 /// Where they end.
+#[cfg(test)]
 pub(super) fn end_in_works() -> f32 {
     start_in_works() + BEGINNING / (3f32.powi(super::WORKS_STAGES) * BAY)
 }
@@ -172,8 +168,6 @@ struct Mill<'a> {
     is_front: bool,
     /// How many layers its blocks get.
     layers: usize,
-    /// What it makes for latches, if anything.
-    cut: Option<Cut>,
     /// Its number, counted from the hatch, and how far it is from the last one.
     section: usize,
     origin: f32,
@@ -191,12 +185,7 @@ impl Mill<'_> {
     }
     /// Whether the tool with that number has something to do in this row of tiles.
     fn has_work(&self, step: &Step, tool: i64, row: usize) -> bool {
-        step.is_in(row)
-            && self.cut.map_or_else(|| has_work(step, tool), |cut| self.wants(cut, step, tile(tool), row))
-    }
-    /// How long a nanometre is, seen from the eye.
-    fn scale(&self) -> f32 {
-        self.row.bay.scale / BAY
+        step.is_in(row) && has_work(step, tool)
     }
     /// A pose in nanometres, seen from the eye.
     fn put(&self, local: Affine3A) -> Affine3A {
@@ -259,7 +248,7 @@ pub fn met(beats: f64, x: f32) -> f64 {
 }
 
 /// A repeatable random number in 0–1.
-pub(super) fn noise(seed: u32, stream: u32) -> f32 {
+pub(crate) fn noise(seed: u32, stream: u32) -> f32 {
     let mut h = seed.wrapping_mul(0x9E37_79B9) ^ stream.wrapping_mul(0x85EB_CA6B);
     h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
     h = (h ^ (h >> 12)).wrapping_mul(0x297A_2D39);
@@ -360,20 +349,14 @@ impl<'w> Painter<'w> {
             let bay = place.feeder(hatch).flattened(stretch);
             let row = Row { hatch, bay, near: self.eye.least.dissolution(feeders), feeders };
             let made = factory.feeder(hatch, cycles);
-            // One works for the next lane.
-            let wanted = hatch + usize::from(self.latches.lends(bay.number));
-            let work = |block| factory.feeder_work(wanted, work, block, place.mirrored);
-            let cut = self.cut(&bay);
-            // Those that work together keep in step.
-            let made = if cut.is_some() { factory.feeder(super::HERO, cycles) } else { made };
-            self.mill(&row, cut, made, &work);
+            let work = |block| factory.feeder_work(hatch, work, block, place.mirrored);
+            self.mill(&row, made, &work);
         }
     }
 
-    /// One mill, which has made so many blocks; `work` says which. With a `cut`, it makes slots in them, or rails for that.
-    pub(super) fn mill(&mut self, row: &Row, cut: Option<Cut>, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
+    /// One mill, which has made so many blocks; `work` says which.
+    pub(super) fn mill(&mut self, row: &Row, made: f64, work: &dyn Fn(i64) -> Work<'w>) {
         let make = Make::of(&work(made.floor() as i64));
-        let make = cut.map_or(make, |cut| make.for_latches(cut));
         self.halls(row, make);
         if row.near >= 1.0 || !self.sees_mill(row) {
             return;
@@ -381,23 +364,11 @@ impl<'w> Painter<'w> {
         let is_front = !row.bay.is_behind;
         let beats = made * TIPS_PER_BLOCK as f64;
         let (number, layers, section, origin) = (row.bay.number, make.layers, 0, 0.0);
-        let mill = Mill { row, beats, number, is_front, layers, cut, section, origin };
-        match cut {
-            Some(cut) => self.cut_blocks(&mill, cut, made, work),
-            None => self.finished(&mill, made, work),
-        }
+        let mill = Mill { row, beats, number, is_front, layers, section, origin };
+        self.finished(&mill, made, work);
         self.belt(&mill);
         self.sections(&mill);
-        if cut == Some(Cut::Rails) {
-            self.lent(&mill, made, work);
-        } else {
-            self.ends(&mill);
-        }
-        if let Some(cut) = cut {
-            self.cut_tiles(&mill, cut);
-            self.chain(&mill, cut, made);
-            return;
-        }
+        self.ends(&mill);
         self.tiles(&mill);
         self.faults(&mill);
         self.lofts(&mill, made, work);
@@ -516,19 +487,11 @@ impl<'w> Painter<'w> {
                 None => return true,
             };
             let bay = Place { number: row.bay.number.wrapping_add(977 * depth as u32), ..row.bay(depth as f32) };
-            let special = match make.cut {
-                Some(cut) => latches::is_shaft(cut, depth).then(|| latches::shaft_room(cut, depth)),
-                None => scrap::room(depth, row),
-            };
-            if let Some(shell) = special {
+            if let Some(shell) = scrap::room(depth, row) {
                 self.shell(&bay, shell, haze, warmth);
                 return false;
             }
             self.out.draw(fixtures.frame, bay.frame().haze(if depth == 0 { 0.0 } else { haze }).heat(warmth));
-            if depth == 0 && make.cut == Some(Cut::Rails) {
-                self.passage(&bay, haze, warmth);
-                return false;
-            }
             self.out.draw(fixtures.room, bay.instance(slot::SHELL, Affine3A::IDENTITY).haze(haze).heat(warmth));
             false
         });

@@ -1,7 +1,6 @@
 //! A bed of lifting pads supports a piece where there is nothing below it.
 //! Each pad rises to the first surface above it. In a feeder the bed rides
 //! out on a tray, which slides home once the next hand has the part.
-//! Short bolts bridge loose pieces inside a cell until the joints close.
 
 use super::{
     EXIT, EXIT_AT, LIFT, Method, Painter, Part, Place, RATIO, Work, feeder_center, home, mills, slide, slot,
@@ -12,14 +11,7 @@ use crate::{
     library::{BED, BlockKit, Cubes},
 };
 use apm_geom::{Aabb, Paint, machines::TABLE};
-use glam::{Affine3A, Quat, Vec3};
-
-/// Half the width of a bolt.
-const BOLT: f32 = 0.006;
-/// How far the bolts are out that hold loose pieces together: until everything is in its place.
-pub(super) fn locked(phase: f32) -> f32 {
-    1.0 - ramp(EXIT[0] - 3.0 * LIFT, EXIT[0] - 2.0 * LIFT, phase)
-}
+use glam::Vec3;
 
 /// How far the posts under a product are up. The one for a part comes just before that.
 pub(super) fn risen(stage: i32, placed_at: f32, phase: f32) -> f32 {
@@ -167,32 +159,12 @@ impl Painter<'_> {
                 .draw(self.kits.mill.slab, place.instance(slot::STANDS, pose).paint(Paint::Mustard).haze(haze));
         });
     }
-
-    /// The bolts between the loose pieces of a part whose middle is where `pose` puts the origin.
-    pub(super) fn locks(
-        &mut self,
-        place: &Place,
-        cell: usize,
-        kit: &BlockKit,
-        pose: Affine3A,
-        out: f32,
-        haze: f32,
-    ) {
-        for [from, to] in &kit.locks {
-            let along = (to - from) * out;
-            let turn = Quat::from_rotation_arc(Vec3::X, along.normalize_or(Vec3::X));
-            let size = Vec3::new(along.length(), 2.0 * BOLT, 2.0 * BOLT);
-            let bolt = Affine3A::from_scale_rotation_translation(size, turn, from + 0.5 * along);
-            let instance = place.instance(slot::LOCKS + cell as u32, pose * bolt).paint(Paint::Mustard).haze(haze);
-            self.out.draw(self.kits.mill.slab, instance);
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{factory::Factory, library::tests::outline_of_car};
+    use crate::factory::Factory;
 
     /// Cut just the tip off a cube with an inclined plane. The top of the
     /// remaining wedge lies on the plane even when no sample hits it.
@@ -283,22 +255,6 @@ mod tests {
                 }
                 let next = arrives + EXIT[0] / RATIO as f32;
                 assert!(bed(next).is_none());
-            }
-        }
-    }
-
-    /// In each part of the car, bolts connect as many loose pieces as there are.
-    #[test]
-    fn bolts_are_short_and_only_where_something_is_loose() {
-        let car = outline_of_car();
-        let whole = car.blocks.iter().flatten().filter(|block| !block.locks.is_empty()).count();
-        assert_eq!(whole, 0, "the 27 parts of the car are in one piece each");
-        let inner = || car.blocks.iter().flatten().flat_map(|block| block.parts.iter().flatten());
-        let loose = inner().filter(|part| !part.locks.is_empty()).count();
-        assert!((10..200).contains(&loose), "{loose} parts with loose pieces");
-        for part in inner() {
-            for [a, b] in &part.locks {
-                assert!(a.distance(*b) < 1.8 * part.half.max_element(), "{} long", a.distance(*b));
             }
         }
     }

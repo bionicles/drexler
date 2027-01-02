@@ -5,16 +5,16 @@ use serde::Serialize;
 
 use super::Line;
 use crate::{
-    exhaust::{PASSAGE, escaped, mouths},
+    exhaust::{PASSAGE, escaped},
     heat::{Jacket, Manifold},
     mill::{DAY, LONG_BELT},
-    supply::{self, RIBS},
+    supply,
 };
 
 /// Share of the face that rows of blocks take up on their way to the hatches, with room to move.
 const ROWS: f64 = 0.25;
-/// How fast water and gas flow in their pipes, m/s.
-const FLOWS: [f64; 2] = [5.0, 25.0];
+/// Water speed in the headers, m/s.
+const FLOW: f64 = 5.0;
 /// A stack that is just deep enough.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Stack {
@@ -50,21 +50,20 @@ impl Line {
         let mass = self.laid(scrap) * cars / DAY;
         // Even a separate suction face behind the last plate has finite area.
         let peak = mass / self.pace(scrap);
-        if peak * mouths() > face {
+        if peak * super::suction_area() > face {
             return None;
         }
         let heat = mass * (self.heat - crate::energy::EXTERNAL);
         let water = crate::heat::stream(heat, rated.water[0] - self.water[0]);
-        let gas = supply::volume(peak, self.gas, rated.water[1]);
         let carriers = PASSAGE.share(supply::molecules(peak, 1.0) / face);
-        let left = 1.0 - ROWS - carriers - (2.0 * water / FLOWS[0] + gas / FLOWS[1]) / face;
+        let left = 1.0 - ROWS - carriers - 2.0 * water / FLOW / face;
         if left <= 0.0 {
             return None;
         }
         let sheets = (cars / (rated.blocks * left)).ceil();
         let jacket =
             Jacket { length: self.film[0], speed: self.film[1], ..Jacket::behind([height, width], 0.0, DAY) };
-        let depth = sheets * (LONG_BELT + RIBS.long + Manifold::behind(jacket, width).across[1]);
+        let depth = sheets * (LONG_BELT + crate::heat::GAP + Manifold::behind(jacket, width).across[1]);
         let extra = depth * (1.0 - sheets.recip());
         let laid = supply::molecules(peak, 1.0) * rated.blocks / (cars * crate::mill::mills([height, width]));
         if laid * escaped(extra) > self.leak {
@@ -96,13 +95,12 @@ impl Line {
     }
 }
 
-/// Cars that weigh as much as the one in the film take three times as much of everything as light ones.
+/// Target mass of the light variant, kg.
 pub const LIGHT: f64 = 420.0;
 
 impl Line {
-    /// The same line for a car that weighs less, out of hollower blocks.
+    /// Use fewer solid blocks for the light car.
     pub fn lighter(mut self) -> Self {
-        self.solid *= LIGHT / self.car;
         self.car = LIGHT;
         self
     }

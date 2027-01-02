@@ -154,7 +154,12 @@ impl Mesh {
     /// Paints the part of the surface inside `region`, cutting triangles along its boundary so the
     /// edge between two paints is a clean curve.
     fn repainted(self, region: &Shape, paint: u8) -> Self {
-        let depth: Vec<f32> = self.vertices.iter().map(|v| region.distance(Vec3::from(v.position))).collect();
+        self.divided(|p| region.distance(p), Some(paint))
+    }
+
+    /// Cut long surface triangles before assigning them to removable panels.
+    pub fn divided(self, distance: impl Fn(Vec3) -> f32, paint: Option<u8>) -> Self {
+        let depth: Vec<f32> = self.vertices.iter().map(|v| distance(Vec3::from(v.position))).collect();
         let mut out = Self { vertices: self.vertices.clone(), indices: Vec::with_capacity(self.indices.len()) };
         let mut inner: HashMap<u32, u32> = HashMap::new();
         let mut seam: HashMap<(u32, u32), [u32; 2]> = HashMap::new();
@@ -167,6 +172,7 @@ impl Mesh {
                 continue;
             }
             let mut into = |out: &mut Self, index: u32| {
+                let Some(paint) = paint else { return index };
                 *inner.entry(index).or_insert_with(|| {
                     out.push(Vertex { paint: [paint, 0, 0, 0], ..self.vertices[index as usize] })
                 })
@@ -184,7 +190,8 @@ impl Mesh {
                     let (va, vb) = (self.vertices[from as usize], self.vertices[to as usize]);
                     let (da, db) = (depth[from as usize], depth[to as usize]);
                     let middle = va.lerp(&vb, da / (da - db));
-                    [out.push(middle), out.push(Vertex { paint: [paint, 0, 0, 0], ..middle })]
+                    let i = out.push(middle);
+                    [i, paint.map_or(i, |paint| out.push(Vertex { paint: [paint, 0, 0, 0], ..middle }))]
                 })
             };
             let (ab, ac) = (cut(&mut out, a, b), cut(&mut out, a, c));
@@ -575,5 +582,91 @@ mod tests {
         }
         // Every normal is axis-aligned: no smeared shading at the edges.
         assert!(mesh.vertices.iter().all(|v| v.normal.iter().any(|n| n.abs() > 125)));
+    }
+}
+
+/// Extent of the lattice simulation measured back from the tip, nm.
+pub const SAMPLE: Vec3 = Vec3::new(9., 5., 6.5);
+
+/// Half-space intersection of {100}, {110} and {111} diamond planes.
+/// Keep one three-face corner for the recorded recession experiment.
+/// Coordinates in cubic cells, normalised by the half-width.
+pub fn grain(corner: bool) -> Mesh {
+    use glam::Mat3;
+    let v = Vec3::new;
+    let planes = [
+        (Vec3::X, 420.),
+        (-Vec3::X, 420.),
+        (Vec3::Y, 420.),
+        (-Vec3::Y, 420.),
+        (Vec3::Z, 420.),
+        (-Vec3::Z, 420.),
+        (v(-1., 1., 1.), 460.),
+        (v(-1., -1., 1.), 592.),
+        (v(1., -1., 1.), 497.),
+        (v(1., 1., -1.), 542.),
+        (v(-1., 1., -1.), 538.),
+        (v(1., -1., -1.), 649.),
+        (v(-1., -1., -1.), 683.),
+        (v(-1., 1., 0.), 621.),
+        (v(0., -1., 1.), 594.),
+        (v(1., 0., -1.), 655.),
+        (v(-1., 0., 1.), 577.),
+    ];
+    let mut mesh = Mesh::default();
+    for (normal, h) in planes {
+        let mut vertices = Vec::new();
+        for (i, (a, d)) in planes.iter().copied().enumerate() {
+            for &(b, e) in &planes[..i] {
+                let rows = Mat3::from_cols(normal, a, b).transpose();
+                if rows.determinant().abs() < 0.5 {
+                    continue;
+                }
+                let p = rows.inverse() * v(h, d, e);
+                if planes.iter().all(|(n, f)| n.dot(p) <= f + 0.01) && !vertices.contains(&p) {
+                    vertices.push(p);
+                }
+            }
+        }
+        if vertices.len() < 3 {
+            continue;
+        }
+        let center = vertices.iter().sum::<Vec3>() / vertices.len() as f32;
+        let n = normal.normalize();
+        let (a, b) = n.any_orthonormal_pair();
+        let angle = |p: Vec3| (p - center).dot(b).atan2((p - center).dot(a));
+        vertices.sort_by(|p, q| angle(*p).total_cmp(&angle(*q)));
+        let face: Vec<_> =
+            vertices.into_iter().map(|p| mesh.push(Vertex::new(p / 420., n, Paint::Block))).collect();
+        mesh.facet(&face);
+    }
+    if corner {
+        let edge = Vec3::ONE - SAMPLE / (420. * crate::crystal::DIAMOND);
+        for axis in 0..3 {
+            mesh = mesh.divided(|p| p[axis] - edge[axis], None);
+        }
+        mesh.indices = mesh
+            .indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter(|tri| {
+                tri.iter()
+                    .any(|i| (Vec3::from(mesh.vertices[*i as usize].position) - edge).min_element() < -0.00001)
+            })
+            .flatten()
+            .copied()
+            .collect();
+    }
+    mesh
+}
+
+#[test]
+fn the_sample_corner_fits_the_facets() {
+    let full = grain(false);
+    assert!(full.vertices.len() > 30);
+    for mesh in [full, grain(true)] {
+        assert_eq!(mesh.bounds().size(), Vec3::splat(2.));
+        assert!(mesh.vertices.iter().all(|v| Vec3::from(v.position).is_finite()));
     }
 }

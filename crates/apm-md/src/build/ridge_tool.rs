@@ -1,7 +1,7 @@
 //! The tool that lays pairs of carbon atoms: diamond that ends in a ridge, with two germanium atoms that hold one atom of the
 //! pair each. It stands as it does when it lays them: turned by 65 degrees against the pose in which its end was first calculated.
 //!
-//! The end, and what it carries, are as `scripts/two_rounds.py` has them. The diamond above it is that of the crystal which the end was
+//! The loading pose comes from the earlier `scripts/two_rounds.py` run. The film registers the holder to the driven collar in each new recording. The diamond above it is that of the crystal which the end was
 //! cut from. `scripts/turned_tool.py` puts them together.
 
 use glam::DVec3;

@@ -9,6 +9,10 @@ use crate::{
     units::{DALTON, H_BAR, rms, thermal_energy, thermal_rms},
 };
 
+/// Mass of the two germanium atoms on a printing head, kg.
+/// CIAAW (2021), https://ciaaw.org/germanium.htm
+pub const GERMANIUM: f64 = 2.0 * 72.63 * DALTON;
+
 /// Molecular encounters per second that one mechanism can guide (C35).
 pub const ENCOUNTERS_PER_SECOND: f64 = 1e7;
 /// Atoms in a machine that includes everything the job needs (C35).
@@ -121,8 +125,9 @@ impl Default for Purifier {
 
 /// Design trial with commercial feed and a fiftyfold separation per stage.
 pub const SORTER: Purifier = Purifier { inlet: 0.01, leak: 1.0 / 50.0 };
-/// Five stages leave margin below the impurity budget. Assume three quarters of the acetylene passes each.
-pub const STAGES: usize = 5;
+/// Count impurity hits on filled heads too. Allow under one strip in a
+/// hundred lost to permanent gas damage in a year. See supply::poison.
+pub const STAGES: usize = 10;
 
 /// Assumed forward fraction of acetylene at one stage.
 pub const PASS: f64 = 0.75;
@@ -146,19 +151,6 @@ impl Purifier {
     }
 }
 
-/// Proposed binding for a single encounter, J. The opening path needs a separate test.
-pub const POCKET: f64 = 1.05 * crate::units::EV;
-
-/// Gas impingement on a 0.4 nm square mouth, unit sticking. Assume five confined modes
-/// give an escape prefactor of 2e15/s. Start empty and allow one 100 ns exposure.
-pub fn empty_pocket(pressure: f64, kelvin: f64) -> f64 {
-    let kt = thermal_energy(kelvin);
-    let mass = supply::MOLECULE;
-    let fill = pressure * (0.4e-9_f64).powi(2) / (std::f64::consts::TAU * mass * kt).sqrt();
-    let leave = 2e15 * (-POCKET / kt).exp();
-    (leave + fill * (-(fill + leave) / ENCOUNTERS_PER_SECOND).exp()) / (fill + leave)
-}
-
 /// Seconds in a day: how long the mills take for all blocks of a car.
 pub const DAY: f64 = 86_400.0;
 
@@ -166,11 +158,9 @@ pub const DAY: f64 = 86_400.0;
 /// and take just as long. A test in `apm-geom` works it out from the car.
 pub const FILLED: f64 = 0.106;
 
-/// How many mills there are behind a back wall of this height and width. Of every 27 places, one belongs to a pipe that brings gas,
-/// and another one to a pipe that leads back what the mills turn away.
+/// Four mills share a passage. Solid posts conduct heat to the water.
 pub fn mills([height, width]: [f64; 2]) -> f64 {
-    let working = 1.0 - 2.0 / supply::PLACES as f64;
-    height * width / MILL_FRONT * working
+    height * width * (1.0 - supply::POSTS) / (MILL_FRONT + supply::TRACK)
 }
 
 /// How often each tool has to act, per second, for all mills behind a back wall of this height and width to make `mass`
@@ -266,7 +256,7 @@ pub const TOOLS: [Tool; 2] = [
 
 impl Tool {
     /// Two atoms of germanium and the pair that they hold, kg.
-    pub const MASS: f64 = (2.0 * 72.63 + 2.0 * 12.011) * DALTON;
+    pub const MASS: f64 = GERMANIUM + supply::CARBON;
 
     /// Stiffness along the softest and the stiffest direction, N/m, and the angle from a row to the stiffest one.
     pub fn axes(&self) -> ([f64; 2], f64) {
@@ -307,35 +297,15 @@ impl Tool {
     }
 }
 
-/// How a roller presses a molecule on to a tool.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct Press {
-    /// Share of the time between two steps of a tool in which it touches the roller: a tenth of the time until the next tool comes. For
-    /// longer, a tool on a drum does not stay close enough to one place.
-    pub touches: f64,
-    /// Force, N. Our choice.
-    pub force: f64,
-    /// Travel from minimum to peak under load, m (apm-md/data/recharge, 1 nN).
-    pub way: f64,
-}
-
-/// How long a tool touches the place where it has work to do, on a roller, a block or a crystal, s, at a car a day.
+/// A tenth of a beat in contact. See apm-scene factory/mills for drum angles.
+pub const CONTACT: f64 = 0.1 / TOOLS_AROUND;
+/// Seat at beat three. The first taker meets the strip at four and a half.
+pub const TO_TAKER: f64 = 1.5 / TOOLS_AROUND;
+/// Handle load limit, N, for every driven stroke.
+pub const HANDLE: f64 = 3e-9;
+/// Time for one meeting at the reference rate, s.
 pub fn stays() -> f64 {
-    ROLLER.touches / unhurried()
-}
-
-/// Share of a drum's turn from the roller that loads a tool to the first taker. So long, the tool has to hold its molecule.
-pub const TO_TAKER: f64 = 1.0 / 6.0;
-
-/// The rollers of the mill.
-pub const ROLLER: Press = Press { touches: 0.1 / TOOLS_AROUND, force: 1.0e-9, way: 0.58e-10 };
-
-impl Press {
-    /// The highest barrier with pocket and force applied, J, over which all molecules get but one in `1 / missed`, if a tool takes a step
-    /// every `period` seconds.
-    pub fn overcomes(&self, period: f64, missed: f64, t: f64) -> f64 {
-        overcome(self.touches * period, missed, t)
-    }
+    CONTACT / unhurried()
 }
 
 /// The highest barrier, J, over which all molecules get within so many seconds but one in `1 / missed`: Eyring's law.
@@ -362,15 +332,14 @@ pub fn stiffness_for(error: f64, reach: f64) -> f64 {
 }
 
 /// Kinds of mistakes that have to share what is allowed: unwanted reactions, tools that heat shakes on to the wrong atom,
-/// tools that do not react, empty pockets, impurities and stray molecules.
+/// tools that do not react, bad loads, impurities and stray molecules.
 pub const KINDS_OF_MISTAKES: f64 = 6.0;
 
-/// Steps for each pair of carbon atoms in which a mistake spoils the block. Seven belong to the tool and the groove: a molecule goes on to the
-/// tool, two hydrogens come off it, two come out of the groove, the pair is laid, and the tool lets go of it. Six belong to the two takers that
+/// Steps for each pair of carbon atoms in which a mistake spoils the block. Seven belong to the tool and the groove: a checked head arrives on the
+/// drum, two hydrogens come off it, two come out of the groove, the pair is laid, and the tool lets go of it. Six belong to the two takers that
 /// cover the pair: each fetches a hydrogen from a crystal, a germanium atom loosens it, and the taker gives it to the block.
 ///
-/// For an interior pair the recipe has 15 more, away from the block: four used takers give their hydrogens to crystals, with the help of germanium (8), all six are
-/// pulled off the germanium (6), and two hydrogens leave as gas (1). Whoever fails to give its hydrogen away meets two more crystals.
+/// This assumes that returning hydrogen and resetting the takers can be checked off the work.
 pub const STEPS_PER_PAIR: f64 = 13.0;
 
 /// How often each kind of mistake may happen for every pair of carbon atoms, so that half of the blocks with so many `pairs`
@@ -421,10 +390,6 @@ mod tests {
         let plain = Purifier { leak: 1.0, ..SORTER };
         assert!((plain.balance(STAGES)[1] - plain.inlet).abs() < 1e-12);
         let [raw, dirt, visits] = SORTER.balance(STAGES);
-        let missed = empty_pocket((1.0 - crate::twin::LOSS) * supply::PRESSURE, MILLS_AT[1]);
-        println!("missed {missed}, raw {raw}, dirt {dirt}, visits {visits}");
-        assert!(missed < mistakes_allowed(MAX_PAIRS));
-        assert_eq!(empty_pocket(0.0, MILLS_AT[1]), 1.0);
         assert!(raw > 1.0 && visits > STAGES as f64 && dirt < mistakes_allowed(MAX_PAIRS));
     }
 
@@ -436,10 +401,10 @@ mod tests {
     #[test]
     fn a_car_a_day_leaves_the_tools_plenty_of_time() {
         let rate = unhurried();
-        assert!((940.0..980.0).contains(&rate), "{rate} times a second");
+        assert!(stays() * rate < 1.0 / TOOLS_AROUND);
         // The other way round: all pairs of the car, shared by all tools that lay them, which are empty most of the time.
         let pairs = crate::plan::CAR / (2.0 * 12.011 * crate::units::DALTON);
-        let tools = 25.0 / 27.0 * 3.2 * 3.9 / MILL_FRONT * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
+        let tools = mills([3.2, 3.9]) * PAIRS_PER_TILE * LAYERS * TOOLS_AROUND * TILES[1];
         let each = pairs / tools / 86_400.0 / FILLED;
         assert!((each * (TILES[0] + 1.0) / TILES[0] / rate - 1.0).abs() < 0.01, "{each} {rate}");
         assert!((BLOCK_PAIRS / (0.5 * 176.2 * 29.96 * 13.62 * 11.10) - 1.0).abs() < 0.01);

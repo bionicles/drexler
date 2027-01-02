@@ -4,47 +4,45 @@ use std::collections::VecDeque;
 
 use serde::Serialize;
 
-use super::{
-    Line,
-    shelves::{ORDERS, Part},
-};
+use super::Line;
 use crate::{
+    body::{CAR, PARTS, SHELL},
     carbon::{Balance, DIAMOND_C, Feed, HYDROGEN},
-    mill::{DAY, FILLED},
-    plan::CAR,
+    mill::DAY,
     recycle::{OVEN, Recycler, burns},
     store::CARS,
 };
 
-/// How thick the blocks are that go into the oven, m.
+/// Trial packing of crushed grains on porous trays. Leave half the oven free for flow.
+const PACKING: f64 = 0.25;
+/// Maximum grain diameter, m.
 const THICK: f64 = 0.3e-6;
 
-/// How long the oven takes for a block, days: it burns from all sides.
+/// How long the oven takes for a grain, days: it burns from all sides.
 pub fn in_oven() -> f64 {
     THICK / (2.0 * burns(OVEN)) / DAY
 }
 
-/// Room that the blocks in the oven take up, m³, if so many old cars a day are taken apart and so much of each is `bad`. Blocks are
-/// mostly hollow, and keep their size until they burn.
+/// Tray volume for the grains in flight, m³.
 pub fn oven_holds(cars: f64, bad: f64) -> f64 {
-    let blocks = CAR / (FILLED * crate::heat::DIAMOND_DENSITY);
+    let blocks = CAR / (PACKING * crate::heat::DIAMOND_DENSITY);
     cars * bad * blocks * in_oven()
 }
 
 /// Cars of blocks that fit on separate trays. Keep half the hot volume clear for oxygen.
 pub fn capacity() -> f64 {
     let [_, h, w] = crate::Factory::demo().chamber;
-    0.5 * h * w * crate::recycle::DEPTH * FILLED * crate::heat::DIAMOND_DENSITY / CAR
+    0.5 * h * w * crate::recycle::DEPTH * PACKING * crate::heat::DIAMOND_DENSITY / CAR
 }
 
-/// A machine that takes one car apart, and then builds another out of its blocks.
+/// A dock for whole bodies and parts of the same model.
 #[derive(Clone, Copy, Debug)]
 pub struct Dock {
-    /// Days from one car to the next, if no block is missing. In the last scene of the film it takes 140 seconds.
+    /// Days from one car to the next, if every part is ready. In the last scene of the film it takes 140 seconds.
     pub turn: f64,
-    /// Blocks to spare on the shelves at the start, in cars. There has to be room for an old car besides: see [`CARS`].
+    /// Matching spares at the start, in complete sets. There has to be room for an old car besides: see [`CARS`].
     pub stock: f64,
-    /// What becomes of the blocks of old cars.
+    /// What passes inspection and how much carbon returns.
     pub recycler: Recycler,
 }
 
@@ -92,7 +90,7 @@ pub struct Shift {
     pub stop: Option<Stop>,
     /// Largest cold queue in car equivalents.
     pub peak_queue: f64,
-    /// First missing part at the busiest hatch and days until the spare is restored.
+    /// Rack, slot, material and days to replace the missing wheel.
     pub repair: Option<(usize, usize, crate::MaterialId, f64)>,
     /// Where the carbon is at the end.
     pub carbon: Carbon,
@@ -172,11 +170,26 @@ impl Moment {
     }
 }
 
-/// One spare opposite each return position. A failed return leaves a
-/// hole. On the forward stroke the gate picks from the parallel row.
-/// The mills behind that hatch refill the vacancy through the three
-/// presses, in request order. The belt has one carrier per position,
-/// so each vacancy can have just one refill on its way.
+#[derive(Clone, Copy)]
+struct Part {
+    slot: usize,
+    kind: crate::MaterialId,
+    mass: f64,
+}
+
+/// One matching rack position for each part and one for an entire body.
+/// The component shops share the wall in order of request.
+fn order() -> Vec<Part> {
+    let mut row = Vec::new();
+    for p in PARTS {
+        for _ in 0..p.count {
+            row.push(Part { slot: row.len(), kind: p.kind, mass: (p.kg / p.count as f64 + p.hardware()) / CAR });
+        }
+    }
+    row.push(Part { slot: row.len(), kind: crate::MaterialId::Frame, mass: SHELL / CAR });
+    row
+}
+
 struct Rack {
     free: f64,
     spares: Vec<(crate::MaterialId, f64)>,
@@ -223,18 +236,18 @@ impl Dock {
     }
 
     /// Stop taking orders at the first delay. Finish work already ordered
-    /// up to the requested horizon. Each hatch has an equal share of the wall.
+    /// up to the requested horizon. The wall refills one matching spare at a time.
     pub fn run(&self, line: &Line, days: f64) -> Shift {
         assert!(self.turn > 0.0 && days.is_finite() && days >= 0.0);
         let running = line.forecast(f64::INFINITY);
-        let rate = running.blocks * line.renewed / ORDERS.rows.len() as f64;
-        let mut racks: Vec<_> = ORDERS.rows.iter().map(|row| Rack::new(row, self.stock)).collect();
+        let rate = running.blocks * line.renewed;
+        let rows = [order()];
+        let mut racks = [Rack::new(&rows[0], self.stock)];
         // The three presses take 3, 9 and 27 mill periods. Allow a full
         // stocked arm period for the indexed belt to travel one row.
         let pressing = (1..=super::works::STAGES).map(|n| 3u32.pow(n)).sum::<u32>();
         let travel = (f64::from(pressing) * crate::mill::seconds_per_block(running.tools) + line.arms) / DAY;
-        let initial: f64 = ORDERS
-            .rows
+        let initial: f64 = rows
             .iter()
             .zip(&racks)
             .flat_map(|(row, r)| row.iter().zip(&r.spares))
@@ -258,19 +271,19 @@ impl Dock {
             let work: f64 = racks.iter().map(|r| (end.min(r.free) - at.now).max(0.0) * rate).sum();
             at.make(work, running.scrap, end);
         };
-        let loss = 1.0 - self.recycler.reuse;
-        // Spread wear over successive positions, once in fifty turns at
-        // the reference setting. Reverse the rows on return. Also remove
-        // the first part needed at the busiest hatch on the first turn.
+        // Destructive first trial with one missing wheel. All subsequent
+        // rejections are whole objects, staggered over a wear cycle.
         while (turn + 1) as f64 * self.turn <= days {
             advance(&mut at, &racks, (turn as f64 + 0.5) * self.turn);
             let mut holes = Vec::new();
             let mut bad = 0.0;
-            for (h, row) in ORDERS.rows.iter().enumerate() {
+            for (h, row) in rows.iter().enumerate() {
                 for (i, &part) in row.iter().enumerate().rev() {
-                    let phase = (turn + h + part.slot) as f64;
+                    let body = i + 1 == row.len();
+                    let loss = 1. - if body { self.recycler.bodies } else { self.recycler.parts };
+                    let phase = if body { turn } else { turn + part.slot } as f64;
                     let worn = ((phase + 1.0) * loss).floor() > (phase * loss).floor();
-                    if worn || (turn == 0 && h == ORDERS.busiest && i == 0) {
+                    if worn || (turn == 0 && h == 0 && i == 0) {
                         holes.push((h, i, part));
                         bad += part.mass;
                     }
@@ -300,7 +313,7 @@ impl Dock {
             }
             for (h, i, part) in holes.into_iter().rev() {
                 let delay = racks[h].take(i, part, at.now, rate, travel);
-                if h == ORDERS.busiest && i == 0 && turn == 0 {
+                if h == 0 && i == 0 && turn == 0 {
                     repair = Some((h, part.slot, part.kind, delay));
                 }
             }
@@ -335,7 +348,7 @@ pub struct Trial {
     pub hours: Option<f64>,
     /// Largest cold queue, in car equivalents.
     pub cold: f64,
-    /// Missing hatch, slot, material and minutes until restocked.
+    /// Rack, slot, material and minutes until restocked.
     pub repair: (usize, usize, crate::MaterialId, f64),
 }
 
@@ -344,7 +357,7 @@ pub static TRIALS: std::sync::LazyLock<[Trial; 3]> = std::sync::LazyLock::new(||
     let line = Line::demo();
     let stocked = Dock::at_period(line.arms);
     [Dock::demo(), stocked, Dock { turn: 1.0, ..stocked }].map(|dock| {
-        let cycles = (2.0 / (1.0 - dock.recycler.reuse)).round();
+        let cycles = (2. / (1. - dock.recycler.parts.max(dock.recycler.bodies))).round();
         let shift = dock.run(&line, dock.turn * cycles);
         let (h, s, m, days) = shift.repair.expect("test return lacks a part");
         Trial {
@@ -377,13 +390,29 @@ mod tests {
 
     #[test]
     fn spares_must_match_and_cannot_be_used_in_transit() {
-        let row = &ORDERS.rows[ORDERS.busiest];
+        let row = &order();
+        assert!((row.iter().map(|p| p.mass).sum::<f64>() - 1.).abs() < 1e-12);
         let mut rack = Rack::new(row, 1.0);
         let wrong = row.iter().find(|p| p.kind != row[0].kind).unwrap();
         assert!(!rack.available(0, *wrong, 0.0));
         let arrival = rack.take(0, row[0], 0.0, 1.0, 1.0);
         assert!(!rack.available(0, row[0], 1.0));
         assert!(rack.available(0, row[0], arrival));
+    }
+
+    #[test]
+    fn losing_the_body_consumes_one_whole_matching_spare() {
+        let mut dock = Dock::demo();
+        dock.recycler.bodies = 0.;
+        dock.recycler.parts = 1.;
+        let first = dock.run(&Line::demo(), dock.turn);
+        let wheel = order()[0].mass;
+        let discarded = first.carbon.oven + first.carbon.queued;
+        let made = first.carbon.shelves - dock.stock + wheel + SHELL / CAR;
+        let scrap = Line::demo().forecast(f64::INFINITY).scrap;
+        assert!((discarded - wheel - SHELL / CAR - made * scrap / (1. - scrap)).abs() < 1e-10);
+        let next = dock.run(&Line::demo(), 2. * dock.turn);
+        assert!(matches!(next.stop,Some(Stop::Part(_,slot,_)) if slot+1==order().len()));
     }
 
     #[test]
@@ -439,19 +468,19 @@ mod tests {
             );
             assert!(shift.waited.is_some() && shift.peak_queue <= COLD);
         }
-        let overloaded =
-            Dock { recycler: Recycler { reuse: 0.0, ..film.recycler }, ..film }.run(&line, 3.0 * film.turn);
+        let overloaded = Dock { recycler: Recycler { bodies: 0., parts: 0., ..film.recycler }, ..film }
+            .run(&line, 3.0 * film.turn);
         assert_eq!(overloaded.stop, Some(Stop::Trays));
         assert!(overloaded.peak_queue <= COLD);
         let early = film.run(&line, in_oven());
-        assert!(early.carbon.queued > 0.0 && early.carbon.gas == 0.0);
+        assert!(early.carbon.oven > 0.0 && early.carbon.gas == 0.0);
         let converting = film.run(&line, in_oven() + film.turn);
         assert!(converting.carbon.processing > 0.0 && converting.carbon.gas == 0.0);
-        let single = Dock { recycler: Recycler { reuse: 1.0, ..film.recycler }, ..film };
+        let single = Dock { recycler: Recycler { bodies: 1., parts: 1., ..film.recycler }, ..film };
         let shift = single.run(&line, film.turn * 4.0);
         assert!(shift.waited.is_none() && shift.repair.is_some());
         let empty = Dock { stock: 0.0, ..single }.run(&line, film.turn);
-        assert!(matches!(empty.stop,Some(Stop::Part(h,..)) if h==ORDERS.busiest));
+        assert!(matches!(empty.stop,Some(Stop::Part(h,..)) if h==0));
         assert_eq!(empty.carbon.new, 0.0);
     }
 }

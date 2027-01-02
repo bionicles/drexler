@@ -7,8 +7,8 @@ use super::{Line, Reading, dice::Dice};
 /// Something that goes wrong. Its size is 0 if all is well, and 1 at worst.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Fault {
-    /// Pipes for acetylene are partly blocked.
-    Pipes,
+    /// Strip guides are partly blocked.
+    Tracks,
     /// Some of the mills stand still.
     Mills,
     /// Worn or dirty tools make more mistakes: up to thirty times as many.
@@ -17,19 +17,19 @@ pub enum Fault {
     Water,
     /// Arms take longer, or some are out of use.
     Arms,
-    /// Gas gets past the seals of the mills: up to four hundred times as much.
+    /// Gas gets past the lock doors: up to four hundred times as much.
     Seals,
 }
 
 impl Fault {
     /// All of them.
-    pub const ALL: [Self; 6] = [Self::Pipes, Self::Mills, Self::Tools, Self::Water, Self::Arms, Self::Seals];
+    pub const ALL: [Self; 6] = [Self::Tracks, Self::Mills, Self::Tools, Self::Water, Self::Arms, Self::Seals];
 
     /// The line as it is with this fault.
     pub(super) fn on(self, line: &Line, size: f64) -> Line {
         let (left, mut line) = (1.0 - 0.95 * size, *line);
         match self {
-            Self::Pipes => line.pipes *= left,
+            Self::Tracks => line.tracks *= left,
             Self::Mills => line.walls *= left,
             Self::Tools => line.mistakes *= 1.0 + 29.0 * size,
             Self::Water => line.film[1] *= left,

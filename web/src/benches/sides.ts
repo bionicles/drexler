@@ -25,7 +25,7 @@ export function sides(): HTMLElement {
   };
   const box = bench(
     "Computed",
-    "The ends fit in the drawing. We still need to grow both turns and close the walls of the slots.",
+    "The ends fit in the drawing. We still need to grow both turns and test the bare faces together.",
     picture,
     make(
       "small",

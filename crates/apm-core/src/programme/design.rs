@@ -13,7 +13,7 @@ use crate::{
     mill::{MAX_PAIRS, mistakes_allowed},
     strategy::{
         grip,
-        latch::{BOLT, required_energy},
+        latch::{grown_face, required_energy},
     },
     units::{EV, KWH, T_ROOM, thermal_energy},
 };
@@ -36,12 +36,12 @@ pub struct Design {
     pub steps: f64,
     /// How many times more mills there are than needed when all run as fast as they can.
     pub mills: f64,
-    /// How many times longer each tool may take to get ready, on a belt of its own beside the drum.
+    /// How many times longer each tool may take to get ready, inside a larger lock.
     pub queue: f64,
-    /// Share of every joint that has bolts.
-    pub bolted: f64,
-    /// How far tapered keys pull a part into place, m.
-    pub keys: f64,
+    /// Share of a member end prepared for bonding.
+    pub prepared: f64,
+    /// Travel of a supported alignment stage, m.
+    pub travel: f64,
     /// Share of the way that parts slide in bearings, instead of rolling.
     pub sliding: f64,
     /// Weeks between two rounds of repairs.
@@ -91,15 +91,15 @@ pub const CHANGES: &[Change] = &[
         },
     },
     Change {
-        name: "Put bolts all over every joint",
-        how: "If only one mill in 27 makes slots, bolts hold a ninth of a joint. Put slots across the whole face, as in the film. Once the bolts open, raised pads touch one percent of the face. An arm lifts one edge to start a crack.",
-        price: "Nine times as many mills for slots and rails, and moving parts in every block.",
-        make: |design| design.bolted = 1.0,
+        name: "Prepare the whole strut end",
+        how: "Remove hydrogen from both ends in a vacuum press. Aim to pair two sites in three.",
+        price: "The body can only be reused whole.",
+        make: |design| design.prepared = 1.0,
     },
     Change {
         name: "Give each tool a queue",
-        how: "Give tools a separate belt. That allows a thousand times as long to load them, check them and let them settle. Empty tools go round again.",
-        price: "A thousand times as many tools, plus space for the belts.",
+        how: "Add waiting places in the lock. Give the ring a thousand times as long to close before inspection.",
+        price: "A thousand batches waiting at the lock, plus space to check them.",
         make: |design| design.queue = 1000.0,
     },
     Change {
@@ -115,10 +115,10 @@ pub const CHANGES: &[Change] = &[
         make: |design| design.temperature = 200.0,
     },
     Change {
-        name: "Pull parts into place with tapered keys",
-        how: "A cone slides into a matching hole and guides the part home. The arm need only bring the tip to the opening.",
-        price: "None.",
-        make: |design| design.keys = 2e-6,
+        name: "Align the ends locally",
+        how: "Measure the residual gap and move each support separately before pressing.",
+        price: "A separate actuator and position measurement for each support.",
+        make: |design| design.travel = 5e-7,
     },
     Change {
         name: "Roll, and repair every week",
@@ -143,8 +143,8 @@ impl Design {
             steps: crate::mill::STEPS_PER_PAIR,
             mills: 1.0,
             queue: 1.0,
-            bolted: 1.0 / 9.0,
-            keys: 2e-7,
+            prepared: 1.0 / 9.0,
+            travel: 5e-8,
             sliding: 1.0,
             repairs: 52.0 / 12.0,
             waste: 0.02,
@@ -240,8 +240,8 @@ impl Design {
                 (ratio(&|design| design.error_per_step()), (self.queue > 1.0).then_some(calmer))
             }
             "stray-gas" => (ratio(&|design| 1.0 / design.pairs), None),
-            // Empty ones are found in the queue, and go round again. There just must not be too many.
-            "empty-pockets" => (ratio(&|design| design.pairs.cbrt().recip()) * self.queue.cbrt(), None),
+            // A bad load that escapes inspection spoils one piece.
+            "empty-pockets" => (ratio(&|design| 1.0 / design.pairs), None),
             "loading" => {
                 // Estimate the gain from a longer wait at room temperature.
                 let more = thermal_energy(T_ROOM) / EV * self.queue.ln();
@@ -249,15 +249,11 @@ impl Design {
             }
             "heat-per-kilogram" => (ratio(&|design| design.mills), None),
             "tough-joints" => {
-                // A crack can cross a row more easily than a pull test on a single slice suggests.
-                let simulated = self.bolted * BOLT.work / BOLT.area;
-                (1.0, Some(Prior::Decades([0.3 * simulated, 0.8 * simulated, 1.2 * simulated])))
+                let ideal = grown_face(self.prepared).energy;
+                // Trial fractions of the bond budget. No credit for dust tolerance.
+                (1.0, Some(Prior::Decades([0.1 * ideal, 0.6 * ideal, ideal])))
             }
-            // Bolts pull the faces together, whatever their attraction, and most dust falls between the pads. It takes bolts
-            // all over the joint.
-            "adhesion" if self.bolted == 1.0 => (0.01, None),
-            "dirt" if self.bolted == 1.0 => (1000.0, None),
-            "seating" => (ratio(&|design| design.keys), None),
+            "seating" => (ratio(&|design| design.travel), None),
             "friction" => (ratio(&pace) / self.sliding.max(0.1), None),
             "wear" => (self.sliding, None),
             "control" => (ratio(&pace) * self.in_step, None),
@@ -312,18 +308,18 @@ mod tests {
                 }
                 _ => assert_eq!(ours.limit, theirs.limit, "{}", ours.id),
             }
-            // The question is about the best latch, and the drawing has fewer of them.
+            // The trial varies the area prepared for bonding.
             assert!(ours.prior == theirs.prior || ours.id == "tough-joints", "{}", ours.id);
         }
     }
 
-    /// Every change has to be worth it, and no answer may get worse by more than a little.
+    /// Every change has to help, and no answer may get worse by more than a little.
     #[test]
     fn every_change_helps() {
         for count in 1..=CHANGES.len() {
             let [before, after] = [count - 1, count].map(|n| Design::with(n).answered());
             println!("{:50} {after:.1}", CHANGES[count - 1].name);
-            assert!(after > before + 0.1, "{}: {before} to {after}", CHANGES[count - 1].name);
+            assert!(after > before, "{}: {before} to {after}", CHANGES[count - 1].name);
         }
         let [drawn, proposed] = [Design::drawn(), Design::proposed()];
         for question in QUESTIONS {

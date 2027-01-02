@@ -1,6 +1,6 @@
 //! Sample the car in delivery order. Each hatch keeps its own stock.
 //! The fresh-car estimate allows two trips for each surplus batch.
-//! The dock replay uses local replacements.
+//! Whole assemblies have a separate rack at the dock.
 
 use serde::Serialize;
 use std::sync::LazyLock;
@@ -25,9 +25,7 @@ pub(crate) const HATCHES: usize = SIDE * SIDE;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Part {
-    pub kind: crate::MaterialId,
     pub slot: usize,
-    pub mass: f64,
 }
 
 pub(super) struct Orders {
@@ -38,8 +36,7 @@ pub(super) struct Orders {
 
 pub(super) static ORDERS: LazyLock<Orders> = LazyLock::new(|| {
     // scripts/sample_shelves.rs records volumes and materials at the cell centres.
-    let (sizes, runs) = include_str!("car.rle").split_once('\n').unwrap();
-    let volumes: Vec<f64> = sizes.split_whitespace().map(|n| n.parse().unwrap()).collect();
+    let (_, runs) = include_str!("car.rle").split_once('\n').unwrap();
     let mut grid = Vec::with_capacity(SIDE.pow(3));
     let mut count = 0;
     for byte in runs.bytes().filter(|b| !b.is_ascii_whitespace()) {
@@ -56,29 +53,20 @@ pub(super) static ORDERS: LazyLock<Orders> = LazyLock::new(|| {
         cells[task.hatch][task.delivery] = task.cell;
     }
     let mut rows = vec![Vec::new(); HATCHES];
-    let (mut mass, mut total) = (0.0, 0);
+    let mut total = 0;
     for (hatch, row) in rows.iter_mut().enumerate() {
         for slot in 0..SIDE {
             let mut index = 0;
-            let mut outer = 0;
+
             for d in 0..LEVELS {
                 let cell = cells[hatch / 9usize.pow(d) % 9][slot / 3usize.pow(LEVELS - 1 - d) % 3];
-                if d == 0 {
-                    outer = cell;
-                }
                 index = index * 3 + cell % 3 + SIDE * (cell / 3 % 3 + SIDE * (cell / 9));
             }
             if grid[index] != b'.' {
-                let m = crate::material::MATERIALS[usize::from(grid[index] - b'A')];
-                let weight = volumes[outer] * m.fill * m.density;
-                row.push(Part { kind: m.id, slot, mass: weight });
-                mass += weight;
+                row.push(Part { slot });
                 total += 1;
             }
         }
-    }
-    for p in rows.iter_mut().flatten() {
-        p.mass /= mass;
     }
     let busiest = (0..rows.len()).max_by_key(|&i| rows[i].len()).unwrap();
     Orders { rows, busiest, total }

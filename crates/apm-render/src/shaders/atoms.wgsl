@@ -61,7 +61,11 @@ fn sphere(vertex_index: u32, index: u32) -> Varying {
   var v: Varying;
   // Decide first, from the atom's place at rest: about half of them need no more work than this.
   let rest = (G.view_from_world * vec4f(place(i, a.position), 1.0)).xyz;
-  let outward = outward_of(i, (a.look >> 16u) & 0xffu);
+  // On the calculated surface byte 2 stores how far to open the
+  // space-filling display, in place of a culling direction.
+  let local_tile = (a.look >> 31u) != 0u;
+  let detail = (a.look >> 16u) & 0xffu;
+  let outward = outward_of(i, select(detail, 0u, local_tile));
   // Not if it sits on the far side of its part. The margin allows for atoms near edges, which can be seen from a little way
   // round.
   if (dot(outward, rest / max(length(rest), 1e-6)) > 0.45 || is_left_out(i.extent, a.position)) {
@@ -79,7 +83,10 @@ fn sphere(vertex_index: u32, index: u32) -> Varying {
   if (rms > 0.0) {
     v.center = (G.view_from_world * vec4f(place(i, a.position + rms * wander(seed, G.lens.w)), 1.0)).xyz;
   }
-  v.radius = G.radii[paint / 4u][paint % 4u] * scale;
+  // Recorded atoms are cold. A negative amplitude opens up the
+  // spheres for the ball-and-stick view of the contact distances.
+  let sticks = select(max(0.0, -bitcast<f32>(i.cells)), f32(detail)/255.0, local_tile);
+  v.radius = G.radii[paint / 4u][paint % 4u] * scale * (1.0 - select(0.74,0.86,local_tile) * sticks);
 
   // Smallest square, facing the eye, that covers the sphere's perspective outline.
   let away = max(length(v.center), 1e-6);
@@ -101,7 +108,7 @@ fn sphere(vertex_index: u32, index: u32) -> Varying {
   // From afar, the solid that stands for a part has one plain colour, and so do its atoms.
   var plain = color;
   var belongs_to = main_paint;
-  let owner = a.look >> 24u;
+  let owner = (a.look >> 24u) & 127u;
   if (owner > 0u) {
     // Hydrogen caps take a pale version of the part they belong to, so machines read as one colour. Others keep a third of their own.
     let part = select(owner - 1u, override_paint, override_paint != 0xffu);

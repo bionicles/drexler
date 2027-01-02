@@ -96,8 +96,8 @@ export function joints({ joints, modulus, block, needed }: Samples, tearing: Tea
   renew();
   return bench(
     "Computed",
-    "We spread the strength of a simulated bolt evenly along the joint. We still need to model how a crack breaks individual bolts.",
-    choice("Joint", ["Bare", "In the film", "Ideal"], (index) => {
+    "The model spreads bonds evenly across solid diamond. We need a test with missed patches and a twisted joint.",
+    choice("Joint", joints.map((sample) => sample.name), (index) => {
       joint = joints[index]!;
       renew();
     }),
@@ -110,7 +110,7 @@ export function joints({ joints, modulus, block, needed }: Samples, tearing: Tea
     make("div.mixer.named", {}, make("label", {}, make("span", {}, "Joint length"), slider, size)),
     make("dl.figures", { "aria-live": "polite" }, make("div", {}, asks, holds), make("div", {}, compares, verdict)),
     make("p", {}, "A longer crack opens under less stress. For a straight pull we leave a tenth of the joint unbonded. Marks along the gap show where the surfaces still pull on each other."),
-    plot(chart, "Breaking stress (Pa)", "Joint length", "Straight pull, both axes logarithmic. The dot marks your length and bolt coverage. The horizontal line marks the stress in a sudden stop."),
+    plot(chart, "Breaking stress (Pa)", "Joint length", "Straight pull, both axes logarithmic. The dot marks your length and bonded area. The horizontal line marks the stress in a sudden stop."),
   );
 }
 
@@ -186,7 +186,7 @@ function blocks(paper: Paper, open: number[], back: number[], widest: number, ta
 /** What joints of every size bear when they are pulled straight, and what they have to. The chosen one stands out. */
 function curves(
   { pen, width, height, colour }: Paper,
-  { joints, needed, joint, metres }: Samples & { joint: Samples["joints"][number]; metres: number },
+  { joints, needed, joint, metres }: Omit<Samples, "pad_modulus"> & { joint: Samples["joints"][number]; metres: number },
   bears: (faces: Faces, metres: number) => number,
 ): void {
   const [left, right, top, bottom] = [56, width - 52, 10, height - 34];
@@ -238,7 +238,7 @@ function curves(
   }
   label("A hard stop", left + 4, up(needed) + 10, "ink", "left");
   label("Blocks break", left + 4, up(bears(joint.faces, 10 ** LENGTHS.least)) + 11, "quiet", "left");
-  joints.forEach((one, i) => label(["Bare", "In the film", "Ideal"][i]!, right + 6, up(bears(one.faces, 10 ** LENGTHS.most)), one === joint ? "ink" : "quiet", "left"));
+  joints.forEach((one) => label(one.name, right + 6, up(bears(one.faces, 10 ** LENGTHS.most)), one === joint ? "ink" : "quiet", "left"));
   const [x, y] = [across(Math.log10(metres)), up(bears(joint.faces, metres))];
   pen.beginPath();
   pen.arc(x, y, 6, 0, 2 * Math.PI);

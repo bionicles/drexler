@@ -4,14 +4,13 @@ use std::sync::Arc;
 
 use apm_geom::{
     Atom, Paint,
-    crystal::CH_BOND,
     mill::{DRUM, LAYER, PAIRS_PER_TILE, PITCH, ROW},
 };
 use apm_md::{
     build::ridge_tool::Part, element::Element, metadata::Event, scenario::rounds, structure::Role,
     traj::Trajectory,
 };
-use glam::{Affine3A, Vec2, Vec3};
+use glam::{Affine3A, Mat3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -21,8 +20,8 @@ use crate::{
     library::{capped, mirrored, pair_tool},
 };
 
-/// The pictures of two rounds of a tool on the same piece of diamond.
-const ROUNDS: &str = include_str!("../../apm-md/data/two_rounds.xyz");
+/// The pictures of three rounds of a tool on the same piece of diamond.
+const ROUNDS: &str = include_str!("../../apm-md/data/close_row.xyz");
 /// The most atoms of an unfinished layer on a tile: two hydrogens on every pair of carbon atoms, as many on the places where the next
 /// ones are to go, and the carbon atoms below.
 pub const ON_TILE: usize = 8 * PAIRS_PER_TILE;
@@ -41,8 +40,9 @@ pub struct Recording {
     shown: Vec<(u32, Kind)>,
     /// How far the tool is above its lowest place in every picture, nm.
     rise: Vec<f32>,
-    /// How far its top has moved sideways since the first one, along the belt and across it, nm.
-    aside: Vec<Vec2>,
+    /// Rigid motion measured on the driven collar, including its tilt.
+    grip: Vec<(Quat, Vec3)>,
+    numbers: Vec<usize>,
     /// Every position at every moment. Stored apart from the other handles.
     #[serde(skip)]
     pub run: Arc<Trajectory>,
@@ -59,38 +59,46 @@ enum Kind {
     Tool(Vec3, Paint),
 }
 
-/// Half the width of the hexagon in which recorded atoms take the place of the drawn surface, nm: those that the tool meets
+/// Half the length of the strip in which recorded atoms take the place of the drawn surface, nm: those that the tool meets
 /// and their neighbours. Those further out hardly move. No atom is near the rim, where it could be drawn twice or not at all.
-pub const PATCH: f32 = 0.295;
+pub const PATCH: f32 = 0.36;
 
 /// Half the width of the hole that is left for them in the drawn surface, nm. The atoms at its rim reach into it from both
 /// sides, so it is a little smaller.
-pub const HOLE: f32 = PATCH - 0.095;
+pub const HOLE: f32 = 0.33;
 
-/// Whether a place, seen from where the pair belongs, is in that hexagon. Shaders have to decide the same about holes.
+/// The strip includes both neighbours and their supports, and stops before the next row.
 pub fn is_in_patch(p: Vec3) -> bool {
-    p.z.abs().max(p.x.abs() * 0.75f32.sqrt() + p.z.abs() * 0.5) < PATCH
+    p.z.abs() < PATCH && p.x.abs() < 0.24
 }
 
 impl Recording {
-    /// Of both rounds.
-    pub(crate) fn both(assets: &mut Assets) -> Vec<Self> {
-        let rounds = rounds::read(ROUNDS).unwrap_or_else(|error| panic!("the two rounds: {error}"));
+    /// Of all three rounds.
+    pub(crate) fn row(assets: &mut Assets) -> Vec<Self> {
+        let rounds = rounds::read(ROUNDS).unwrap_or_else(|error| panic!("the three rounds: {error}"));
         rounds.into_iter().enumerate().map(|(round, run)| Self::new(assets, round, run)).collect()
     }
 
-    fn new(assets: &mut Assets, round: usize, (run, events): (Trajectory, Vec<Event>)) -> Self {
+    fn new(assets: &mut Assets, round: usize, landing: rounds::Landing) -> Self {
+        let rounds::Landing { run, numbers, heights, events } = landing;
         let whole = (run.frame_count() - 1) as f32;
         let events = events.into_iter().map(|Event { name, frame }| (name, frame as f32 / whole)).collect();
         let all = |frame: usize| -> Vec<Vec3> { run.frame(frame).iter().map(|&p| mirrored(p)).collect() };
         let (first, last) = (all(0), all(run.frame_count() - 1));
         // Where the block has its atoms in the end, drawn one by one from the hydrogens on the surface upwards.
         let site = layer::goal(round);
-        let block: Vec<Vec3> =
-            layer::during(round, 1).iter().map(|atom| Vec3::from(atom.position) - site).collect();
-        let belongs = |at: Vec3| {
-            let nearest = block.iter().copied().min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
-            nearest.filter(|_| at.y > 0.5 * CH_BOND).unwrap_or(at)
+        let mut block: Vec<Vec3> = layer::during(round, 1)
+            .iter()
+            .chain(layer::below_rounds())
+            .map(|a| Vec3::from(a.position) - site)
+            .filter(|p| is_in_patch(*p))
+            .collect();
+        // The repeating cell and the mill tile have different edges.
+        // Only replace lattice sites common to both, once each.
+        let mut belongs = |at: Vec3| {
+            let (i, p) =
+                block.iter().enumerate().min_by(|(_, a), (_, b)| a.distance(at).total_cmp(&b.distance(at)))?;
+            (p.distance(at) < 0.071).then(|| block.swap_remove(i))
         };
         // The drawn tool has its atoms in the same order.
         let drawn = pair_tool();
@@ -99,14 +107,20 @@ impl Recording {
         for (index, at) in first.iter().enumerate() {
             let kind = match run.roles[index] {
                 Role::Workpiece | Role::Anchor => {
-                    Some(belongs(*at)).filter(|place| is_in_patch(*place)).map(Kind::Block)
+                    if at.y < -0.06 {
+                        (run.elements[index] == Element::C
+                            && at.z.abs().max(at.x.abs() * 0.75f32.sqrt() + at.z.abs() * 0.5) < 0.295)
+                            .then_some(Kind::Block(*at))
+                    } else {
+                        belongs(last[index]).map(Kind::Block)
+                    }
                 }
                 role => {
                     let atom = drawn.next().expect("the drawn tool has at least as many atoms");
                     match atom.part {
                         Part::Pair => {
                             assert_eq!(role, Role::Payload, "the pair comes first");
-                            Some(Kind::Pair(atom.at, belongs(last[index])))
+                            Some(Kind::Pair(atom.at, belongs(last[index]).expect("pair site")))
                         }
                         // The drawn tool goes on where the recorded one was cut off.
                         Part::Cut => None,
@@ -116,26 +130,28 @@ impl Recording {
             };
             shown.extend(kind.map(|kind| (index as u32, kind)));
         }
-        // Each atom of the one tool has to turn into the same atom of the other, or the change would show.
-        let shifts = shown.iter().filter_map(|&(index, kind)| match kind {
-            Kind::Block(_) => None,
-            Kind::Pair(drawn, _) | Kind::Tool(drawn, _) => Some(first[index as usize] - drawn),
-        });
-        let shifts: Vec<Vec3> = shifts.collect();
-        let shift = shifts.iter().sum::<Vec3>() / shifts.len() as f32;
-        let furthest = shifts.iter().map(|other| other.distance(shift)).fold(0.0, f32::max);
-        assert!(furthest < 0.12, "an atom of the tool starts {furthest} nm from where it is drawn");
-
-        // The top of the tool goes just where the simulation drove it.
-        let top = (0..first.len()).filter(|&n| run.roles[n] == Role::Tool);
-        let highest = top.clone().map(|n| first[n].y).fold(f32::MIN, f32::max);
-        let held: Vec<usize> = top.filter(|&n| first[n].y > highest - 0.1).collect();
-        let middle =
-            |frame: usize| held.iter().map(|&n| mirrored(run.frame(frame)[n])).sum::<Vec3>() / held.len() as f32;
-        let way: Vec<Vec3> = (0..run.frame_count()).map(middle).collect();
-        let lowest = way.iter().map(|at| at.y).fold(f32::MAX, f32::min);
-        let rise = way.iter().map(|at| at.y - lowest).collect();
-        let aside = way.iter().map(|at| Vec2::new(at.x - way[0].x, at.z - way[0].z)).collect();
+        assert!(block.is_empty(), "round {round} unmatched {block:?}");
+        // Three non-collinear atoms on the fixed part of the handle.
+        // Take the full change of basis, including the rotation from
+        // the original tool model into the new loading orientation.
+        let socket = |[a, b, c]: [Vec3; 3]| {
+            let x = (b - a).normalize();
+            let z = x.cross(c - a).normalize();
+            Affine3A::from_mat3_translation(Mat3::from_cols(x, z.cross(x), z), a)
+        };
+        let collar = [6, 12, 24];
+        let tool = pair_tool();
+        let home = socket(collar.map(|n| tool[n + 2].at)).inverse();
+        let slots = collar.map(|id| numbers.iter().position(|&n| n == id).unwrap());
+        let grip = (0..run.frame_count())
+            .map(|frame| {
+                let driven = socket(slots.map(|n| mirrored(run.frame(frame)[n]))) * home;
+                let (_, q, t) = driven.to_scale_rotation_translation();
+                (q, t)
+            })
+            .collect();
+        let lowest = heights.iter().copied().fold(f32::MAX, f32::min);
+        let rise = heights.iter().map(|h| (h - lowest) * 0.1).collect();
 
         // Room for the atoms; their positions are filled in as they move. Until then, all are as far away as any of them gets: whether
         // they are in the picture is decided by that.
@@ -145,7 +161,40 @@ impl Recording {
         let highest = first.iter().map(|at| at.length()).fold(0.0, f32::max);
         let atoms = room(shown.len(), Vec3::Y * highest);
         let tiles = room(ON_TILE, Vec3::new(PITCH, LAYER, ROW));
-        Self { atoms, tiles, events, shown, rise, aside, run: Arc::new(run) }
+        Self { atoms, tiles, events, shown, rise, grip, numbers, run: Arc::new(run) }
+    }
+
+    /// Contacts visible at this instant. Test interpolated coordinates,
+    /// including the instant at which the germanium lets go.
+    pub(crate) fn contacts(&self, frame: &[Atom]) -> Vec<(Vec3, Vec3, Paint)> {
+        let mut bonds = Vec::new();
+        for (i, &(slot, _)) in self.shown.iter().enumerate() {
+            let a = Vec3::from(frame[i].position);
+            let id = self.numbers[slot as usize];
+            for (j, &(other, _)) in self.shown[..i].iter().enumerate() {
+                let k = other as usize;
+                let b = Vec3::from(frame[j].position);
+                let payload = self.run.roles[slot as usize] == Role::Payload || self.run.roles[k] == Role::Payload;
+                let ge = id < 2 || self.numbers[k] < 2;
+                let h = self.run.elements[slot as usize] == Element::H || self.run.elements[k] == Element::H;
+                let cutoff = if h {
+                    0.125
+                } else if ge {
+                    0.23
+                } else {
+                    0.175
+                };
+                if a.distance_squared(b) < cutoff * cutoff {
+                    let color = match (payload, ge) {
+                        (true, true) => Paint::Mustard,
+                        (true, false) => Paint::Coral,
+                        _ => Paint::Slate,
+                    };
+                    bonds.push((a, b, color));
+                }
+            }
+        }
+        bonds
     }
 
     /// When something happens, as a fraction of the whole recording.
@@ -158,13 +207,13 @@ impl Recording {
     /// and it must not follow the tool when that goes.
     fn carried(&self, t01: f32) -> f32 {
         const HANDING_OVER: f32 = 0.04;
-        1.0 - ramp(0.0, HANDING_OVER, t01 - self.event("landed"))
+        1.0 - ramp(-HANDING_OVER, 0.0, t01 - self.event("landed"))
     }
 
     /// The moment at which the tool is `rise` nanometres above its lowest place, on its way down or on its way up. While
     /// it rests there, `dwell` says how much of that time has passed. None if it is never so high.
     pub fn moment(&self, rise: f32, down: bool, dwell: f32) -> Option<f32> {
-        const RESTING: f32 = 2e-4;
+        const RESTING: f32 = 1e-7;
         let frames = &self.rise;
         let landed = frames.iter().position(|&height| height < RESTING)?;
         let lifted = frames.iter().rposition(|&height| height < RESTING)?;
@@ -188,18 +237,21 @@ impl Recording {
         gone + (1.0 - gone) * share.clamp(0.0, 1.0)
     }
 
-    /// How far the top of the tool has moved sideways at moment `t01` (0–1), nm.
-    pub fn aside(&self, t01: f32) -> Vec3 {
-        let at = t01.clamp(0.0, 1.0) * (self.aside.len() - 1) as f32;
-        let before = at as usize;
-        let after = (before + 1).min(self.aside.len() - 1);
-        let moved = self.aside[before].lerp(self.aside[after], at.fract());
-        Vec3::new(moved.x, 0.0, moved.y)
+    /// Rigid pose of the entire holder relative to the landing site.
+    pub fn holder(&self, t: f32, pose: Affine3A, share: f32) -> Affine3A {
+        let at = t.clamp(0., 1.) * (self.grip.len() - 1) as f32;
+        let (a, p) = self.grip[at as usize];
+        let (b, q) = self.grip[(at as usize + 1).min(self.grip.len() - 1)];
+        let (_, base, origin) = pose.to_scale_rotation_translation();
+        Affine3A::from_rotation_translation(
+            base.slerp(a.slerp(b, at.fract()), share),
+            origin.lerp(p.lerp(q, at.fract()), share),
+        )
     }
 
     /// How far a drum turns from where the tool is at its lowest until it is as high as it gets in the recording.
     pub fn leaves(&self) -> f32 {
-        (1.0 - self.height() / DRUM).acos()
+        (1.0 - self.rise.last().unwrap() / DRUM).acos()
     }
 
     /// How far the tool comes down in the recording, nm.
@@ -222,14 +274,15 @@ impl Recording {
         let mut positions = Vec::with_capacity(self.run.atom_count());
         self.run.sample(t01, &mut positions);
         let carried = self.carried(t01);
+        let (pose, share) = instead.unwrap_or((Affine3A::IDENTITY, 1.));
+        let grip = self.holder(t01, pose, share);
+        let as_recorded = self.holder(t01, pose, 1.).inverse();
         let atom = |&(index, kind): &(u32, Kind)| {
             let index = index as usize;
             let recorded = hand.turn_around(mirrored(positions[index]));
-            let turned = |drawn: Vec3, of_tool: f32| match instead {
-                Some((pose, share)) => {
-                    recorded.lerp(pose.transform_point3(hand.turn_around(drawn)), (1.0 - share) * of_tool)
-                }
-                None => recorded,
+            let turned = |drawn: Vec3, of_tool: f32| {
+                let local = drawn.lerp(as_recorded.transform_point3(recorded), share);
+                recorded.lerp(grip.transform_point3(local), of_tool)
             };
             match kind {
                 Kind::Pair(drawn, laid) => {
@@ -240,7 +293,15 @@ impl Recording {
                 Kind::Block(drawn) => {
                     let is_hydrogen = self.run.elements[index] == Element::H;
                     let at = hand.turn_around(drawn).lerp(recorded, pushed);
-                    let mut atom = capped(at, if is_hydrogen { Paint::Hydrogen } else { paint }, paint);
+                    let old_pair = (37..=46).contains(&self.numbers[index]);
+                    let color = if is_hydrogen {
+                        Paint::Hydrogen
+                    } else if old_pair {
+                        Paint::Mustard
+                    } else {
+                        paint
+                    };
+                    let mut atom = capped(at, color, paint);
                     if !is_hydrogen {
                         // As dark as the drawn pattern makes atoms this deep.
                         atom.look[1] = (255.0 * (1.0 + 2.2 * recorded.y).clamp(0.25, 1.0)) as u8;
@@ -258,7 +319,87 @@ mod tests {
     use super::*;
 
     fn recorded() -> Vec<Recording> {
-        Recording::both(&mut Assets::default())
+        Recording::row(&mut Assets::default())
+    }
+
+    #[test]
+    fn drawn_positions_follow_the_numbered_atoms_through_each_rest() {
+        for rec in recorded() {
+            let last = rec.run.frame_count() - 1;
+            for n in 0..=last {
+                let t = n as f32 / last as f32;
+                let frame = rec.atoms_at(t, Paint::Block, Hand::AsFilmed, None, 1.);
+                for (&(slot, _), atom) in rec.shown.iter().zip(&frame) {
+                    let at = mirrored(rec.run.frame(n)[slot as usize]);
+                    assert!(
+                        at.distance(atom.position.into()) < 1e-5,
+                        "atom {} frame {n}",
+                        rec.numbers[slot as usize]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_seat_turns_with_the_driven_collar_and_returns() {
+        let gap = recorded().pop().unwrap();
+        let (start, _) = gap.grip[0];
+        let (tilted, _) = gap.grip[217 - 211];
+        assert!((start.angle_between(tilted).to_degrees() - 12.).abs() < 0.02);
+        assert!(start.angle_between(gap.grip.last().unwrap().0) < 0.001);
+        let tool = pair_tool();
+        for (n, &(q, p)) in gap.grip.iter().enumerate() {
+            for id in [6, 12, 24] {
+                let slot = gap.numbers.iter().position(|&num| num == id).unwrap();
+                let driven = mirrored(gap.run.frame(n)[slot]);
+                let rigid = p + q * tool[id + 2].at;
+                assert!(driven.distance(rigid) < 0.001, "collar {id} at frame {n}: {}", driven.distance(rigid));
+            }
+        }
+    }
+
+    #[test]
+    fn three_new_contacts_then_four_on_the_first_lift() {
+        let gap = recorded().pop().unwrap();
+        for (n, feet, held) in [(216, 0, 2), (217, 3, 1), (218, 4, 0), (227, 4, 0)] {
+            let t = (n - 211) as f32 / 16.;
+            let frame = gap.atoms_at(t, Paint::Block, Hand::AsFilmed, None, 1.);
+            let bonds = gap.contacts(&frame);
+            let count = |paint| bonds.iter().filter(|b| b.2 == paint).count();
+            assert_eq!(count(Paint::Coral), feet + 1, "including the internal pair bond at {n}");
+            assert_eq!(count(Paint::Mustard), held, "Ge contacts at {n}");
+        }
+    }
+
+    #[test]
+    fn the_same_pairs_stand_either_side_of_the_gap() {
+        let [first, second, gap]: [Recording; 3] = recorded().try_into().unwrap();
+        for (round, landing) in [&first, &second, &gap].into_iter().enumerate() {
+            let here = layer::goal(round);
+            let count = |steps| {
+                layer::during(round, steps)
+                    .iter()
+                    .filter(|a| {
+                        let p = Vec3::from(a.position) - here;
+                        a.look[0] == Paint::Block as u8 && p.y > 0.055 && is_in_patch(p)
+                    })
+                    .count()
+            };
+            let neighbours = if round == 2 { 4 } else { 0 };
+            assert_eq!(count(0), neighbours);
+            assert_eq!(count(1), neighbours + 2);
+            if round < 2 {
+                for id in [37 + 4 * round, 38 + 4 * round] {
+                    let find = |rec: &Recording| {
+                        rec.shown.iter().find(|(slot, _)| rec.numbers[*slot as usize] == id).unwrap().1
+                    };
+                    let Kind::Pair(_, laid) = find(landing) else { panic!("missing incoming atom {id}") };
+                    let Kind::Block(prior) = find(&gap) else { panic!("missing neighbouring atom {id}") };
+                    assert!((here + laid).distance(layer::goal(2) + prior) < 1e-5, "pair atom {id} changed sites");
+                }
+            }
+        }
     }
 
     /// Also while the tool is drawn as it is elsewhere, and not as it was calculated.
@@ -287,7 +428,7 @@ mod tests {
     #[test]
     fn calculated_diamond_lies_just_like_drawn_diamond() {
         for (round, recording) in recorded().into_iter().enumerate() {
-            let on_top = |at: &Vec3| at.y > 0.5 * CH_BOND;
+            let on_top = |at: &Vec3| at.y > 0.055;
             let drawn = crate::layer::during(round, 1).into_iter();
             let drawn = drawn.map(|atom| Vec3::from(atom.position) - crate::layer::goal(round));
             let mut drawn: Vec<Vec3> = drawn.filter(|at| is_in_patch(at.with_y(0.0))).collect();
@@ -299,7 +440,7 @@ mod tests {
                 }
                 // Pairs beside a gap lean over it, and hydrogens stand upright here, and lean a little there.
                 let off = mirrored(last[*index as usize]).distance(*place);
-                assert!(off < 0.06, "round {round}: atom {index} is {off} nm from {place}");
+                assert!(off < 0.071, "round {round}: atom {index} is {off} nm from {place}");
                 let found = drawn.iter().position(|at| at == place);
                 drawn.swap_remove(found.unwrap_or_else(|| panic!("round {round}: two atoms belong at {place}")));
             }

@@ -140,16 +140,14 @@ impl<'w> Painter<'w> {
             if x < low.max(mill.hidden()) - HALF.x {
                 break;
             }
-            // Those for the next lane are drawn with the rest of that.
-            let has_left = self.latches.lends(mill.row.bay.number) && x >= lane::CROSSES[0];
-            if x - HALF.x > high || (made - block as f64) > 1.0 || has_left {
+            if x - HALF.x > high || (made - block as f64) > 1.0 {
                 continue;
             }
             let Work::Cube { half, paint, .. } = work(block) else { continue };
             let tiles = std::array::from_fn(|tile| Progress::new(layer, mill.layers, x + corner(tile)));
             let (height, slope) = level(mill.layers, x);
             let pose = turned(slope.atan(), Vec3::new(x, height, 0.0));
-            let number = latches::numbered(block);
+            let number = 100 + 4 * block.rem_euclid(1024) as u32;
             let gate = self.gate(mill, block);
             let sharp = self.sharpness(mill, Vec3::new(x, SURFACE, HALF.y));
             let on_belt = OnBelt { x, paint, number, gate, tiles, pose, is_close: sharp >= FLOOR_FROM };
@@ -219,15 +217,6 @@ impl<'w> Painter<'w> {
         let bay = Place { number: mill.row.bay.number.wrapping_add(31), ..mill.row.bay };
         let (width, near) = (self.eye.pixels(at, scale), mill.row.near);
         self.pusher(&bay, block.rem_euclid(4) as u32, Vec2::X * (rear / BAY), up, width, |part| part.haze(near));
-    }
-
-    /// A block that is finished, in the size of its place. The middle of its bottom is `at`.
-    pub(super) fn finished_block(&mut self, mill: &Mill, block: i64, (paint, half): (Paint, Vec3), at: Vec3) {
-        let solid = span(Vec3::new(-HALF.x, 0.0, -HALF.y), Vec3::new(HALF.x, tall(half), HALF.y));
-        let pose = Affine3A::from_translation(at) * solid;
-        self.solid_like(mill, self.kits.mill.slab, latches::numbered(block), pose, |solid| {
-            solid.paint(paint).surface(LAYERS, 0, false)
-        });
     }
 
     /// The hydrogens on the slopes at the ends of blocks, as far as their layers are finished, and from close by the last rows, too.
@@ -327,7 +316,7 @@ impl<'w> Painter<'w> {
     /// The belt that carries them: plates on a rail, which go round behind the blocks and back to the beginning.
     pub(super) fn belt(&mut self, mill: &Mill) {
         let [low, high] = self.in_sight(mill.row);
-        let end = latches::belt_ends(mill.cut).unwrap_or(END);
+        let end = END;
         let (low, high) = (low.max(mill.hidden()), high.min(end));
         if low >= high {
             return;

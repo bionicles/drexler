@@ -73,7 +73,17 @@ impl Director {
         out.jiggle_clock = t;
         out.veil = self.veil(t);
         let playing = self.cast.iter().rfind(|(start, _)| *start <= t).map_or(0, |(_, act)| *act);
-        self.acts[playing].compose(t, &self.kits, view, orbit, out)
+        let mut detail = *view;
+        // Looking down the length of the works exposes many adjacent mills.
+        let oblique = crate::ease::ramp(0.14, 0.70, orbit.yaw.abs()) * crate::ease::ramp(1., 1.78, orbit.distance);
+        detail.height *= 1. - 0.61 * oblique;
+        loop {
+            let status = self.acts[playing].compose(t, &self.kits, &detail, orbit, out);
+            if self.kits.fits(out, &mut detail) {
+                return status;
+            }
+            out.clear();
+        }
     }
 
     /// Dips to the background wherever one act hands over to another.

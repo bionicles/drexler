@@ -34,7 +34,6 @@ pub(super) fn tint(bays: f32) -> f32 {
 pub(super) struct Make {
     pub paint: Paint,
     pub layers: usize,
-    pub cut: Option<Cut>,
 }
 
 impl Make {
@@ -43,15 +42,10 @@ impl Make {
         match work {
             // Blocks are as thick as the places in the product that they are for. All in sight are for the same.
             Work::Cube { half, paint, .. } => {
-                Self { paint: *paint, layers: (tall(*half) / LAYER).round() as usize, cut: None }
+                Self { paint: *paint, layers: (tall(*half) / LAYER).round() as usize }
             }
-            _ => Self { paint: Paint::Ivory, layers: LAYERS, cut: None },
+            _ => Self { paint: Paint::Ivory, layers: LAYERS },
         }
-    }
-
-    /// The same with slots, or rails for that.
-    pub(super) fn for_latches(self, cut: Cut) -> Self {
-        Self { paint: latches::paint(cut, self.paint), cut: Some(cut), ..self }
     }
 }
 
@@ -133,7 +127,7 @@ impl Painter<'_> {
         // From the last drum on, they come down, and go on along the table. Rails do not get that far.
         const PIECES: usize = 6;
         let [from, to] = blocks::LEVEL;
-        let last = latches::belt_ends(make.cut).map_or(ahead, |end| end.min(ahead));
+        let last = ahead;
         let step = |piece: usize| from + (to - from) * piece as f32 / PIECES as f32;
         let tall = make.layers as f32 * LAYER + RIM + 0.05;
         let mut lie = |from: f32, to: f32| {

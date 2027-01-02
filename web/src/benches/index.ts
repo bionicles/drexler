@@ -3,7 +3,7 @@
 import { make } from "../dom";
 import { load, type Facts } from "../engine";
 import { beginning } from "./beginning";
-import { blade, FLAT_FACES, LATCHES } from "./blade";
+import { blade, FLAT_FACES, GROWN_SEAM } from "./blade";
 import { chamber } from "./chamber";
 import { controller } from "./controller";
 import { dirt } from "./dirt";
@@ -11,7 +11,7 @@ import { inlet } from "./inlet";
 import { joints } from "./joints";
 import { landing, type Landing } from "./landing";
 import { leaving, type Hop } from "./leaving";
-import { loading, type Part } from "./loading";
+import { loading } from "./loading";
 import { mistakes } from "./mistakes";
 import { motor } from "./motor";
 import { CARBON_ON_SILICON, HYDROGEN_OFF_DIAMOND, places } from "./places";
@@ -32,12 +32,12 @@ import type { Tearing } from "./tearing";
 /** Sets up the bench for an experiment. What it needs is only fetched when somebody asks for it. */
 export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "stiffness-computed": async (facts) => shake(facts.aim),
-  "loading-computed": async (facts) => loading(facts, await load<Part[]>("loading")),
+  "loading-computed": async (facts) => loading(facts, await load<Step[]>("round")),
   "crystal-cycled": async (facts) => leaving(facts, await load<Hop[]>("leaving")),
   "layer-computed": async (facts) => round(facts, await load<Step[]>("round")),
   "rare-errors-computed": async (facts) => mistakes(facts),
   "sliding-marathon": async (facts) => sliders(facts),
-  "joints-torn": async (facts) => blade(facts, LATCHES),
+  "joints-torn": async (facts) => blade(facts, GROWN_SEAM),
   "silicon-repeated": async () => places(CARBON_ON_SILICON),
   "hydrogen-off-diamond": async () => places(HYDROGEN_OFF_DIAMOND),
   "idle-tools-computed": async (facts) => sleepers(facts),
@@ -46,7 +46,7 @@ export const BENCHES: Record<string, (facts: Facts) => Promise<HTMLElement>> = {
   "grips-tested": async (facts) => posts(facts),
   "controller-designed": async (facts) => controller(facts),
   "gamma-aged": async (facts) => rays(facts),
-  "seal-measured": async (facts) => seal(facts.seals),
+  "seal-measured": async (facts) => seal(facts),
   "carbon-on-diamond": async (facts) => landing(facts, await load<Landing>("landing")),
   "faces-split": async (facts) => blade(facts, FLAT_FACES),
   "dirt-counted": async (facts) => dirt(facts),

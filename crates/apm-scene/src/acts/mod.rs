@@ -1,7 +1,9 @@
 //! The acts of the story. Each one is a plugin: it says when it takes the stage, and draws itself.
 
+mod bay;
 mod clock;
 pub mod factory;
+mod holds;
 pub mod key;
 mod recycler;
 mod store;
@@ -18,7 +20,7 @@ use crate::{
 
 /// The kind of block that we follow, from the stockroom to the mill and back again. Most kinds come together from pieces of
 /// several colours, and this one shows where each colour comes from.
-const FOLLOWED: Paint = Paint::Computer;
+pub(crate) const FOLLOWED: Paint = Paint::Computer;
 
 /// A self-contained part of the story.
 pub trait Act: Send + Sync {

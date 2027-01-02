@@ -329,16 +329,18 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
   });
 
   await check("a joint can be torn on its test bench", { screen: SCREENS.phone }, async (visit) => {
-    const { run, said, choose } = await openBench(visit, "joints-computed");
+    const { run, said, choose, slide } = await openBench(visit, "joints-computed");
     const bare = await said();
-    expect(bare[1] === "Not enough", `a joint of a centimetre without bolts says: ${bare.join(", ")}`);
+    expect(bare[1] === "Not enough", `a centimetre of capped diamond says: ${bare.join(", ")}`);
     await choose(0, 2);
-    const bolted = await said();
-    expect(bolted[1] === "Enough", `with bolts all over it says: ${bolted.join(", ")}`);
+    expect((await said())[1] === "Not enough", "a millimetre crack in the full seam should fail");
+    await slide(0, -6);
+    const grown = await said();
+    expect(grown[1] === "Enough", `a micrometre of grown seam says: ${grown.join(", ")}`);
     // It stays as it is when the plan changes around it.
     await visit.tab.run(`document.querySelectorAll('#roadmap [data-experiment="stiffness-computed"] .what-if button')[0].click()`);
     await visit.settle();
-    expect((await said()).join() === bolted.join(), "the bench is set up afresh when the plan changes");
+    expect((await said()).join() === grown.join(), "the bench is set up afresh when the plan changes");
     await run(`querySelector(".trial").scrollIntoView()`);
     await Bun.sleep(400);
     const drawn = await run<string>(`querySelector("canvas").toDataURL()`);
@@ -355,15 +357,12 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(cold === "practically never", `at 77 K it misses ${cold}`);
   });
 
-  await check("pressing helps acetylene on to its test bench's tool", { screen: SCREENS.phone }, async (visit) => {
-    const { said, slide } = await openBench(visit, "loading-computed");
-    const left = await said();
-    expect(left[2]!.startsWith("No"), `left alone: ${left.join(", ")}`);
-    await slide(0, 1);
-    const pressed = await said();
-    expect(Number.parseFloat(pressed[0]!) < Number.parseFloat(left[0]!) - 0.4 && pressed[2]!.startsWith("No"), `pressed, out of a tight pocket: ${pressed.join(", ")}`);
-    await slide(1, 0.1);
-    expect((await said())[2]!.startsWith("Yes"), `pressed, out of one that opens: ${(await said()).join(", ")}`);
+  await check("a molecule can be followed on to a tool on its test bench", { screen: SCREENS.phone }, async (visit) => {
+    const { run, slide } = await openBench(visit, "loading-computed");
+    const says = () => run<string>('querySelector(".trial [aria-live]").textContent');
+    expect((await says()).includes("Picture 1 lies 0.000 eV"), `at first: ${await says()}`);
+    await slide(0, 3);
+    expect((await says()).includes("Picture 3 lies"), `further on: ${await says()}`);
   });
 
   await check("a tool lays a pair on its test bench, fast enough only if it is hot", { screen: SCREENS.phone }, async (visit) => {
@@ -409,14 +408,16 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await motor.slide(0, 60);
     expect((await motor.said())[2]!.startsWith("At or above"), `at a high voltage: ${(await motor.said()).join(", ")}`);
     const pocket = await openBench(visit, "pocket-measured");
-    await pocket.slide(0, 1.05);
-    expect((await pocket.said()).at(-1)!.startsWith("No"), "a full trip uncovered loses too many molecules");
+    const admitted = async () => Number.parseFloat((await pocket.said())[3]!);
+    const usual = await admitted();
+    await pocket.slide(1, 0.002);
+    expect((await admitted()) < usual, `if fewer hits stick, ${await admitted()}% of the strips pass instead of ${usual}%`);
     await pocket.slide(3, 0);
-    expect((await pocket.said()).some((it) => it.startsWith("Yes")), `with a firm grip: ${(await pocket.said()).join(", ")}`);
-    await pocket.slide(0, 0.2);
-    expect((await pocket.said()).some((it) => it.startsWith("No")), `with a weak grip: ${(await pocket.said()).join(", ")}`);
+    expect((await pocket.run<string>('querySelector(".trial").textContent')).includes("Over the allowance"), "a check that misses every fault lets too many through");
     const seat = await openBench(visit, "seating-measured");
-    expect((await seat.said())[3]!.startsWith("Yes"), `with little dirt: ${(await seat.said()).join(", ")}`);
+    expect((await seat.said())[3]!.startsWith("No"), `with specks of a third of a micron: ${(await seat.said()).join(", ")}`);
+    await seat.slide(3, -7.5);
+    expect((await seat.said())[3]!.startsWith("Yes"), `with much finer ones: ${(await seat.said()).join(", ")}`);
     await seat.slide(2, 1.2);
     expect((await seat.said())[0]!.startsWith("None") === false, `on a steep slope: ${(await seat.said()).join(", ")}`);
     await seat.slide(1, 20);
@@ -427,13 +428,15 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     const round = await openBench(visit, "layer-computed");
     await round.choose(0, 1);
     await round.slide(0, 2);
-    expect((await round.told()).includes("germanium atoms bond"), "ring closure has its own pictures");
+    expect((await round.told()).includes("already touch the head"), `ring closure has its own pictures: ${await round.told()}`);
     for (const step of [3, 4]) {
       await round.slide(0, step);
       expect((await round.said())[0] === "Not known", "missing transfer has no measured barrier");
     }
-    await round.slide(0, 7);
-    expect((await round.told()).includes("guided"), "the lower bonds needed help");
+    await round.slide(0, 5);
+    expect((await round.told()).includes("tilts twelve degrees"), `the third pair lands: ${await round.told()}`);
+    await round.slide(0, 6);
+    expect((await round.told()).includes("guided"), `on the small piece, the lower bonds needed help: ${await round.told()}`);
     const before = await round.run<string>('querySelector(".bench-results").textContent');
     await round.slide(1, 1);
     const after = await round.run<string>('querySelector(".bench-results").textContent');
@@ -442,11 +445,12 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(readings[3] === "Not known" && readings[4]!.endsWith("%"), "only the listed tests have a score");
     await round.choose(0, 0);
     await round.run(`querySelector(".trial canvas").scrollIntoView()`);
-    await visit.tab.until(`document.querySelector('#roadmap [data-experiment="layer-computed"] .trial .named input').value !== "7"`);
+    await visit.tab.until(`document.querySelector('#roadmap [data-experiment="layer-computed"] .trial .named input').value !== "6"`);
     const seal = await openBench(visit, "seal-measured");
-    expect((await seal.said())[0]!.includes("second"), `helium: ${(await seal.said()).join(", ")}`);
-    await seal.slide(0, 0.2);
-    expect((await seal.said())[0]!.startsWith("Never"), `a gap too narrow: ${(await seal.said()).join(", ")}`);
+    const left = async () => Number.parseFloat((await seal.run<string>('querySelector(".trial [aria-live]").textContent')).match(/uses ([\d.,]+)%/)![1]!.replaceAll(",", ""));
+    expect((await left()) < 100, `well pumped, the gas uses ${await left()}% of the allowance`);
+    await seal.slide(0, 0);
+    expect((await left()) > 100, `hardly pumped, it uses only ${await left()}%`);
   });
 
   await check("rare mistakes and a hundred places can be tried on their test benches", { screen: SCREENS.phone }, async (visit) => {
@@ -458,9 +462,8 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await said())[3]!.startsWith("No"), `the same in the heat: ${(await said()).join(", ")}`);
     const torn = await openBench(visit, "joints-torn");
     expect((await torn.said())[2]!.startsWith("Yes"), `a joint: ${(await torn.said()).join(", ")}`);
-    await torn.slide(0, 2);
-    await torn.slide(2, 0.3);
-    expect((await torn.told()).includes("themselves would probably break"), `a joint stronger than the chips: ${await torn.told()}`);
+    await torn.slide(0, 0);
+    expect((await torn.said())[2]!.startsWith("No"), "one joule per square metre is too weak for the seam");
     const silicon = await openBench(visit, "silicon-repeated");
     await silicon.slide(0, 1);
     expect((await silicon.said())[3] === "nearly always", `if every try works: ${(await silicon.said()).join(", ")}`);
@@ -474,12 +477,13 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     await idle.slide(0, -5);
     expect((await idle.said())[3]!.startsWith("No"), `slow ones: ${(await idle.said()).join(", ")}`);
     const grips = await openBench(visit, "grips-tested");
-    expect((await grips.said())[3]!.startsWith("Yes"), `bolts, with a flaw of a millimetre: ${(await grips.said()).join(", ")}`);
+    await grips.slide(0, -5);
+    expect((await grips.said())[3]!.startsWith("Yes"), `four pad pairs with a 10 µm flaw: ${(await grips.said()).join(", ")}`);
     await grips.choose(1, 1);
     expect((await grips.said())[3]!.startsWith("No"), `the same at the pace of the film: ${(await grips.said()).join(", ")}`);
     await grips.choose(1, 0);
-    await grips.slide(1, 0.9);
-    expect((await grips.said())[3]!.startsWith("No"), `nearly all bolts broken: ${(await grips.said()).join(", ")}`);
+    await grips.slide(1, 3);
+    expect((await grips.said())[3]!.includes("hardly lets go"), `one pad pair left: ${(await grips.said()).join(", ")}`);
     await grips.choose(0, 1);
     expect((await grips.said())[3]!.startsWith("No"), `charged strips: ${(await grips.said()).join(", ")}`);
     const steered = await openBench(visit, "controller-designed");
@@ -492,7 +496,10 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect((await chamber.said())[3]!.includes("900,000"), `what it tells: ${(await chamber.said()).join(", ")}`);
     const gas = await openBench(visit, "pocket-computed");
     await gas.run(`querySelector(".trial").scrollIntoView()`);
-    await visit.tab.until(`document.querySelectorAll('#roadmap [data-experiment="pocket-computed"] .trial dd')[0].textContent !== "0 %"`);
+    const share = async () => Number.parseFloat((await gas.run<string>('querySelector(".trial [aria-live]").textContent')).match(/uses ([\d.,]+)%/)![1]!.replaceAll(",", ""));
+    const usual = await share();
+    await gas.slide(0, 1.1);
+    expect((await share()) > usual, `held more weakly, lost molecules use ${await share()}% of the allowance instead of ${usual}%`);
     const without = await visit.tab.run<number>(`[...document.querySelectorAll("#roadmap [data-experiment]")].filter((it) => !it.querySelector(".trial") && ![...it.querySelectorAll("button")].some((all) => all.textContent === "Try it here")).length`);
     expect(without === 0, `${without} experiments have no bench`);
   });
@@ -540,7 +547,7 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     const text = (selector: string) => visit.tab.run<string>(`document.querySelector("#twin ${selector}").textContent`);
     const slide = (selector: string, value: number) =>
       visit.tab.run(`{ const slider = document.querySelector('#twin ${selector}'); slider.value = ${value}; slider.dispatchEvent(new Event("input", { bubbles: true })); }`);
-    const limit = async () => Number.parseFloat((await text(".lead")).match(/limit is ([\d.]+) cars/)?.[1] ?? "");
+    const limit = async () => Number.parseFloat((await text(".lead")).match(/limit at ([\d.]+) cars/)?.[1] ?? "");
     expect((await limit()) >= 1, `at a car a day it says "${await text(".lead")}"`);
     // A bar that nobody can see is no bar.
     const bars = await visit.tab.run<number[]>(`[...document.querySelectorAll("#twin .level i")].map((bar) => bar.getBoundingClientRect().width * bar.getBoundingClientRect().height)`);
@@ -628,8 +635,8 @@ export async function checks(browser: Browser, url: string, only = ""): Promise<
     expect(time === "12 seconds", `on a line, a car takes ${time}`);
     await visit.tab.run(`document.querySelectorAll("#direction input")[1].click()`);
     await visit.settle();
-    const pace = await visit.tab.run<string>(`document.querySelector("#pace").textContent`);
-    expect(pace.startsWith("Backwards"), `recycling reads "${pace}"`);
+    const service = await visit.tab.run<boolean>(`document.querySelector("#place").textContent.includes("service view") && document.querySelector("#zoom").disabled && document.querySelector("#open-map").disabled`);
+    expect(service, "the service view has no nested chambers");
     for (let style = 0; style < 4; style++) {
       await visit.tab.run(`{ const styles = document.querySelector("#style"); styles.selectedIndex = ${style}; styles.dispatchEvent(new Event("change")); }`);
       await Bun.sleep(700);
@@ -822,7 +829,7 @@ async function openBench(visit: Visit, id: string) {
   await visit.click("#truth [data-roadmap]");
   const experiment = `document.querySelector('#roadmap [data-experiment="${id}"]')`;
   await visit.tab.run(`{ const it = ${experiment}; it.open = true; it.querySelector("button:only-child").click(); }`);
-  await visit.tab.until(`!!${experiment}.querySelector(".trial canvas")`);
+  await visit.tab.until(`!!${experiment}.querySelector(".trial :is(canvas, .named)")`);
   const run = <T>(what: string) => visit.tab.run<T>(`${experiment}.${what}`);
   const texts = (what: string) => visit.tab.run<string[]>(`[...${experiment}.querySelectorAll(".trial ${what}")].map((it) => it.textContent)`);
   return {

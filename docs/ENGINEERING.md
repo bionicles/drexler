@@ -6,18 +6,18 @@
 
 - **The film fails the load test.** The arms finish a car every 30 seconds on screen. Our estimates
   suggest that the design meets about 10 of 25 requirements. It needs all of them.
-- **Nine changes bring that to about 17.** Bolts across the whole joint help most.
+- **Nine changes bring that to about 15.** A grown seam still needs a fracture test.
   Smaller blocks reduce scrap. Slower arms mean fewer cars per hour from stock.
 - **Aiming is still hard.** Heat shakes the tools. We need to measure how far each tip can miss and still
   make the right bond. A stiffer support or a colder mill could help.
 - **7 of the 18 sizes look within reach today.** Another 5 would stretch the makers of silicon
   machines. A workshop could start by testing one chamber with parts made elsewhere.
-- **The costs we can count add up to about $15,000 per car.** The first experiments could cost $5.7 million to $20 million.
+- **The costs we can count add up to about $17,000 per car.** The first experiments could cost $5.7 million to $20 million.
   The next steps might cost $170 million to $680 million. We have no construction budget for a working factory.
 
 ## 1. From a drawing to a design with margins
 
-We count 1,300 kilograms of new carbon blocks per car. The load calculation gives the arms 300 seconds
+We count 1,424 kilograms of new carbon blocks per car. The load calculation gives the arms 300 seconds
 between cars with the blocks in place. Moving blocks between shelves brings that to 407 seconds.
 Supplying those blocks takes about a day on one wall of mills. The cold design below is a separate proposal.
 We have yet to show that its extra tools, belts and cooling equipment fit.
@@ -27,16 +27,16 @@ individual requirements. It cannot tell us the chance of meeting them all togeth
 
 | | Change | Price | Good enough, of 25 |
 | --- | --- | --- | --- |
-| | The factory as drawn | | 10.3 |
-| 1 | **Allow five minutes per car**. Keep the order of the moves. At a tenth of the speed, acceleration takes a hundredth of the force. The hand still has to hold the weight. Give it a flat seat over the centre of mass wherever the pads fit. Use a solid stem 48 millimetres in radius in the garage, scaled down with the hand. | Fewer cars per hour from stock. | 11.1 |
-| 2 | **Steer a thousand small arms with one computer**. Most of the smallest arms do the same thing at the same time. A thousand of them follow one command. | If one of them stops, the others do not notice. So blocks have to be checked behind every group. | 11.7 |
-| 3 | **Make the first blocks 27 times smaller**. Divide each block into 27 pieces and check each one. For the same yield, a pair can go wrong about 27 times as often. Share that allowance among 30 steps per pair, up from 13. | One more stage of beams and sliding shoes, and more than twice as many drums. | 12.6 |
-| 4 | **Put bolts all over every joint**. If only one mill in 27 makes slots, bolts hold a ninth of a joint. Put slots across the whole face, as in the film. Once the bolts open, raised pads touch one percent of the face. An arm lifts one edge to start a crack. | Nine times as many mills for slots and rails, and moving parts in every block. | 14.0 |
-| 5 | **Give each tool a queue**. Give tools a separate belt. That allows a thousand times as long to load them, check them and let them settle. Empty tools go round again. | A thousand times as many tools, plus space for the belts. | 14.5 |
-| 6 | **Stand the tools on a wide base**. The tip alone can reach a stiffness of 13 N/m in our calculations. Make its support stiff enough to keep most of that advantage. | None. | 14.7 |
-| 7 | **Cool the mills**. Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys. | Electricity for cooling, see the table. | 15.3 |
-| 8 | **Pull parts into place with tapered keys**. A cone slides into a matching hole and guides the part home. The arm need only bring the tip to the opening. | None. | 15.9 |
-| 9 | **Roll, and repair every week**. Allow one percent slip on rollers. On small sleds, two motors pull from opposite sides. Four sets of teeth take turns pushing. Provide a second set of mills and make spare parts on site. | More parts, and a small arm for repairs. | 17.0 |
+| | The factory as drawn | | 9.8 |
+| 1 | **Allow five minutes per car**. Keep the order of the moves. At a tenth of the speed, acceleration takes a hundredth of the force. The hand still has to hold the weight. Give it a flat seat over the centre of mass wherever the pads fit. Use a solid stem 48 millimetres in radius in the garage, scaled down with the hand. | Fewer cars per hour from stock. | 10.6 |
+| 2 | **Steer a thousand small arms with one computer**. Most of the smallest arms do the same thing at the same time. A thousand of them follow one command. | If one of them stops, the others do not notice. So blocks have to be checked behind every group. | 11.2 |
+| 3 | **Make the first blocks 27 times smaller**. Divide each block into 27 pieces and check each one. For the same yield, a pair can go wrong about 27 times as often. Share that allowance among 30 steps per pair, up from 13. | One more stage of beams and sliding shoes, and more than twice as many drums. | 12.2 |
+| 4 | **Prepare the whole strut end**. Remove hydrogen from both ends in a vacuum press. Aim to pair two sites in three. | The body can only be reused whole. | 12.3 |
+| 5 | **Give each tool a queue**. Add waiting places in the lock. Give the ring a thousand times as long to close before inspection. | A thousand batches waiting at the lock, plus space to check them. | 12.7 |
+| 6 | **Stand the tools on a wide base**. The tip alone can reach a stiffness of 13 N/m in our calculations. Make its support stiff enough to keep most of that advantage. | None. | 13.0 |
+| 7 | **Cool the mills**. Heat is what shakes tools on to the wrong atom, and what drives wrong reactions. The table below shows what each temperature buys. | Electricity for cooling, see the table. | 13.6 |
+| 8 | **Align the ends locally**. Measure the residual gap and move each support separately before pressing. | A separate actuator and position measurement for each support. | 14.1 |
+| 9 | **Roll, and repair every week**. Allow one percent slip on rollers. On small sleds, two motors pull from opposite sides. Four sets of teeth take turns pushing. Provide a second set of mills and make spare parts on site. | More parts, and a small arm for repairs. | 15.2 |
 
 ### What the two designs require
 
@@ -55,23 +55,23 @@ an off-centre load. The chemical limits allow for 526,176 pairs in the tallest p
 | How far can the tip miss its target and still work? | at least 1.26 Å | at least 0.887 Å | under 1 % | 10 % |
 | How often is a tool too excited to react? | at most 1.7 × 10⁻⁸ per step | at most 2 × 10⁻⁷ per step | 39 % | 83 % |
 | In how many steps for each pair of carbon atoms can a mistake spoil the block? | at most 13 steps | at most 30 steps | 50 % | 96 % |
-| How high is the barrier with the pocket opening and the tool pressing at one nanonewton? | at most 0.417 eV | at most 0.596 eV | 13 % | 30 % |
-| How often does a pocket come round empty? | at most 2.2 × 10⁻⁷ per turn | at most 6.6 × 10⁻⁶ per turn | 11 % | 21 % |
-| How often does a stray molecule get past a roller? | at most 2.2 × 10⁻⁷ per pair | at most 5.9 × 10⁻⁶ per pair | 63 % | 77 % |
-| How much heat do the mills and their equipment give off per kilogram of carbon? | at most 177 MJ/kg | at most 354 MJ/kg | 97 % | over 99 % |
-| How much energy per unit area does it take to tear a latched joint? | at least 3.86 J/m² | at least 3.86 J/m² | under 1 % | 55 % |
-| How strongly do two clean, flat diamond faces hold each other? | at least 0.004 J/m² | at least 4 × 10⁻⁵ J/m² | over 99 % | over 99 % |
-| How many particles land on a square metre of joint? | at most 1 per m² | at most 1,000 per m² | 9 % | 87 % |
-| How accurately can a millimetre-sized part settle into place? | at most 2 × 10⁻⁷ m | at most 2 × 10⁻⁶ m | 42 % | 95 % |
+| How high is the barrier for a molecule already caught to close its ring on the head? | at most 0.592 eV | at most 0.77 eV | 30 % | 50 % |
+| How often does a checked head carry a wrong load or none? | at most 1.7 × 10⁻⁸ per turn | at most 4.6 × 10⁻⁷ per turn | 6 % | 13 % |
+| How much gas follows a strip into the mill? | at most 7.9 × 10⁻¹⁰ per pair | at most 2.1 × 10⁻⁸ per pair | 34 % | 50 % |
+| How much heat do the mills and their equipment give off per kilogram of carbon? | at most 179 MJ/kg | at most 358 MJ/kg | 97 % | over 99 % |
+| How much energy per unit area does it take to split a grown diamond seam? | at least 6.86 J/m² | at least 6.86 J/m² | under 1 % | 7 % |
+| How strongly do two clean, flat diamond faces hold each other? | at least 0.004 J/m² | at least 0.004 J/m² | over 99 % | over 99 % |
+| How many particles land on a square metre of joint? | at most 1 per m² | at most 1 per m² | 9 % | 9 % |
+| How accurately can a millimetre-sized part settle into place? | at most 5 × 10⁻⁸ m | at most 5 × 10⁻⁷ m | 19 % | 68 % |
 | How much friction per unit area do sliding diamond surfaces produce? | at most 130,000 Pa | at most 13 million Pa | 53 % | 94 % |
 | How far can a part slide before it wears out? | at least 78 km | at least 0.78 km | 73 % | 96 % |
-| How many heating cycles can a germanium sheet survive? | at least 7.46 million rounds | at least 7.46 million rounds | 37 % | 37 % |
+| How many heating cycles can the same printing head survive? | at least 26 million rounds | at least 26 million rounds | 27 % | 27 % |
 | How firmly can a gripper hold a part and still release it? | at least 55.5 million Pa | at least 1.12 million Pa | under 1 % | 16 % |
 | How much thrust can a small motor deliver per unit area? | at least 821,000 Pa | at least 8,210 Pa | 6 % | 83 % |
 | How much energy does it take to steer one arm through one movement? | at most 4.6 × 10⁻¹³ J | at most 4.6 × 10⁻⁹ J | 21 % | 97 % |
 | How often does one of the smallest chambers break? | at most 0.38 per year | at most 1.65 per year | 79 % | 92 % |
 | How many flaws does radiation leave in a block? | at most 0.167 per 100 eV | at most 0.835 per 100 eV | over 99 % | over 99 % |
-| How well does heat cross a stack of small parts? | at least 0.36 W/(m·K) | at least 0.36 W/(m·K) | 37 % | 37 % |
+| How well does heat cross a stack of small parts? | at least 0.347 W/(m·K) | at least 0.347 W/(m·K) | 37 % | 37 % |
 
 ### How cold should the mills be?
 
@@ -80,12 +80,12 @@ wanted step may have no higher barrier than this if it is to happen in a microse
 
 | Mills at | Good enough, of 25 | Barrier of a wanted step, at most | Electricity for cooling, for each car |
 | --- | --- | --- | --- |
-| 300 K | 16.5 | 0.35 eV | $0 |
-| 250 K | 16.7 | 0.29 eV | $3,200 |
-| **200 K** | 17.0 | 0.23 eV | $8,000 |
-| 150 K | 17.2 | 0.17 eV | $16,000 |
-| 100 K | 17.5 | 0.12 eV | $32,000 |
-| 77 K | 17.6 | 0.09 eV | $46,000 |
+| 300 K | 14.7 | 0.35 eV | $0 |
+| 250 K | 14.9 | 0.29 eV | $3,600 |
+| **200 K** | 15.2 | 0.23 eV | $9,100 |
+| 150 K | 15.4 | 0.17 eV | $18,000 |
+| 100 K | 15.7 | 0.12 eV | $36,000 |
+| 77 K | 15.8 | 0.09 eV | $52,000 |
 
 ## 2. Who can build which part today?
 
@@ -102,8 +102,7 @@ ones but blocks.
 
 Two experiments could bring the ends of the size range closer together.
 
-- **From the top, now.** A chamber that joins 27 parts without glue or screws, checks every joint, and takes the product
-  apart again could use blocks of aluminium or silicon.
+- **From the top, now.** A chamber could assemble 27 supported pieces and check every seam before fitting the removable parts.
 - **From the bottom, one atom at a time.** Try to place a pair of carbon atoms on diamond. Even this first step
   could fail.
 - **They meet at blocks of half a micron.** Until mills exist, blocks of that size can be etched in silicon. They are
@@ -111,10 +110,11 @@ Two experiments could bring the ends of the size range closer together.
 
 ### What the estimate assumes
 
-The machines would make their own carbon parts. They would need water, coolant and about 5.8 kilograms
-of germanium for the tool tips across both sets of mills. The strips that carry hydrogen need more germanium.
-Gauges would reject faulty blocks. Arms would replace whole assemblies, since the two smallest sizes have no
-room for bolts. We allow two sets of mills and weekly repairs.
+The machines would make their own carbon parts. At one car a day, including rejected blocks,
+one wall needs about 0.129 kilograms of germanium in the printing heads. Allow 5.5 kilograms
+for two sets with the longer queue, each sized for that daily output. The heads carry hydrogen back.
+The estimate excludes spare strips outside the lock and germanium on takers.
+Gauges would reject faulty blocks. Arms replace complete assemblies. A failed body goes to the crusher. We allow two sets of mills and weekly repairs.
 
 ## 3. The way up from one tool
 
@@ -128,18 +128,18 @@ room for bolts. We allow two sets of mills and weekly repairs.
 
 These are target speeds. The crucial step is an arm that makes parts for another arm. At a thousand atoms a
 second, placing 10 million atoms takes 2.8 hours. If the arm spends a tenth of its time placing atoms, a copy
-takes 27.8 hours. A car a day then needs 1505 kilograms of these machines. Starting from one arm,
-that takes 72.7 doublings, or about 84 days if every copy works.
+takes 27.8 hours. A car a day then needs 1648 kilograms of these machines. Starting from one arm,
+that takes 72.8 doublings, or about 84 days if every copy works.
 
 ## 4. What it costs
 
 | For each car | |
 | --- | --- |
-| Acetylene | $2,100 |
-| Electricity for the drive, hydrogen, sorting and motion | $5,300 |
-| Electricity for cooling the mills to 200 kelvin | $8,000 |
+| Acetylene | $2,400 |
+| Electricity for the drive, hydrogen, sorting and motion | $6,000 |
+| Electricity for cooling the mills to 200 kelvin | $9,100 |
 | Allowance for 2100 kilograms of factory structure spread over 1826 cars | $14 |
-| **Together** | **$15,000** |
+| **Together** | **$17,000** |
 
 The table charges for the gas the sorter discards. It values the structure at the same price per kilogram as the blocks. It leaves out scrap, fans, water pumps,
 labour, rent, safety, insurance and the cost of developing the machine.
@@ -157,5 +157,5 @@ Each result below would end the part of the project that depends on it.
 - Fewer than 30 of 100 chosen hydrogen atoms come off diamond after two years, and silicon does no better.
 - Fewer than 20 of 100 chosen places take carbon, with two different tools.
 - In quantum chemistry, no way to lay carbon next to a finished row leaves more than 95 of 100 bonds right.
-- A latched joint with a millimetre crack at the edge takes less than 3.86 joules per square metre to tear.
+- A grown seam with a micrometre crack at the edge takes less than 6.86 joules per square metre to tear.
 - A chamber the size of a matchbox can't work for a day without help.

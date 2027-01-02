@@ -23,8 +23,8 @@ pub const RIGID_FROM_AN_EDGE: f64 = 0.46;
 const EDGE: f64 = 1.12;
 
 /// Work per unit area needed to stop an edge crack in plane stress, J/m².
-pub fn edge_energy(stress: f64, width: f64, modulus: f64) -> f64 {
-    PI * width * (EDGE * stress).powi(2) / modulus
+pub const fn edge_energy(stress: f64, width: f64, modulus: f64) -> f64 {
+    PI * width * (EDGE * stress) * (EDGE * stress) / modulus
 }
 
 /// How well two faces hold each other.

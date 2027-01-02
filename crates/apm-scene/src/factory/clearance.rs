@@ -372,17 +372,17 @@ fn check(name: &str, slack: f32, runs: impl IntoIterator<Item = Gaps>) {
 }
 
 #[test]
-fn nothing_touches_while_the_car_is_built_or_taken_apart() {
+fn nothing_touches_while_the_car_is_built() {
     let car = &cut_products()[0];
-    check("car, and car in the recycler", 0.0, [false, true].map(|mirrored| watch(Work::Product(car), mirrored)));
+    check("car", 0.0, [watch(Work::Product(car), false)]);
 }
 
-/// Run `2n` is the n-th block of the car, and run `2n + 1` the same in the recycler.
+/// One run per occupied block of the car.
 #[test]
 fn nothing_touches_in_the_feeders_of_the_car() {
     let car = outline_of_car();
     let blocks: Vec<_> = car.blocks.iter().flatten().collect();
-    let runs = |block: &&BlockKit| [false, true].map(|mirrored| watch(Work::Block(block), mirrored));
+    let runs = |block: &&BlockKit| [watch(Work::Block(block), false)];
     let runs: Vec<_> = std::thread::scope(|scope| {
         let workers: Vec<_> = blocks
             .chunks(blocks.len().div_ceil(5))

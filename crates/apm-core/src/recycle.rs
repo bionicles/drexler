@@ -1,4 +1,4 @@
-//! Closing the loop: assembly run backwards, then the few bad blocks burnt, and their carbon made into acetylene again.
+//! Unscrew and test each assembly. Crush failed bodies and parts for the oven.
 
 use serde::Serialize;
 
@@ -10,23 +10,25 @@ use crate::{
 /// What happens to a retired product, by mass.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Recycler {
-    /// Share of blocks that pass inspection and go straight back to the stockpile.
-    pub reuse: f64,
+    /// Share of whole bodies passing inspection.
+    pub bodies: f64,
+    /// Share of detachable parts passing inspection.
+    pub parts: f64,
     /// Assumed share of oven CO₂ captured before synthesis and sorting.
     pub recovered: f64,
 }
 
 impl Default for Recycler {
-    /// Assumptions, not measurements: blocks are sealed and unworn, so nearly all pass. And no plant is without losses.
+    /// Trial rates, pending checks on returned assemblies.
     fn default() -> Self {
-        Self { reuse: 0.98, recovered: 0.9 }
+        Self { bodies: 0.95, parts: 0.98, recovered: 0.9 }
     }
 }
 
 /// Mass and energy for one trip round the loop, per kilogram of retired product.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Loop {
-    /// Blocks returned to the stockpile, kg.
+    /// Assemblies returned to the stockpile, kg.
     pub blocks: f64,
     /// Burn and replace the failed share, kg.
     pub gases: Balance,
@@ -41,6 +43,11 @@ pub struct Loop {
 }
 
 impl Recycler {
+    /// Mass share reusable on another car of the same design.
+    pub fn reuse(&self) -> f64 {
+        self.parts + (self.bodies - self.parts) * crate::body::SHELL / crate::body::CAR
+    }
+
     /// Balances one kilogram.
     pub fn close(&self, from_feedstock: &EnergyLedger, from_blocks: &EnergyLedger) -> Loop {
         self.product(&from_feedstock.for_batch(Balance::diamond(1.0, Feed::Bought)), from_blocks, DIAMOND_C)
@@ -48,7 +55,7 @@ impl Recycler {
 
     /// Carry the carbon fraction through synthesis. Count the other elements separately.
     pub fn product(&self, from_feedstock: &EnergyLedger, from_blocks: &EnergyLedger, carbon: f64) -> Loop {
-        let blocks = self.reuse;
+        let blocks = self.reuse();
         let failed = 1.0 - blocks;
         let gases = Balance::new([failed * carbon, failed * (1.0 - carbon)], Feed::Oven(self.recovered));
         let molecules = gases.recovered;
@@ -57,7 +64,7 @@ impl Recycler {
             gases,
             molecules,
             lost: failed * carbon - molecules,
-            // Down through the stages and up again. Rejected blocks also go through the oven, and as many are made anew.
+            // Upper estimate for handling. Charge two complete sets of moves including the reused assemblies.
             energy: 2.0 * from_blocks.motion
                 + gases.electricity()
                 + failed * (from_feedstock.bonding + from_feedstock.purification),
@@ -131,7 +138,7 @@ mod tests {
     #[test]
     fn the_loop_closes_and_costs_a_few_percent() {
         let recycler = Recycler::default();
-        let burned = crate::plan::CAR * (1.0 - recycler.reuse);
+        let burned = crate::body::CAR * (1.0 - recycler.reuse());
         let gases = recycler.gases(burned);
         assert!(gases.recovered < gases.solid[0] * recycler.recovered);
         assert!(gases.water[1] > 0.0 && gases.oxygen[1] > gases.oxygen[0]);
@@ -144,7 +151,7 @@ mod tests {
             &EnergyLedger::from_feedstock(&factory, &Purifier::default()),
             &EnergyLedger::from_blocks(&factory),
         );
-        assert!((ledger.molecules * crate::plan::CAR - gases.recovered).abs() < 1e-10);
+        assert!((ledger.molecules * crate::body::CAR - gases.recovered).abs() < 1e-10);
         assert!(((1.0 - ledger.blocks) * DIAMOND_C - ledger.molecules - ledger.lost).abs() < 1e-12);
         assert!(ledger.energy < 0.06 * ledger.virgin_energy, "{ledger:?}");
     }

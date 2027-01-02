@@ -2,9 +2,9 @@
 
 use apm_core::{
     Factory,
+    body::CAR,
     ladder::{self, FIRST_ARM, Maker, RUNGS, Rung, Size},
     mill::DAY,
-    plan::CAR,
     programme::{Belief, CHANGES, Change, Design, EXPERIMENTS, LATER, Limit, QUESTIONS, Question},
     strategy::latch::required_energy,
     twin::Line,
@@ -93,13 +93,16 @@ fn rung(rung: &Rung) -> String {
 fn page() -> String {
     let (drawn, proposed) = (Design::drawn(), Design::proposed());
     let factory = Factory::demo();
-    let [_, height, width] = factory.chamber;
+
     let changes: String = CHANGES.iter().enumerate().map(|(i, it)| change(i + 1, it)).collect();
     let questions: String =
         drawn.questions().iter().zip(&proposed.questions()).map(|(a, b)| question(a, b)).collect();
     let temperatures: String = [300.0, 250.0, 200.0, 150.0, 100.0, 77.0].map(temperature).concat();
     let list = ladder::sizes(&factory);
     let growth = ladder::growth(CAR);
+    let line = Line::demo();
+    let day = line.forecast(1.0);
+    let carbon = line.feed(day).solid[0];
     let [acetylene, bonding, cooling] = proposed.running(CAR);
     let per_kilogram = (acetylene + bonding + cooling) / CAR;
     let own = ladder::share_of_factory(&factory, per_kilogram, CARS);
@@ -115,7 +118,7 @@ fn page() -> String {
 
 - **The film fails the load test.** The arms finish a car every {film:.0} seconds on screen. Our estimates
   suggest that the design meets about {holds_drawn:.0} of {count} requirements. It needs all of them.
-- **{changes_count} changes bring that to about {holds_proposed:.0}.** Bolts across the whole joint help most.
+- **{changes_count} changes bring that to about {holds_proposed:.0}.** A grown seam still needs a fracture test.
   Smaller blocks reduce scrap. Slower arms mean fewer cars per hour from stock.
 - **Aiming is still hard.** Heat shakes the tools. We need to measure how far each tip can miss and still
   make the right bond. A stiffer support or a colder mill could help.
@@ -166,8 +169,7 @@ ones but blocks.
 {sizes}
 Two experiments could bring the ends of the size range closer together.
 
-- **From the top, now.** A chamber that joins 27 parts without glue or screws, checks every joint, and takes the product
-  apart again could use blocks of aluminium or silicon.
+- **From the top, now.** A chamber could assemble 27 supported pieces and check every seam before fitting the removable parts.
 - **From the bottom, one atom at a time.** Try to place a pair of carbon atoms on diamond. Even this first step
   could fail.
 - **They meet at blocks of half a micron.** Until mills exist, blocks of that size can be etched in silicon. They are
@@ -175,10 +177,11 @@ Two experiments could bring the ends of the size range closer together.
 
 ### What the estimate assumes
 
-The machines would make their own carbon parts. They would need water, coolant and about {germanium:.1} kilograms
-of germanium for the tool tips across both sets of mills. The strips that carry hydrogen need more germanium.
-Gauges would reject faulty blocks. Arms would replace whole assemblies, since the two smallest sizes have no
-room for bolts. We allow two sets of mills and weekly repairs.
+The machines would make their own carbon parts. At one car a day, including rejected blocks,
+one wall needs about {tips:.3} kilograms of germanium in the printing heads. Allow {germanium:.1} kilograms
+for two sets with the longer queue, each sized for that daily output. The heads carry hydrogen back.
+The estimate excludes spare strips outside the lock and germanium on takers.
+Gauges would reject faulty blocks. Arms replace complete assemblies. A failed body goes to the crusher. We allow two sets of mills and weekly repairs.
 
 ## 3. The way up from one tool
 
@@ -216,7 +219,7 @@ Each result below would end the part of the project that depends on it.
 - Fewer than 30 of 100 chosen hydrogen atoms come off diamond after two years, and silicon does no better.
 - Fewer than 20 of 100 chosen places take carbon, with two different tools.
 - In quantum chemistry, no way to lay carbon next to a finished row leaves more than 95 of 100 bonds right.
-- A latched joint with a millimetre crack at the edge takes less than {tough:.2} joules per square metre to tear.
+- A grown seam with a micrometre crack at the edge takes less than {tough:.2} joules per square metre to tear.
 - A chamber the size of a matchbox can't work for a day without help.
 ",
         count = QUESTIONS.len(),
@@ -230,7 +233,8 @@ Each result below would end the part of the project that depends on it.
         knowledge = between(knowledge),
         later = between(after),
         sizes = sizes(&list),
-        germanium = ladder::germanium([height, width], proposed.mills * proposed.queue * proposed.steps / drawn.steps),
+        tips = ladder::germanium(carbon, drawn.queue),
+        germanium = ladder::germanium(carbon * proposed.mills, proposed.queue),
         rungs = RUNGS.iter().map(rung).collect::<String>(),
         arm = number(FIRST_ARM),
         copy = growth.copy / 3600.0,
@@ -248,7 +252,7 @@ Each result below would end the part of the project that depends on it.
         tough = required_energy(),
         film = drawn.period,
         period = proposed.period,
-        transfers = Line::demo().forecast(1.0).arms,
+        transfers = day.arms,
         pairs = number(drawn.pairs),
         hot = drawn.temperature - 273.15,
         car = number(CAR),

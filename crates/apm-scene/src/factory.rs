@@ -39,9 +39,9 @@ pub const LIMIT: Vec3 = Vec3::new(-1.0, 0.0, 0.5 * DEPTH);
 pub const HERO: usize = 5;
 
 /// How far a finished product is on its way out, 0–1: where it is, seen from its place on the dock; how far the platform that
-/// it stands on has moved; and how much of it has faded. First the platform moves it to the back. Then it drives off, and the
+/// it stands on has moved; then how far it drives along the road. First the platform moves it to the back. Then it drives off, and the
 /// platform comes back.
-fn way_out(away: f32) -> (Vec3, f32, f32) {
+fn way_out(away: f32) -> (Vec3, f32) {
     /// When it stands beside the machines, when it has gone, and how far it drives in view.
     const BESIDE: f32 = 0.42;
     const GONE: f32 = 0.82;
@@ -49,7 +49,7 @@ fn way_out(away: f32) -> (Vec3, f32, f32) {
     let drives = linstep(BESIDE + 0.03, GONE, away);
     let back = ramp(GONE, 1.0, away);
     let aside = -ASIDE * ramp(0.0, BESIDE, away);
-    (Vec3::new(DRIVES * drives * drives, 0.0, aside), aside * (1.0 - back), linstep(0.8, 1.0, drives))
+    (Vec3::new(DRIVES * drives * drives + 5.0 * ramp(0.68, 1.0, drives), 0.0, aside), aside * (1.0 - back))
 }
 
 /// How far a finished product slides: from its stand to just outside the exit, chamber units.
@@ -170,26 +170,6 @@ const AWAY: [f32; 2] = [0.30, 0.68];
 const SLEEVE: [[f32; 2]; 2] = [[0.69, 0.80], [0.105, 0.19]];
 const LID: [[f32; 2]; 2] = [[0.68, 0.69], [0.06, 0.10]];
 const DOOR: [[f32; 2]; 2] = [[0.82, 0.875], [0.02, 0.055]];
-/// A machine builds a product, and once that has driven off, it runs backwards: an old one backs in, and is taken apart. Then
-/// its shelves are as full as in the beginning, and in the same order. This is what its clock shows at both ends, in cycles:
-/// before the first small chamber begins, and when the dock is free again.
-const SWING: [f64; 2] = [-0.64, 1.70];
-
-/// What the clock of such a machine shows after so many `turns`. After an even number, all of its blocks are on the shelves.
-pub fn swinging(turns: f64) -> f64 {
-    let built = 1.0 - (turns.rem_euclid(2.0) - 1.0).abs();
-    SWING[0] + built * (SWING[1] - SWING[0])
-}
-
-/// After how many turns it shows so many `cycles` while something is taken apart.
-pub fn taking_apart(cycles: f64) -> f64 {
-    1.0 + turns(SWING[1] - cycles)
-}
-
-/// How many turns it makes in so many cycles.
-pub fn turns(cycles: f64) -> f64 {
-    cycles / (SWING[1] - SWING[0])
-}
 /// How long the shuttle takes to rise from the table, or to sink into it, in periods.
 const LIFT: f32 = 0.02;
 
@@ -231,9 +211,8 @@ mod slot {
     pub const AFAR: u32 = 77;
     /// Posts behind a chamber.
     pub const POSTS: u32 = 78;
-    /// What holds parts up, and their loose pieces together: the latter one for each cell.
+    /// What holds parts up.
     pub const STANDS: u32 = 79;
-    pub const LOCKS: u32 = 80;
     pub const COUNT: u32 = 107;
 }
 
@@ -513,12 +492,6 @@ impl Site {
 /// The number of the chamber behind `hatch` of chamber `number`.
 fn feeder_number(number: u32, hatch: usize) -> u32 {
     number.wrapping_mul((RATIO * RATIO) as u32).wrapping_add(hatch as u32 + 1)
-}
-
-/// The number of the chamber or mill that makes the part for a cell, if parts come straight from their hatches.
-fn maker(place: &Place, cell: usize) -> u32 {
-    let [_, row, column] = split(cell);
-    feeder_number(place.number, column + RATIO * row)
 }
 
 /// Centre of the feeder chamber behind `hatch`, in units of the chamber it feeds.
@@ -867,6 +840,8 @@ pub struct Factory {
     works: Option<(u32, Box<Factory>)>,
     /// The way inwards that everything named after a hero follows.
     way: Route,
+    /// Order that rolls straight to the service bay on leaving the builder.
+    pub(crate) return_order: Option<i64>,
 }
 
 impl Default for Factory {
@@ -891,7 +866,14 @@ impl Factory {
                     (RATIO - 1 - delivery) + RATIO * (hatch / RATIO + RATIO * (hatch % RATIO));
             }
         }
-        Self { method, schedule, mounts, cell_of, works: None, way: Route::default() }
+        Self { method, schedule, mounts, cell_of, works: None, way: Route::default(), return_order: None }
+    }
+
+    /// Distance still to roll to the dock in chamber units. From the
+    /// start of this stroke the bay draws all the car's assemblies.
+    pub(crate) fn return_order_distance(&self, cycles: f64) -> Option<f32> {
+        let phase = (cycles - self.return_order? as f64) as f32;
+        (phase >= EXIT[0]).then(|| slide(0) * (1. - ramp(EXIT[0], EXIT[1], phase)))
     }
 
     /// The same factory, with the works that make its microblocks behind so many `stages`.
@@ -922,7 +904,7 @@ impl Factory {
 #[derive(Clone, Copy, Debug)]
 pub struct Moment {
     /// Products started by the outermost chamber since the button was pressed, fraction included.
-    /// Negative while the pipeline is still filling. Running it backwards is recycling.
+    /// Negative while the pipeline is still filling.
     pub cycles: f64,
     /// How many products to make in total.
     pub orders: i64,
@@ -930,7 +912,7 @@ pub struct Moment {
     pub collected: i64,
     /// Whether the platform on the dock serves this machine, and not the one next door.
     pub has_platform: bool,
-    /// Like `cycles`, but for what never runs backwards.
+    /// Continuous elapsed time, including periods between orders.
     pub time: f64,
     /// Number of arm-built stages. Behind the last one is the stockpile of microblocks.
     pub stages: i32,
@@ -1104,14 +1086,12 @@ fn in_row(turn: f32, phase: f32) -> f32 {
     EXIT_AT as f32 - (turn + 1.0 - ramp(MOVES_UP[0], MOVES_UP[1], phase)) * QUEUE
 }
 
-/// How far from the middle a block in a row is. The works put it down in the middle, and it keeps to the back while it passes
-/// the reserves. In the recycler, it stays at the back to the end, but if it has failed the check, it is pushed over to the
-/// front.
-fn lane(x: f32, is_recycler: bool, failed: f32) -> f32 {
+/// How far from the middle a block in a row is. The works put it down in the middle, then it passes behind the reserves.
+fn lane(x: f32) -> f32 {
     let half = 0.5 * PRODUCT_FILL as f32;
     let from_works = x + WORKS_AT - EXIT_AT as f32;
-    let left = if is_recycler { 1.0 } else { ramp(0.0, 0.5, from_works) };
-    LANE * (2.0 * failed - left * (1.0 - ramp(half - 0.5, 0.5 - half, x)))
+    let left = ramp(0.0, 0.5, from_works);
+    LANE * (-left * (1.0 - ramp(half - 0.5, 0.5 - half, x)))
 }
 
 /// How much longer blocks in a row seem when they rush past: they run together.
@@ -1131,8 +1111,6 @@ fn from_works(made: f64, block: i64) -> Option<f32> {
 struct Handling {
     /// How far it is from its place in the finished product, on its stand.
     shift: Vec3,
-    /// How far it has tipped towards the feeder wall, radians.
-    tipped: f32,
     /// How far it has grown, where it cannot be seen coming.
     size: f32,
     /// How long ago its feeder presented it, in periods of a chamber with arms.
@@ -1143,8 +1121,6 @@ struct Handling {
     glow: f32,
     /// How far its joints have disappeared.
     bonded: f32,
-    /// How far the bolts are out that hold its loose pieces together.
-    locked: f32,
 }
 
 struct Painter<'a> {
@@ -1166,10 +1142,6 @@ struct Painter<'a> {
     blur: f32,
     /// See [`Moment::worn`].
     worn: Option<i64>,
-    /// The chamber of the last stage with arms that we look into.
-    followed: u32,
-    /// The mills that make latches, and where those go.
-    latches: mills::Makers,
     /// How far to the right the wall is that everything ends at, seen from the eye, and the first drums of the mills. There
     /// is one behind the works.
     wall: Option<[f32; 2]>,
@@ -1324,15 +1296,6 @@ impl Factory {
         })
     }
 
-    /// How many blocks the row behind [`HERO`] has handed on when so many cycles of the last chamber with arms are over.
-    pub fn handed_on(&self, cycles: f64) -> f64 {
-        self.feeder(HERO, cycles)
-    }
-    /// What the outermost chamber's clock shows then, for a factory with so many `stages`.
-    pub fn handed_on_inverse(&self, blocks: f64, stages: u32) -> f64 {
-        self.outermost_cycles(blocks + QUEUED, stages)
-    }
-
     /// How many pitches the belt has moved in the mill behind the last chamber on the [way](Route), when the
     /// outermost chamber's clock shows `cycles`.
     pub fn belt(&self, cycles: f64) -> f64 {
@@ -1427,8 +1390,6 @@ impl<'w> Painter<'w> {
             heat: moment.heat,
             blur: moment.blur,
             worn: moment.worn,
-            followed: moment.place(moment.stages - 1).number,
-            latches: mills::Makers::around([0, 1, 2].map(|stage| moment.place(moment.stages + stage).number)),
             wall: ends.map(|ends| ends.map(|x| works.point(Vec3::X * x).x)),
             on_belt: vec![],
             recorded: vec![],
@@ -1727,7 +1688,9 @@ impl<'w> Painter<'w> {
         }
         let (cycle, phase) = split_cycles(cycles);
         let now = work(cycle);
-        self.parts(stage, &place, now, phase, width, haze);
+        if stage != 0 || self.factory.return_order != Some(cycle) || phase < EXIT[0] {
+            self.parts(stage, &place, now, phase, width, haze);
+        }
         self.posts(stage, &place, now, phase, width, haze);
         // Parts for the next product can already be waiting at the hatches.
         if width > self.eye.least.joints {
@@ -1947,18 +1910,13 @@ impl<'w> Painter<'w> {
         // Where a block's middle is along the row, and how far it has dissolved.
         let look = |painter: &Self, x: f32| painter.veiled(row, (-x).max(0.0));
         // The moving row: blocks stand in the order in which they will be needed, and all of it moves up at once.
-        let (delivered, phase) = split_cycles(made);
+        let (delivered, _) = split_cycles(made);
         let seen = self.stretch_in_view(row);
         let first = ((seen[0] - 1.0) / QUEUE).max(0.0) as i64;
         let long = long(self.blur);
-        let kind = self.latches.fitted(bay.number.wrapping_add(WORKS_NUMBER)).filter(|_| !bay.mirrored);
         for turn in first.. {
-            let x = if bay.mirrored {
-                Some(in_row(turn as f32, phase)).filter(|x| *x >= -WORKS_AT - 0.5)
-            } else {
-                from_works(made, delivered + turn)
-            };
-            let Some(x) = x else { break }; // Still in the works, or on its way out of the recycler.
+            let Some(x) = from_works(made, delivered + turn) else { break };
+            let lane = lane(x);
             if x < -seen[1] - 1.0 {
                 break;
             }
@@ -1975,12 +1933,6 @@ impl<'w> Painter<'w> {
             let from_works = x + WORKS_AT - EXIT_AT as f32;
             // Its pieces have just been pressed together there.
             let fresh = if bay.mirrored { 0.0 } else { 1.0 - ramp(0.0, 1.5, from_works) };
-            let failed =
-                if bay.mirrored { check::pushed(check::is_worn(self.worn, number), turn, phase) } else { 0.0 };
-            if failed == 1.0 && !check::is_underway(turn) {
-                continue; // It has joined the queue.
-            }
-            let lane = lane(x, bay.mirrored, failed);
             let count = number.rem_euclid(RATIO.pow(3) as i64) as u32;
             let bay = Place { number: bay.number.wrapping_add(10 * (1 + count / 4)), ..bay };
             let put = |painter: &mut Self, slot: u32, lane: f32| {
@@ -1989,34 +1941,14 @@ impl<'w> Painter<'w> {
                     * Affine3A::from_scale(Vec3::new(long, 1.0, 1.0))
                     * whole.home;
                 let seams = (1.0 + (Instance::BOLD - 1.0) * fresh) * (1.0 - painter.blur);
-                painter
-                    .fitted(kind, &whole, |change| row.bay.instance(slot, pose * change).seams(seams).haze(haze));
+                whole.draw(painter.out, row.bay.instance(slot, pose).seams(seams).haze(haze));
             };
             put(self, slot::PARTS + count, lane);
             // Behind each goes a pusher. When its block is as good as handed on, it lets go, and is above the table still.
             let rear = home(&whole) - Vec3::X * whole.half.x + Vec3::new(x - STAND, 0.0, lane.min(0.0));
             let (at, up) = if turn == 0 { let_go(rear.x) } else { (rear.x, 1.0) };
-            let up = up * (1.0 - self.blur) * (1.0 - failed);
+            let up = up * (1.0 - self.blur);
             self.pusher(&bay, count % 4, Vec2::new(at, rear.z), up, width, |part| part.haze(haze));
-        }
-        if bay.mirrored {
-            for (number, x) in check::waiting(self.worn, made, -seen[0]) {
-                let haze = look(self, x);
-                if x < (-WORKS_AT - 0.5).max(-seen[1] - 1.0) || haze >= 1.0 {
-                    break;
-                }
-                let Some(whole) = blocks(number).lump(cubes) else { continue };
-                let count = number.div_euclid(check::FAILS).rem_euclid(28) as u32;
-                let pose = Affine3A::from_translation(ProductKit::STAND + Vec3::new(x - STAND, 0.0, LANE))
-                    * Affine3A::from_scale(Vec3::new(long, 1.0, 1.0))
-                    * whole.home;
-                let seams = 1.0 - self.blur;
-                whole.draw(self.out, row.bay.instance(slot::ARMS + count, pose).seams(seams).haze(haze));
-            }
-            // The gate is as wide as the block that passes it.
-            let half =
-                blocks(delivered + check::BEHIND).lump(cubes).map_or(self.half * RATIO as f32, |block| block.half);
-            return self.check(row, delivered, phase, half);
         }
         // The reserves: some of every kind.
         let half = self.half;
@@ -2125,19 +2057,18 @@ impl<'w> Painter<'w> {
         // Once the sleeve is out of the way, the last product leaves, unless nobody has come for it.
         let stands = left && cycle > moment.collected;
         let away = if stands { linstep(AWAY[0], AWAY[1], phase) } else { 0.0 };
-        let (car, platform, fade) = way_out(away);
+        let (car, platform) = way_out(away);
         // Whichever machine built it, it drives off the same way: forwards.
         let car = if place.mirrored { car * MIRROR } else { car };
         let deck = Vec3::new(DOCKED, TABLE, platform);
         let slab = Affine3A::from_scale_rotation_translation(2.0 * PLATFORM, Quat::IDENTITY, deck);
         self.out.draw(self.kits.mill.slab, outside.instance(gate::PLATFORM, slab).paint(Paint::Slate));
-        if stands && fade < 1.0 {
+        if stands && car.x.abs() < 6.44 {
             for cell in 0..RATIO.pow(3) {
                 let Some(part) = work(cycle - 1).part(cell, self.kits.cubes[0], place.mirrored) else { continue };
                 let gone = Vec3::X * slide(0) + car;
                 let pose = Affine3A::from_translation(ProductKit::STAND + gone) * part.home;
-                part.rolled(gone)
-                    .draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0).fade(fade));
+                part.rolled(gone).draw(self.out, place.instance(slot::PARTS + cell as u32, pose).seams(0.0));
             }
         }
     }
@@ -2159,12 +2090,11 @@ impl<'w> Painter<'w> {
             let placed = phase - task.place;
             let Some(part) = work.part(task.cell, cubes, place.mirrored) else { continue };
             let part = if placed >= 0.0 { part.rolled(gone) } else { part };
-            let (shift, tipped, size) = if placed >= 0.0 {
-                (gone, 0.0, 1.0)
+            let (shift, size) = if placed >= 0.0 {
+                (gone, 1.0)
             } else if let Some(carried) = factory.work(task, Some(&part), phase).part {
                 (
                     carried,
-                    joint::tipped(carried, part.half.x),
                     self.eye.least.emergence(width).max(ramp(
                         task.pick,
                         0.7 * task.pick + 0.3 * task.place,
@@ -2172,14 +2102,14 @@ impl<'w> Painter<'w> {
                     )),
                 )
             } else if width > self.eye.least.joints {
-                (waiting(task.hatch, &part) - home(&part), 0.0, self.eye.least.emergence(width))
+                (waiting(task.hatch, &part) - home(&part), self.eye.least.emergence(width))
             } else {
                 continue;
             };
             // Bonds light up as the surfaces meet, but not when they part.
             let bonding = if place.mirrored { 0.0 } else { 1.0 };
             let glow = bonding * linstep(-0.004, 0.0, placed) * (1.0 - linstep(0.0, GLOW, placed));
-            let handling = Handling { shift, tipped, size, waited, placed, glow, bonded, locked: locked(phase) };
+            let handling = Handling { shift, size, waited, placed, glow, bonded };
             self.part(stage, place, work, (task.cell, part), handling, width, haze);
         }
     }
@@ -2192,7 +2122,7 @@ impl<'w> Painter<'w> {
         place: &Place,
         work: Work<'_>,
         (cell, part): (usize, Part),
-        Handling { shift, tipped, size, waited, placed, glow, bonded, locked }: Handling,
+        Handling { shift, size, waited, placed, glow, bonded }: Handling,
         width: f32,
         haze: f32,
     ) {
@@ -2203,25 +2133,19 @@ impl<'w> Painter<'w> {
         let size = if feeders < self.eye.least.hull { size * (1.0 - fresh) } else { size };
         // In chambers too small for that to be seen, things grow and shrink where they are held.
         let hold = part.center + part.grip;
-        let foot = Affine3A::from_translation(part.center.with_y(part.center.y - part.half.y));
         let carried = Affine3A::from_translation(ProductKit::STAND + shift)
-            * foot
-            * Affine3A::from_rotation_z(tipped)
-            * foot.inverse()
             * Affine3A::from_translation(hold)
             * Affine3A::from_scale(Vec3::splat(size.max(1e-3)))
             * Affine3A::from_translation(-hold);
-        let trimmed = self.latch(stage, place, (cell, &part), carried, placed, haze);
         let haze = haze.max(fresh * self.eye.least.dissolution(feeders));
-        let kind = self.latches.fitted(maker(place, cell)).filter(|_| self.is_works);
         let method = self.factory.method;
         let mut show = |part: &Part, share: f32| {
             let within = Affine3A::from_translation(hold)
                 * Affine3A::from_scale(Vec3::splat(share))
                 * Affine3A::from_translation(-hold);
-            self.fitted(kind, part, |change| {
+            part.draw(self.out, {
                 place
-                    .instance(slot::PARTS + cell as u32, carried * trimmed * within * part.home * change)
+                    .instance(slot::PARTS + cell as u32, carried * within * part.home)
                     .haze(haze)
                     .glow(0.55 * glow * glow)
                     .seams((1.0 - bonded) * (1.0 + (joints - 1.0) * fresh))
@@ -2235,9 +2159,6 @@ impl<'w> Painter<'w> {
         }
         if flat > 0.0 {
             show(&part, flat.max(1e-3));
-        }
-        if let Some(kit) = work.kit(cell, place.mirrored, self.factory.method).filter(|_| locked > 0.0) {
-            self.locks(place, cell, kit, carried * trimmed * part.home, locked, haze);
         }
     }
 
@@ -2311,21 +2232,17 @@ fn waiting(hatch: usize, part: &Part) -> Vec3 {
     feeder_center(hatch) + standing + part.aside
 }
 
-pub mod check;
 #[cfg(test)]
 mod clearance;
-mod fitted;
 pub(crate) mod jacket;
-pub mod joint;
-pub mod latch;
 mod line;
 pub mod mills;
 pub mod oven;
+pub mod press;
 mod route;
 mod stands;
 
 pub use route::Route;
-use stands::locked;
 
 #[cfg(test)]
 mod tests {
@@ -2502,51 +2419,22 @@ mod tests {
         }
     }
 
-    /// Two machines that take turns share the dock without getting into each other's way, over and over again.
-    #[test]
-    fn two_machines_take_turns_at_the_dock() {
-        // From where the sleeve begins to unfold until the dock is free again.
-        let needs_dock = |cycles: f64| cycles > f64::from(SLEEVE[0][0]);
-        let has_product_outside = |cycles: f64| cycles > f64::from(EXIT[0]);
-        for turn in (0..4000).map(|step| f64::from(step) * 1e-3) {
-            let [one, other] = [swinging(turn), swinging(turn + 1.0)];
-            assert!(!(needs_dock(one) && has_product_outside(other)), "{one} and {other}");
-            assert!(!(needs_dock(one) && needs_dock(other)), "{one} and {other}");
-        }
-    }
-
-    /// Where a machine turns around, nothing is under way: neither in its smallest chambers, nor on the dock.
-    #[test]
-    fn machines_turn_around_while_nothing_moves() {
-        let begins = Factory::default().schedule().beginning(apm_core::Factory::demo().stages);
-        assert!((-0.02..0.0).contains(&(SWING[0] - begins)), "blocks are on their way from {begins} on");
-        let model = apm_core::Factory::demo();
-        let told = -model.fill_time() / model.stage(0).period;
-        assert!((begins - told).abs() < 1e-3, "they begin at {begins}, not at {told}");
-        assert!(SWING[1] > 1.0 + f64::from(AWAY[1]), "a product is on its way");
-        for (turn, end) in [(0.0, SWING[0]), (1.0, SWING[1]), (2.0, SWING[0])] {
-            assert!((swinging(turn) - end).abs() < 1e-9, "{turn}");
-        }
-        assert!((swinging(0.3 + turns(0.1)) - swinging(0.3) - 0.1).abs() < 1e-9, "forwards, as fast as its clock");
-        assert!((swinging(taking_apart(0.4)) - 0.4).abs() < 1e-9 && taking_apart(0.4) > 1.0, "and backwards");
-    }
-
     /// A car that leaves touches neither the factory nor the recycler, which stands on the other side of the dock.
     #[test]
     fn a_new_car_gets_past_the_recycler() {
         let half = Vec3::new(0.5 * PRODUCT_FILL as f32, 0.0, PORT[1]);
         let walls = [END_WALL[2], 2.0 * DOCKED - END_WALL[2]];
         for step in 0..=200 {
-            let (car, platform, fade) = way_out(step as f32 / 200.0);
+            let (car, platform) = way_out(step as f32 / 200.0);
             let [rear, front] = [DOCKED + car.x - half.x, DOCKED + car.x + half.x];
             let is_between = rear > walls[0] + 0.02 && front < walls[1] - 0.02;
             let is_behind = -car.z - half.z > 0.5 * DEPTH + 0.01;
-            assert!(is_between || is_behind || fade == 1.0, "{car} at step {step}");
+            assert!(is_between || is_behind, "{car} at step {step}");
             // It is on the platform until that stands still.
-            assert!(car.x == 0.0 && car.z == platform || platform == -ASIDE || fade == 1.0);
+            assert!(car.x == 0.0 && car.z == platform || platform == -ASIDE || car.x > 6.4);
         }
-        let (car, platform, fade) = way_out(1.0);
-        assert!(car.x > 0.5 && platform.abs() < 1e-6 && fade == 1.0, "{car}, {platform}");
+        let (car, platform) = way_out(1.0);
+        assert!(car.x > 0.5 && platform.abs() < 1e-6 && car.x > 6.4, "{car}, {platform}");
     }
 
     /// The room outside must never meet the inside of the chamber: the door is only open while the sleeve is sealed, and

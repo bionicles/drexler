@@ -22,11 +22,14 @@ const O: f64 = 15.999;
 /// kg O₂/kg C.
 pub const OXYGEN: f64 = 2.0 * O / crate::material::Element::C.weight();
 
-/// Carbon share of a capped diamond piece. Use this proxy for the wall.
-/// The planner uses the specified composition of each material.
-pub const DIAMOND_C: f64 = 1.0 / (1.0 + HYDROGEN * (1.0 - mill::SURPLUS));
+/// Hydrogen released in the mills and when matched sites bond in the presses.
+/// Ignore the small outside area of the finished struts.
+pub const RELEASED: f64 = mill::SURPLUS + (1. - mill::SURPLUS) * crate::strategy::latch::MATCH;
+/// Wall proxy for the grown solid. The planner uses each material's composition.
+pub const DIAMOND_C: f64 = 1. / (1. + HYDROGEN * (1. - RELEASED));
 
-/// Acetylene supplied to the same five stages.
+/// Acetylene supplied to the purifier outside the locks. Assume rejected
+/// loads can be recovered inside the lock. Count the separation work in energy.rs.
 #[derive(Clone, Copy)]
 pub enum Feed {
     /// Buy the raw gas.
@@ -113,7 +116,7 @@ impl Balance {
         }
     }
 
-    /// Wall reference, including the caps on the underside.
+    /// Wall reference after pressing.
     pub fn diamond(mass: f64, feed: Feed) -> Self {
         Self::new(Self::piece(mass), feed)
     }
@@ -176,7 +179,7 @@ pub struct FromAir {
 }
 
 impl FromAir {
-    /// For a batch of capped diamond, including synthesis of the discarded gas.
+    /// For a batch of grown diamond, including synthesis of the discarded gas.
     pub fn of(mass: f64) -> Self {
         let gases = Balance::diamond(mass, Feed::Air);
         let filters = LETTING_GO * gases.dioxide[0];

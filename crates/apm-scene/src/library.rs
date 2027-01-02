@@ -3,21 +3,20 @@
 //! Building takes a while, so a native tool does it ([`Library::build`]) and the app loads the result
 //! ([`Library::from_bytes`]).
 
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 use apm_geom::{
-    Aabb, Atom, BlockGrid, Crystal, Detail, Mesh, Paint, Product, Shape, Solid, latch,
+    Aabb, Atom, BlockGrid, Crystal, Detail, Mesh, Paint, Product, Shape, Solid,
     machines::{self, GRIPPER, STAND, TABLE},
     mill::{self, Molecule},
     products::Wheel,
     shape::layered,
 };
 use apm_md::build::ridge_tool::{self, Kind, Part as ToolPart, ridge_tool};
-use glam::{IVec3, UVec3, Vec3};
+use glam::{UVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::cut::{Fill, Layers};
-use crate::factory::latch::KEY;
 use crate::frame::{Assets, AtomsId, MeshAsset, MeshId, Structure};
 use crate::layer::{Hand, Layer};
 use crate::recording::Recording;
@@ -82,10 +81,6 @@ pub struct Fixtures {
     pub sleeve: [MeshId; 3],
     /// What moves finished products out of a chamber.
     pub pusher: MeshId,
-    /// Blocks with slots in their front, and their rails, in cubes of size 1: see [`latch::FITTED`].
-    pub fitted: [(MeshId, Option<MeshId>); 6],
-    /// The latch between two blocks, in nanometres: see [`apm_geom::latch::parts`].
-    pub latch: [MeshId; 4],
 }
 
 /// Mesh handles for blocks that are made of blocks.
@@ -125,8 +120,6 @@ pub struct BlockKit {
     pub feet: Vec<Vec3>,
     /// Highest point under the travelling shoe.
     pub crown: Vec3,
-    /// If it consists of loose pieces: from where to where bolts hold them together while it is on its way.
-    pub locks: Vec<[Vec3; 2]>,
     /// What turns in it. That is not part of `mesh`.
     pub wheel: Option<WheelKit>,
 }
@@ -159,6 +152,7 @@ pub struct ProductKit {
     pub volumes: Vec<(u8, f64)>,
     /// The parts, by cell number `i + 3(j + 3k)`.
     pub blocks: Vec<Option<BlockKit>>,
+    pub(crate) service: Vec<crate::service::Unit>,
 }
 
 /// A machine part made of atoms, and solids of the same shape for when they are too small to be told apart.
@@ -424,12 +418,16 @@ pub struct Kits {
     pub layer: Layer,
     /// Distance from the origin to the farthest point of each atom group, by [`AtomsId`].
     pub reach: Vec<f32>,
-    /// A tool that lays two pairs on the same piece of diamond, round by round, as calculated.
+    /// A tool that lays three pairs on the same piece of diamond, round by round, as calculated.
     pub rounds: Vec<Recording>,
     /// The corner of a block in the oven.
     pub corner: Corner,
     /// Products, the car first.
     pub products: Vec<ProductKit>,
+    #[serde(skip)]
+    pub(crate) costs: Vec<usize>,
+    pub(crate) round: Option<MeshId>,
+    pub(crate) grain: Option<[MeshId; 2]>,
 }
 
 /// Narrowest chamber, in pixels, for each level of [`Kits::arms`].
@@ -438,6 +436,22 @@ const DETAIL_WIDTHS: [f32; 4] = [700.0, 260.0, 120.0, 0.0];
 const ROUNDED: f32 = 100.0;
 
 impl Kits {
+    pub(crate) fn measure(&mut self, assets: &Assets) {
+        self.costs = assets.meshes.iter().map(|m| m.mesh.indices.len() / 3).collect();
+    }
+
+    /// Keep the camera and the clock fixed when a long oblique sight line
+    /// reveals more rooms than expected. Only the detail thresholds change.
+    pub(crate) fn fits(&self, frame: &crate::Frame, view: &mut crate::shot::Viewport) -> bool {
+        let triangles: usize = frame.meshes.iter().zip(&self.costs).map(|(copies, n)| copies.len() * n).sum();
+        if triangles <= 2_000_000 || view.height < 1. {
+            return true;
+        }
+        view.height *= 0.64;
+        view.fineness *= 0.5;
+        false
+    }
+
     /// The arms for a chamber that appears `width` pixels wide.
     pub fn arm(&self, width: f32) -> &ArmKit {
         let level = DETAIL_WIDTHS.iter().position(|smallest| width >= *smallest);
@@ -483,11 +497,31 @@ impl Library {
         let mill = MillKit::build(&mut assets);
         let layer = Layer::build(&mut assets);
         let corner = Corner::new(&mut assets);
-        let rounds = Recording::both(&mut assets);
+        let rounds = Recording::row(&mut assets);
         let products =
             Product::catalogue().into_iter().map(|make| ProductKit::build(&mut assets, &make(), true)).collect();
         let reach = assets.atoms.iter().map(|group| reach(group)).collect();
-        Self { assets, kits: Kits { arms, fixtures, sticks, cubes, mill, layer, reach, rounds, corner, products } }
+        let mut library = Self {
+            assets,
+            kits: Kits {
+                costs: vec![],
+                grain: None,
+                round: None,
+                arms,
+                fixtures,
+                sticks,
+                cubes,
+                mill,
+                layer,
+                reach,
+                rounds,
+                corner,
+                products,
+            },
+        };
+        library.equip();
+        library.kits.measure(&library.assets);
+        library
     }
 }
 
@@ -507,14 +541,6 @@ impl ArmKit {
 
 impl Fixtures {
     fn build(assets: &mut Assets) -> Self {
-        let latch = latch::parts(KEY[0]).map(|mesh| assets.plain(mesh));
-        // They show the blocks that they are made of, like all others.
-        let structure = Structure::Blocks { bevelled: false };
-        let fitted = latch::FITTED.map(|kind| {
-            let (block, rails) = kind.meshes();
-            let block = MeshAsset { mesh: block, half: Vec3::splat(0.5), structure };
-            (assets.mesh(block), rails.map(|rails| assets.plain(rails)))
-        });
         let afar = [machines::bare_afar(), machines::table_afar()].map(|mesh| assets.plain(mesh));
         let whole = Mesh::cuboid(Aabb::centered(Vec3::ZERO, Vec3::splat(0.5)), Paint::Ivory, &[]);
         let front = assets.plain(whole.facing(&[Vec3::Z]));
@@ -543,8 +569,6 @@ impl Fixtures {
             outside: [plain(machines::outside(), 0.004), plain(machines::fan(), 0.003)],
             sleeve: machines::sleeve().map(|solids| plain(solids, 0.003)),
             pusher: plain(machines::pusher(), 0.006),
-            fitted,
-            latch,
         }
     }
 }
@@ -599,6 +623,7 @@ impl ProductKit {
             })
             .collect();
         Self {
+            service: Vec::new(),
             id: product.id.into(),
             name: product.name.into(),
             length: size.max_element(),
@@ -653,7 +678,6 @@ struct Piece {
     cuts: Vec<(u8, Layers)>,
     feet: Vec<Vec3>,
     crown: Vec3,
-    locks: Vec<[Vec3; 2]>,
     wheel: Option<(Mesh, Wheel)>,
 }
 
@@ -788,72 +812,10 @@ impl Cutter<'_> {
             }
         };
         let (cells, cuts) = self.contents(cell, layers);
-        let (grip, mut locks) = (self.grip(cell), self.locks(cell));
+        let grip = self.grip(cell);
         let surfaces = std::iter::once(&mesh).chain(wheel.iter().map(|(mesh, _)| mesh));
         let (feet, crown) = contacts(surfaces, 0.5 * cell.size());
-        // Made of blocks, it has nothing where a cell is almost empty: no bolt is needed there.
-        locks.retain(|ends| ends.iter().all(|end| has(&cells, &cuts, *end / cell.size())));
-        Some(Piece { mesh, cell, grip, cells, cuts, feet, crown, locks, wheel })
-    }
-
-    /// Bolts between the loose pieces of what is in a cell, each across the narrowest gap: two for every piece, if it is not tiny.
-    fn locks(&self, cell: Aabb) -> Vec<[Vec3; 2]> {
-        const N: i32 = 18;
-        let step = cell.size() / N as f32;
-        let place = |i: IVec3| cell.min + (i.as_vec3() + 0.5) * step;
-        // What nearly touches does touch.
-        let near = 0.3 * step.max_element();
-        let here: Vec<&Solid> =
-            self.solids.iter().filter(|solid| !solid.shape.bounds().intersect(cell).is_empty()).collect();
-        let is_solid = |p: Vec3| {
-            here.iter().any(|solid| solid.shape.bounds().distance(p) < near && solid.shape.distance(p) < near)
-        };
-        let all = (0..N.pow(3)).map(|i| IVec3::new(i % N, i / N % N, i / (N * N)));
-        let solid: HashSet<IVec3> = all.filter(|&i| is_solid(place(i))).collect();
-        let around =
-            |i: IVec3| [IVec3::X, IVec3::Y, IVec3::Z].into_iter().flat_map(move |step| [i + step, i - step]);
-        let mut open = solid.clone();
-        let mut pieces: Vec<Vec<IVec3>> = Vec::new();
-        while let Some(&seed) = open.iter().min_by_key(|i| i.to_array()) {
-            open.remove(&seed);
-            let (mut stack, mut piece) = (vec![seed], Vec::new());
-            while let Some(i) = stack.pop() {
-                // What is inside is of no interest.
-                if around(i).any(|n| !solid.contains(&n)) {
-                    piece.push(i);
-                }
-                stack.extend(around(i).filter(|n| open.remove(n)));
-            }
-            pieces.push(piece);
-        }
-        pieces.sort_by_key(|piece| std::cmp::Reverse(piece.len()));
-        let mut pieces = pieces.into_iter();
-        let mut held = pieces.next().unwrap_or_default();
-        let mut rest: Vec<_> = pieces.collect();
-        let mut locks = Vec::new();
-        let apart = |a: IVec3, b: IVec3| place(a).distance(place(b));
-        while !rest.is_empty() {
-            // The piece that is nearest to those that hold together already.
-            let gap = |piece: &[IVec3], far_from: Option<Vec3>| {
-                let pairs = piece.iter().flat_map(|a| held.iter().map(move |b| (*a, *b)));
-                let far =
-                    |a: IVec3| far_from.is_none_or(|p| p.distance(place(a)) > 0.3 * cell.size().min_element());
-                pairs.filter(|(a, _)| far(*a)).min_by(|a, b| apart(a.0, a.1).total_cmp(&apart(b.0, b.1)))
-            };
-            let next = (0..rest.len()).filter_map(|n| Some((n, gap(&rest[n], None)?)));
-            let Some((n, first)) = next.min_by(|a, b| apart(a.1.0, a.1.1).total_cmp(&apart(b.1.0, b.1.1))) else {
-                break;
-            };
-            let second = gap(&rest[n], Some(place(first.0)));
-            for (a, b) in std::iter::once(first).chain(second) {
-                let [a, b] = [place(b), place(a)];
-                // It reaches a little way into both.
-                let into = (b - a).normalize_or_zero() * 1.2 * step.max_element();
-                locks.push([a - into - cell.center(), b + into - cell.center()]);
-            }
-            held.extend(rest.swap_remove(n));
-        }
-        locks
+        Some(Piece { mesh, cell, grip, cells, cuts, feet, crown, wheel })
     }
 
     /// Finds a good place to hold the piece: high up, near the middle.
@@ -907,13 +869,6 @@ impl Cutter<'_> {
     }
 }
 
-/// Whether anything is in that one of 27 cells in which this point lies. It is measured from the middle, in sizes of them all.
-fn has(cells: &[Option<Paint>], cuts: &[(u8, Layers)], at: Vec3) -> bool {
-    let at = ((at + 0.5) * 3.0).clamp(Vec3::ZERO, Vec3::splat(2.9)).as_uvec3();
-    let cell = (at.x + 3 * (at.y + 3 * at.z)) as usize;
-    cells[cell].is_some() || cuts.iter().any(|(number, _)| usize::from(*number) == cell)
-}
-
 /// Centres of `n`³ equal sub-cells.
 fn samples(cell: Aabb, n: u32) -> impl Iterator<Item = Vec3> {
     (0..n.pow(3)).map(move |i| {
@@ -940,7 +895,6 @@ impl Piece {
         BlockKit {
             feet: self.feet.into_iter().map(|p| p * zoom).collect(),
             crown: self.crown * zoom,
-            locks: self.locks.iter().map(|lock| lock.map(|end| end * zoom)).collect(),
             wheel,
             mesh: assets.mesh(MeshAsset { mesh, half, structure }),
             center: (self.cell.center() - origin) * zoom,
@@ -1000,10 +954,14 @@ pub(crate) mod tests {
     /// Actual cut faces, including wheels, for the carrier clearance tests.
     pub(crate) fn cut_products() -> &'static [ProductKit] {
         static PRODUCTS: std::sync::LazyLock<Vec<ProductKit>> = std::sync::LazyLock::new(|| {
-            Product::catalogue()
+            let mut library = outline();
+            library.kits.products = Product::catalogue()
                 .into_iter()
-                .map(|make| ProductKit::build(&mut Assets::default(), &make(), false))
-                .collect()
+                .map(|make| ProductKit::build(&mut library.assets, &make(), false))
+                .collect();
+            library.equip();
+            library.kits.measure(&library.assets);
+            library.kits.products
         });
         &PRODUCTS
     }
@@ -1027,7 +985,6 @@ pub(crate) mod tests {
                     parts: vec![],
                     feet: vec![Vec3::NEG_Y * half.y],
                     crown: Vec3::Y * half.y,
-                    locks: cutter.locks(cell).iter().map(|lock| lock.map(|end| end * zoom)).collect(),
                     wheel: None,
                 }
                 .spanned()
@@ -1041,6 +998,7 @@ pub(crate) mod tests {
             Some(BlockKit { parts, ..kit(cell, Vec3::ZERO, 1.0)? }.spanned())
         };
         ProductKit {
+            service: Vec::new(),
             id: product.id.into(),
             name: product.name.into(),
             length: product.length(),
@@ -1086,8 +1044,6 @@ pub(crate) mod tests {
                 outside: [id; 2],
                 sleeve: [id; 3],
                 pusher: id,
-                fitted: [(id, None); 6],
-                latch: [id; 4],
             },
             sticks: [id; 2],
             cubes: [Cubes { full: id, cut: id }; 2],
@@ -1096,6 +1052,9 @@ pub(crate) mod tests {
             reach: vec![],
             rounds: vec![],
             corner: Corner::default(),
+            costs: vec![],
+            grain: None,
+            round: None,
             products: vec![outline_of_car()],
         };
         Library { assets, kits }

@@ -1,12 +1,12 @@
-"""Try a five-pair repeat, stopping at the first failed transfer or open foot.
+"""Clear a repeating groove. Put down two pairs, then fill the gap between them.
 
-Set SOCKET to the OrbMol service and put the chemistry study on PYTHONPATH
-for its isolated roller and takers (base.py). Run close_row.py WORK.
+Set SOCKET to the OrbMol service. Run close_row.py WORK.
 """
 import argparse
 from pathlib import Path
 
 import numpy as np
+from scipy.optimize import BFGS
 from scipy.spatial.transform import Rotation
 from tblite.exceptions import TBLiteRuntimeError
 
@@ -14,15 +14,51 @@ from close_path import network
 from fast_quantum import BOHR, HARTREE
 from one_row import ROW, UP, Row
 from row_edge import slab
-from row_shapes import NN, Relax
-from two_rounds import LONGEST, fit, frame, neighbours, norm, place, towards, unit
+from row_shapes import NN, Relax, coordinates
+from two_rounds import LONGEST, frame, neighbours, norm, place, towards, unit
+
+
+def relax_tool(x, push, free, steps, small):
+    """Minimize from the actual coordinates. Only the handle is fixed.
+
+    The solver uses forces because the isolated tool's reported energy is rounded.
+    SciPy BFGS, https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.BFGS.html
+    """
+    scale = coordinates(x[0], free)
+    inverse = BFGS(init_scale=1.)
+    inverse.initialize(scale.shape[0], 'inv_hess')
+    previous = None
+    worst = np.inf
+    for n in range(steps):
+        force, _ = push(x, worst)
+        worst = float(np.linalg.norm(force[0, free], axis=1).max())
+        if worst < small:
+            return x, n, worst
+        gradient = -force[0, free].ravel() @ scale
+        if previous is not None:
+            inverse.update(step, gradient - previous)
+        step = -inverse.dot(gradient)
+        # Limit the length of a numerical step without imposing a direction.
+        move = (scale @ step).reshape(-1, 3)
+        step *= min(1., .10 / np.linalg.norm(move, axis=1).max())
+        x[0, free] += (scale @ step).reshape(-1, 3)
+        previous = gradient
+    raise RuntimeError(f"Unsettled tool, worst force {worst:.3f} eV/Å")
 
 
 def prepare(job, turn):
     """Reload from the returned tool, without a surface in the learned calculation."""
-    import base
+    from close_load import Loader
+    from learned import fall
+    from pictures import pictures
 
-    class Isolated(base.Rounds):
+    class Isolated(Loader):
+        def relax(self, x, push, free, steps, small):
+            # Match the solvers of the recording on either side of the restart.
+            if turn == 0 or (turn == 1 and self.count <= 23):
+                return fall(x, push, steps, small, stride=.04)
+            return relax_tool(x, push, free, steps, small)
+
         def settle(self, atoms, held, spins, **options):
             assert not set(atoms).intersection(job.piece)
             k = self.count
@@ -43,18 +79,18 @@ def prepare(job, turn):
             job.snapshot(title.replace(' ', '-'), list(atoms))
             print(title, energy, worst, more, flush=True)
 
-    loader = Isolated(job.out)
+    loader = Isolated()
     loader.count = 0
     loader.names, loader.x, loader.top = job.names, job.x, job.top
     loader.gas = [list(range(i, i+4)) for i in range(37, 37+4*len(job.order), 4)]
     first = loader.gas[-1][-1]+1
     loader.takers = [list(range(i, i+6)) for i in range(first, first+12*len(job.order), 6)]
-    hand = next(atoms for _, _, _, atoms in base.pictures('first_hydrogen'))[41:]
-    loader.apart[f"gas {turn}"] = 0.
+    hand = next(atoms for _, _, _, atoms in pictures('first_hydrogen'))[41:]
     for number in (2*turn, 2*turn+1):
-        loader.apart[f"taker {number}"] = 0.
         job.x[loader.takers[number]] = [p for _,p in hand]
-    loader.load(turn)
+    # Trial roller offset in Å. At -4 Å the third molecule drifts 0.056 Å across
+    # the pocket. Move the roller toward the germanium on its next step.
+    loader.load(turn, lambda z: .05 if turn >= 2 and z > -3.99 else 0.)
     pair = loader.gas[turn][:2]
     if any(min(job.d(c, g) for g in loader.GE) >= LONGEST['CGe'] for c in pair):
         raise RuntimeError("Roller failed to load the pair")
@@ -67,10 +103,12 @@ def prepare(job, turn):
 
 
 class SlabRelax(Relax):
+    damping = .4
+
     def run(self, x, bias=None, tol=.01):
         # At a transfer the electron density can oscillate between partners.
         # Start the electronic solver afresh at the same geometry with more damping.
-        for damping in (.4, .15, .05):
+        for damping in (self.damping, .15, .05):
             self.model.set("mixer-damping", damping)
             self.model.set("mixer-memory", 20)
             try:
@@ -84,6 +122,15 @@ class SlabRelax(Relax):
 
 class Periodic(Row):
     load = prepare
+    # Site zero of the groove starts at column -2. Keep the last two sites bare.
+    ORDER = (-1, 1, 0, 2, 3)
+
+    def grow(self):
+        self.snapshot("begin", self.TOOL)
+        self.snapshot("groove", self.piece, self.fixed)
+        self.clear()
+        for turn in range(3):
+            self.land(turn)
 
     def __init__(self, out):
         super().__init__(out)
@@ -128,6 +175,36 @@ class Periodic(Row):
 
     def close(self, turn, c, foot, neighbour):
         raise RuntimeError(f"Open foot {foot}-{c} at {self.d(foot,c):.4f} Å")
+
+    offset = (-.7,.4)
+    tilt = 12.
+
+    def grip(self, turn, z, pose):
+        if turn != 2 or z >= 2:
+            return pose
+        centre = (place((0,0,1))+place((1,0,1)))/2 + z*UP
+        fraction = min(1., (2.-z)/.6)
+        rotation = Rotation.from_rotvec(np.radians(fraction*self.tilt)*unit(np.array([1.,-1.,0.])))
+        return centre + rotation.apply(pose-centre) + fraction*np.array([*self.offset,0.])
+
+    def lift(self, turn, z, right):
+        # In the gap the neighbours can hold the pair during release.
+        if turn == 2:
+            return max(right[2:]) < LONGEST["CC"] and min(right[:2]) < 1.65
+        return super().lift(turn, z, right)
+
+    def press(self, turn):
+        if turn < 2:
+            yield from super().press(turn)
+            return
+        # Trial grip offsets in Å after reaching 2 Å. The hanging pair is
+        # displaced toward the right neighbour and the near side of the groove.
+        for z in (3., 2., 1.8, 1.6, 1.4, 1.3, 1.15, .95, .8):
+            yield z, 0., 0.
+            with np.load(self.out/f"hand-{self.step-1}.npz") as h:
+                if norm(h["force"].sum(0)) > 3:
+                    raise RuntimeError("Press exceeds 3 nN")
+        raise RuntimeError("Open at end of press")
 
     def land(self, turn):
         super().land(turn)
@@ -178,7 +255,12 @@ class Periodic(Row):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('work', type=Path)
-    job = Periodic(parser.parse_args().work)
+    parser.add_argument('--offset', type=float, nargs=2, default=Periodic.offset)
+    parser.add_argument('--tilt', type=float, default=Periodic.tilt)
+    args = parser.parse_args()
+    job = Periodic(args.work)
+    job.offset = args.offset
+    job.tilt = args.tilt
     try:
         job.grow()
     finally:

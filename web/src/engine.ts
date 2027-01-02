@@ -123,8 +123,13 @@ export interface Facts {
   keys: { span: [number, number]; meanings: [string, string][] }[];
   samples: Samples;
   aim: Aim;
-  /** Turns/s without and with rejects. Seconds at daily speed from duct to tool, tool to taker and drum to drum. Force in nN. */
-  roller: { nominal: number; daily: number; trip: number; waits: number; pitch: number; force: number };
+  /** Turns/s, times in seconds, handle limit in nN and estimated hold in eV. */
+  drum: { nominal: number; daily: number; dose: number; waits: number; pitch: number; force: number; binding: number };
+  lock: {
+    hits: number; dose: number; stick: number; wrong: number; blind: number; heads: number; poison: number;
+    cold: number; warm: number; gas: number; changes: number; allowance: number; room: number; hot: number;
+    capacity: number; pitch: number; row: number; speed: number;
+  };
   /** Hydrogen release energy (eV), attempts/s, error allowance per step and number of crystals. */
   exhaust: { takes: number; tries: number; missed: number; visits: number };
   /** How long a tool touches the place where it has work to do, s, at a car a day. */
@@ -149,6 +154,7 @@ export interface Aim {
 
 /** Joints to tear (`strategy::latch::Samples`). */
 export interface Samples {
+  pad_modulus: number;
   joints: { name: string; faces: { energy: number; strength: number } }[];
   /** Stiffness of the blocks, Pa. */
   modulus: number;
@@ -240,8 +246,8 @@ export async function loadFacts(): Promise<Facts> {
 
 /** Plans what to find out next with so many dollars, supposing that some experiments have turned out like this. */
 export type Effort = "Drawing" | "Test" | "Research";
-export type Station = "Gas" | "Mills" | "Cooling" | "Arms";
-export type Fault = "Pipes" | "Mills" | "Tools" | "Water" | "Arms" | "Seals";
+export type Station = "Strips" | "Mills" | "Cooling" | "Arms";
+export type Fault = "Tracks" | "Mills" | "Tools" | "Water" | "Arms" | "Seals";
 
 /** What gauges along the line show (`twin::Reading` in apm-core). */
 export interface Reading {
@@ -250,7 +256,7 @@ export interface Reading {
   scrap: number;
   tools: number;
   water: [leaves: number, hottest: number];
-  loss: number;
+  traffic: number;
   arms: number;
   stray: number;
 }

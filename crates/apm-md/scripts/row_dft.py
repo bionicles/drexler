@@ -14,11 +14,15 @@ from pyscf import dft, gto
 from pictures import pictures
 
 
-def calculate(tag, atoms, dm, hybrid, core=(3,4,5,6,12,21), row=8):
+def calculate(tag, atoms, dm, hybrid, core=(3,4,5,6,12,21), row=8, checkpoint=None):
     # Same cut and basis as physics2/atoms/bs.py. The two feet and the four
     # carbons switching partners have extra orbitals that can bend toward a bond.
+    basis = {'C1':'6-31g*','C':'6-31g','H':'sto-3g'}
+    if any(element == 'Ge' for element, _ in atoms):
+        # Weigend and Ahlrichs 2005, doi:10.1039/B508541A.
+        basis['Ge'] = 'def2-svp'
     molecule = gto.M(atom=[(element+'1' if i in core else element, p[:3]) for i,(element,p) in enumerate(atoms)],
-                     basis={'C1':'6-31g*','C':'6-31g','H':'sto-3g'},spin=0,verbose=0,max_memory=3500)
+                     basis=basis,spin=0,verbose=0,max_memory=3500)
     # Furness et al. 2020, doi:10.1021/acs.jpclett.0c02405.
     # Mardirossian & Head-Gordon 2016, doi:10.1063/1.4952647.
     calc = dft.UKS(molecule).density_fit(auxbasis="def2-universal-jkfit" if hybrid else "weigend")
@@ -26,13 +30,36 @@ def calculate(tag, atoms, dm, hybrid, core=(3,4,5,6,12,21), row=8):
     calc.grids.level = calc.nlcgrids.level = 0
     calc.conv_tol,calc.conv_tol_grad = 8.e-6,.002
     calc.level_shift,calc.diis_space = .15,10
+    if 'Ge' in basis:
+        # The approaching tip can change orbital occupations on an extra
+        # undamped step. Require a tighter stationary solution before that step.
+        target = 1.e-4 if dm is None else 5.e-6
+
+        def settled(info):
+            change = abs(info['e_tot'] - info['last_hf_e'])
+            gradient = info['norm_gorb']
+            if info['scf_conv']:
+                print(tag, "unshifted", change, gradient, flush=True)
+                return change < calc.conv_tol and gradient < calc.conv_tol_grad
+            return change < 1.e-7 and gradient < target
+
+        calc.check_convergence = settled
+        calc.max_cycle = 120
     if dm is None:
         dm = calc.get_init_guess()
         for i,(_,_,p,q) in enumerate(molecule.aoslice_by_atom()[:row]):
             for spin in (0,1):
                 dm[spin,p:q,p:q] *= 1+(-1)**(spin+i)/molecule.atom_charge(i)
-    calc.callback = lambda info: print(tag, info["cycle"],info["e_tot"],info["norm_gorb"],flush=True)
+    def progress(info):
+        print(tag, info["cycle"],info["e_tot"],info["norm_gorb"],flush=True)
+        if checkpoint:
+            np.save(checkpoint, info["dm"])
+    calc.callback = progress
     calc.kernel(dm)
+    if not calc.converged and 'Ge' in basis:
+        target = 5.e-6
+        calc.level_shift = .3
+        calc.kernel(calc.make_rdm1())
     if not calc.converged:
         raise RuntimeError(f"{tag} did not converge")
     return calc.make_rdm1(),dict(method=calc.xc,tag=tag,total=calc.e_tot,spin2=float(calc.spin_square()[0]))

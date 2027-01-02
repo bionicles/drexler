@@ -1,101 +1,23 @@
-// A pocket that catches acetylene out of a gas. Every molecule is simulated here, while one watches.
-
-import { calm } from "../calm";
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { count, moment, percent, rounded } from "../format";
-import { bench, moving, slider, type Paper } from "./bench";
-import { Gas, KINDS } from "./gas";
+import { moment, rounded } from "../format";
+import { bench, slider } from "./bench";
+import { rate } from "./valleys";
 
-/** The box, nm, and how many molecules there are in it. */
-const [WIDE, HIGH, MANY] = [6, 4, 26];
-/** Steps for each picture. */
-const STEPS = 60;
-
-export function inlet({ paints }: Facts): HTMLElement {
-  const dark = matchMedia("(prefers-color-scheme: dark)");
-  const paint = (name: string) => paints.find((paint) => paint.name === name)![dark.matches ? "dark" : "light"];
-  let setting = { kelvin: 300, holds: 0.2 };
-  let dirt = 3;
-  let gas = new Gas(WIDE, HIGH, MANY, dirt);
-
-  const picture = moving("Molecules of a gas above a face with one pocket in it", HIGH / WIDE + 0.12, (paper, seconds) => {
-    // Whoever wants no movement sees one moment, some time after the beginning.
-    if (seconds) gas.run(STEPS, setting);
-    else if (calm.matches && !gas.time) gas.run(20_000, setting);
-    scene(paper, gas, paint);
-    tell();
-  });
-  const says = make("small", {}, "");
-  const [full, dirty, empty, leaves] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
-  const tell = () => {
-    const share = (time: number) => (gas.time ? percent(time / gas.time) : "0%");
-    write(says, `${count(gas.time)} picoseconds so far. It runs ${count(1e12 / (STEPS * 60 * 0.005))} times slower than in nature.`);
-    write(leaves, gas.visits ? moment(1e-12 * gas.residence / gas.visits) : "No completed visits yet");
-    write(full, share(gas.held[0]!));
-    write(dirty, share(gas.held[1]!));
-    write(empty, share(gas.time - gas.held[0]! - gas.held[1]!));
+export function inlet({ lock, drum, warm }: Facts): HTMLElement {
+  let grip = drum.binding, delay = 0, temperature = warm[1];
+  const result = make("p", { "aria-live": "polite" });
+  const renew = () => {
+    const lost = -Math.expm1(-rate(grip, lock.room) * lock.cold - rate(grip, temperature) * (lock.warm + delay));
+    write(result, `At full traffic, ${rounded(lost * lock.capacity, 4)} molecules per second leave incoming heads in one mill. That uses ${rounded(100 * lost / lock.allowance, 4)}% of its allowance for all stray gas.`);
   };
-  const anew = () => {
-    gas = new Gas(WIDE, HIGH, MANY, dirt);
-    tell();
-  };
-  const box = bench(
-    "Computed",
-    "We use dense gas and round molecules to show many collisions. The full test needs an atom-by-atom model of the pocket and roller.",
-    picture,
-    says,
-    make("small", {}, "Small circles are acetylene. Larger circles are contaminants. A molecule leaving one edge returns on the other."),
-    make(
-      "div.mixer.named",
-      {},
-      slider("Acetylene binding energy", { least: 0.02, most: 0.5, step: 0.01, value: setting.holds }, (value) => `${rounded((setting = { ...setting, holds: value }).holds)} eV`, () => anew()),
-      slider("Temperature", { least: 100, most: 900, step: 10, value: setting.kelvin }, (value) => `${(setting = { ...setting, kelvin: value }).kelvin} K`, () => anew()),
-      slider("Contaminant molecules", { least: 0, most: 13, step: 1, value: dirt }, (value) => `${(dirt = value)} of ${MANY}`, () => anew()),
-    ),
-    make(
-      "dl.figures",
-      {},
-      make("div", {}, make("dt", {}, "Time holding acetylene"), full),
-      make("div", {}, make("dt", {}, "Time holding contaminants"), dirty),
-      make("div", {}, make("dt", {}, "Time empty"), empty),
-      make("div", {}, make("dt", {}, "Mean completed visit by acetylene"), leaves),
-    ),
-  );
-  anew();
+  const box = bench("Rehearsed", "An energy estimate stands in for the barrier to escape. Test pauses too. A lost molecule can spoil another block.",
+    make("p", {}, `${lock.heads} heads ride across each strip, ${rounded(lock.row * 1e9)} nm apart. Strips follow every ${rounded(lock.pitch * 1e9)} nm at ${rounded(lock.speed * 1000)} mm/s. Allow ${moment(lock.cold)} at ${lock.room} K and ${moment(lock.warm)} warm before the first taker.`),
+    make("div.mixer.named", {},
+      slider("Energy to escape", { least: 1.1, most: 1.6, step: 0.001, value: grip }, v => `${grip = v} eV`, renew),
+      slider("Mill temperature", { least: warm[0], most: warm[1], step: 1, value: temperature }, v => `${temperature = v} K`, renew),
+      slider("Delay at the mill", { least: 0, most: 1, step: 0.001, value: 0 }, v => `${rounded((delay = v) * 1000)} ms`, renew)),
+    result);
+  renew();
   return box;
-}
-
-function scene({ pen, width, height, colour }: Paper, gas: Gas, paint: (name: string) => string): void {
-  const scale = width / gas.wide;
-  const face = height - 0.1 * width;
-  const at = (x: number, y: number): [number, number] => [x * scale, face - y * scale];
-  // The face, with its pocket.
-  const [px] = gas.pocket;
-  pen.fillStyle = paint("Slate");
-  pen.strokeStyle = colour("outline");
-  pen.lineWidth = 1.5;
-  pen.beginPath();
-  pen.moveTo(0, height);
-  pen.lineTo(0, face);
-  pen.lineTo(...at(px - 0.26, 0));
-  pen.arc(...at(px, 0), 0.26 * scale, Math.PI, 0, true);
-  pen.lineTo(...at(gas.wide, 0));
-  pen.lineTo(width, height);
-  pen.closePath();
-  pen.fill();
-  pen.stroke();
-  gas.kinds.forEach((kind, n) => {
-    const [x, y] = at(gas.places[2 * n]!, gas.places[2 * n + 1]!);
-    const radius = 0.5 * KINDS[kind]!.size * scale;
-    pen.fillStyle = colour(kind ? "coral" : "teal");
-    // Whoever leaves on one side comes in on the other.
-    for (const across of [x - width, x, x + width]) {
-      if (across < -radius || across > width + radius) continue;
-      pen.beginPath();
-      pen.arc(across, y, radius, 0, 2 * Math.PI);
-      pen.fill();
-      pen.stroke();
-    }
-  });
 }

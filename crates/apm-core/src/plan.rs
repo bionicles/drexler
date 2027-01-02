@@ -58,12 +58,18 @@ pub struct FeedLine {
 /// Everything derived from a design and a factory.
 #[derive(Clone, Debug, Serialize)]
 pub struct BuildPlan {
+    /// Proposed boundary between permanent and replaceable assemblies.
+    pub assembly: &'static str,
     /// The factory used.
     pub factory: Factory,
     /// Its stages, outermost first.
     pub stages: Vec<Stage>,
     /// Largest solid fraction beside a feed pipe.
     pub max_fill: f64,
+    /// Occupied shelf slots including spaces in supported trays.
+    pub trays: f64,
+    /// Good new reference cars per day with the fitted wall.
+    pub fresh_cars_per_day: f64,
     /// Bill of materials.
     pub materials: Vec<MaterialLine>,
     /// Feedstock by element.
@@ -98,7 +104,9 @@ impl BuildPlan {
     /// Plans a build.
     pub fn new(design: &Design, factory: Factory) -> Self {
         let block_volume = Self::block_volume(&factory);
-        let max_fill = 1.0 - crate::twin::works::piped();
+        let max_fill = 1.0;
+        let car = design.name.eq_ignore_ascii_case("car");
+
         let materials: Vec<MaterialLine> = design
             .volumes
             .iter()
@@ -107,11 +115,12 @@ impl BuildPlan {
                 let material = id.get();
                 let fill = fill.unwrap_or(material.fill).min(max_fill);
                 let lattice = material.lattice(fill);
+                let fixed = if car && id == MaterialId::Frame { crate::body::EXTRA } else { 0. };
                 MaterialLine {
                     material: id,
                     name: material.name,
-                    mass: volume * lattice.density(),
-                    blocks: volume / block_volume,
+                    mass: volume * lattice.density() + fixed,
+                    blocks: (volume * fill + fixed / material.density) / block_volume,
                     fill,
                     density: lattice.density(),
                     modulus: lattice.modulus(),
@@ -141,17 +150,40 @@ impl BuildPlan {
         let book_ratio = (energy.bonding + energy.purification) / crate::energy::BOOK;
         let fraction = if mass > 0.0 { carbon / mass } else { 0.0 };
         energy = energy.for_batch(Balance::new([fraction, 1.0 - fraction], Feed::Bought));
-        let recycling = Recycler::default().product(&energy, &EnergyLedger::from_blocks(&factory), fraction);
+        let mut recycler = Recycler::default();
+        if !car {
+            // No measured return inventory for other designs. Price whole-unit reuse only.
+            recycler.parts = recycler.bodies;
+        }
+        let recycling = recycler.product(&energy, &EnergyLedger::from_blocks(&factory), fraction);
         let placements = atoms / mill::ATOMS_PER_MONOMER;
         let period = factory.stage(0).period;
         Self {
+            assembly: match design.name.to_ascii_lowercase().as_str() {
+                "car" => crate::strategy::latch::CHOICE.name(),
+                "drone" => "Grow the ducts with the frame. Fit four removable rotor rings and a battery.",
+                "rocket" => {
+                    "The shared tank dome needs a continuous pressure shell. Test seals and thermal loads before sizing engine mounts."
+                }
+                "cabin" | "house" => "Grow the cabin shell. Fasten the glazing and solar roof separately.",
+                "humanoid" => "Grow each rigid link separately. The joints must move and need replaceable drives.",
+                "ai chip" | "chip" => {
+                    "Package the tiles on a heat spreader. The car fasteners are too large for the wiring layers."
+                }
+                "factory" => {
+                    "Use serviceable arm and wall assemblies. The smallest drives need a separate fastening design."
+                }
+                _ => "No joint layout specified.",
+            },
             max_fill,
+            fresh_cars_per_day: crate::twin::Line::demo().forecast(f64::INFINITY).cars,
             stages: factory.all_stages().collect(),
+            trays: design.volumes.iter().map(|(_, v, _)| v).sum::<f64>() / block_volume,
+            blocks: materials.iter().map(|line| line.blocks).sum(),
             materials,
             feedstock,
             mass,
             atoms,
-            blocks: design.volumes.iter().map(|(_, volume, _)| volume).sum::<f64>() / block_volume,
             latency: factory.latency(),
             one_tip_years: placements / mill::ENCOUNTERS_PER_SECOND / YEAR,
             tips_to_keep_pace: placements / mill::ENCOUNTERS_PER_SECOND / period,
@@ -172,8 +204,9 @@ impl BuildPlan {
     }
 }
 
-/// Mass of the car that the film shows, kg, to the nearest hundred. A test in `apm-geom` weighs it.
-pub const CAR: f64 = 1300.0;
+/// Rounded drawing mass for single-wall component benchmarks.
+/// The production line uses the complete assembly in body::CAR.
+pub const CAR: f64 = ((crate::body::CAR - crate::body::EXTRA) / 100.).round() * 100.;
 
 /// Block sides relative to the longest (x, y, z): one cell of a car-shaped grid.
 pub const BLOCK_PROPORTIONS: [f64; 3] = [1.0, 0.36, 0.44];

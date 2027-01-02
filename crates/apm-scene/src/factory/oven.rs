@@ -1,4 +1,4 @@
-//! The oven at the end of the recycler, where damaged blocks turn back into molecules.
+//! The oven at the end of the recycler, where grains turn back into molecules.
 //!
 //! Section through the transfer shaft and the edge of the sapphire window.
 //! Lengths are in chambers of the first press unless marked otherwise.
@@ -14,8 +14,7 @@ use glam::{Affine3A, DVec3, Quat, Vec3};
 mod apart;
 
 use super::{
-    Bars, Factory, Framework, Kits, LANE, MIRROR, Moment, Painter, Place, QUEUE, QUEUED, RATIO, Row, WORKS_AT,
-    Work, check, long,
+    Bars, Factory, Framework, Kits, LANE, MIRROR, Moment, Painter, Place, QUEUE, RATIO, Row, WORKS_AT, Work,
     mills::{self, noise},
 };
 use crate::{
@@ -86,21 +85,21 @@ pub fn lifetime(half: Vec3) -> f64 {
     f64::from(half.min_element()) / METRE / recycle::burns(recycle::OVEN)
 }
 
-/// The row of blocks is drawn while they are more than so many pixels apart, and is quite clear from twice as many on.
+/// The row of grains is drawn while they are more than so many pixels apart, and is quite clear from twice as many on.
 const THINNEST: f32 = 3.0;
 /// Molecules are drawn from so many pixels a nanometre on.
 const NANOMETRE: f32 = 6.0;
 /// How red things look at the temperature inside: a dull red.
 const RED: f32 = 0.52;
 
-/// The upper corner, at the front, of the block that we follow, seen from the port: in front of the others.
+/// The upper corner, at the front, of the grain that we follow, seen from the port: in front of the others.
 const CORNER: DVec3 = DVec3::new(-5.0, 0.34, 1.0);
-/// A view of the whole block, nanometres.
-pub const BLOCK: Shot = nanometres(Vec3::new(640.0, 435.0, 307.0), [22.0, 30.0], [12.0, 16.0]);
+/// A view of the whole grain, nanometres.
+pub const BLOCK: Shot = nanometres(Vec3::new(305., 186., 165.), [22.0, 30.0], [12.0, 16.0]);
 /// A view of its corner, nanometres.
 pub const ATOMS: [Shot; 2] = [
-    nanometres(Vec3::new(3.8, 2.5, 1.8), [26.0, 32.0], [16.0, 20.0]),
-    nanometres(Vec3::new(3.0, 2.0, 1.5), [36.0, 42.0], [22.0, 26.0]),
+    nanometres(Vec3::new(1.16, 0.81, 0.68), [37.0, 39.0], [28.0, 31.0]),
+    nanometres(Vec3::new(0.95, 0.665, 0.56), [48.0, 50.0], [34.0, 36.0]),
 ];
 /// A view of the sorting rotors.
 pub const WHEELS: Shot = nanometres(Vec3::new(28.0, 12.0, 9.0), [10.0, 20.0], [5.0, 8.0]);
@@ -116,7 +115,7 @@ const fn nanometres(half: Vec3, yaw: [f32; 2], pitch: [f32; 2]) -> Shot {
 pub fn corner() -> DVec3 {
     PORT + CORNER
 }
-/// Where the middle of that block is, if half its size is this.
+/// Where the middle of that grain is, if half its size is this.
 pub fn middle(half: Vec3) -> DVec3 {
     corner() - half.as_dvec3()
 }
@@ -140,11 +139,11 @@ pub fn tools() -> DVec3 {
 /// What is in the oven.
 #[derive(Clone, Copy, Debug)]
 pub struct Batch {
-    /// The kind of block.
-    pub paint: Paint,
+    /// Phase of the interlocked doors.
+    pub phase: f32,
     /// Half its size, in units of the chamber that puts it down.
     pub half: Vec3,
-    /// How far the corner of the block that we follow has worn away, 0–1, while we see its atoms.
+    /// How far the corner of the grain that we follow has worn away, 0–1, while we see its atoms.
     pub worn: f32,
     /// How much of its thickness is left, once we see all of it again.
     pub left: f32,
@@ -170,9 +169,9 @@ impl Factory {
     ) {
         let mut painter = Painter::new(self, kits, product, moment, eye, out);
         painter.wall_of_oven(&from, moment.stages);
-        painter.conveyor(&from, self.hero_cycles(moment.cycles, moment.stages as u32) - QUEUED, &batch);
+        painter.conveyor(&from, &batch);
         let place = around(&from, corner(), 1.0);
-        let block = apart::Piece { left: batch.left, ..apart::block(batch.half, batch.paint, -batch.half) };
+        let block = apart::Piece { center: -batch.half, half: batch.half, left: batch.left, number: 70 };
         if batch.left > 0.0 {
             // Single atoms do not glow, so this fades as we get close to them.
             let near = painter.eye.pixels(place.at, place.scale / WORKS as f32);
@@ -225,7 +224,7 @@ impl<'w> Painter<'w> {
         let tall = 2.0 * self.eye.tan_half.y * port.point(Vec3::ZERO).length() / port.scale + 100.0;
         let middle = -port.at.y / port.scale;
         let deep = -(3.0 * tall).clamp(60.0, 0.5 * inside);
-        // The way of the blocks is never thinner than this, pixels: thinner lines break up into dashes.
+        // The way of the grains is never thinner than this, pixels: thinner lines break up into dashes.
         const THIN: f32 = 3.0;
         let pixels = self.eye.pixels(port.at.with_x(0.0), port.scale);
         let half = 0.5 * HEIGHT.max(THIN / pixels);
@@ -312,15 +311,14 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// The row of blocks that we follow: from the end of the stockroom through the wall, and into the oven.
-    fn conveyor(&mut self, from: &Eyepoint, made: f64, batch: &Batch) {
+    /// The grain conveyor through the wall, and into the oven.
+    fn conveyor(&mut self, from: &Eyepoint, batch: &Batch) {
         let row = around(from, DVec3::X * f64::from(WORKS_AT), 1.0);
         let port = around(from, PORT, 1.0);
         let pixels = self.eye.pixels(row.at.with_x(0.0), row.scale);
         if pixels < THINNEST {
             return;
         }
-        let fade = 1.0 - ramp(THINNEST, 2.0 * THINNEST, pixels);
         // The stretch that can be seen, from the middle of the first bay.
         let distance = row.at.with_x(0.0).length() / row.scale + QUEUE;
         let reach = 1.3 * self.eye.tan_half.x * distance + 2.0;
@@ -345,10 +343,8 @@ impl<'w> Painter<'w> {
         }
         // Both blades open upwards. Their thickness fits the gap between blocks.
         let gap = QUEUE - 2.0 * batch.half.x;
-        let lead = LOCK + LEAD * QUEUE;
-        let (front, first) = check::waiting(self.worn, made, lead).next().unwrap();
         // Both doors stay shut through the time lapse on the hot tray.
-        let phase = if batch.elapsed > 0.0 { 0.0 } else { ((lead - first) / QUEUE).clamp(0.0, 1.0) };
+        let phase = if batch.elapsed > 0.0 { 0.0 } else { batch.phase };
         for (i, inlet) in [false, true].into_iter().enumerate() {
             let x = LOCK + if inlet { 0.5 * QUEUE } else { -0.5 * QUEUE };
             let y = TABLE + (2.0 * batch.half.y + gap) * door(phase, inlet);
@@ -357,18 +353,17 @@ impl<'w> Painter<'w> {
                 slab.paint(Paint::Coral)
             });
         }
-        let block = apart::block(batch.half, batch.paint, Vec3::ZERO);
-        // At full speed, single blocks cannot be told apart: there is only the paint of their nine rows of pieces.
+        let block = apart::Piece { center: Vec3::ZERO, half: batch.half, left: 1., number: 0 };
         if batch.blur > 0.95 {
             let [from, to] = [far, near].map(|x| x.clamp(to_port, -WORKS_AT - 0.5));
-            let warm = RED * ramp(THICK as f32, 0.0, 0.5 * (from + to) - to_port);
-            let piece = 2.0 * batch.half / 3.0;
-            for (y, z) in (0..3).flat_map(|y| (0..3).map(move |z| (y, z))) {
-                let low = Vec3::new(from, TABLE + piece.y * y as f32, LANE + piece.z * (z as f32 - 1.5));
-                let high = (low + piece).with_x(to);
-                if let (Work::Cube { paint, .. }, true) = (block.work.contents(3 * (y + 3 * z)), from < to) {
-                    self.slab(&row, low, high, 99, |slab| slab.paint(paint).heat(warm));
-                }
+            if from < to {
+                self.slab(
+                    &row,
+                    Vec3::new(from, TABLE, LANE - batch.half.z),
+                    Vec3::new(to, TABLE + 2. * batch.half.y, LANE + batch.half.z),
+                    99,
+                    |slab| slab.paint(Paint::Block),
+                );
             }
             return;
         }
@@ -376,8 +371,6 @@ impl<'w> Painter<'w> {
         let start = (((LOCK - near) / QUEUE).floor() as i64 - 1).max(-COLD);
         let end = ((LOCK - far.max(to_port)) / QUEUE).ceil() as i64 + 1;
         for i in start..=end {
-            let Some(whole) = block.work.lump(self.kits.cubes(0.0)) else { continue };
-            let number = front + i * check::FAILS;
             let x = LOCK - index(i, phase) * QUEUE;
             if x >= -WORKS_AT - 0.5 {
                 continue;
@@ -385,15 +378,10 @@ impl<'w> Painter<'w> {
             if x < to_port {
                 break;
             }
-            let seed = number.div_euclid(check::FAILS).rem_euclid(1 << 20) as u32;
-            let warm = RED * ramp(THICK as f32, 0.0, x - to_port);
-            let center = Vec3::new(x, TABLE + whole.half.y, LANE);
-            let look = |slab: Instance| slab.heat(warm).fade(fade);
-            let length = Vec3::new(self::long(batch.blur), 1.0, 1.0);
-            let pose =
-                Affine3A::from_translation(center - whole.center) * Affine3A::from_scale(length) * whole.home;
-            let slab = Instance::new(row.put(pose)).tag(NUMBERS + 100 + seed % 4096);
-            whole.draw(self.out, look(slab.seams(1.0 - batch.blur)));
+            let warm = RED * ramp(THICK as f32, 0., x - to_port);
+            let center = Vec3::new(x, TABLE + batch.half.y, LANE);
+            let grain = apart::Piece { center, number: 100 + i.rem_euclid(4096) as u32, ..block };
+            self.whole(&row, &grain, &|slab| slab.heat(warm));
         }
 
         // A tray of the same batch behind the specimen. Slots stay empty
@@ -422,7 +410,7 @@ impl<'w> Painter<'w> {
                 continue;
             }
             let piece = apart::Piece { center, left, number: seed + 100, ..block };
-            self.whole(&port, &piece, &|slab| slab.heat(RED).fade(fade));
+            self.whole(&port, &piece, &|slab| slab.heat(RED));
         }
     }
 
@@ -439,7 +427,7 @@ impl<'w> Painter<'w> {
         /// So many of each, in a box around the corner, nm.
         const COUNT: [u32; 2] = [14, 6];
         const ROOM: Vec3 = Vec3::new(9.0, 6.0, 5.0);
-        /// How far they stay away from the block.
+        /// How far they stay away from the grain.
         const AWAY: f32 = 0.45;
         let clock = self.out.jiggle_clock;
         for (kind, atoms) in [self.kits.mill.oxygen, self.kits.mill.impurities[0]].into_iter().enumerate() {
@@ -452,7 +440,7 @@ impl<'w> Painter<'w> {
                     mills::tumble(seed, 14.0 * clock),
                     at,
                 );
-                // As far as it may wander, it must not get into the block.
+                // As far as it may wander, it must not get into the grain.
                 (home.max_element() > 1.6 + AWAY)
                     .then(|| Instance::of_atoms(place.put(pose), 0.0, NUMBERS + 5000 + seed))
             });
@@ -461,8 +449,7 @@ impl<'w> Painter<'w> {
         }
     }
 
-    /// Mills that take in the cooled gas. Their rotors sort it, and what comes out goes on to their tools: they make blocks of
-    /// the same kind as those that went into the oven.
+    /// Mills that take in the cooled gas. Their rotors sort it, and what comes out goes on to their tools: they make new blocks.
     fn sorter(&mut self, from: &Eyepoint, made: f64, batch: &Batch) {
         // The rotors stand where they do in a mill, so the mill's first bay is far to the right of them.
         let shift = DVec3::X * f64::from(mills::sights::rotors().x) / WORKS;
@@ -482,8 +469,10 @@ impl<'w> Painter<'w> {
             if self.eye.sees_box(middle, Vec3::new(REACH, 0.5 * HEIGHT, 0.5 * DEPTH) * bay.scale) {
                 let feeders = self.eye.pixels(middle, bay.scale);
                 let row = Row { hatch: 0, bay, near: self.eye.least.dissolution(feeders), feeders };
-                self.mill(&row, None, made + 0.37 * f64::from(level), &|_| {
-                    apart::block(batch.half, batch.paint, Vec3::ZERO).work
+                self.mill(&row, made + 0.37 * f64::from(level), &|_| Work::Cube {
+                    half: batch.half / 3.,
+                    paint: crate::acts::FOLLOWED,
+                    parts: super::Parts::Mixed,
                 });
             }
         }

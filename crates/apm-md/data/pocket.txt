@@ -1,0 +1,58 @@
+pocket.xyz is a failed pickup site. Coordinates in Å. The two diamond tips are
+adamantane cages (atoms 0–25 and 26–51). Each hydrogen caps a carbon bond.
+They sit on separate supports. Acetylene (52–55) lies along y. A tool would
+approach from above, along z. Of sixteen starts at four spacings and four
+turns we chose an exposed, aligned seat. GFN2 relaxed both tips and the guest
+together with the five outer carbon atoms of each tip fixed.
+
+Reproduce the numbers in apm-core/src/mill.rs with ../scripts/pocket.py.
+Use Python 3.11, NumPy 2.2.6, SciPy 1.17.1, ASE 3.30, tblite 0.8.0,
+PySCF 2.15.1 and dftd4 4.3.1. Use one thread for BLAS and OpenMP.
+
+1. Run without arguments. Subtract the energy of the whole from the sum for
+   the two parts in the same positions. Keep the same basis and integration
+   grid for all three calculations. r²SCAN with def2-SVP and density fitting,
+   in hartree. Use the density from grid 0 on grid 1. Add D4 dispersion.
+
+                         grid 0       grid 1 minus 0            D4
+   whole           -857.1212166184     -0.5037586724     -0.0196356733
+   both tips       -779.9522736845     -0.4590278953     -0.0176702719
+   acetylene        -77.1692831066     -0.0446914040     -0.0002472476
+
+   Grip in eV = −0.00926 + 0.00107 + 0.04675 = 0.03857.
+   This measures the attraction at the chosen seat. A larger basis,
+   a finer grid and the rest of the roller could change it.
+
+2. Run with volume. Count centres in a cube of side 2 Å around the seat.
+   Turn the molecule freely. Keep both tips and the molecule rigid.
+   Sample 128 poses with an end tilted at most 0.5 Å off axis and 128
+   with larger tilts. Weight each set by the share of directions it covers.
+   The effective volume is the cube volume times the mean of exp(−ΔE/kT).
+   ΔE is the rise from the seat by GFN2. Its own central grip is 0.08145 eV.
+   We use the more accurate central energy without changing the rises.
+   This ignores changes in internal vibrations.
+
+   At 45 and 75 °C the effective volumes are 1.29823 and 1.39392 Å³.
+   For the small tilts alone they are 0.12461 and 0.13171 Å³.
+   The filled to empty ratio is p times effective volume divided by kT,
+   multiplied by exp(grip/kT). For 0.6 bar and every angle, the free
+   energy of filling is +0.261 and +0.290 eV. At 75 °C this gives 63 full
+   pockets per million. With GFN2 throughout it gives 263. Even a perfect
+   cover and a perfect pickup would leave almost every tool empty.
+
+3. Run with cut, then cut cc. Keep the nearest CH₂ and add H along the
+   two cut bonds, 1.09 Å from the carbon. For this one contact r²SCAN-D4
+   gives 0.00511 eV. CCSD(T) with aug-cc-pVDZ and the inner carbon electrons
+   fixed gives 0.00137 eV. Both include the functions of the missing partner
+   in each subtraction. This checks one contact, not the whole pocket.
+
+Putting a third cage above the groove leaves the ends open. In a straight
+slide along the groove we sample a rise of 0.113 eV to the edge by GFN2.
+Two extra cages at the ends give at most 0.128 eV of grip while filling
+in three trials. Even giving that grip to every orientation in a cube
+4 Å across would fill only 5.4% of sites in the hot gas.
+
+Forcing the guest along a path to the ring takes a separate guide. With
+only the tool handle driven, the molecule slips below and along the slot.
+The nearest carbon of the guest stays more than 3 Å from germanium on
+the approach. The smooth wall in two_rounds.xyz imposes a different motion.

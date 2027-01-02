@@ -9,7 +9,7 @@ How full each kind of block is, and how heavy, is from `material.rs`. Prints the
 `strategy/latch.rs`:
 
     crash   the brake in `crash.rs` stops the car straight. What lies behind a section pushes on it with its mass times the stop.
-    side    only the half of the brake on one side meets something, so that the car turns as well.
+    side    one bank meets the wall. Try both sides because the sections need not be symmetric.
     road    a bump throws it up with three times its weight, and it hangs between its wheels.
 
 The beam gives remote stresses. Local stresses at bearings and brake mounts need another model.
@@ -177,21 +177,31 @@ def main():
     # Open truss in material::Lattice. Only frame, skin and lamp panels carry load.
     solid = [1, 2, 10]
     stiff[solid] = ELASTIC * (RHO[solid]/DIAMOND) / 9
-    for load in ("crash", "side", "road"):
+    for load in ("crash", "side", "mirror", "road"):
         most = dict.fromkeys(((kind, way) for kind in (1, 2) for way in ("pull", "push")), 0.0)
         for n, (x, y, z, kinds, _, turns) in enumerate(car):
             if abs(x) > 1.75:
                 continue
             bears = stiff[kinds] * ~turns * step**2
+            # Centre the load mass on the track as in crash.rs. A section's
+            # stiffness centre can be off that line, even in a straight stop.
             level = (bears * y).sum() / bears.sum()
-            force = {"crash": brake, "side": brake / 2, "road": 0}[load] * mass[n] / mass[-1]
+            centre = (bears * z).sum() / bears.sum()
+            force = {"crash": brake, "side": brake / 2, "mirror": brake / 2, "road": 0}[load] * mass[n] / mass[-1]
             up, across = force * (high[n] / mass[n] - level), 0.0
-            if load == "side":
-                across = brake / 2 * aside / turning * (square[n] - (middle+x)*first[n] + x*middle*mass[n])
+            if load in ("side", "mirror"):
+                bank = aside if load == "side" else -aside
+                across = brake / 2 * bank / turning * (square[n] - (middle+x)*first[n] + x*middle*mass[n])
             if load == "road":
                 reactions = [(a, weight * (1 + middle/a) / 2) for a in AX]
                 up = sum(f * max(0, x - a) for a, f in reactions) - 3 * 9.81 * (mass[n]*x - first[n])
-            strain = -force / bears.sum() - up * (y - level) / (bears * (y - level) ** 2).sum() + across * z / (bears * z**2).sum()
+            # Choose both curvatures together so axial stress gives both moments.
+            dy, dz = y - level, z - centre
+            cross = (bears * dy * dz).sum()
+            inertia = [[(bears * dy**2).sum(), cross], [cross, (bears * dz**2).sum()]]
+            a, b = np.linalg.solve(inertia, [-up, across + force * centre])
+            strain = -force / bears.sum() + a * dy + b * dz
+            assert np.allclose([(bears * strain * q).sum() for q in (1, dy, z)], [-force, -up, across], atol=1e-7)
             for kind in (1, 2):
                 here = (strain * stiff[kind])[(kinds == kind) & ~turns]
                 if len(here):

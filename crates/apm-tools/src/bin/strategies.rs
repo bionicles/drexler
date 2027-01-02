@@ -8,7 +8,7 @@ use apm_core::{
     schedule::busiest_hand,
     strategy::{
         GRIPS, Grip, LATCHES, Latch, Placement, grip,
-        latch::{BOLT, NEEDED, Trial, arm_bears, required_energy, samples, trials},
+        latch::{NEEDED, Trial, arm_bears, required_energy, samples, trials},
         placement::{Evidence, Tries, ranked},
     },
     units::EV,
@@ -106,9 +106,9 @@ fn page() -> String {
     let garage = factory.stage(0);
     let feeder = factory.stage(1);
     let motor = factory.stage(grip::SMALL);
-    let cycles = gaps::rail_cycles(&factory);
+    let cycles = gaps::hand_cycles(&factory);
     let transfer = gaps::garage_transfer(&factory);
-    let [_, film, full] = samples().joints;
+    let [_, _, full] = samples().joints;
     let load = grip::load(garage.chamber[0], garage.period);
     // Isolate lift at zero speed, then subtract it from the work at each pace.
     let first = Factory { stages: 1, ..factory };
@@ -123,48 +123,19 @@ fn page() -> String {
 
 <!-- Generated from crates/apm-core/src/strategy by `just strategies`. Edit those files, not this one. -->
 
-A latch must hold a car together in a crash. A hand must let go of a part without pulling the joint apart.
-And a tool must lay carbon beside other carbon without disturbing it. Here we compare designs for each job.
+The body grows together at every size. A part with its own job comes off at its screws.
 
-## 1. A latch
+## 1. The seam
 
-**The test.** When the front brake takes a blow, the wheels load their mounts but do nothing to stiffen the body.
-Near a round hole we estimate {frame:.2} MPa in the frame and {skin:.2} MPa in the skin
-(`crates/apm-core/scripts/weigh_car.py`). The skin sets the limit. To stop a crack a millimetre deep at an edge,
-the joint must take at least {needed:.2} joules per square metre to tear. Stresses at the mounts are still open.
-
-To open the joint, an arm must support the part and lift one edge without overloading the stem or either link.
-The table gives the smallest ratios of strength to load across all sizes. A ratio below one fails.
-The latch must also fit inside the block.
+The worst local tension in the window and strip tests is {frame:.0} MPa. A micrometre flaw needs
+{needed:.2} joules per square metre. The estimated bond budget is {full:.2}. The opening test only applies
+to joints intended to open. The calculation assumes that each strut end meets its neighbour.
 
 | Idea | Crack margin | Opening margin | Sizes passed | What could fail |
 | --- | --- | --- | --- | --- |
 {latches}
-**Pulling a bolt.** Two simulated slices broke at the neck. Each had 12 layers of a 41-layer head.
-In one pull the drive supplied 609 electronvolts, including drag. Subtract the drag measured before contact
-and scale by length. That gives {force:.0} nanonewtons per bolt and {full:.2} joules per square metre for a face
-covered in bolts. Some of the work could be heat. A crack might also run through the hollow block.
-
-The joint in the film has shorter bolts, for its block is thinner, and bare margins. It takes {film:.2} joules per square metre.
-That bears about {fraction:.0}% of the stress at the crack, if all the work goes into tearing. The table assumes the longer bolts,
-all over the face.
-
-**Sliding a bolt.** At 25 and 50 metres a second a short slice gave mean forces of −0.010 and +0.003 nanonewtons.
-Even the stationary control gave −0.038. A full head gave 6.058 nanonewtons at 100.09 metres a second over
-one repeat after startup. Continuous lips kept it engaged. We still need to measure the force to unlock it
-and the drag at working speed. The comb pulls the rails to lock them, and pushes them to open the joint. With one nanonewton of drag per bolt, a pushed rail
-buckles at {pitches:.1} spacings. For 300 bolts it needs less than {drag:.2} femtonewtons per bolt.
-
-**Perhaps the best answer is a mix.** Nobody ever takes the smallest blocks apart: a damaged one goes to the oven as a whole.
-So the pieces inside them could grow together for good, where they are pressed, and only blocks that arms handle would need
-bolts. That saves the smallest and most numerous latches. On a small block, plates, bolts and rails take 14% of the volume, and the whole
-frame may have only 5%. On groups of nine blocks along each edge, they take 2%. We still need a way to join the blocks inside
-for good, a way to move rails that long, and spares for whole groups.
-
-The other faces of a block need latches, too. While the block is lifted, their heads have to get out of the way. So their
-holes have to be longer, and the block has to go up, then to the left, and then away from the last neighbour, by a few
-nanometres each. A test checks that these ways are free for all 27 parts, and that a key can reach the rails. We have not
-simulated it.
+Sliding bolts reach 3.77 joules per square metre before the backing tears.
+A long cable has to carry five gigapascals across every splice. We have no working splice.
 
 ## 2. A hand that lets go
 
@@ -178,18 +149,17 @@ Round up to {period:.0} seconds. Each room gets a third of the time of the room 
 now asks the most of the pads, {edge:.2} MPa. The smallest sleds need thrust throughout the stroke.
 
 **The test.** Allow a flaw at each pad edge up to a millimetre wide or a tenth of the pad width, whichever
-is smaller. Count the weight of the load and the twist from carrying it off centre. Lock the receiving joint,
-then peel off both pads. To take the car apart, unlock the joint and lift its nearer edge.
+is smaller. Count the weight of the load and the twist from carrying it off centre. Bond the receiving joint and peel the pads one pair at a time. For pickup lift the edge off a shelf.
 
 For carrying, take the smaller margin of the pads and the arm. It must reach one. Both transfers must reach
 two, including the turning load on the stem. A zero for pickup means the pads cannot even support the weight.
 
-| Idea | Carry | Release | Pickup | Builds | Takes apart | What could fail |
+| Idea | Carry | Release | Pickup | Builds | Fetches | What could fail |
 | --- | --- | --- | --- | --- | --- | --- |
 {hands}
-**The bolted hand passes both ways at all {count} arm stages.** In the garage it takes {force_garage} newtons
+**A carrier with four pairs of pads is tested at {count} arm stages.** In the garage it takes {force_garage} newtons
 to carry the part. With the twist, the load on the pads is equivalent to a straight pull of {pull} newtons.
-We estimate they bear {capacity}. Peeling off the pads takes {release:.0} newtons. Opening the joint takes
+We estimate they bear {capacity}. Peeling off the pads takes {release:.0} newtons. Pickup takes
 {peel:.0} newtons and can turn the hand with a moment of {moment:.0} newton metres. The smaller stages with
 beams and sliding shoes need separate tests.
 
@@ -209,9 +179,8 @@ In the garage alone, speeding up the moving parts takes about {faster:.0} joules
 {slower:.2} at stock speed. Lifting still takes about {lift:.0}. Across the arm stages we get {work:.0} joules per
 kilogram before friction.
 
-Opening and closing moves a rail {pitch:.1} nanometres. The busiest hand takes {tasks} turns per cycle.
-At a car a day for five years the busiest small hand makes {turns:.1} billion moves. Its rails travel
-{travel:.0} metres. A foot on the floor travels about 77 kilometres.
+The busiest hand takes {tasks} turns per cycle.
+At a car a day for five years the busiest small hand makes {turns:.1} billion moves.
 
 The pad estimates assume two flat contacts and a crack. No simulation has tested a whole hand atom by atom.
 The calculation for charged strips is in `crates/apm-core/scripts/strips.py`.
@@ -283,14 +252,8 @@ Freitas and Merkle published a whole set of tools in 2008, with 65 reactions cal
 through this test. It would be the obvious next one.
 ",
         frame = NEEDED / 1e6,
-        skin = gaps::skin_stress() / 1e6,
-        needed = required_energy(),
-        force = BOLT.force * 1e9,
-        full = full.faces.energy,
-        film = film.faces.energy,
-        fraction = 100.0 * (film.faces.energy / required_energy()).sqrt(),
-        pitches = (BOLT.drag_limit(1.0) * 1e9).cbrt(),
-        drag = BOLT.drag_limit(300.0) * 1e15,
+        needed=required_energy(),
+        full=full.faces.energy,
         mass = grip::load(motor.chamber[0], GARAGE_PERIOD).mass * 1e3,
         film_edge = grip::NEEDED / 1e6,
         film_time = GARAGE_PERIOD,
@@ -310,10 +273,10 @@ through this test. It would be the obvious next one.
         faster = Factory { stages: 1, ..Factory::demo() }.arm_work() - lift,
         slower = first.arm_work() - lift,
         work = factory.arm_work(),
-        pitch = BOLT.pitch * 1e9,
+
         tasks = busiest_hand(),
         turns = cycles * 1e-9,
-        travel = cycles * BOLT.pitch,
+
         delay = next * 1e3,
     )
 }

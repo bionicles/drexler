@@ -24,7 +24,7 @@ const SIZE: [width: number, height: number] = [280, 92];
 const PLAN = `<svg viewBox="0 0 ${SIZE.join(" ")}" aria-hidden="true">
   <path class="ground" d="M4 84.5H276"/>
   <path class="wall" d="M6 14H26V84H6ZM30 14H118V84H30ZM118 14H164V84H118ZM186 14H232V84H186ZM232 14H274V84H232Z"/>
-  <path class="line" d="M54 14V84M69 14V84M84 14V84M84 37.3H118M84 60.7H118M107 14V84M100 14V84M100 21.8H107M100 29.5H107M100 45H107M100 53H107M100 68.5H107M100 76H107M232 37.3H252M232 60.7H252M252 14V84M10 24H22M10 34H22M10 44H22M10 54H22M10 64H22M10 74H22"/>
+  <path class="line" d="M54 14V84M69 14V84M84 14V84M84 37.3H118M84 60.7H118M107 14V84M100 14V84M100 21.8H107M100 29.5H107M100 45H107M100 53H107M100 68.5H107M100 76H107M189 21H229M194 21V38L199 43V49M222 21V38L217 43V49M232 59H274M238 23H251V30H238ZM244 30V39M236 39H252V43H236ZM236 53H252M257 48H271V56H257ZM10 24H22M10 34H22M10 44H22M10 54H22M10 64H22M10 74H22"/>
   <path class="car" d="M124 80q0-6 6-7l5-5h11l7 5q5 1 5 7ZM192 80q0-6 6-7l5-5h11l7 5q5 1 5 7Z"/>
 </svg>`;
 
@@ -48,7 +48,7 @@ export class Contents {
     });
     plan.append(...this.places.map(([place]) => place));
     const list = make("ol.contents", {}, ...this.places.map(([, entry]) => make("li", {}, entry)));
-    const help = make("p.help", {}, "Drag to turn. Pinch or scroll to zoom. To move sideways, drag with two fingers, the right mouse button or Shift. Double-tap to reset.");
+    const help = make("p.help", {}, "On the right, the service bay returns whole bodies. Rejected material goes to the crusher and oven. Drag to turn. Pinch or scroll to zoom. To move sideways, drag with two fingers, the right mouse button or Shift. Double-tap to reset.");
     sheet.page.replaceChildren(make("div.map-scroll", {}, plan), list, help);
   }
 

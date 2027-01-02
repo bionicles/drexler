@@ -53,10 +53,6 @@ pub fn names(library: &Library) -> Vec<String> {
     for (part, what) in parts {
         part.meshes.iter().for_each(|mesh| name(*mesh, what));
     }
-    for (block, rails) in f.fitted {
-        name(block, "slotted block");
-        rails.into_iter().for_each(|mesh| name(mesh, "rails"));
-    }
     for arm in arms {
         [arm.foot, arm.turret, arm.upper, arm.fore, arm.hand].into_iter().for_each(|mesh| name(mesh, "arm"));
     }

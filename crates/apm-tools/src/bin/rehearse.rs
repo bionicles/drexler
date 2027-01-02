@@ -10,6 +10,7 @@ use apm_scene::{
     frame::AtomsId,
     shot::{Orbit, Viewport},
     story::Director,
+    workshop::{DESIGNS, Workshop},
 };
 use apm_tools::{Args, load_library, names::names};
 
@@ -24,34 +25,89 @@ fn main() {
     let library = load_library();
     let director = &Director::new(library.kits.clone());
     let turned = Orbit { yaw: 0.7, pitch: -0.2, distance: 1.8, ..Orbit::default() };
+    let assets = &library.assets;
     std::thread::scope(|scope| {
         for screen in [PHONE, SCREEN] {
             for orbit in [Orbit::default(), turned] {
-                scope.spawn(move || play(director, screen, &orbit, step));
+                scope.spawn(move || play(director, assets, screen, &orbit, step));
             }
         }
     });
 
-    let [first, second] = &library.kits.rounds[..] else { panic!("the tool goes through two rounds") };
+    products(&library);
+    let [first, second, gap] = &library.kits.rounds[..] else { panic!("the tool goes through three rounds") };
     let corner = [library.kits.corner.atoms];
-    for (line, atoms) in [("place", &first.atoms[..]), ("order", &second.atoms[..]), ("etch", &corner)] {
+    for (line, atoms) in
+        [("place", &first.atoms[..]), ("order", &second.atoms[..]), ("order", &gap.atoms[..]), ("etch", &corner)]
+    {
         assert!(is_shown(director, line, atoms), "the tour never shows its recording during the line {line}");
     }
     let (most, t) = heaviest(director, &library.assets, step);
     println!("the picture at {t} s is the heaviest: {}", heavy(director, &library, t));
     assert!(most < MOST, "it has {most} triangles");
-    println!("every moment of the tour can be drawn, with {most} triangles at most");
+    println!("tour passed, front phone view peaked at {most} triangles");
 }
 
 /// Draws all of it, every `step` seconds. Everything in it has to be somewhere.
-fn play(director: &Director, (size, density): ((u32, u32), f32), orbit: &Orbit, step: f32) {
+fn play(director: &Director, assets: &Assets, (size, density): ((u32, u32), f32), orbit: &Orbit, step: f32) {
     let view = Viewport::new(size, density, [0.0, 0.0], 1.0);
     let is_somewhere = |thing: &Instance| thing.rows.as_flattened().iter().all(|x| x.is_finite());
     let mut frame = Frame::default();
+    let mut peak = (0, 0.);
     for t in (0..=(director.timeline().duration / step) as usize).map(|n| n as f32 * step) {
         director.compose(t, &view, orbit, &mut frame);
+        let count = count_triangles(&frame, assets);
+        if count > peak.0 {
+            peak = (count, t);
+        }
         let mut things = frame.meshes.iter().flatten().chain(&frame.atom_instances);
         assert!(things.all(is_somewhere), "something is nowhere at {t} s on a screen of {size:?}");
+    }
+    println!("{size:?}, yaw {}: {} triangles at {} s", orbit.yaw, peak.0, peak.1);
+    assert!(peak.0 <= MOST, "over budget at {} s", peak.1);
+}
+
+fn count_triangles(frame: &Frame, assets: &Assets) -> usize {
+    frame.meshes.iter().zip(&assets.meshes).map(|(list, mesh)| list.len() * (mesh.mesh.indices.len() / 3)).sum()
+}
+
+/// Exercise both builders, comparison and the service view for every plan.
+fn products(library: &Library) {
+    let mut frame = Frame::default();
+    let kits = &library.kits;
+    for (index, product) in kits.products.iter().enumerate() {
+        let mut peak = 0;
+        for (size, density) in [SCREEN, PHONE] {
+            let view = Viewport::new(size, density, [0.; 2], 1.);
+            for methods in DESIGNS {
+                let stages = Workshop::model(kits, index, methods[0]).stages;
+                let steps = if methods.len() > 1 { 1 } else { 2 * stages };
+                for step in 0..steps {
+                    let mut bench = Workshop::default();
+                    let zoom = 0.5 * f64::from(step);
+                    for _ in 0..36 {
+                        bench.compose(
+                            kits,
+                            index,
+                            methods,
+                            3f64.powf(zoom),
+                            zoom,
+                            &view,
+                            &Orbit::default(),
+                            &mut frame,
+                        );
+                        peak = peak.max(count_triangles(&frame, &library.assets));
+                    }
+                }
+            }
+            for t in [0., 0.5, 1.] {
+                product.show_service(kits, t, &view, &Orbit::default(), &mut frame);
+                assert!(frame.instance_count() > 1, "no service parts for {}", product.name);
+                peak = peak.max(count_triangles(&frame, &library.assets));
+            }
+        }
+        println!("{}: {peak} triangles", product.name);
+        assert!(peak <= MOST, "{} over budget", product.name);
     }
 }
 

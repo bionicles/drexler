@@ -85,7 +85,7 @@ fn grain_at(place: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: 
   let start = vec2f(p[u], p[v]) - select(0.0, top.shift, is_top) * cell + select(vec2f(0.0), vec2f(0.0, 0.25), is_far) * cell;
 
   let holed = axis == 1u && G.grain.z > 0.0;
-  if (holed && up < 0.0 && in_hole(world)) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
+  if (holed && in_hole(world)) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
   // A flat line of sight passes over several atoms before it is as deep as their middles, and may graze any of them.
   // Atoms of a few pixels do not need as many looks.
   let most = clamp(pixels * hydrogen, 1.0, 5.0);
@@ -124,7 +124,7 @@ fn grain_at(place: vec3f, ray: vec3f, n: vec3f, pixels: f32, world: vec3f, top: 
     }
   }
   // Where the atom in sight is a recorded one, that will be drawn on its own.
-  if (recorded || (holed && nearest > 1e8 && in_hole(world))) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
+  if (recorded) { return Grain(n, vec3f(0.0, -1.0, 0.0)); }
   var turned = vec3f(0.0);
   turned[u] = normal.x;
   turned[v] = normal.y;

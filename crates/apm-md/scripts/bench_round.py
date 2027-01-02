@@ -7,15 +7,13 @@ method has checked, or all of them where there is none yet. A letter says how an
 arm, C any other carbon, H hydrogen, and * what the step is about.
 """
 
-import json
+
+from math import hypot
+
+from scipy.constants import elementary_charge
 
 from pictures import ROOT, pictures, places, publish
 from row_rates import EV, paths
-
-# Work in eV per nN Å. BIPM (2019), https://www.bipm.org/en/publications/si-brochure
-WORK = 1e-9 * 1e-10 / 1.602176634e-19
-PRESSED = 1.0  # Assumed roller load in nN, apm-core/src/mill.rs ROLLER.
-
 
 def kinds(atoms, tools, about):
     return "".join("*" if i in about else "G" if name == "Ge" else "H" if name == "H" else "T" if i in tools else "C" for i, (name, _) in enumerate(atoms))
@@ -51,25 +49,10 @@ def finish(name, says, atoms, letters, energy, where, second):
 
 
 def loading():
-    comes = json.loads((ROOT / "web/assets/bench/loading.json").read_text())[0]
-    pressed = [(at, energy - PRESSED * WORK * (comes["apart"][0] - comes["apart"][at])) for at, energy in comes["checked"]]
-    atoms = comes["atoms"]
-    letters = "".join("*" if i >= len(atoms) - 4 else "G" if name == "Ge" else "H" if name == "H" else "T" for i, name in enumerate(atoms))
-    # The last pressed frame and the first ring frame have different Ge spacings.
-    # Keep both references. No energy has been calculated across that gap.
-    ring = [(e["r2scan"], places(a, range(len(atoms)))) for _, _, e, a in pictures("ring_of_four")]
-    work = comes["checked"][-1][1] - pressed[-1][1]
-    energy = [e for _, e in pressed]
-    settles = [e for e, _ in ring]
-    says = (f"Assume a {PRESSED:g} nN push on a free molecule. The roller supplies {work:.2f} eV. "
-            "We do not know how the pocket opens.")
-    result = finish("The roller loads the tool", says, atoms, letters, energy, [comes["places"][at] for at, _ in pressed], None)
-    result["ring"] = finish("The ring closes", "The two germanium atoms bond. This calculation starts at a different spacing. "
-                            "We do not know how fast the electrons rearrange.", atoms, letters, settles, [r for _, r in ring], None)
-    # ωB97M-V totals (hartree) in out/work/cpu/{better_hold_GeGe_empty,better_hold_acetylene,ring4_better}.txt.
-    # Transfer the paired minus triplet shift from r²SCAN, FINDINGS.md "HOLD, REFERENCE".
-    # Mardirossian & Head-Gordon (2016), doi:10.1063/1.4952647. CODATA conversion in row_rates.
-    result["hold"] = EV * ((-4737.348974 - 77.324291) - (-4814.728984) + (-4813.559943 + 4813.557))
+    result = step("Capture in the lock", "Both carbons approach one germanium. The coordinates show the whole head. The two energy estimates use a smaller cut. We do not know how many molecules stick.",
+                  "printing", "capture", range(37), set(range(37, 41)))
+    result["ring"] = step("The ring closes", "Both carbons already touch the head. This separate test starts at another spacing. How the two paths join is open.",
+                          "ring_of_four", "settles", range(37), set(range(37, 41)))
     return result
 
 
@@ -114,43 +97,66 @@ def closing():
 
     first = cuts["bs"]
     where = [[v for _, position in a for v in position[:3]] for _, _, e, a in frames if "bs" in e]
-    result = finish("The two lower bonds close", "We guided the atoms on this small piece. The neighbours must let go first.", [name for name, _ in atoms],
+    result = finish("Comparison on a small piece", "This is a separate test of the lower bonds. We guided the atoms here. The neighbours must let go first.", [name for name, _ in atoms],
                     kinds(atoms, (), pair), [e for _, e in first["way"]], where, None)
     result["closing"] = list(cuts.values())
     return result
+
+
+def placement():
+    # Keep one reference for the entire press and withdrawal. close_row.txt
+    # numbers the two carbons of this load 45 and 46 throughout.
+    grips = (ROOT / "crates/apm-md/data/close_grip.txt").read_text().splitlines()[1:]
+    forces = {int(row[0]): (row[1], float(row[2]), hypot(*map(float, row[3:6]))) for row in map(str.split, grips)}
+    images = [(forces[int(k)], atoms) for name, k, _, atoms in pictures("close_row") if name.startswith("3-landing-")]
+    atoms = images[0][1]
+    ids = [int(p[3]) for _, p in atoms]
+    assert all([int(p[3]) for _, p in a] == ids for _, a in images)
+    # The fourth coordinate in close_row is the permanent atom number.
+    xyz = [places([(el, p[:3]) for el, p in frame], range(len(atoms))) for _, frame in images]
+    kinds_ = kinds(atoms, range(37), {ids.index(45), ids.index(46)})
+    peaks = [max(f for name, _, f in forces.values() if name.startswith(str(turn))) for turn in (1, 2, 3)]
+    energy = [e - images[0][0][1] for (_, e, _), a in images]
+    # Only six frames of the gap have a second calculation. Keep the
+    # partial path separate from the energy trace for the whole stroke.
+    cut = (ROOT / "crates/apm-md/data/close_gap.txt").read_text().splitlines()
+    checked = [float(line.split()[-1]) for line in cut if line and not line.startswith("#")]
+    step = finish("The third pair lands", "A repeating slab in GFN2-xTB. The head tilts twelve degrees. One lower bond forms on the press and the other on the first lift. The second energy estimate uses a 44-atom cut and stops at that lift.",
+                  [el for el, _ in atoms], kinds_, energy, xyz, round(climb(checked), 3))
+    lifts = [max(f for name, _, f in forces.values() if name.startswith(f"{turn}-landing-up-")) for turn in (1, 2, 3)]
+    short = [hypot(e["fx"], e["fy"], e["fz"]) for _, z, e, _ in pictures("printing_press") if float(z) < 1.6]
+    return dict(step, drives="machine", peaks=peaks, lifts=lifts, short=short, forces=[f for (_, _, f), _ in images])
+
+
+def reset():
+    path = [(float(z), e["net"]) for _, z, e, _ in pictures("pulling_off")]
+    # eV/Å to nN. BIPM 2019, https://www.bipm.org/en/publications/si-brochure
+    force = max((b - a) / (y - x) for (x, a), (y, b) in zip(path, path[1:])) * elementary_charge / 1e-19
+    return step("The taker is made ready", "The machine pulls the used taker off its germanium. That bond gives way first. The line comes from a learned force field. Two accurate methods give 4.6 and 4.8 eV in all.",
+                "pulling_off", "pulled", range(1, 10), (), by="net", drives="machine", reset=force)
 
 
 steps = [
     loading(),
     step("The first hydrogen goes", "A taker comes up from below, and pulls the first hydrogen off. The checked pictures go downhill. They skip the moment the hydrogen changes hands.", "first_from_ring", "first", range(37), {39}, transferUnchecked=True),
     step("The second hydrogen goes", "The pair of carbon atoms leans over to one side now. The next taker pulls the other hydrogen off. The checked pictures go downhill. There may be a climb between them.", "second_from_side", "second", range(37), {39}, transferUnchecked=True),
-    step(
-        "The pair lands",
-        "The pair lands between two others. Four checked pictures show three bonds forming. We may have missed a higher point.",
-        "turned_landing", "down", range(30, 67), {28, 29}, hidden={*range(16, 21), 22, *range(67, 81)},
-    ),
-    step(
-        "The tool is pulled off",
-        "The pair stays when the tool lifts. This test used a different tool angle.",
-        "landing", "landing", range(30, 67), {28, 29}, hidden={*range(16, 21), 22, *range(67, 81)}, keep=lambda moved: float(moved) >= 1.2, drives="machine",
-    ),
+    placement(),
     closing(),
-    # Competing carbon grip, eV above separated parts. First site from onto_germanium.txt.
-    # Use the second site's lower estimate from out/work/studies/FINDINGS.md "GERMANIUM CRYSTAL: SECOND HYDROGEN".
-    # The learned model's 1.9 eV starts from a different minimum.
-    step("First H to crystal", "A germanium atom has loosened the taker's grip. Now its hydrogen goes over to a crystal of germanium.", "onto_germanium", "first", (), {25}, hidden=range(9, 21), crystal=True, wrong=2.36),
-    step("Second H to crystal", "Beside it, the next taker puts another one.", "onto_germanium", "second", (), {25}, hidden=range(9, 21), crystal=True, wrong=1.2),
+    step("First H to the head", "The first taker gives its hydrogen to an isolated pair. The calculation uses a short cage and a learned force field.",
+         "printing", "first", range(21, 32), {25}, by="net", transferUnchecked=True),
+    step("Second H to the head", "The other hydrogen can join it. Pairing the electrons lowers one checked point from 1.31 to 0.31 eV. We cannot time this change yet.",
+         "printing", "second", range(21, 32), {25}, by="net", transferUnchecked=True),
     step(
         "The top of a block is closed",
-        "A prepared taker gives hydrogen to the block. We still need to follow it from the crystal to this spot.",
+        "A prepared taker gives hydrogen to the block. We still need to follow it from the local store to this spot.",
         "onto_diamond", "gives", range(61, 72), {65}, hidden={*range(25, 29), *range(30, 45), 46, *range(48, 51), 52}, cap=True,
     ),
     step(
         "The rest flies off",
-        "On a separately heated crystal, two neighbours leave as gas. The crystal bench uses a measured barrier.",
+        "Hydrogen leaves a heated germanium surface in pairs. The lock estimate borrows this result for isolated heads.",
         "leaving_pair", "leaves", (), {33, 34}, hidden=range(15, 31), drives="heat",
     ),
-    step("The taker is made ready", "The machine pulls the used taker off its germanium. That bond gives way first. The line comes from a learned force field. Two accurate methods say that it takes 4.6 and 4.8 eV in all.", "pulling_off", "pulled", range(1, 10), (), by="net", drives="machine"),
+    reset(),
 ]
 publish("round", steps)
 for one in steps:

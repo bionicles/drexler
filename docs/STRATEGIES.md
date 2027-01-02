@@ -2,55 +2,25 @@
 
 <!-- Generated from crates/apm-core/src/strategy by `just strategies`. Edit those files, not this one. -->
 
-A latch must hold a car together in a crash. A hand must let go of a part without pulling the joint apart.
-And a tool must lay carbon beside other carbon without disturbing it. Here we compare designs for each job.
+The body grows together at every size. A part with its own job comes off at its screws.
 
-## 1. A latch
+## 1. The seam
 
-**The test.** When the front brake takes a blow, the wheels load their mounts but do nothing to stiffen the body.
-Near a round hole we estimate 1.48 MPa in the frame and 3.38 MPa in the skin
-(`crates/apm-core/scripts/weigh_car.py`). The skin sets the limit. To stop a crack a millimetre deep at an edge,
-the joint must take at least 3.86 joules per square metre to tear. Stresses at the mounts are still open.
-
-To open the joint, an arm must support the part and lift one edge without overloading the stem or either link.
-The table gives the smallest ratios of strength to load across all sizes. A ratio below one fails.
-The latch must also fit inside the block.
+The worst local tension in the window and strip tests is 1352 MPa. A micrometre flaw needs
+6.86 joules per square metre. The estimated bond budget is 7.18. The opening test only applies
+to joints intended to open. The calculation assumes that each strut end meets its neighbour.
 
 | Idea | Crack margin | Opening margin | Sizes passed | What could fail |
 | --- | --- | --- | --- | --- |
-| **Clean faces**. Flat faces with hydrogen on them touch, and hold by the weak attraction between all atoms. | 0.15 | 0.04 | 0 of 17 | One particle of dust keeps a whole joint open. |
-| **Pads on stalks**. The face is split into pads on thin stalks, like the foot of a gecko. A crack has to stretch every stalk before its pad lets go. | 0.11 | under 0.005 | 0 of 17 | Long stalks stick to each other, and buckle when the joint is pressed. |
-| **Bolts on sliding rails**. Bolts with a head reach through slots into the next block. They hang on rails. A fork on each tooth of a comb catches a ridge on a rail. The comb pulls the rails to a stop. Short pins drop behind the ridges. To open the joint the pins lift and the comb pushes the rails half a pitch, until every head lines up with a hole. | 1.17 | 0.84 | 15 of 17 | Some of the work of tearing a bolt goes into heat. On small frame blocks the plates alone exceed the weight limit. Even with alternate lips set a layer ahead, a rail can stretch enough to leave the last bolt trapped. The arm test assumes the key has already opened the joint. |
-| **Faces that grow together**. Remove hydrogen at matching sites on two crystal faces. Press them together to make new bonds. | 1.35 | never | 0 of 17 | It never opens again. The car would be one piece, and recycling would mean the oven. |
-| **Faces that grow together in dots**. The hydrogen is taken off a quarter of both faces, in a pattern of dots. To open the joint, an arm tears the dots apart. | 0.69 | 0.01 | 0 of 17 | Torn dots leave open bonds, which grab whatever comes next. And the tear may leave the joint and run into the block. |
-| **Glue of long molecules**. Chains of a hundred carbon atoms bridge the joint, one on each square nanometre. A crack has to stretch a whole chain before it breaks. Each chain has a weak link that ultraviolet light cuts, and diamond lets that light through. | 0.54 | 0.15 | 0 of 17 | The chains do too little work as they stretch. Every joint needs new glue each time. Light has to reach all of it, but daylight must not. |
-| **Charged plates**. Thin plates in both faces carry opposite charges. Without the charge, they let go. | 0.05 | 0.84 | 0 of 17 | Charge leaks away, and then the car falls apart. |
+| **Grown body, removable parts**. Remove hydrogen at matching sites on two crystal faces. Press them together to make new bonds. | 1.02 | never | 17 of 17 | A tilted or dirty face may miss too many bonds. Only whole bodies and parts can be reused. |
+| **Clean faces**. Flat faces with hydrogen on them touch, and hold by the weak attraction between all atoms. | 0.11 | 0.06 | 0 of 17 | One particle of dust keeps a whole joint open. |
+| **Pads on stalks**. The face is split into pads on thin stalks, like the foot of a gecko. A crack has to stretch every stalk before its pad lets go. | 0.08 | 0.09 | 0 of 17 | Long stalks stick to each other, and buckle when the joint is pressed. |
+| **Faces that grow together in dots**. The hydrogen is taken off a quarter of both faces, in a pattern of dots. To open the joint, an arm tears the dots apart. | 0.52 | 0.01 | 0 of 17 | Torn dots leave open bonds, which grab whatever comes next. And the tear may leave the joint and run into the block. |
+| **Glue of long molecules**. Chains of a hundred carbon atoms bridge the joint, one on each square nanometre. A crack has to stretch a whole chain before it breaks. Each chain has a weak link that ultraviolet light cuts, and diamond lets that light through. | 0.40 | 0.25 | 0 of 17 | The chains do too little work as they stretch. Every joint needs new glue each time. Light has to reach all of it, but daylight must not. |
+| **Charged plates**. Thin plates in both faces carry opposite charges. Without the charge, they let go. | 0.01 | 1.39 | 0 of 17 | Charge leaks away, and then the car falls apart. |
 
-**Pulling a bolt.** Two simulated slices broke at the neck. Each had 12 layers of a 41-layer head.
-In one pull the drive supplied 609 electronvolts, including drag. Subtract the drag measured before contact
-and scale by length. That gives 446 nanonewtons per bolt and 5.29 joules per square metre for a face
-covered in bolts. Some of the work could be heat. A crack might also run through the hollow block.
-
-The joint in the film has shorter bolts, for its block is thinner, and bare margins. It takes 4.78 joules per square metre.
-That bears about 111% of the stress at the crack, if all the work goes into tearing. The table assumes the longer bolts,
-all over the face.
-
-**Sliding a bolt.** At 25 and 50 metres a second a short slice gave mean forces of −0.010 and +0.003 nanonewtons.
-Even the stationary control gave −0.038. A full head gave 6.058 nanonewtons at 100.09 metres a second over
-one repeat after startup. Continuous lips kept it engaged. We still need to measure the force to unlock it
-and the drag at working speed. The comb pulls the rails to lock them, and pushes them to open the joint. With one nanonewton of drag per bolt, a pushed rail
-buckles at 3.4 spacings. For 300 bolts it needs less than 1.43 femtonewtons per bolt.
-
-**Perhaps the best answer is a mix.** Nobody ever takes the smallest blocks apart: a damaged one goes to the oven as a whole.
-So the pieces inside them could grow together for good, where they are pressed, and only blocks that arms handle would need
-bolts. That saves the smallest and most numerous latches. On a small block, plates, bolts and rails take 14% of the volume, and the whole
-frame may have only 5%. On groups of nine blocks along each edge, they take 2%. We still need a way to join the blocks inside
-for good, a way to move rails that long, and spares for whole groups.
-
-The other faces of a block need latches, too. While the block is lifted, their heads have to get out of the way. So their
-holes have to be longer, and the block has to go up, then to the left, and then away from the last neighbour, by a few
-nanometres each. A test checks that these ways are free for all 27 parts, and that a key can reach the rails. We have not
-simulated it.
+Sliding bolts reach 3.77 joules per square metre before the backing tears.
+A long cable has to carry five gigapascals across every splice. We have no working splice.
 
 ## 2. A hand that lets go
 
@@ -64,24 +34,23 @@ Round up to 300 seconds. Each room gets a third of the time of the room it feeds
 now asks the most of the pads, 1.12 MPa. The smallest sleds need thrust throughout the stroke.
 
 **The test.** Allow a flaw at each pad edge up to a millimetre wide or a tenth of the pad width, whichever
-is smaller. Count the weight of the load and the twist from carrying it off centre. Lock the receiving joint,
-then peel off both pads. To take the car apart, unlock the joint and lift its nearer edge.
+is smaller. Count the weight of the load and the twist from carrying it off centre. Bond the receiving joint and peel the pads one pair at a time. For pickup lift the edge off a shelf.
 
 For carrying, take the smaller margin of the pads and the arm. It must reach one. Both transfers must reach
 two, including the turning load on the stem. A zero for pickup means the pads cannot even support the weight.
 
-| Idea | Carry | Release | Pickup | Builds | Takes apart | What could fail |
+| Idea | Carry | Release | Pickup | Builds | Fetches | What could fail |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Narrow rims**. Only two percent of each pad touches the part. Pins in its slots keep it from sliding sideways. | 0.05 | 23.14 | 0.00 | 7 of 14 | 0 of 14 | The rims have no switch. A speck of dirt can change which surface holds on. |
-| **Strips with charges**. Strips in the hand, 50 nanometres wide, are charged in turn to plus and minus 7.5 volts. Their field pulls at the part across a gap of 10 nanometres, which tiny posts keep open. Without the voltage, little of that is left. | 0.08 | 25.54 | 0.00 | 7 of 14 | 0 of 14 | Charges that stay behind in the part would go on pulling. It needs wires in every hand, and the smallest blocks are too narrow for two strips. |
-| **Bolts, as in the joints**. The hand has the same rails with bolts as a block, and reaches into the slots of the part. A key of its own opens and shuts them. | 2.07 | 23.14 | 2.12 | 14 of 14 | 14 of 14 | It has to open and shut for every single part, up to 26 billion times in five years for the smallest hands. No simulation has cycled the latch to failure. |
-| **A carpet of nanotubes**. Coated nanotubes under tension from a voltage. It holds and lets go in the laboratory, on parts of a few millimetres. | 0.02 | 26.42 | 0.00 | 0 of 14 | 0 of 14 | It is too weak to hold up the heaviest parts, and too thick for small hands. |
-| **A flat hand**. Clean faces hold each other by the weak attraction between all atoms. | 0.32 | 3.71 | 0.00 | 11 of 14 | 0 of 14 | Peeling the hand off may pull the part out of place. |
+| **Narrow rims**. Only two percent of each pad touches the part. Pins in its slots keep it from sliding sideways. | 0.05 | 47.58 | 0.00 | 7 of 14 | 0 of 14 | The rims have no switch. A speck of dirt can change which surface holds on. |
+| **Strips with charges**. Strips in the hand, 50 nanometres wide, are charged in turn to plus and minus 7.5 volts. Their field pulls at the part across a gap of 10 nanometres, which tiny posts keep open. Without the voltage, little of that is left. | 0.08 | 272.90 | 0.00 | 7 of 14 | 0 of 14 | Charges that stay behind in the part would go on pulling. It needs wires in every hand, and the smallest blocks are too narrow for two strips. |
+| **Four pairs of pads**. Share the load between four pairs on a tray. Peel one pair at a time after the press closes. | 1.29 | 6.14 | 15.62 | 14 of 14 | 14 of 14 | All four pairs must fit and share the load. The shelf touches one part in ten thousand. |
+| **A carpet of nanotubes**. Coated nanotubes under tension from a voltage. It holds and lets go in the laboratory, on parts of a few millimetres. | 0.02 | 973.72 | 0.00 | 0 of 14 | 0 of 14 | It is too weak to hold up the heaviest parts, and too thick for small hands. |
+| **A flat hand**. Clean faces hold each other by the weak attraction between all atoms. | 0.32 | 6.14 | 0.00 | 11 of 14 | 11 of 14 | Peeling the hand off may pull the part out of place. |
 
-**The bolted hand passes both ways at all 14 arm stages.** In the garage it takes 1,623 newtons
+**A carrier with four pairs of pads is tested at 14 arm stages.** In the garage it takes 1,623 newtons
 to carry the part. With the twist, the load on the pads is equivalent to a straight pull of 6,271 newtons.
-We estimate they bear 112,234. Peeling off the pads takes 88 newtons. Opening the joint takes
-414 newtons and can turn the hand with a moment of 291 newton metres. The smaller stages with
+We estimate they bear 58,055. Peeling off the pads takes 620 newtons. Pickup takes
+41 newtons and can turn the hand with a moment of 29 newton metres. The smaller stages with
 beams and sliding shoes need separate tests.
 
 **Loads by stage.** Stage zero is the garage. In the feeders we allow for a solid motor piece filling the largest cell.
@@ -89,23 +58,23 @@ The last column gives the stress in the stem during the move.
 
 | Stage | Seconds per room | Mass limit (kg) | Force (N) | Pull with twist (N) | Pad capacity (N) | Stem (MPa) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 300.0 | 153.0 | 1623 | 6271 | 112234 | 5.813 |
-| 1 | 100.0 | 26.39 | 322.2 | 4712 | 11758 | 18.13 |
-| 2 | 33.33 | 0.9774 | 16.63 | 312.1 | 1082 | 9.984 |
-| 3 | 11.11 | 0.03620 | 1.137 | 26.41 | 169.1 | 7.274 |
-| 4 | 3.704 | 1.341e-3 | 0.1000 | 2.597 | 32.54 | 6.372 |
-| 5 | 1.235 | 4.966e-5 | 0.01014 | 0.2761 | 6.263 | 6.072 |
-| 6 | 0.4115 | 1.839e-6 | 1.091e-3 | 0.03022 | 1.205 | 5.972 |
-| 7 | 0.1372 | 6.812e-8 | 1.198e-4 | 3.340e-3 | 0.2320 | 5.939 |
-| 8 | 0.04572 | 2.523e-9 | 1.327e-5 | 3.705e-4 | 0.04464 | 5.927 |
-| 9 | 0.01524 | 9.344e-11 | 1.472e-6 | 4.114e-5 | 8.591e-3 | 5.924 |
-| 10 | 5.081e-3 | 3.461e-12 | 1.635e-7 | 4.571e-6 | 1.653e-3 | 5.923 |
-| 11 | 1.694e-3 | 1.282e-13 | 1.817e-8 | 5.078e-7 | 3.182e-4 | 5.922 |
-| 12 | 5.645e-4 | 4.747e-15 | 2.018e-9 | 5.642e-8 | 6.124e-5 | 5.922 |
-| 13 | 1.882e-4 | 1.758e-16 | 2.243e-10 | 6.269e-9 | 1.179e-5 | 5.922 |
+| 0 | 300.0 | 153.0 | 1623 | 6271 | 58055 | 5.813 |
+| 1 | 100.0 | 26.39 | 322.2 | 4712 | 6082 | 18.13 |
+| 2 | 33.33 | 0.9774 | 16.63 | 312.1 | 559.9 | 9.984 |
+| 3 | 11.11 | 0.03620 | 1.137 | 26.41 | 87.47 | 7.274 |
+| 4 | 3.704 | 1.341e-3 | 0.1000 | 2.597 | 16.83 | 6.372 |
+| 5 | 1.235 | 4.966e-5 | 0.01014 | 0.2761 | 3.240 | 6.072 |
+| 6 | 0.4115 | 1.839e-6 | 1.091e-3 | 0.03022 | 0.6235 | 5.972 |
+| 7 | 0.1372 | 6.812e-8 | 1.198e-4 | 3.340e-3 | 0.1200 | 5.939 |
+| 8 | 0.04572 | 2.523e-9 | 1.327e-5 | 3.705e-4 | 0.02309 | 5.927 |
+| 9 | 0.01524 | 9.344e-11 | 1.472e-6 | 4.114e-5 | 4.444e-3 | 5.924 |
+| 10 | 5.081e-3 | 3.461e-12 | 1.635e-7 | 4.571e-6 | 8.553e-4 | 5.923 |
+| 11 | 1.694e-3 | 1.282e-13 | 1.817e-8 | 5.078e-7 | 1.646e-4 | 5.922 |
+| 12 | 5.645e-4 | 4.747e-15 | 2.018e-9 | 5.642e-8 | 3.168e-5 | 5.922 |
+| 13 | 1.882e-4 | 1.758e-16 | 2.243e-10 | 6.269e-9 | 6.096e-6 | 5.922 |
 
 Give each arm two tapered links of solid diamond and a narrow tip. The round stem has a radius of 48 mm
-in the garage and shrinks with the room. The highest stem stress is 18.1 MPa against 37.5 allowed there.
+in the garage and shrinks with the room. The highest stem stress is 18.1 MPa against 1383.3 allowed there.
 The paths clear the sampled boxes for the car and six sizes of feeder (`crates/apm-core/scripts/carry.py`).
 Real bearings, motors and joints flex. Test the closest passes and the final approach with loaded fixtures.
 
@@ -114,9 +83,8 @@ In the garage alone, speeding up the moving parts takes about 716 joules per kil
 7.16 at stock speed. Lifting still takes about 28. Across the arm stages we get 158 joules per
 kilogram before friction.
 
-Opening and closing moves a rail 11.1 nanometres. The busiest hand takes 9 turns per cycle.
-At a car a day for five years the busiest small hand makes 26.2 billion moves. Its rails travel
-291 metres. A foot on the floor travels about 77 kilometres.
+The busiest hand takes 9 turns per cycle.
+At a car a day for five years the busiest small hand makes 26.2 billion moves.
 
 The pad estimates assume two flat contacts and a crack. No simulation has tested a whole hand atom by atom.
 The calculation for charged strips is in `crates/apm-core/scripts/strips.py`.
@@ -169,8 +137,8 @@ harder, it does not lie down either. That is a hint and not a result: of six pul
 followed to its end.
 
 **Can heat help a misplaced pair lie down?** A leaning pair would give up 1.3 electronvolts by lying down,
-but needs at least 1.15 to start. At one car a day the next drum arrives in 0.85 milliseconds.
-Even at 260 °C, only half the pairs would get over a barrier of 1.07 electronvolts in that time.
+but needs at least 1.15 to start. At one car a day the next drum arrives in 8.18 milliseconds.
+Even at 260 °C, only half the pairs would get over a barrier of 1.18 electronvolts in that time.
 In three trials at 180 °C beside a finished row, one pair lay down and two leaned on their neighbour.
 
 **Every second pair first.** A pair can only lean on a pair that is already there. So every second pair is laid first, and then

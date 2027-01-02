@@ -1,105 +1,37 @@
-// Pockets for acetylene in a gas: molecules come and go, and what counts is how many pockets are empty.
-
 import { make, write } from "../dom";
 import type { Facts } from "../engine";
-import { count, moment, quantity, rounded } from "../format";
-import { bench, moving, slider, type Paper } from "./bench";
-import { arrives, empty, leaves, transport, type Gas } from "./filling";
+import { percent, rounded } from "../format";
+import { bench, slider } from "./bench";
+import { inspect } from "./filling";
 
-/** Pockets side by side in the picture, and how often one of them gets a molecule there, 1/s. */
-const [ACROSS, DOWN] = [10, 6];
-const COMES = 1.2;
-declare module "../engine" {
-  interface Facts {
-    pocket: [grip: number, pressure: number, seconds: number];
-  }
-}
-
-export function pocket({ questions, warm, roller, pocket: [grip, pressure, passes] }: Facts): HTMLElement {
-  const limit = questions.find(({ id }) => id === "empty-pockets")!.limit as { AtMost: number };
-  let gas: Gas = { pressure, kelvin: warm[1], grip };
-  const trip = roller.trip * roller.daily / roller.nominal;
-  let uncovered = trip;
-  const full = Array.from({ length: ACROSS * DOWN }, () => true);
-  let before = 0;
-
-  const picture = moving("Pockets in a crystal. Molecules of acetylene fly in, and some get out again", (DOWN + 0.6) / ACROSS, (paper, seconds) => {
-    const passed = (seconds - before) * (COMES / arrives(gas));
-    before = seconds;
-    const changes = -Math.expm1(-(arrives(gas) + leaves(gas)) * passed);
-    const goes = empty(gas) * changes;
-    const comes = changes - goes;
-    full.forEach((held, n) => (full[n] = held ? Math.random() >= goes : Math.random() < comes));
-    crystal(paper, full);
-  });
-  const slowed = make("small", {}, "");
-  const [bare, stays, moves, enough] = [make("dd", {}), make("dd", {}), make("dd", {}), make("dd", {})];
-  const [arrived, allowed] = [make("dd", {}), make("dd", {})];
-  const share = (value: number) => quantity(value, "", 3).trim();
-  const duration = (seconds: number) => seconds === 0 ? "0 ns" : seconds < 1e-6 ? quantity(seconds * 1e9, "ns", 3) : quantity(seconds * 1e6, "µs", 3);
+export function pocket({ lock, drum, vacancy, aim, exhaust }: Facts): HTMLElement {
+  let { stick, wrong, blind } = lock;
+  let dose = 1;
+  const report = make("dl.figures", { "aria-live": "polite" });
+  const verdict = make("p", {});
   const renew = () => {
-    write(slowed, `Watch acetylene enter and leave the pockets, slowed ${count(arrives(gas) / COMES)} times.`);
-    write(bare, share(empty(gas)));
-    write(stays, moment(1 / leaves(gas)));
-    const { initial, atTool, allowed: budget } = transport(gas, passes, uncovered, limit.AtMost);
-    write(moves, share(initial));
-    write(arrived, share(atTool));
-    write(allowed, budget < 0 ? "Already too empty" : duration(Math.min(budget, trip)));
-    write(enough, `${atTool <= limit.AtMost ? "Yes" : "No"}. At most one in ${count(1 / limit.AtMost)} may be empty`);
+    const result = inspect(lock.hits * dose, stick, vacancy, wrong, blind, lock.heads);
+    const bad = result.bad === null ? null : Math.min(1, result.bad + lock.poison * dose);
+    const row = (title: string, value: string) => make("div", {}, make("dt", {}, title), make("dd", {}, value));
+    report.replaceChildren(
+      row("Empty before inspection", result.empty.toExponential(2)),
+      row("Wrong or still holding hydrogen", percent(result.damaged)),
+      row("Correct ring before inspection", percent(result.good)),
+      row("Whole strips admitted", percent(result.pass)),
+      row("Bad per billion admitted heads", bad === null ? "None admitted" : rounded(1e9 * bad, 4)),
+      row("Largest blocks passing loading alone", bad === null ? "—" : percent(Math.exp(aim.pairs * Math.log1p(-bad)))),
+    );
+    write(verdict, bad === null ? "No strip gets through." :
+      `${bad <= exhaust.missed ? "Within" : "Over"} the allowance of ${rounded(exhaust.missed * 1e9, 3)} per billion. A missed load can cost a block or damage a taker.`);
   };
-  const box = bench(
-    "Rehearsed",
-    "We assume every hit sticks. A lid must keep the molecule in until the pocket opens. Its actual opening time is unknown.",
-    picture,
-    slowed,
-    make(
-      "div.mixer.named",
-      {},
-      slider("Assumed acetylene binding energy", { least: 0.2, most: 1.1, step: 0.01, value: gas.grip }, (value) => `${rounded((gas = { ...gas, grip: value }).grip, 3)} eV`, () => renew()),
-      slider("Local pressure after pipe losses", { least: -2, most: 1.7, step: 0.05, value: 0 }, (value) => quantity((gas = { ...gas, pressure: pressure * 10 ** value }).pressure, "Pa"), () => renew()),
-      slider("Temperature", { least: 200, most: 450, step: 0.05, value: gas.kelvin }, (value) => `${(gas = { ...gas, kelvin: value }).kelvin} K`, () => renew()),
-    ),
-    make("p", {}, `The roller takes ${duration(trip)} to reach the tool at nominal speed. Outside the gas nothing refills the pocket. Assume a perfect seal while covered.`),
+  const box = bench("Rehearsed", "Independent hits and faults. We count each impurity hit as damage. The test assumes we can spot a wrong bond. We cannot yet put measured odds on any of these products.",
+    make("p", {}, `Expose ${lock.heads} heads together at ${lock.dose} Pa for ${drum.dose * 1000} ms. Reject the strip if one head fails.`),
     make("div.mixer.named", {},
-      // A square scale gives fine control near zero but still reaches the whole trip.
-      slider("Time uncovered on the trip", { least: 0, most: 1000, step: 1, value: 1000 },
-        (v) => duration(uncovered = trip * (v / 1000) ** 2), renew)),
-    make(
-      "dl.figures",
-      { "aria-live": "polite" },
-      make("div", {}, make("dt", {}, "Fraction empty in steady gas"), bare),
-      make("div", {}, make("dt", {}, "Mean time in a pocket"), stays),
-      make("div", {}, make("dt", {}, `Empty after ${moment(passes)} in the gas`), moves),
-      make("div", {}, make("dt", {}, "Longest safe exposure"), allowed),
-      make("div", {}, make("dt", {}, "Fraction empty at tool"), arrived),
-      make("div", {}, make("dt", {}, "Full enough at handoff?"), enough),
-    ),
-  );
+      slider("Exposure", { least: 0, most: 3, step: 0.01, value: dose }, v => `${rounded((dose = v) * drum.dose * 1000)} ms`, renew),
+      slider("Hits that stick", { least: 0, most: 0.2, step: 0.001, value: stick }, v => percent(stick = v), renew),
+      slider("Wrong product per capture", { least: -8, most: -1, step: 0.1, value: Math.log10(wrong) }, v => (wrong = 10 ** v).toExponential(2), renew),
+      slider("Faults the check misses", { least: -9, most: 0, step: 0.1, value: Math.log10(blind) }, v => (blind = 10 ** v).toExponential(2), renew)),
+    report, verdict);
   renew();
   return box;
-}
-
-/** Pockets in a row above others, and in the full ones a molecule: two carbons between two hydrogens. */
-function crystal({ pen, width, height, colour }: Paper, full: boolean[]): void {
-  const cell = width / ACROSS;
-  const edge = 0.5 * (height - DOWN * cell);
-  pen.fillStyle = colour("line");
-  pen.fillRect(0, 0, width, height);
-  pen.strokeStyle = colour("outline");
-  pen.lineWidth = 1;
-  full.forEach((held, n) => {
-    const [x, y] = [(0.5 + (n % ACROSS)) * cell, edge + (0.5 + Math.floor(n / ACROSS)) * cell];
-    pen.beginPath();
-    pen.ellipse(x, y, 0.42 * cell, 0.27 * cell, 0, 0, 2 * Math.PI);
-    pen.fillStyle = colour("paper");
-    pen.fill();
-    if (!held) return;
-    for (const [at, size, name] of [[-0.24, 0.085, "paper"], [0.24, 0.085, "paper"], [-0.09, 0.14, "coral"], [0.09, 0.14, "coral"]] as const) {
-      pen.beginPath();
-      pen.arc(x + at * cell, y, size * cell, 0, 2 * Math.PI);
-      pen.fillStyle = colour(name);
-      pen.fill();
-      pen.stroke();
-    }
-  });
 }

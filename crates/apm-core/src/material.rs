@@ -1,8 +1,7 @@
 //! What blocks are made of, and how their properties are programmed.
 //!
-//! A microblock is a *function* (structure, motor, battery…) wrapped in a standard outline. For
-//! structural blocks the programmable quantity is the internal lattice: the same atoms give a
-//! rigid beam or a soft cushion depending on how much of the block is filled, and how.
+//! Solid blocks fill a member. Where there is space between members the
+//! mill owes no block. Fill is averaged over the whole region.
 
 use serde::Serialize;
 
@@ -82,7 +81,7 @@ pub struct Material {
 
 use Element::{C, H};
 
-// Treat each strut as a stack of independently capped mill pieces.
+// Keep the hydrogen on sites that do not pair during pressing.
 const DIAMOND: &[(Element, f64)] = &[(C, crate::carbon::DIAMOND_C), (H, 1.0 - crate::carbon::DIAMOND_C)];
 /// Machinery of small diamond parts, with hydrogen on every surface.
 const MACHINERY: &[(Element, f64)] = &[(C, 0.97), (H, 0.03)];
@@ -105,8 +104,8 @@ pub const MATERIALS: [Material; 11] = {
         }
     }
     [
-        diamond(MaterialId::Frame, "Frame", "stiff open lattice that carries load", 0.05),
-        diamond(MaterialId::Skin, "Skin", "smooth outer panels; colour from surface structure", 0.10),
+        diamond(MaterialId::Frame, "Frame", "solid struts in an octet truss", 0.05),
+        diamond(MaterialId::Skin, "Skin", "crossed strips along and across the body and both diagonals", 0.10),
         Material {
             basis: "bulk diamond, as clear as glass; it reflects more, unless its surface is structured, and every joint between blocks dims it",
             ..diamond(MaterialId::Window, "Window", "transparent panels", 0.25)
@@ -209,8 +208,14 @@ impl Material {
     }
 
     /// The block's programmable lattice at a given fill.
-    pub const fn lattice(&self, fill: f64) -> Lattice {
-        Lattice { density: self.density, modulus: self.modulus, strength: self.strength, fill }
+    pub fn lattice(&self, fill: f64) -> Lattice {
+        Lattice {
+            skin: self.id == MaterialId::Skin,
+            density: self.density,
+            modulus: self.modulus,
+            strength: self.strength,
+            fill,
+        }
     }
 }
 
@@ -219,6 +224,7 @@ impl Material {
 /// still be stiff. Strength does too, until the struts get so thin that they buckle.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Lattice {
+    skin: bool,
     density: f64,
     modulus: f64,
     strength: f64,
@@ -226,6 +232,10 @@ pub struct Lattice {
     pub fill: f64,
 }
 
+/// Length between frame nodes, m. Four octet cells fit in the 30 mm cabin band.
+pub const MEMBER: f64 = 5e-3;
+/// Pitch of the four strip families in the skin, m. One pitch per test slit.
+pub const STRIP: f64 = 1e-3;
 impl Lattice {
     /// Bulk density, kg/m³.
     pub fn density(&self) -> f64 {
@@ -233,20 +243,34 @@ impl Lattice {
     }
     /// Effective Young's modulus, Pa: E·ρ̄/9 for a truss, blending to the solid value when full.
     pub fn modulus(&self) -> f64 {
-        self.modulus * self.blend(9.0)
+        // Equal volumes at 0, 90 and ±45 degrees give C11=3/8, C12=1/8.
+        self.modulus * self.blend(if self.skin { 3.0 } else { 9.0 })
     }
-    /// Effective strength under pressure, Pa: σ·ρ̄/3 for a truss, blending to the solid value when full. What its struts
-    /// bear is the strength of the solid or the stress at which they buckle, whichever is less. Joints between blocks
-    /// are another matter: see [`crate::joint`].
+    /// Gross stress before an axial member buckles or breaks. A seam
+    /// in tension has a separate limit from a compressed strut.
     pub fn strength(&self) -> f64 {
         let truss = self.fill / 3.0 * self.strength.min(self.buckling());
         truss + (self.fill * self.strength - truss) * self.solidity()
     }
-    /// Stress at which a strut buckles, Pa: Euler's π²E/4·(a/l)², with the slenderness that goes with the fill, ρ̄ =
-    /// 6√2π·(a/l)². As if its ends could turn freely. If they can't, it bears up to four times that.
-    fn buckling(&self) -> f64 {
+    /// Round strut diameter in metres for the distance between its two nodes.
+    /// A cube of side √2 times that distance contains 24 struts, counting
+    /// shared edges once. Ignore overlap at joints. Deshpande, Fleck & Ashby
+    /// (2001), doi:10.1016/S0022-5096(01)00010-2.
+    pub fn strut_diameter(&self, length: f64) -> f64 {
         use std::f64::consts::{PI, SQRT_2};
-        PI * self.modulus * self.fill / (24.0 * SQRT_2)
+        2.0 * length * (self.fill / (6.0 * SQRT_2 * PI)).sqrt()
+    }
+    /// Euler stress in Pa with freely turning ends. Fixing both ends
+    /// multiplies it by four. Use a unit length since only the ratio matters.
+    fn buckling(&self) -> f64 {
+        if self.skin {
+            // Pinned rectangular strip supported across one frame cube.
+            // I/A = thin²/12. Four strip families in the 45 mm skin
+            // (weigh_car.py), each touching 95% of its pitch.
+            let thin = (0.95 * STRIP).min(0.045 * self.fill / (4. * 0.95));
+            return self.modulus * (std::f64::consts::PI * thin / MEMBER).powi(2) / 24.;
+        }
+        self.modulus * (std::f64::consts::PI * self.strut_diameter(1.0) / 4.0).powi(2)
     }
     /// Fill at which the lattice would reach a target modulus: the "programme" for a block.
     pub fn fill_for_modulus(&self, target: f64) -> f64 {
@@ -285,6 +309,22 @@ mod tests {
     fn diamond_has_176_atoms_per_cubic_nanometre() {
         let pure = 3515.0 / (Element::C.weight() * DALTON) * 1e-27;
         assert!((pure - 176.2).abs() < 0.5, "{pure}");
+    }
+
+    #[test]
+    fn an_octet_has_four_nodes_per_cube_and_twelve_neighbours_per_node() {
+        use std::f64::consts::{PI, SQRT_2};
+        let solid = MaterialId::Frame.get();
+        let frame = solid.lattice(solid.fill);
+        for side in [1e-3_f64, 1e-2] {
+            let length = side / SQRT_2;
+            let area = PI * (frame.strut_diameter(length) / 2.0).powi(2);
+            let rods = (8.0 / 8.0 + 6.0 / 2.0) * 12.0 / 2.0;
+            assert!((rods * length * area / side.powi(3) - solid.fill).abs() < 1e-14);
+            let moment = area.powi(2) / (4.0 * PI);
+            let force = PI.powi(2) * solid.modulus * moment / length.powi(2);
+            assert!((force / (area * frame.buckling()) - 1.0).abs() < 1e-12);
+        }
     }
 
     #[test]

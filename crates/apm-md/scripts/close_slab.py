@@ -69,6 +69,19 @@ def cluster(length, x, depth):
     return atoms, [sites.index(s) for s in CORE], sum(s[1:] == (0, 1) for s in sites)
 
 
+def layers(full, atoms, core, row, tag, dm=None, hybrid=False, checkpoint=None):
+    names, xyz = zip(*atoms)
+    low = Relax(names, np.array(xyz), set()).model.singlepoint()
+    cut = float(low.get("energy")) * HARTREE
+    print(tag, len(atoms), full, cut, flush=True)
+    # Store fitted integrals once. Direct J reserves a large buffer per thread.
+    with lib.temporary_env(gto.Mole, incore_anyway=True):
+        dm, data = calculate(tag, atoms, dm, hybrid, core, row, checkpoint)
+    # ONIOM, Svensson et al. 1996, doi:10.1021/jp962071j.
+    data.update(atoms=len(atoms), slab=full, cut=cut, energy=full-cut+EV*data["total"])
+    return dm, data
+
+
 def run(prefix, work, depth, tags, hybrid, guess=None):
     work.mkdir(parents=True, exist_ok=True)
     dm = None
@@ -87,16 +100,8 @@ def run(prefix, work, depth, tags, hybrid, guess=None):
             length = int(prefix.name[1:])
             atoms, core, row = cluster(length, a["x"], depth)
             full = float(a["energy"])
-        names, xyz = zip(*atoms)
-        low = Relax(names, np.array(xyz), set()).model.singlepoint()
-        cut = float(low.get("energy")) * HARTREE
-        print(key, len(atoms), full, cut, flush=True)
-        # Store fitted integrals once. Direct J reserves a large buffer per thread.
-        with lib.temporary_env(gto.Mole, incore_anyway=True):
-            dm, data = calculate(tag, atoms, dm, hybrid, core, row)
-        # ONIOM, Svensson et al. 1996, doi:10.1021/jp962071j.
-        data.update(length=length, shell=depth, atoms=len(atoms), slab=full, cut=cut,
-                    energy=full-cut+EV*data["total"])
+        dm, data = layers(full, atoms, core, row, tag, dm, hybrid)
+        data.update(length=length, shell=depth)
         np.save(seed, dm)
         result.write_text(json.dumps(data)+"\n")
         print(data, flush=True)

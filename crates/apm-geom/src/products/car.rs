@@ -60,6 +60,12 @@ fn axles(radius: f32, [from, to]: [f32; 2]) -> Shape {
     both_axles(|x| Shape::rod(Vec3::Z, radius, 0.5 * (to - from), 0.0).at(v(x, WHEEL, 0.5 * (from + to))))
 }
 
+/// Exterior and one wheel at axle origin. The service cutaway uses the
+/// same profiles as the delivered car, with the inside of the bays open.
+pub fn service_surfaces() -> [Vec<Solid>; 2] {
+    [vec![body().painted(Paint::Skin)], vec![rim().painted(Paint::Ivory), tyre().painted(Paint::Tread)]]
+}
+
 fn solids() -> Vec<Solid> {
     let body = body();
     let wells = wells();

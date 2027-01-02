@@ -11,7 +11,7 @@ use apm_geom::{
 };
 use glam::{Affine3A, Vec2, Vec3};
 
-use super::{Handling, Painter, Part, Place, RATIO, Work, home, is_real, maker, mills, slot, split, waiting};
+use super::{Handling, Painter, Part, Place, RATIO, Work, home, is_real, mills, slot, split, waiting};
 use crate::{
     ease::{linstep, ramp},
     library::ProductKit,
@@ -152,9 +152,7 @@ impl Painter<'_> {
         for cell in 0..RATIO.pow(3) {
             let [i, j, k] = split(cell);
             let waited = phase - taken(i);
-            if waited * (line::PITCH as f32) < -LIFT - FOLD
-                || (self.is_works && self.latches.lends(maker(place, cell)))
-            {
+            if waited * (line::PITCH as f32) < -LIFT - FOLD {
                 continue;
             }
             let Some(piece) = work.piece(cell, cubes, place.mirrored, Method::Line) else { continue };
@@ -199,13 +197,12 @@ impl Painter<'_> {
             let light = |join: f32| linstep(-0.015, 0., x - join) * (1. - linstep(0., 0.025, x - join));
             let handling = Handling {
                 shift,
-                tipped: 0.,
+
                 size: 1.,
                 waited: waited * 0.3,
                 placed,
                 glow: 0.35 * light(BARS).max(light(SEAT[0])).max(light(SEAT[j])),
                 bonded: if stage == 0 { ramp(0.25, 0.60, x) } else { 0. },
-                locked: 1. - ramp(SEAT[2], PUSH[1], x),
             };
             self.part(stage, place, work, (cell, piece), handling, width, haze);
         }
@@ -536,7 +533,7 @@ mod tests {
                 // The limits in grip.rs are per nominal square metre, including the empty space between rims.
                 let pressure = |scale: f64| {
                     let width = side.x * scale * f64::from(FACE);
-                    // Use the bolt grip if it fits, otherwise the passive rims.
+                    // Use the grip if it fits, otherwise the passive rims.
                     GRIPS
                         .iter()
                         .filter(|g| g.depth() > 0. && g.depth() <= scale * side.y / 8.)

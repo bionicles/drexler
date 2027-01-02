@@ -138,16 +138,18 @@ impl Painter<'_> {
             let pose = tool_at(age * STEP);
             for (row, z) in rows().enumerate() {
                 let shift = Affine3A::from_translation(axis + Vec3::Z * z);
-                self.stem(mill, age * STEP, shift, pose, 40_000 + tag + 11 * row as u32);
+                let stem = 40_000 + tag + 11 * row as u32;
                 if !as_atoms(row) {
+                    self.stem(mill, age * STEP, shift, pose, stem);
                     self.solid(mill, kit.tool, None, tag + 11 * row as u32, shift * pose);
                     continue;
                 }
                 let has_work = mill.has_work(drum.step, count, row);
-                let round = round.filter(|_| recorded > 0.0 && row == front && mill.cut.is_none() && has_work);
+                let round = round.filter(|_| recorded > 0.0 && row == front && has_work);
                 if !round
                     .is_some_and(|round| self.at_work(mill, drum, (round, recorded), (age, count), shift, pose))
                 {
+                    self.stem(mill, age * STEP, shift, pose, stem);
                     let look = tools[usize::from(!has_work || ago < ready(count))];
                     self.group(mill, look, [(tag + 11 * row as u32, shift * pose)], SOLID);
                 }
@@ -167,6 +169,14 @@ impl Painter<'_> {
         let from = STEM[0] * Vec3::new(angle.sin(), -angle.cos(), 0.0);
         let to = tool.transform_point3(Vec3::Y * STEM[1]);
         self.rod(mill, [from, to].map(|at| shift.transform_point3(at)), 0.30, number);
+        let seat = shift
+            * tool
+            * Affine3A::from_scale_rotation_translation(
+                Vec3::new(0.52, 0.09, 0.46),
+                Quat::IDENTITY,
+                Vec3::Y * STEM[1],
+            );
+        self.solid(mill, self.kits.mill.slab, Some(Paint::Mustard), number + 1, seat);
     }
 
     /// A straight rod from one place to another.
@@ -177,7 +187,7 @@ impl Painter<'_> {
         self.solid(mill, self.kits.mill.slab, Some(Paint::Slate), number, rod);
     }
 
-    /// Shows a tool of a drum as it was calculated in the first or second `round`, together with the surface under it. It met the block
+    /// Shows a tool of a drum as it was calculated in the recorded round, together with the surface under it. It met the block
     /// `age` beats ago, and is the one numbered `count`; `row` is where the axis of the drum is in its row. False if that is not when it is at work. Over
     /// the first part of its way down, and the last of its way up, it turns from the drawn tool, which is at `pose`, into
     /// the filmed one and back; and so it does as `recorded` goes from 0 to 1.
@@ -190,16 +200,9 @@ impl Painter<'_> {
         row: Affine3A,
         pose: Affine3A,
     ) -> bool {
-        // Around its lowest point, a tool on a drum hardly moves up or down. That is when the recorded one rests.
-        const REST: f32 = 0.05;
         let kits = self.kits;
         let Some(recording) = kits.rounds.get(round) else { return false };
-        let rise = DRUM * (1.0 - ((age.abs() - REST).max(0.0) * STEP).cos());
-        let dwell = (age + REST) / (2.0 * REST);
-        // Until it counts as part of the block, a new pair stays as the recording leaves it.
-        let gone = recording.leaves() / STEP + REST;
-        let after = (0.0..NEW).contains(&age).then(|| recording.later((age - gone) / (0.8 * NEW - gone)));
-        let Some(moment) = recording.moment(rise, age < 0.0, dwell).or(after) else { return false };
+        let Some((moment, share, pushed)) = stroke(recording, age, recorded) else { return false };
         let site = Vec3::from(row.translation).with_y(SURFACE) + Vec3::X * age * PITCH;
         // Blocks are counted along the whole belt, and not from the section that the drum is in.
         let on_belt = Vec2::new(site.x + mill.origin, site.z);
@@ -207,42 +210,110 @@ impl Painter<'_> {
             return false; // Recorded atoms would hang over the edge.
         }
         let Some(block) = self.on_belt.iter().find(|block| block.holds(on_belt.x, PATCH)) else { return false };
-        let paint = block.paint;
+        let (paint, close) = (block.paint, block.is_close);
         let site = Affine3A::from_translation(site);
         let copy = count.rem_euclid(3) as usize;
         let atoms = recording.atoms[copy];
-        let share = recorded * (1.0 - ramp(0.6 * recording.height(), recording.height(), rise));
         let instead = (site.inverse() * row * pose, share);
-        // The block gives way as the tool comes, and is at rest when the pair counts as part of it.
-        let pushed = if age < 0.0 { share } else { recorded * (1.0 - ramp(0.85 * NEW, NEW, age)) };
-        self.out.atom_updates.push((atoms, recording.atoms_at(moment, paint, mill.hand(), Some(instead), pushed)));
+        let frame = recording.atoms_at(moment, paint, mill.hand(), Some(instead), pushed);
+        if pushed > 0.01 {
+            for (n, (a, b, color)) in recording.contacts(&frame).into_iter().enumerate() {
+                let length = a.distance(b);
+                let bond = Affine3A::from_scale_rotation_translation(
+                    Vec3::new(0.034 * pushed, 0.034 * pushed, length),
+                    Quat::from_rotation_arc(Vec3::Z, (b - a) / length),
+                    0.5 * (a + b),
+                );
+                self.solid(mill, kits.round.unwrap(), Some(color), 70_000 + n as u32, site * bond);
+            }
+        }
         // The other atoms of the unfinished layer there. Those that are not to be seen are deep in the block.
-        let floor = if block.is_close { layer::below_rounds() } else { &[] };
+        let floor = if close { layer::below_rounds() } else { &[] };
         let others = layer::around(round)
             .iter()
             .chain(floor)
             .filter(|atom| !is_in_patch((Vec3::from(atom.position) - drum.step.at).with_y(0.0)));
         let mut others: Vec<Atom> = others.copied().collect();
+        // Open the neighbouring spheres gradually too, so a foreground
+        // hydrogen cannot hide the new contacts. The low bits retain
+        // the paint of the atom to which it belongs.
+        for atom in &mut others {
+            let off = Vec3::from(atom.position) - drum.step.at;
+            let open = pushed * (1. - ramp(0.42, 0.82, off.with_y(0.).length()));
+            atom.look[3] |= 128;
+            atom.look[2] = (255. * open).round() as u8;
+        }
+        // Hydrogens of the adjacent covered rows also need their sticks
+        // where the display opens up around the contact.
+        let origin = drum.step.at.with_y(0.);
+        for (n, h) in
+            others.iter().enumerate().filter(|(_, a)| a.look[0] == Paint::Hydrogen as u8 && a.look[2] > 0)
+        {
+            let at = Vec3::from(h.position) - origin;
+            let beside = others
+                .iter()
+                .filter(|a| a.look[0] != Paint::Hydrogen as u8)
+                .map(|a| Vec3::from(a.position) - origin);
+            let inside =
+                frame.iter().filter(|a| a.look[0] != Paint::Hydrogen as u8).map(|a| Vec3::from(a.position));
+            if let Some(c) = beside.chain(inside).find(|p| at.distance_squared(*p) < 0.125_f32.powi(2)) {
+                self.rod(
+                    mill,
+                    [at, c].map(|p| site.transform_point3(p)),
+                    0.012 * f32::from(h.look[2]) / 255.,
+                    72_000 + n as u32,
+                );
+            }
+        }
+        self.out.atom_updates.push((atoms, frame));
         others.resize(ON_TILE, Atom::new(Vec3::NEG_Y, Paint::Block));
         self.out.atom_updates.push((recording.tiles[copy], others));
         self.recorded.push((on_belt, recording.tiles[copy]));
         if self.out.holes.len() < crate::Frame::MOST_HOLES {
             // In the top of what is drawn of the block there.
-            let top = if block.is_close { SUNK - LAYER } else { SUNK };
+            let top = if close { SUNK - LAYER } else { SUNK };
             self.out.holes.push((mill.point(site.transform_point3(Vec3::Y * top)), HOLE));
+            // Continue the crystal beneath the calculated layers. A ray
+            // through the open web must not reach the far wall of the mill.
+            let under = site
+                * Affine3A::from_scale_rotation_translation(
+                    Vec3::new(1.6, 0.13, 1.6),
+                    Quat::IDENTITY,
+                    -Vec3::Y * 0.37,
+                );
+            self.solid(mill, kits.mill.slab, Some(paint), drum.number() + 9, under);
         }
-        self.group(mill, atoms, [(1, site)], SOLID);
+        self.group(mill, atoms, [(1, site)], -pushed);
         // What holds the end of the tool goes where that has been driven.
-        let holder =
-            Affine3A::from_translation(share * mill.hand().turn_around(recording.aside(moment))) * row * pose;
+        let holder = site * recording.holder(moment, instead.0, share);
+        let local = row.inverse() * holder;
+        self.stem(mill, age * STEP, row, local, 40_000 + drum.number());
         self.group(
             mill,
             kits.mill.tools.holder[mill.hand() as usize],
             [(count.rem_euclid(97) as u32, holder)],
-            SOLID,
+            0.,
         );
         true
     }
+}
+
+/// Sample time and weights of the recorded grip and surface. The
+/// nominal height follows the drum, with a short dwell at the bottom.
+fn stroke(run: &crate::recording::Recording, age: f32, close: f32) -> Option<(f32, f32, f32)> {
+    const REST: f32 = 0.05;
+    if age >= NEW {
+        return None;
+    }
+    let rise = DRUM * (1.0 - ((age.abs() - REST).max(0.0) * STEP).cos());
+    let dwell = (age + REST) / (2.0 * REST);
+    let gone = run.leaves() / STEP + REST;
+    let moment = run
+        .moment(rise, age < 0., dwell)
+        .or_else(|| (age >= gone).then(|| run.later((age - gone) / (0.8 * NEW - gone))))?;
+    let share = close * (1. - ramp(0.5 * run.height(), run.height(), rise));
+    let pushed = if age < 0. { share } else { close * (1. - ramp(0.85 * NEW, NEW, age)) };
+    Some((moment, share, pushed))
 }
 
 #[cfg(test)]
@@ -305,6 +376,54 @@ mod tests {
         some.iter()
             .flat_map(|a| others.iter().filter(|b| near(a.0, b.0)).map(|b| a.0.distance(b.0) - a.1 - b.1))
             .fold(FAR, f32::min)
+    }
+
+    #[test]
+    fn tilted_strokes_keep_clear_and_move_continuously() {
+        let runs = crate::recording::Recording::row(&mut crate::frame::Assets::default());
+        let atoms = crate::library::pair_tool();
+        let rest = sized(
+            atoms
+                .iter()
+                .filter(|a| a.part == apm_md::build::ridge_tool::Part::Rest)
+                .map(|a| Atom::new(a.at, a.paint)),
+        );
+        let loaded = sized(crate::library::loaded_tool());
+        let put = |group: &[(Vec3, f32)], pose: Affine3A| {
+            group.iter().map(|&(at, r)| (pose.transform_point3(at), r)).collect::<Vec<_>>()
+        };
+        let mut worst = 0f32;
+        for run in runs {
+            let mut last = Vec::new();
+            for tick in -600..1700 {
+                let age = tick as f32 * 0.001;
+                let Some((t, share, pushed)) = stroke(&run, age, 1.) else { continue };
+                let site = Affine3A::from_translation(Vec3::new(age * PITCH, -DRUM - LAYER - ABOVE, 0.));
+                let pose = site.inverse() * tool_at(age * STEP);
+                let head = run.atoms_at(t, Paint::Block, Hand::AsFilmed, Some((pose, share)), pushed);
+                let holder = site * run.holder(t, pose, share);
+                let mut whole = put(&rest, holder);
+                whole.extend(put(&sized(head), site));
+                for ((at, _), prev) in whole.iter().zip(&last) {
+                    worst = worst.max(at.distance(*prev));
+                }
+                last = whole.iter().map(|p| p.0).collect();
+                if tick % 10 == 0 && share > 0. {
+                    for offset in [-1., 1.] {
+                        let adjacent = put(&loaded, tool_at((age + offset) * STEP));
+                        let free = between(&whole, &adjacent);
+                        assert!(free > 0., "tangent {free} at {age}");
+                        let across =
+                            put(&loaded, Affine3A::from_translation(Vec3::Z * ROW * offset) * tool_at(age * STEP));
+                        let free = between(&whole, &across);
+                        assert!(free > 0., "across {free} at {age}");
+                    }
+                }
+            }
+        }
+        // Include both the rolling tip and the faster outer arc of
+        // the swivel, in nm per thousandth of a pitch.
+        assert!(worst < 0.006 * PITCH, "largest step {worst}");
     }
 
     #[test]

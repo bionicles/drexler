@@ -7,7 +7,7 @@ import { length, percent, rounded } from "./format";
 export const BARS = [-1, 4] as const;
 
 export const STATIONS: Record<Station, string> = {
-  Gas: "Gas supply and exhaust",
+  Strips: "Printing strips and lock pumps",
   Mills: "Mills",
   Cooling: "Cooling",
   Arms: "Arms",
@@ -21,7 +21,7 @@ export const EFFORTS: Record<Effort, string> = {
 };
 
 export const FAULTS: Record<Fault, string> = {
-  Pipes: "Gas pipes are partly blocked",
+  Tracks: "Strip guides are partly blocked",
   Mills: "Some mills stand still",
   Tools: "Worn tools make more mistakes",
   Water: "Too little water flows",
@@ -80,7 +80,7 @@ export function fullPace([asItIs, light]: Answer["full"], rear?: Answer["rear"])
   const start = "This comparison assumes new blocks and tools that finish every bond in time.";
   if (rear && !asItIs && !light) {
     const [car, small, seconds, pumped, pumpedLight] = rear;
-    return `${start} The wall has too little room to remove hydrogen at that rate. Even before pipes and scrap, the limit is ${rounded(car)} cars per day, or ${rounded(small)} for a 420 kg car. With pumps, pipes and scrap, the upper limit for a three-metre stack is ${rounded(pumped, 3)} standard cars per day or ${rounded(pumpedLight, 3)} light cars per day. With blocks in stock, the arms and the work of moving blocks between shelves take ${rounded(seconds, 3)} seconds per car.`;
+    return `${start} The wall has too little room to move the strips at that rate. Even before water lines and scrap, the limit is ${rounded(car)} cars per day, or ${rounded(small)} for a 420 kg car. With pumps, pipes and scrap, the upper limit for a three-metre stack is ${rounded(pumped, 3)} standard cars per day or ${rounded(pumpedLight, 3)} light cars per day. With blocks in stock, the arms and the work of moving blocks between shelves take ${rounded(seconds, 3)} seconds per car.`;
   }
   const other = asItIs?.depth === light?.depth ? "" : ` For one of 420 kilograms, ${light ? `it takes ${deep(light)}` : none}.`;
   return `${start} For this car, ${asItIs ? `that takes ${deep(asItIs)}` : none}.${other}`;

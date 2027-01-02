@@ -203,6 +203,19 @@ class Rounds:
             self.snapshot(str(turn+1)+title[1:],ids)
         return [37+4*turn,38+4*turn]
 
+    def press(self, turn):
+        for z in (3.,2.,1.3,.8,.4,.1,-.2,-.5,-.8,-1.,-1.2,-1.4,-1.6):
+            dx,dy = (0.,0.)
+            if len(self.order)==2 and (self.order[turn]==2 or turn):
+                dx,dy = {1.3:(-ALONG/4,0),.8:(-ALONG/4,0),.4:(-.4,-.25),.1:(-.25,-.4),-.2:(-.15,-.4),-.5:(0,-.25)}.get(z,(0.,0.))
+            yield z, dx, dy
+
+    def grip(self, turn, z, pose):
+        return pose
+
+    def lift(self, turn, z, right):
+        return max(right)<LONGEST['CC'] or (z<=-1 and sum(d<LONGEST["CC"] for d in right)>=2)
+
     def land(self, turn):
         pair = self.load(turn)
         which = self.order[turn]
@@ -213,8 +226,8 @@ class Rounds:
         atoms = loaded+self.piece
         fixed = self.fixed.union(self.top)
         anchor = self.landed[self.top]+[which*ALONG,0,0]
-        if not any(beside):
-            # With no neighbours to guide the pair, aim both ends at once.
+        if len(self.order)>2:
+            # Aim both ends at once along the full row.
             # Set the handle by a rigid turn of the freely hanging tip.
             tip = frame("whole_row", "1-landing-at-3.00")[1][:39]
             targets = np.array([place(s) for s in sites])
@@ -224,13 +237,8 @@ class Rounds:
             return anchor+[0,0,z-3.]
         self.x[loaded] = fit(self.x[self.top],goal(3.))(self.x[loaded])
 
-        def drive(z,mode):
-            # Bias the first contact toward the left neighbour. Return to centre
-            # before the press so the other end has room to reach its own side.
-            dx,dy = (0.,0.)
-            if which==2 and mode=="at":
-                dx,dy = {1.3:(-ALONG/4,0),.8:(-ALONG/4,0),.4:(-.4,-.25),.1:(-.25,-.4),-.2:(-.15,-.4),-.5:(0,-.25)}.get(z,(0.,0.))
-            self.x[self.top] = goal(z)+[dx,dy,0]
+        def drive(z,mode,dx=0.,dy=0.):
+            self.x[self.top] = self.grip(turn, z, goal(z))+[dx,dy,0]
             self.snapshot(f"{turn+1}-landing-{mode}-{z:.2f}", atoms, fixed)
             distances = [self.d(c,i) for group in (feet,beside) for c,i in zip(pair,group) if i is not None]
             print("right",np.round(distances,2),"Ge",np.round([self.d(c,g) for c in pair for g in (0,1)],2),flush=True)
@@ -239,9 +247,9 @@ class Rounds:
                     raise RuntimeError(f"Wrong neighbour {c}-{other}")
             return distances
 
-        for z in (3.,2.,1.3,.8,.4,.1,-.2,-.5,-.8,-1.,-1.2,-1.4,-1.6):
-            right = drive(z,"at")
-            if max(right)<LONGEST['CC'] or (z<=-1 and sum(d<LONGEST["CC"] for d in right)>=2):
+        for z,dx,dy in self.press(turn):
+            right = drive(z,"at",dx,dy)
+            if self.lift(turn, z, right):
                 break
         for delta in (.3,.3,.4,.5,.6,.8,1.,1.,1.2):
             z += delta
@@ -256,6 +264,9 @@ class Rounds:
             changes.reverse()
         for c,f,b in changes:
             if self.d(c,f) >= LONGEST['CC']:
+                # At an end, one carbon may have taken both supports.
+                if b is None:
+                    b = next(i for i in pair if i != c)
                 self.close(turn,c,f,b)
         if max(self.d(c,i) for group in (feet,beside) for c,i in zip(pair,group) if i is not None) >= LONGEST['CC']:
             raise RuntimeError("Incomplete landing")

@@ -37,6 +37,37 @@ fn main() {
     let mut pictures = Vec::new();
     for &zoom in &list("zoom", "0") {
         for &cycles in &list("cycles", "0.5") {
+            // Use cycles as viewing angles in degrees for a turntable sheet.
+            if args.get("body").is_some() {
+                use apm_scene::{
+                    Instance,
+                    shot::{Orbit, Shot, Viewport},
+                };
+                let car = &library.kits.products[product];
+                let view = Viewport::new(size, 1., [0.; 2], 1.);
+                let shot = Shot::new(Vec3::Y * car.size.y * 0.5, car.size * 0.51, [cycles as f32; 2], [14.; 2]);
+                let (eye, mut camera, _) = shot.frame(&view, &Orbit::default());
+                camera.near = 0.01 * camera.focus;
+                let mut frame = Frame { camera, nanometres: car.chamber * 1e9, veil: 0., ..Default::default() };
+                let mesh = car.body_mesh();
+                frame.draw(mesh, Instance::new(glam::Affine3A::from_translation(-eye)).seams(0.).tag(mesh.0));
+                pictures.push(studio.draw(&frame));
+                continue;
+            }
+            if args.get("service").is_some() {
+                let view = apm_scene::shot::Viewport::new(size, 1., [0.; 2], 1.);
+                let mut frame = Frame::default();
+                let orbit = apm_scene::shot::Orbit { distance: 3f32.powf(-zoom as f32), ..Default::default() };
+                library.kits.products[product].show_service(
+                    &library.kits,
+                    cycles as f32,
+                    &view,
+                    &orbit,
+                    &mut frame,
+                );
+                pictures.push(studio.draw(&frame));
+                continue;
+            }
             // Parts of a product can be hollow, and what would make them is idle. Wait until that is over.
             let car = &library.kits.products[product];
             let busy = {

@@ -92,6 +92,7 @@ impl Library {
             *run = Arc::new(Trajectory::from_bytes(bytes).map_err(|error| error.to_string())?);
         }
         header.kits.corner.prepare();
+        header.kits.measure(&assets);
         Ok(Self { assets, kits: header.kits })
     }
 }

@@ -168,7 +168,7 @@ impl App {
         self.present(&status, style, now)
     }
 
-    /// Free play: moves time on by `seconds` of watching (negative: run backwards, i.e. recycle) and
+    /// Free play: moves time on by `seconds` of watching (negative for the service view) and
     /// draws `product` being made, magnified by `zoom` stages, in the factory (or both) that `design` stands for in
     /// [`workshop::DESIGNS`]. `style` is a position in the list from [`facts`]. Returns the read-outs as JSON.
     pub fn draw_workshop(
@@ -353,10 +353,11 @@ pub fn facts() -> Result<String, JsError> {
     }
     /// Tool turns per second before and after allowing for rejects. Times in seconds at the latter speed.
     #[derive(Serialize)]
-    struct Roller {
+    struct Drum {
         nominal: f64,
         daily: f64,
-        trip: f64,
+        dose: f64,
+        binding: f64,
         waits: f64,
         pitch: f64,
         force: f64,
@@ -370,6 +371,28 @@ pub fn facts() -> Result<String, JsError> {
         missed: f64,
         visits: i32,
     }
+    #[derive(Serialize)]
+    struct Lock {
+        hits: f64,
+        dose: f64,
+        stick: f64,
+        wrong: f64,
+        blind: f64,
+        heads: f64,
+        poison: f64,
+        cold: f64,
+        warm: f64,
+        gas: f64,
+        changes: f64,
+        allowance: f64,
+        room: f64,
+        hot: f64,
+        capacity: f64,
+        pitch: f64,
+        row: f64,
+        speed: f64,
+    }
+    use apm_core::supply;
     #[derive(Serialize)]
     struct Facts {
         paints: Vec<Swatch>,
@@ -391,14 +414,14 @@ pub fn facts() -> Result<String, JsError> {
         keys: Vec<Key>,
         samples: apm_core::strategy::latch::Samples,
         aim: Aim,
-        roller: Roller,
+        drum: Drum,
         exhaust: Exhaust,
         pressure: f64,
         vacancy: f64,
         sheet: Vec<(f64, Option<f64>)>,
-        seals: [[f64; 2]; 6],
+
         motor_mass: f64,
-        pocket: [f64; 3],
+        lock: Lock,
     }
     let swatch = |(paint, light, dark)| Swatch {
         name: format!("{paint:?}"),
@@ -409,14 +432,11 @@ pub fn facts() -> Result<String, JsError> {
     let missed = mill::mistakes_allowed(mill::MAX_PAIRS) / mill::STEPS_PER_PAIR;
     let daily = twin::Line::demo().forecast(1.0).tools;
     let beat = (mill::TOOLS_AROUND * daily).recip();
-    // Roller angles in turns, from apm-scene/factory/mills (CAUGHT, MEETING).
-    // The duct is 0.30π from zero. Loading is a third turn after placement.
-    let travel = 0.30 / 2.0 - (1.0 / 3.0 - 0.75);
     // Three drums per bay. Each beat advances the belt one tool spacing.
     let spacing = f64::from(apm_geom::mill::BAY) / 3.0 / f64::from(apm_geom::mill::PITCH);
     Ok(serde_json::to_string(&Facts {
         paints: theme::swatches().map(swatch).collect(),
-        stays: mill::ROLLER.touches / daily,
+        stays: mill::CONTACT / daily,
         hands: [Factory::stocked(), Factory::demo()]
             .map(|it| it.stage(0).period)
             .map(|period| [period, apm_core::strategy::grip::required(period)]),
@@ -437,34 +457,49 @@ pub fn facts() -> Result<String, JsError> {
             pairs: mill::MAX_PAIRS,
             steps: mill::STEPS_PER_PAIR,
         },
-        roller: Roller {
+        drum: Drum {
             nominal: mill::unhurried(),
             daily,
-            trip: travel * apm_geom::mill::SITES as f64 * beat,
+            dose: supply::FILL,
+            binding: exhaust::BINDING / EV,
             waits: mill::TO_TAKER / daily,
             pitch: spacing * beat,
-            force: mill::ROLLER.force * 1e9,
+            force: mill::HANDLE * 1e9,
         },
         pressure: exhaust::PRESSURE,
-        vacancy: exhaust::each(missed),
+        vacancy: exhaust::RESIDUE,
         sheet: (300..=750)
             .step_by(10)
             .map(|c| {
                 let t = f64::from(c) + 273.15;
                 (
                     exhaust::occupied(exhaust::PRESSURE, exhaust::GRIP, t),
-                    exhaust::sheet_time(t, exhaust::PRESSURE, exhaust::each(missed)),
+                    exhaust::sheet_time(t, exhaust::PRESSURE, exhaust::RESIDUE),
                 )
             })
             .collect(),
-        seals: apm_core::supply::SQUEEZES,
         motor_mass: twin::wear::motor_mass(),
-        pocket: [
-            mill::POCKET / EV,
-            apm_core::supply::PRESSURE * (1.0 - twin::LOSS),
-            mill::ENCOUNTERS_PER_SECOND.recip(),
-        ],
-        exhaust: Exhaust { takes: exhaust::LEAVING / EV, tries: exhaust::TRIES, missed, visits: exhaust::CHANCES },
+        lock: Lock {
+            hits: supply::hits(supply::DOSE),
+            dose: supply::DOSE,
+            stick: supply::STICK,
+            wrong: supply::WRONG,
+            blind: supply::BLIND,
+            heads: supply::HEADS,
+            poison: supply::poison(supply::hits(supply::DOSE)),
+            cold: exhaust::PASSAGE.long / exhaust::PASSAGE.speed,
+            warm: exhaust::WARM,
+            gas: exhaust::residue(),
+            changes: exhaust::CHANGES,
+            allowance: supply::STRAYS / supply::capacity(),
+            room: apm_core::units::T_ROOM,
+            hot: exhaust::HOT,
+            capacity: supply::capacity(),
+            pitch: supply::PITCH,
+            row: supply::ROW,
+            speed: exhaust::PASSAGE.speed,
+        },
+        exhaust: Exhaust { takes: exhaust::LEAVING / EV, tries: exhaust::TRIES, missed, visits: 1 },
         timeline,
     })?)
 }

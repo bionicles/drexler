@@ -9,7 +9,7 @@ use glam::{DVec3, Vec3};
 use crate::{
     ease::linstep,
     factory::{
-        HERO, LIMIT, Moment, RATIO, Route, STOCK_BAYS, Site, WORKS_STAGES, feeder_center, joint::Seam,
+        HERO, LIMIT, Moment, RATIO, Route, STOCK_BAYS, Site, WORKS_STAGES, feeder_center, press::Seam,
         works_center, works_zoom,
     },
     shot::Shot,
@@ -107,8 +107,8 @@ impl Look {
 
     /// A joint between two blocks in the last chamber with arms, from where it opens and closes, so `wide`.
     pub fn at_joint(seam: &Seam, wide: f32, stages: i32) -> Self {
-        let center = seam.hinge + Vec3::X * 0.62 * wide;
-        let shot = Shot::new(center, Vec3::new(1.0, 0.56, 0.3) * wide, [14.0, 18.0], [5.0, 7.0]);
+        let center = seam.hinge + Vec3::Y * wide * 0.29;
+        let shot = Shot::new(center, Vec3::new(1.0, 0.56, 0.3) * wide, [8., 13.], [4., 6.]);
         Self::at_stage(f64::from(stages - 1), &shot, stages).as_magnified_as_it_looks(stages)
     }
 

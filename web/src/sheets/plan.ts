@@ -23,6 +23,8 @@ declare module "../engine" {
     streams: Balance;
     book_ratio: number;
     max_fill: number;
+    fresh_cars_per_day: number;
+    assembly: string;
   }
 }
 
@@ -73,7 +75,7 @@ export class PlanSheet {
         make(
           "p",
           {},
-          "A block is mostly empty space, braced by a fine lattice. How much of it is solid is the one number to choose. More makes it heavier, stiffer and stronger. The slider leaves room for the gas pipe.",
+          "Solid blocks form a truss in the frame and crossed strips in the skin. The slider sets how much space the solid takes up. Car hardware has a fixed mass.",
         ),
         this.mixer,
       ),
@@ -165,18 +167,20 @@ function headlines(plan: Plan, product: Product): HTMLElement[] {
     make("div", {}, make("dt", {}, name), make("dd", {}, value, make("small", {}, note)));
   return [
     make("h3.product", {}, `${product.name}, ${length(product.length)} long`),
+    make("p", {}, plan.assembly),
+    make("p", {}, "In the car view the frame is drawn coarser than it is. Each strut is 5 mm long and 0.43 mm thick."),
     make(
       "dl.figures",
       {},
       fact("First delivery", duration(plan.latency), "with all blocks in stock"),
-      fact("Weight", mass(plan.mass), "all blocks together"),
-      fact("Blocks", count(plan.blocks), "each about half a micron across"),
+      fact("Weight", mass(plan.mass), "from the bill of materials"),
+      fact("Blocks", count(plan.blocks), "equivalent solid blocks"),
       fact("Atoms", count(plan.atoms), "worked out from the weight"),
     ),
     make(
       "p.aside",
       {},
-      `The film allows ${duration(plan.latency)} for the first delivery. The next product can start before the first one leaves. Making the blocks takes much longer. At the book’s ten million steps a second, a single tool would need ${count(plan.one_tip_years)} years.`,
+      `The wider reference wall supplies ${rounded(plan.fresh_cars_per_day, 4)} new cars a day in the model. The film allows ${duration(plan.latency)} for the first delivery. The next product can start before the first one leaves. Making the blocks takes much longer. At the book’s ten million steps a second, a single tool would need ${count(plan.one_tip_years)} years.`,
     ),
   ];
 }
@@ -278,7 +282,7 @@ function recycling({ recycling, mass: kg }: Plan): HTMLElement[] {
       make(
         "p",
         {},
-        `We assume the factory can reuse ${percent(recycling.blocks)} of the blocks. Of ${amount(gases.solid[0])} of carbon burned, ${amount(gases.recovered)} returns after sorting. The oven uses ${amount(gases.oxygen[0])} of oxygen and gives off ${amount(gases.water[1])} of water. To replace the rejects, add ${amount(gases.dioxide[0])} of carbon dioxide. Synthesis uses ${amount(gases.water[0])} of water and releases ${amount(gases.oxygen[1])} of oxygen. The next build would use ${percent(recycling.energy / recycling.virgin_energy)} of the energy needed to start from scratch. This excludes standby heating and the cost of making other materials.`,
+        `We assume the factory can reuse ${percent(recycling.blocks)} of the mass in whole bodies and parts. Of ${amount(gases.solid[0])} of carbon burned, ${amount(gases.recovered)} returns after sorting. The oven uses ${amount(gases.oxygen[0])} of oxygen and gives off ${amount(gases.water[1])} of water. To replace the rejects, add ${amount(gases.dioxide[0])} of carbon dioxide. Synthesis uses ${amount(gases.water[0])} of water and releases ${amount(gases.oxygen[1])} of oxygen. The next build would use ${percent(recycling.energy / recycling.virgin_energy)} of the energy needed to start from scratch. This excludes standby heating and the cost of making other materials.`,
       ),
     ),
   ];

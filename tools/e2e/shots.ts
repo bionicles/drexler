@@ -206,7 +206,7 @@ export const SCENES: Record<string, Scene> = {
   left: benchFrom("end", "crystal-cycled", `document.querySelectorAll(".trial fieldset input")[1].click()`, slide(".trial .named input", 100)),
   shake: bench("stiffness-computed"),
   shaken: bench("stiffness-computed", `document.querySelectorAll(".trial fieldset input")[1].click()`, slide(".trial .named input", 600)),
-  latched: bench(
+  grown: bench(
     "joints-computed",
     `document.querySelectorAll(".trial fieldset")[0].querySelectorAll("input")[2].click()`,
     `document.querySelectorAll(".trial fieldset")[1].querySelectorAll("input")[1].click()`,

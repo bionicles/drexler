@@ -126,10 +126,31 @@ fn unturned(view: vec3f) -> vec3f {
   return view * mat3x3f(G.view_from_world[0].xyz, G.view_from_world[1].xyz, G.view_from_world[2].xyz);
 }
 
+// Open sections of the frame. At car scale a member represents a bundle.
+// Use the true spacing at the last visible scale and stop cutting holes
+// before a member narrows to two pixels. Both depth passes use this test.
+fn opening(v: Varying, p: vec3f, n: vec3f) -> bool {
+  let effect = instances[v.instance].extent;
+  // Rejected body on the roller feed. Only material upstream of the
+  // teeth survives. Use the same plane for depth and colour.
+  if ((effect >> 16u) == 0xa702u && v.structure != 0.0 &&
+      v.local.x * 3.9 > 2.0 - 4.0 * unpack2x16unorm(effect).x) { return true; }
+  let size = v.length * G.grain.x;
+  if (v.paint != 0u || v.structure == 0.0 || size < 430000.0) { return false; }
+  let axis = abs(n);
+  let uv = select(select(p.xy, p.xz, axis.y > axis.z), p.yz, axis.x > max(axis.y, axis.z));
+  let pitch = 5e6 + 68e6 * smoothstep(35e6, 105e6, size) + 247e6 * smoothstep(210e6, 500e6, size);
+  let pixel = 2.0 * G.lens.y * abs(v.view.z) * G.grain.x / G.viewport.y;
+  let clear = smoothstep(1.8, 3.1, 0.086 * pitch / max(pixel, 1.0));
+  let d = abs(fract(uv / pitch) - 0.5);
+  let edge = min(0.5 - max(d.x, d.y), 0.7071 * abs(d.x - d.y));
+  return edge > mix(0.23, 0.043, clear);
+}
+
 // Finds what is nearest, so that atoms are only looked up there.
 @fragment
 fn nearest(v: Varying) {
-  if (is_missing(instances[v.instance], v.local) || near_hole(unturned(v.view))) { discard; }
+  if (opening(v,v.nanometres,v.local_normal) || is_missing(instances[v.instance], v.local) || near_hole(unturned(v.view))) { discard; }
 }
 
 @fragment
@@ -137,7 +158,7 @@ fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
   let i = instances[v.instance];
   // All derivatives come before any discard.
   let worked = blockwork(G.palette[v.paint].rgb, v.paint, v.local, v.local_normal, v.structure, seam_strength(i), v.length);
-  if (is_missing(i, v.local)) { discard; }
+  if (opening(v,v.nanometres,v.local_normal) || is_missing(i, v.local)) { discard; }
 
   var normal = normalize(v.normal);
   var albedo = worked;
@@ -152,10 +173,20 @@ fn fragment(v: Varying, @builtin(front_facing) front: bool) -> Surface {
     m = mat3x3f(normalize(m[0]), normalize(m[1]), normalize(m[2]));
     let world = unturned(v.view);
     let pixels = 0.5 * G.viewport.y / (G.lens.y * -v.view.z * G.grain.x);
-    let seen = grain_at(v.nanometres, normalize(world) * m, normalize(v.local_normal), pixels, world, top_of(i.extent));
+    let oxygen = (i.extent >> 16u) == 0xa705u;
+    let seen = grain_at(v.nanometres, normalize(world) * m, normalize(v.local_normal), pixels, world, top_of(select(i.extent,0u,oxygen)));
     if (seen.tint.y < 0.0) { discard; }
     normal = normalize((G.view_from_world * vec4f(m * seen.normal, 0.0)).xyz);
-    albedo = mix(albedo, mix(albedo, vec3f(1.0), seen.tint.x) * seen.tint.y, seen.tint.z);
+    let cap = select(vec3f(1.0),G.palette[20u].rgb,oxygen);
+    albedo = mix(albedo, mix(albedo, cap, seen.tint.x) * seen.tint.y, seen.tint.z);
+  }
+  // Illustrative tap response on every surviving surface of the frame.
+  if ((i.extent >> 16u) == 0xa701u && v.structure != 0.0) {
+    let point = v.local * vec3f(3.90, 1.32, 1.72);
+    let delay = distance(point, vec3f(1.92,0.43,0.0));
+    let phase = 5.05 * unpack2x16unorm(i.extent).x - 0.28 - delay;
+    let pulse = 1.0 - smoothstep(0.04,0.39,abs(phase));
+    albedo = mix(albedo, G.palette[14u].rgb, select(0.84, 0.46, v.paint == 1u) * pulse);
   }
   return surface(albedo, glow_of(i), normal, v.paint, identity(i), haze_of(i));
 }
@@ -198,6 +229,7 @@ fn cut(v: Varying, @builtin(front_facing) front: bool) -> CutSurface {
   let flat = select(facing, v.local_normal, outer);
   let worked = blockwork(G.palette[v.paint].rgb, v.paint, p, normalize(flat), v.structure, seam_strength(i), v.length);
 
+  if (opening(v,0.5*p*sqrt(stretch)*G.grain.x,flat)) { discard; }
   if (outer) {
     if (far < layer.extent.x || far > layer.extent.y) { discard; }
   } else {

@@ -15,7 +15,7 @@ use crate::{ease::ramp, frame::Instance, journey::WORKS};
 
 /// Where the wall begins that all mills end at, how thick it is, and how thick the film is. It is as close as the mills allow:
 /// heat has to cross whatever is in between.
-pub(crate) const WALL: [f32; 2] = [-56.0, 0.30];
+pub(crate) const WALL: [f32; 2] = [-224.0, 0.30];
 const FILM: f32 = length(heat::GAP);
 /// The outer wall.
 const OUTER: f32 = 1.2;
@@ -46,7 +46,6 @@ const fn length(metres: f64) -> f32 {
 impl Painter<'_> {
     /// Draws the film behind the works, whose first chamber is, or would be, at `works`.
     pub(super) fn jacket(&mut self, works: &Place, cycles: f64) {
-        debug_assert!(WALL[0] < mills::end_in_works());
         let face = Vec3::new(WALL[0] - 0.5 * FILM, 0.0, 0.5 * DEPTH);
         let width = self.eye.pixels(works.point(face.with_y(0.0)), FILM * works.scale);
         let fade = 1.0 - ramp(THINNEST[0], THINNEST[1], width);
@@ -140,6 +139,13 @@ fn in_sight(gone: f64, [low, high]: [f32; 2]) -> impl Iterator<Item = (u32, f32)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The mills grow with every step that is added to a row. Then the wall has to move as well.
+    #[test]
+    fn the_wall_stands_right_behind_the_mills() {
+        let room = mills::end_in_works() - WALL[0];
+        assert!((0.0..1.0).contains(&room), "{room}");
+    }
 
     #[test]
     fn specks_stay_where_they_are_when_the_view_changes() {

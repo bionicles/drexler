@@ -1,13 +1,14 @@
 //! What a bad piece costs behind a hatch: 729 mills feed one shelf through three stages of presses. No press can close before
 //! all of its pieces are there, so a mill that waits for a spare holds up all the others.
 //!
-//! Behind most shelves, a pipe for gas takes the place of 64 mills. No press waits for these: every block has an empty channel there,
-//! from end to end. See [`piped`]. What is worked out here is the harder case, a shelf without a pipe.
+/// Wall multiplier. Allow twelve percent extra width for rejects and delays.
+pub const AREA: f64 = 1.12;
+/// Assumed mass passing all the press checks. Charge the loss to new work.
+pub const YIELD: f64 = 0.98;
 
 use std::sync::OnceLock;
 
 use super::dice::Dice;
-use crate::supply::{PIPE, PLACES};
 
 /// A press takes in so many rows, of so many pieces each.
 pub(super) const ROWS: usize = 9;
@@ -27,17 +28,6 @@ pub const GATES: usize = 3;
 pub const FAULTY: u32 = 108;
 /// Offset of the second reject, in pieces.
 pub const SECOND: u32 = 5;
-
-/// Share of the lanes behind a shelf that a pipe takes up, if there is one behind it. There are no mills in them, so every block has
-/// to be empty there.
-pub fn piped() -> f64 {
-    PIPE.serves / (PLACES as f64 - 2.0) / MILLS as f64
-}
-
-/// Share of the shelves that have a pipe behind them, one that brings gas or one that leads it back.
-pub fn with_pipe() -> f64 {
-    2.0 / PLACES as f64 / piped()
-}
 
 /// How the works are laid out, and how often a piece is bad.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -295,13 +285,11 @@ mod tests {
         assert!((share(0.02, 1, 0) / one - 1.0).abs() < 0.05, "the table says {}", share(0.02, 1, 0));
     }
 
-    /// What the list of gaps says about pipes.
     #[test]
-    fn every_kind_of_block_has_room_for_an_empty_channel() {
-        assert!((0.085..0.09).contains(&piped()), "{}", piped());
-        assert!((0.8..1.0).contains(&with_pipe()), "no shelf has two: {}", with_pipe());
-        let fullest = crate::material::MATERIALS.iter().map(|kind| kind.fill).fold(0.0, f64::max);
-        assert!(fullest <= 1.0 - piped(), "{fullest}");
+    fn a_rack_includes_its_guides_and_heat_paths() {
+        let ground = MILLS as f64 * (crate::mill::MILL_FRONT + crate::supply::TRACK);
+        let posts = ground * crate::supply::POSTS / (1.0 - crate::supply::POSTS);
+        assert!((crate::mill::mills([ground + posts, 1.]) - MILLS as f64).abs() < 1e-9);
     }
 
     /// The film, the works and the list of gaps have the same number.

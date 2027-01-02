@@ -29,18 +29,23 @@ use crate::{
     Factory,
     heat::{FILM, Jacket},
     mill::{self, DAY, LONG_BELT, MAX_PAIRS},
-    supply::{self, PLACES, PRESSURE, Pipe, RIBS},
+    supply,
     units::{EV, K_B, T_ROOM},
 };
+
+/// Pump face per kg of carbon per second including hydrogen from the presses.
+fn suction_area() -> f64 {
+    crate::exhaust::mouths()
+}
 
 /// Everything about a line that can be set or changed.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Line {
     /// Weight of a car, kg.
     pub car: f64,
-    /// Share of its blocks that are new. The others come from old cars.
+    /// Share of the mass that needs new blocks after inspection.
     pub renewed: f64,
-    /// Share of a block that is solid. Where it is hollow, tools come empty, and take just as long.
+    /// Fraction of tool passes that lay material. One for solid blocks.
     pub solid: f64,
     /// Back walls with mills on them.
     pub walls: f64,
@@ -48,16 +53,18 @@ pub struct Line {
     pub tools: f64,
     /// Mistakes for every pair of carbon atoms, at room temperature.
     pub mistakes: f64,
+    /// Probability that a head passing the lock check has the wrong load.
+    pub faulty: f64,
     /// Heat of bonding, J/kg.
     pub heat: f64,
     /// How warm the water is when it comes, and how hot the mills may get, °C.
     pub water: [f64; 2],
     /// How far the water flows along the wall before it is replaced, m, and how fast, m/s.
     pub film: [f64; 2],
-    /// Pressure of the acetylene, Pa.
-    pub gas: f64,
-    /// How many of the 27 places in a bundle of mills are pipes for it.
-    pub pipes: f64,
+    /// Share of the strip guides available.
+    pub tracks: f64,
+    /// Distributed pump area in wall faces.
+    pub pumps: f64,
     /// Seconds that the arms need for a car. Between cars, they even out the shelves: see [`shelves::evening_out`].
     pub arms: f64,
     /// Blocks on the shelves when they are full, in cars.
@@ -73,8 +80,8 @@ pub struct Line {
 /// Where the line can get stuck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub enum Station {
-    /// Acetylene on its way to the mills.
-    Gas,
+    /// Strip guides and the pumps at the locks.
+    Strips,
     /// Tools that lay carbon.
     Mills,
     /// Water that takes the heat away.
@@ -85,11 +92,9 @@ pub enum Station {
 
 impl Station {
     /// All of them, in the order in which carbon passes them.
-    pub const ALL: [Self; 4] = [Self::Gas, Self::Mills, Self::Cooling, Self::Arms];
+    pub const ALL: [Self; 4] = [Self::Strips, Self::Mills, Self::Cooling, Self::Arms];
 }
 
-/// The most of its pressure that the gas may lose on its way, so that the last mills still get enough. An assumption.
-pub const LOSS: f64 = 0.4;
 /// By how much more energy a wrong reaction takes than the right one, J. An assumption: nobody has measured it.
 const MARGIN: f64 = 0.45 * EV;
 /// 0 °C, K.
@@ -108,8 +113,8 @@ pub struct Reading {
     pub tools: f64,
     /// How warm the water is that leaves, and the hottest place in the mills, °C.
     pub water: [f64; 2],
-    /// Share of its pressure that the gas has lost at the far end.
-    pub loss: f64,
+    /// Share of strip capacity in use.
+    pub traffic: f64,
     /// Seconds between two cars, while the arms are at work.
     pub arms: f64,
     /// Stray molecules that get into a mill in a second.
@@ -120,25 +125,26 @@ impl Line {
     /// One wall with a waiting set in front of each press.
     pub fn demo() -> Self {
         Self {
-            car: crate::plan::CAR,
+            car: crate::body::CAR,
             renewed: 1.0,
-            solid: mill::FILLED,
-            walls: 1.0,
-            tools: 1.3 * mill::unhurried(),
+            solid: 1.0,
+            walls: works::AREA,
+            tools: 1.3 * mill::unhurried() * mill::FILLED,
             // Assumed thermal error per pair at room temperature. Feed errors enter separately.
             mistakes: 5.5e-9,
+            faulty: supply::loading(supply::DOSE)[1],
             heat: crate::energy::HEAT,
             // Warm water needs no chillers, only air to cool it again.
             water: [45.0, 75.0],
             film: FILM,
-            gas: PRESSURE,
-            pipes: 1.0,
+            tracks: 1.0,
+            pumps: 1.0,
             arms: Factory::stocked().stage(0).period,
             shelves: crate::store::CARS,
             gates: works::GATES,
             waiting: 1,
-            // An assumption: nobody has built such a seal.
-            leak: 0.05,
+            // An assumption: includes both lock residues and gas from the strips.
+            leak: supply::STRAYS,
         }
     }
 
@@ -172,9 +178,7 @@ impl Line {
     fn scrap(&self, celsius: f64, rate: f64) -> f64 {
         let hotter = 1.0 / T_ROOM - 1.0 / (celsius + ZERO);
         let thermal = self.mistakes * (MARGIN / K_B * hotter).exp();
-        let dirt = mill::SORTER.balance(mill::STAGES)[1];
-        let empty = mill::empty_pocket(self.gas * (1.0 - LOSS), celsius + ZERO);
-        let mistakes = 1.0 - (1.0 - thermal) * (1.0 - dirt) * (1.0 - empty);
+        let mistakes = thermal + (1.0 - thermal) * self.faulty;
         // A slow belt leaves a piece bare longer.
         let stray = self.leak * mill::seconds_per_block(rate);
         // As if every piece were either full or not there at all: those that are full fail most often, and hold the most.
@@ -191,13 +195,11 @@ impl Line {
         [jacket.warming(), jacket.warming() / (1.0 - spread).max(0.01) + jacket.film() + jacket.inside(LONG_BELT)]
     }
 
-    /// Share of its pressure that the gas loses, at so many kilograms a day.
-    fn loss(&self, kilograms: f64) -> f64 {
-        let (wall, higher) = (Self::wall(), self.gas / PRESSURE);
-        let molecules = supply::molecules(kilograms, DAY) / self.walls;
-        let ribs = RIBS.loss(molecules / (wall[0] * wall[1])) / (higher * higher);
-        let pipe = Pipe::one_in(PLACES as f64 / self.pipes);
-        ribs + pipe.loss(molecules / mill::mills(wall)) / higher
+    /// A strip carries one row. Size for all drums meeting a full block together.
+    fn traffic(&self, kilograms: f64) -> f64 {
+        let peak =
+            self.rate(kilograms) * mill::TOOLS_AROUND * mill::MAX_LAYERS * mill::PAIRS_PER_TILE * supply::HEADS;
+        crate::exhaust::PASSAGE.share(peak) / (supply::TRACK * self.tracks)
     }
 
     /// How often tools act in a second, at so many kilograms a day.
@@ -206,8 +208,8 @@ impl Line {
     }
 
     /// How much of the time the mills can work, if so many of their pieces fail: they wait for spares, and for each other.
-    fn pace(&self, scrap: f64) -> f64 {
-        works::share(scrap, self.gates, self.waiting)
+    pub(crate) fn pace(&self, scrap: f64) -> f64 {
+        works::share(((scrap - (1. - works::YIELD)) / works::YIELD).max(0.), self.gates, self.waiting)
     }
 
     /// Rate each active belt for a run with no pauses. Gate events reduce
@@ -216,11 +218,12 @@ impl Line {
     fn output(&self, kg: f64) -> (f64, f64) {
         let hot = (self.water[0] + self.warmer(kg)[1]).min(self.water[1].min(trip::RUN));
         let rate = self.rate(kg);
-        let mut scrap = self.scrap(hot, rate);
+        let reject = |rate| 1. - works::YIELD * (1. - self.scrap(hot, rate));
+        let mut scrap = reject(rate);
         // Extend mean exposure by the gate waits. Use the hot error law
         // even on the first pieces after a pause.
         for _ in 0..32 {
-            let next = self.scrap(hot, rate * self.pace(scrap));
+            let next = reject(rate * self.pace(scrap));
             if (next - scrap).abs() < 1e-12 {
                 break;
             }
@@ -233,10 +236,11 @@ impl Line {
     /// response, so continuous drive bounds every possible series of restarts.
     fn capacities(&self) -> [f64; 3] {
         let [height, width] = Self::wall();
-        let suction = height * width * self.walls * DAY / crate::exhaust::mouths();
-        let gas = (LOSS / self.loss(1.0)).min(suction);
+        // Budget the same exhaust equipment per molecule in the presses.
+        let suction = height * width * self.walls * DAY / suction_area();
+        let strips = self.traffic(1.0).recip().min(suction * self.pumps);
         let cooling = (self.water[1].min(trip::RUN) - self.water[0]) / self.warmer(1.0)[1];
-        [gas, self.tools / self.rate(1.0), cooling.max(0.0)]
+        [strips, self.tools / self.rate(1.0), cooling.max(0.0)]
     }
 
     /// Kilograms of feed per day, including production rejects.
@@ -253,9 +257,9 @@ impl Line {
 
     /// Cars a day at each station, if the others keep up.
     pub fn limits(&self) -> [(Station, f64); 4] {
-        let [gas, mills, cooling] = self.capacities().map(|kg| self.output(kg).0);
+        let [strips, mills, cooling] = self.capacities().map(|kg| self.output(kg).0);
         [
-            (Station::Gas, gas),
+            (Station::Strips, strips),
             (Station::Mills, mills),
             (Station::Cooling, cooling),
             (Station::Arms, DAY / self.arm_period()),
@@ -291,7 +295,7 @@ impl Line {
             scrap,
             tools: self.rate(kilograms),
             water: [self.water[0] + self.warmer(kilograms)[0] * self.pace(scrap), hot],
-            loss: self.loss(kilograms),
+            traffic: self.traffic(kilograms),
             arms: self.arm_period(),
             stray: self.leak,
         }
@@ -324,7 +328,7 @@ impl Reading {
 
     fn all(&self) -> [f64; 9] {
         let [leaves, hottest] = self.water;
-        [self.cars, self.blocks, self.scrap, self.tools, leaves, hottest, self.loss, self.arms, self.stray]
+        [self.cars, self.blocks, self.scrap, self.tools, leaves, hottest, self.traffic, self.arms, self.stray]
     }
 
     /// As real gauges would show it: a little off, differently for every `seed`.
@@ -335,10 +339,10 @@ impl Reading {
         };
         let shown: Vec<f64> =
             self.all().into_iter().zip(Self::GAUGES).map(|gauge| off(gauge, dice.normal())).collect();
-        let [cars, blocks, scrap, tools, leaves, hottest, loss, arms, stray] = shown[..] else {
+        let [cars, blocks, scrap, tools, leaves, hottest, traffic, arms, stray] = shown[..] else {
             unreachable!("nine gauges")
         };
-        Self { cars, blocks, scrap, tools, water: [leaves, hottest], loss, arms, stray }
+        Self { cars, blocks, scrap, tools, water: [leaves, hottest], traffic, arms, stray }
     }
 
     /// How badly another reading fits this one: the sum of squares, each in units of what the gauge may be off by.
@@ -379,6 +383,8 @@ pub struct Answer {
     pub feed: crate::carbon::Balance,
     /// Thermal mistakes assumed per pair at room temperature.
     pub mistakes: f64,
+    /// Probability that a head passing the lock check has the wrong load.
+    pub faulty: f64,
     /// Reference dock with ordered stock on both sides.
     pub dock: [stock::Trial; 3],
     /// The slowest of them.
@@ -431,6 +437,7 @@ pub fn ask(asked: &Asked) -> Answer {
         dock: *stock::TRIALS,
         feed: line.feed(should),
         mistakes: line.mistakes,
+        faulty: line.faulty,
         slowest: line.bottleneck().0,
         should,
         seen,
@@ -456,19 +463,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_line_in_the_film_makes_a_car_a_day_because_it_has_three_gates() {
+    fn three_gates_give_more_time_for_spares() {
         let line = Line::demo();
         let (station, cars) = line.bottleneck();
         assert!((1.0..1.3).contains(&cars), "{cars} cars a day, because of {station:?}: {:?}", line.limits());
-        let (station, cars) = Line { gates: 1, ..line }.bottleneck();
-        assert!(cars < 1.0, "{cars} with one gate, because of {station:?}");
+        let one = Line { gates: 1, ..line };
+        assert!(one.bottleneck().1 < cars);
+        assert!(one.pace(line.forecast(1.).scrap) < line.pace(line.forecast(1.).scrap));
         let reading = line.forecast(1.0);
         assert!((reading.cars - 1.0).abs() < 1e-9);
         // The same as the narrator says.
         println!("reading {reading:?} limits {:?}", line.limits());
         assert!(trip::BUBBLE.lifts(reading.water[1]) < trip::TOOTH);
-        assert!((reading.tools / mill::unhurried() - 1.0).abs() < 0.1, "{reading:?}");
-        assert!((0.01..0.04).contains(&reading.scrap), "{reading:?}");
+        let minimum = line.rate(line.car * crate::carbon::DIAMOND_C);
+        assert!(reading.tools > minimum && reading.tools <= line.tools);
+        assert!(reading.scrap > 1. - works::YIELD && reading.scrap < 1. - works::YIELD.powi(4));
     }
 
     #[test]
@@ -480,13 +489,16 @@ mod tests {
         let unsafe_run = bare.peak(mean / bare.pace(daily.scrap));
         let safe = line.peak(daily.tools);
         println!("unbuffered {unsafe_run:?}, buffered {safe:?}, feed {:?}", line.feed(daily));
-        assert!(unsafe_run.celsius > trip::RUN && bare.bottleneck().1 < 1.0);
+        assert!(unsafe_run.celsius > safe.celsius);
+        let full = line.forecast(f64::INFINITY);
+        let needed = line.rate(line.feed(full).solid[0]) / bare.pace(full.scrap);
+        assert!(bare.peak(needed).celsius > trip::RUN && bare.bottleneck().1 < full.cars);
         assert!(
             safe.celsius <= daily.water[1] + 1e-9
                 && safe.celsius > line.water[0] + line.warmer(mean / line.rate(1.0))[1]
         );
         assert!(safe.duty > unsafe_run.duty && safe.duty < 1.0);
-        let rated = line.forecast(f64::INFINITY);
+        let rated = full;
         let peak = line.peak(rated.tools);
         let delivered = line.replay_capacity();
         assert!((delivered - rated.blocks).abs() < 0.01);

@@ -24,7 +24,7 @@ function table(body: HTMLElement, ...titles: string[]) {
 }
 
 export function machine(facts: Facts, steps: Step[]): HTMLElement[] {
-  const { exhaust, roller, warm: [cold, hot] } = facts;
+  const { exhaust, drum, warm: [cold, hot] } = facts;
   const cuts = steps.find((s) => s.closing)!.closing!;
   const highest = Math.max(...cuts.flatMap((cut) => {
     const { first, second } = hills(cut, 0);
@@ -38,13 +38,13 @@ export function machine(facts: Facts, steps: Step[]): HTMLElement[] {
   const whole = make("dd", {});
   const score = make("dd", {});
   const deadline = make("b", {});
-  let [force, speed, kelvin, caps] = [0, roller.daily, hot, 1];
+  let [force, speed, kelvin, caps] = [0, drum.daily, hot, 1];
   let off = SPREAD;
-  let keeps = steps[0]!.hold!;
-  const scale = () => roller.daily / speed;
+  let keeps = drum.binding;
+  const scale = () => drum.daily / speed;
   const close = () => {
     // No handle remains after withdrawal. A proposed push must work within contact.
-    const available = scale() * (force ? facts.stays : roller.pitch);
+    const available = scale() * (force ? facts.stays : drum.pitch);
     write(deadline, force ? `At most ${time(available)} under the tool` : `${time(available)} until the next drum`);
     times.replaceChildren(...cuts.flatMap((cut) => {
       const hill = hills(cut, force);
@@ -62,14 +62,19 @@ export function machine(facts: Facts, steps: Step[]): HTMLElement[] {
   };
   const renew = () => {
     const stays = scale() * facts.stays;
-    const waits = scale() * roller.waits;
+    const waits = scale() * drum.waits;
     const forceNeeded = requiredPush(cuts, cold, exhaust.missed, stays);
-    write(proposal, `In the film the tool has left. Suppose it stays and pushes. We subtract the force times the distance the pair moves down. To finish both gaps at ${cold - ZERO_C} °C in ${time(stays)} would take about ${rounded(forceNeeded, 3)} nN. We have no tested grip for that.`);
-    const rows = states(steps, { stays, roller: { ...roller, waits }, exhaust }, keeps, caps);
+    const { peaks, short } = steps.find(step => step.peaks) ?? {};
+    const reset = steps.find(step => step.reset)?.reset;
+    write(proposal, `On the small pieces we subtract the push times the distance moved. Finishing both gaps at ${cold - ZERO_C} °C in ${time(stays)} would take about ${rounded(forceNeeded, 3)} nN. In a separate slab trial, the gap closed during placement and release.` +
+      (peaks ? ` The gap took ${rounded(peaks[2]!, 3)} nN. The first two presses reached ${rounded(Math.max(...peaks), 3)} nN against a limit of ${drum.force} nN.` : "") +
+      (short ? ` Stopping 0.10 Å sooner gave ${rounded(short[0]!, 3)} nN on the first. On the second, one lower bond stayed open at the first lift at both shorter stops.` : "") +
+      (reset ? ` Pulling a taker free averaged ${rounded(reset, 3)} nN over one interval.` : ""));
+    const rows = states(steps, { stays, drum: { ...drum, waits }, exhaust, room: facts.lock.room }, keeps, caps);
     const { round, subset, tests } = assess(rows, kelvin, exhaust.missed, off);
     write(whole, round === null ? "Not known" : percent(round));
     write(score, subset === null ? "Not known" : subset > 0 && subset < 0.0001 ? "<0.01%" : percent(subset));
-    write(clock, `Allow ${time(stays)} per visit. Test the ring and the hold separately over the full ${time(waits)} to the first taker.`);
+    write(clock, `Allow ${time(stays)} per visit. Test closure over ${time(drum.dose)} in the lock. The hold test here covers the ${time(waits)} from seating to the first taker. The strip bench covers the whole journey.`);
     results.replaceChildren(...tests.map(({ name, state, share, limit }) => {
       const visits = "keeps" in state ? 1 : state.visits;
       return make("tr", {}, make("th", { scope: "row" }, name), make("td", {}, String(visits)),
@@ -85,14 +90,14 @@ export function machine(facts: Facts, steps: Step[]): HTMLElement[] {
   close();
   renew();
   return [
-    choice("Assumed speed for one car a day", [`Daily · ${rounded(roller.daily, 4)} Hz`, `No losses · ${rounded(roller.nominal, 4)} Hz`], (i) => {
-      speed = i ? roller.nominal : roller.daily;
+    choice("Assumed speed for one car a day", [`Daily · ${rounded(drum.daily, 4)} Hz`, `No losses · ${rounded(drum.nominal, 4)} Hz`], (i) => {
+      speed = i ? drum.nominal : drum.daily;
       close();
       renew();
     }),
     make("p", {}, make("b", {}, "Can heat close the last two bonds in time?")),
     make("small", {}, `Each bond has a climb in front of it, and can open again. Of ${count(1 / exhaust.missed)} pairs, at most one may be late.`),
-    make("div.mixer.named", {}, slider("Assumed push through the handle", { least: 0, most: roller.force, step: 0.05, value: 0 },
+    make("div.mixer.named", {}, slider("Assumed push through the handle", { least: 0, most: drum.force, step: 0.05, value: 0 },
       (v) => `${rounded(force = v)} nN`, close)),
     make("p", {}, deadline),
     table(times, "Two climbs (eV)", `${hot - ZERO_C} °C`, `${cold - ZERO_C} °C`),
@@ -104,7 +109,7 @@ export function machine(facts: Facts, steps: Step[]): HTMLElement[] {
     make("dl.figures", { "aria-live": "polite" },
       make("div", {}, make("dt", {}, "Whole round"), whole),
       make("div", {}, make("dt", {}, "Listed tests only"), score)),
-    make("small", {}, "The score estimates how likely these energies are to fit the clock. The pocket, both hydrogen removals, landing, lower bonds and reset are outside it."),
+    make("small", {}, "The score estimates how likely these energies are to fit the clock. Capture, inspection, hydrogen transfer to and from the head, landing, lower bonds and reset are outside it."),
     table(results, "Test", "Visits", "Limit (eV)", "Chance"),
     clock,
     make("small", {}, `Limits assume no return or wrong turn. Scores count both. We assume independent errors and add ${rounded(BIAS.r2scan)} or ${rounded(BIAS.pbe0)} eV based on other reactions. The hold also borrows a correction from another calculation.`),

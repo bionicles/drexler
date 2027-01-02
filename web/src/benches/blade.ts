@@ -30,21 +30,21 @@ export interface Joint {
 
 export const FLAT_FACES: Joint = {
   question: "adhesion",
-  asks: "Would that hold blocks together every day?",
+  asks: "Would that help a hand carry a piece?",
   plates: [SILICON, { name: "Diamond", modulus: 1.16e12, long: 0.05, wave: 0.55e-6 }],
   holds: "Adhesion energy per unit area",
   energies: { least: -2.5, most: 0, usual: Math.log10(0.07) },
   blade: 0.05e-3,
   open: "The experiment would infer adhesion from the crack length. Here you set the adhesion.",
 };
-export const LATCHES: Joint = {
+export const GROWN_SEAM: Joint = {
   question: "tough-joints",
   asks: "Would that survive a hard stop?",
-  plates: [SILICON],
+  plates: [FLAT_FACES.plates[1]!],
   holds: "Energy per unit area to tear the joint",
-  energies: { least: -1, most: 2, usual: Math.log10(3) },
+  energies: { least: -1, most: 2, usual: Math.log10(7.18) },
   blade: 0.4e-3,
-  open: "The experiment would measure the energy needed to tear the latches apart. The latches are too small to see here.",
+  open: "Press two bare diamond faces together in vacuum. Split the seam from one edge to measure its strength.",
 };
 /** Chips of silicon often break when they are stretched about so hard, Pa. It depends on how well their edges are made. */
 const CHIPS_BREAK = 3e8;
