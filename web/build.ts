@@ -62,6 +62,7 @@ const assets = {
   round: await packed("round", "assets/bench/round.json"),
   twice: await packed("twice", "assets/bench/twice.json"),
   leaving: await packed("leaving", "assets/bench/leaving.json"),
+  zoo: await packed("zoo", "assets/bench/zoo.json"),
 };
 const posters = {
   light: await publish("poster-light.webp", await read("public/poster-light.webp")),

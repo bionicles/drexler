@@ -12,7 +12,8 @@
   make the right bond. A stiffer support could help.
 - **7 of the 18 sizes look within reach today.** Another 5 would stretch the makers of silicon
   machines. A workshop could start by testing one chamber with parts made elsewhere.
-- **The costs we can count add up to about $8,400 per car.** The first experiments could cost $5.7 million to $20 million.
+- **Gas and electricity add up to about $8,400 per car.** Vacuum equipment, hall and crew cost far more.
+  As planned, a car a day would lose money. The first experiments could cost $5.7 million to $20 million.
   The next steps might cost $170 million to $680 million. We have no construction budget for a working factory.
 
 ## 1. From a drawing to a design with margins
@@ -131,12 +132,53 @@ that takes 72.8 doublings, or about 84 days if every copy works.
 The table charges for the gas the sorter discards. It values the structure at the same price per kilogram as the blocks. It leaves out scrap, fans, water pumps,
 labour, rent, safety, insurance and the cost of developing the machine.
 
+It also leaves out the vacuum equipment, the hall and the crew. They cost more than all of this. The next chapter counts them.
+
 | For the way there | |
 | --- | --- |
 | All experiments in [What would it take?](ROADMAP.md) | $5.7 million to $20 million |
 | From there to a first machine that makes one of its own parts | $170 million to $680 million |
 
-## 5. When to stop
+## 5. Would it earn money?
+
+Everything here supposes that the machine works, which nobody has shown. It leaves out tax, the cost of development
+and the mills themselves, which the line is meant to make.
+
+**Cars, as planned: no.** One car a day would lose about $20 million a year.
+
+| For each car, one a day | Best | Likely | Worst | From |
+| --- | --- | --- | --- | --- |
+| **Sales**, after the dealer's share | $48,000 | $48,000 | $48,000 | published |
+| Acetylene | −$2,500 | −$2,500 | −$2,500 | our model |
+| Electricity | −$6,300 | −$6,300 | −$6,300 | our model |
+| Motors, battery, chips, tyres, glass, seats: bought | −$5,000 | −$10,000 | −$15,000 | guess |
+| Warranty, selling, shipping, office | −$2,900 | −$4,100 | −$5,800 | published, guess |
+| **Left after the costs of each car** | $32,000 | $25,000 | $19,000 |  |
+| Vacuum equipment, which grows with the output | −$12,000 | −$54,000 | −$480,000 | guess |
+| Hall, cooling and power supply | −$5,200 | −$10,000 | −$21,000 | guess |
+| Crew around the clock | −$11,000 | −$17,000 | −$28,000 | guess |
+| **Profit for each car** | $3,500 | −$56,000 | −$510,000 |  |
+| **Profit in a year** | $1.3 million | −$20 million | −$190 million |  |
+
+More cars do not help, because the vacuum equipment grows with the output. In a factory of any size it has to cost
+less than $49 million for each car a day. We expect $100 million. Nine tenths of that are surfaces that catch stray gas, at a guessed
+$100 a square metre. We charge 19 percent of the price of all equipment each year for interest, wear, repairs and insurance.
+
+**Plain diamond: perhaps.** The same factory could sell the 520 tonnes as diamond. It would have to fetch 67 dollars
+a kilogram. Powder recovered from old tools fetches 180, and imported powder 1050.
+
+| Profit in a year | Best | Likely | Worst |
+| --- | --- | --- | --- |
+| Diamond at 180 dollars a kilogram | $77 million | $56 million | −$110 million |
+| Diamond at 1050 dollars a kilogram | $520 million | $490 million | $310 million |
+
+At the lower price, 214 kilograms a day would pay for everything. Two things stand against it. The whole output would be 17 percent
+of all the industrial diamond made in the world, so the price would fall. And our blocks are only 30 nanometres long. Powder for
+grinding needs larger grains, so the blocks have to be joined first.
+
+Before the first sale, the development has to be paid: $170 million to $680 million.
+
+## 6. When to stop
 
 Each result below would end the part of the project that depends on it.
 

@@ -6,7 +6,8 @@ all the way down to single atoms. You can explore the factory in a browser with 
 
 > **This is an open problem, not a finished design.**
 > *Works in calculations without heat:* one tool lays three pairs of carbon atoms side by side on diamond.
-> *Fails so far:* the same at 75 °C. Only 2 of 39 trials ended right.
+> *Fails so far:* the same at 75 °C. Only 2 of 45 trials ended right.
+> *New, at 75 °C:* a whole acetylene molecule landed right in 25 of 25 trials. But there the computer led it down, and no real tool yet.
 > *Wanted:* ideas and checks. Start at [where we are stuck](#where-we-are-stuck), and
 > [open an issue](https://github.com/bionicles/drexler/issues).
 
@@ -42,22 +43,37 @@ for then the seat of the tool gives way by no more than 15 pm. But the aim is a 
 We repeated the last landing at 75 °C with a fast learned model, along
 ten different ways. The gap between two pairs came out right in 1 of 15 trials. Otherwise the pair took hold of a
 neighbour too early, or stayed tied to the tool. Beside only one neighbour, 1 of 12 landed in its place. With hydrogen on the next
-place, and the tool straight, slanted or turned, none of 12 did.
+place, and the tool straight, slanted, turned or held down for longer, none of 18 did.
 The tool moves millions of times too fast in these trials. They show what goes wrong, not how often it
 would. Here is [the list](crates/apm-md/data/trials/warm_row.txt).
 
+### A better way in
+
+Acetylene can keep its two hydrogens until it has landed. Then only two places on the diamond have to be bare. In 25 of 25
+trials at 75 °C it landed right, beside one neighbour or between two, and it stayed when we let go. But a soft guide that
+exists only in the computer led both of its ends. Without any tool, none of 36 molecules shot at the gap landed right.
+Two tool heads that push from above let it slip out sideways, and a germanium tool drops it. You can watch all
+of them in the molecule zoo on the website.
+
+The learned model has an error that matters here. Before the molecule can land it has to get over a hill of energy, and the
+model draws that hill 0.1 to 0.7 eV smaller than better calculations do. So molecules land more easily in
+our trials than they would. It also pushes a molecule under a flat ring the wrong way, so those two heads need another test.
+We are training the model on better calculations now.
+
 ### Where we are stuck
 
-How can a tool lay a pair so that it ends right every time, while the atoms
-shake? Perhaps in rows without gaps, with every next place covered until it is needed. Perhaps with
-another tool, or on silicon first, where laboratories already move single atoms. Ideas are welcome.
+Which real tool can do what the guide does: hold a whole acetylene by both ends, push it over the hill, and let go?
+The best candidate so far holds its two hydrogens between two oxygen atoms and pushes from above with an alcohol group.
+In a fast, rough calculation at -23 °C it closed all four bonds and came away. We have not yet tested it warm.
+Silicon could come first, where laboratories already move single atoms. Ideas are welcome.
 
 ### What else is open
 
 How every tool gets exactly one molecule, in the right shape. How a taker gets rid of its
 hydrogen without too strong a pull. The first layer, the sloping ends and the underside of a block, and how two blocks grow
 together. And who makes the first tools: as far as we know, nobody can yet. Even success would give us
-only solid diamond. We have no recipe for the materials in the motors, batteries or tyres.
+only solid diamond. We have no recipe for building motors, batteries, chips or tyres
+atom by atom. Ordinary ones would do for a small car: by our estimate, 35 kg of motor and gear and 55 kg of battery.
 
 ### We build on others
 

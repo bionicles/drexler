@@ -82,7 +82,7 @@ list under “What's real?”. C-numbers refer to the [claims table](source/radi
 
 **Open.** We cut the car into blocks and weigh each material from its density and how much of the block it fills. The weight changes with the design. For supply and energy estimates we use 1424 kilograms of carbon per car.
 
-- **Missing:** The mills are designed for diamond. Wires, tyres, motors, batteries and computers still need other materials and working designs.
+- **Missing:** The mills are designed for diamond. Nobody has a recipe for building wires, tyres, motors, batteries or computers atom by atom. Ordinary ones would do on paper: a 550 kilogram car could run on a 20 kilowatt motor and an 8 kilowatt-hour battery.
 - **Closes with:** Tools and recipes for graphite-like and rubber-like carbon. A real design for each functional block. Structural analysis of the block lattice, with its joints. And a lighter car.
 
 ### Taking the first blow

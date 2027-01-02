@@ -68,7 +68,8 @@ pub fn hand_cycles(f: &Factory) -> f64 {
 }
 
 // One wall making a full set of new blocks each day.
-static DAILY: std::sync::LazyLock<twin::Reading> = std::sync::LazyLock::new(|| Line::demo().forecast(1.0));
+pub(crate) static DAILY: std::sync::LazyLock<twin::Reading> =
+    std::sync::LazyLock::new(|| Line::demo().forecast(1.0));
 
 /// Seconds from one drum to the next at one car a day.
 pub fn between_drums() -> f64 {
@@ -213,7 +214,7 @@ pub const GAPS: &[Gap] = &[
                 "We cut the car into blocks and weigh each material from its density and how much of the block it fills. The weight changes with the design. For supply and energy estimates we use {CAR:.0} kilograms of carbon per car."
             )
         },
-        missing: "The mills are designed for diamond. Wires, tyres, motors, batteries and computers still need other materials and working designs.",
+        missing: "The mills are designed for diamond. Nobody has a recipe for building wires, tyres, motors, batteries or computers atom by atom. Ordinary ones would do on paper: a 550 kilogram car could run on a 20 kilowatt motor and an 8 kilowatt-hour battery.",
         closes_with: "Tools and recipes for graphite-like and rubber-like carbon. A real design for each functional block. Structural analysis of the block lattice, with its joints. And a lighter car.",
     },
     Gap {

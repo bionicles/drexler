@@ -3,6 +3,7 @@
 use apm_core::{
     Factory,
     body::CAR,
+    business::{self, Basis, Case, Product},
     ladder::{self, FIRST_ARM, Maker, RUNGS, Rung, Size},
     mill::{DAY, MILLS_AT},
     programme::{Belief, CHANGES, Change, Design, EXPERIMENTS, LATER, Limit, QUESTIONS, Question},
@@ -79,6 +80,92 @@ fn rung(rung: &Rung) -> String {
     )
 }
 
+/// Dollars that may be a loss.
+fn signed(sum: f64) -> String {
+    format!("{}{}", if sum < 0.0 { "−" } else { "" }, dollars(sum.abs()))
+}
+
+/// Costs and sales of a factory that makes one car a day, and of the same factory selling diamond.
+fn earns(development: [f64; 2]) -> String {
+    const CASES: [Case; 3] = [Case::Best, Case::Likely, Case::Worst];
+    let yearly = YEAR / DAY;
+    let row = |name: &str, basis: &[Basis], value: &dyn Fn(Case, &Product) -> f64| {
+        let cells = CASES.map(|case| signed(value(case, &Product::car(case)))).join(" | ");
+        let words = basis.iter().map(|basis| match basis {
+            Basis::Calculated => "our model",
+            Basis::Published => "published",
+            Basis::Guess => "guess",
+        });
+        format!("| {name} | {cells} | {} |\n", words.collect::<Vec<_>>().join(", "))
+    };
+    let (ours, known, guess) = (&[Basis::Calculated][..], &[Basis::Published][..], &[Basis::Guess][..]);
+    let table = [
+        row("**Sales**, after the dealer's share", known, &|_, car| car.price),
+        row("Acetylene", ours, &|_, car| -car.running()[0]),
+        row("Electricity", ours, &|_, car| -car.running()[1]),
+        row("Motors, battery, chips, tyres, glass, seats: bought", guess, &|_, car| -car.bought),
+        row("Warranty, selling, shipping, office", &[Basis::Published, Basis::Guess], &|_, car| {
+            -car.share * car.price
+        }),
+        row("**Left after the costs of each car**", &[], &|_, car| car.margin()),
+        row("Vacuum equipment, which grows with the output", guess, &|case, car| -car.vacuum(case)),
+        row("Hall, cooling and power supply", guess, &|case, _| -business::site(case)[0] / yearly),
+        row("Crew around the clock", guess, &|case, _| -business::site(case)[1] / yearly),
+        row("**Profit for each car**", &[], &|case, car| car.profit(yearly, case) / yearly),
+        row("**Profit in a year**", &[], &|case, car| car.profit(yearly, case)),
+    ]
+    .concat();
+    let car = Product::car(Case::Likely);
+    let mass = CAR * yearly;
+    let diamond = |price, case| Product::diamond(price, case).profit(mass, case);
+    let [old, new] = business::POWDER;
+    let powder = Product::diamond(old, Case::Likely);
+    let enough = powder.break_even(Case::Likely).expect("powder earns money in the likely case");
+    format!(
+        "Everything here supposes that the machine works, which nobody has shown. It leaves out tax, the cost of development
+and the mills themselves, which the line is meant to make.
+
+**Cars, as planned: no.** One car a day would lose about {loss} a year.
+
+| For each car, one a day | Best | Likely | Worst | From |
+| --- | --- | --- | --- | --- |
+{table}
+More cars do not help, because the vacuum equipment grows with the output. In a factory of any size it has to cost
+less than {limit} for each car a day. We expect {vacuum}. Nine tenths of that are surfaces that catch stray gas, at a guessed
+${panel} a square metre. We charge 19 percent of the price of all equipment each year for interest, wear, repairs and insurance.
+
+**Plain diamond: perhaps.** The same factory could sell the {tonnes:.0} tonnes as diamond. It would have to fetch {lowest:.0} dollars
+a kilogram. Powder recovered from old tools fetches {old:.0}, and imported powder {new:.0}.
+
+| Profit in a year | Best | Likely | Worst |
+| --- | --- | --- | --- |
+| Diamond at {old:.0} dollars a kilogram | {d0} | {d1} | {d2} |
+| Diamond at {new:.0} dollars a kilogram | {n0} | {n1} | {n2} |
+
+At the lower price, {small:.0} kilograms a day would pay for everything. Two things stand against it. The whole output would be {share:.0} percent
+of all the industrial diamond made in the world, so the price would fall. And our blocks are only 30 nanometres long. Powder for
+grinding needs larger grains, so the blocks have to be joined first.
+
+Before the first sale, the development has to be paid: {development}.
+",
+        loss = dollars(-car.profit(yearly, Case::Likely)),
+        limit = dollars(car.vacuum_limit(Case::Likely)),
+        vacuum = dollars(business::vacuum(Case::Likely)),
+        panel = business::PANEL.at(Case::Likely),
+        tonnes = mass / 1e3,
+        lowest = powder.lowest_price(mass, Case::Likely),
+        d0 = signed(diamond(old, Case::Best)),
+        d1 = signed(diamond(old, Case::Likely)),
+        d2 = signed(diamond(old, Case::Worst)),
+        n0 = signed(diamond(new, Case::Best)),
+        n1 = signed(diamond(new, Case::Likely)),
+        n2 = signed(diamond(new, Case::Worst)),
+        small = enough / yearly,
+        share = 100.0 * mass / business::WORLD,
+        development = between(development),
+    )
+}
+
 fn page() -> String {
     let (drawn, proposed) = (Design::drawn(), Design::proposed());
     let factory = Factory::demo();
@@ -112,7 +199,8 @@ fn page() -> String {
   make the right bond. A stiffer support could help.
 - **{today} of the {all} sizes look within reach today.** Another {stretch} would stretch the makers of silicon
   machines. A workshop could start by testing one chamber with parts made elsewhere.
-- **The costs we can count add up to about {total} per car.** The first experiments could cost {knowledge}.
+- **Gas and electricity add up to about {total} per car.** Vacuum equipment, hall and crew cost far more.
+  As planned, a car a day would lose money. The first experiments could cost {knowledge}.
   The next steps might cost {later}. We have no construction budget for a working factory.
 
 ## 1. From a drawing to a design with margins
@@ -188,12 +276,17 @@ that takes {doublings:.1} doublings, or about {days:.0} days if every copy works
 The table charges for the gas the sorter discards. It values the structure at the same price per kilogram as the blocks. It leaves out scrap, fans, water pumps,
 labour, rent, safety, insurance and the cost of developing the machine.
 
+It also leaves out the vacuum equipment, the hall and the crew. They cost more than all of this. The next chapter counts them.
+
 | For the way there | |
 | --- | --- |
 | All experiments in [What would it take?](ROADMAP.md) | {knowledge} |
 | From there to a first machine that makes one of its own parts | {later} |
 
-## 5. When to stop
+## 5. Would it earn money?
+
+{earns}
+## 6. When to stop
 
 Each result below would end the part of the project that depends on it.
 
@@ -204,6 +297,7 @@ Each result below would end the part of the project that depends on it.
 - A grown seam with a micrometre crack at the edge takes less than {tough:.2} joules per square metre to tear.
 - A chamber the size of a matchbox can't work for a day without help.
 ",
+        earns = earns(after),
         count = QUESTIONS.len(),
         holds_drawn = drawn.answered(),
         holds_proposed = proposed.answered(),

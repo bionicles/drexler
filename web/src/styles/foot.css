@@ -28,6 +28,7 @@
 #intro .source { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 20px; margin-top: 8px; font-size: 13px; color: var(--quiet); }
 #intro .source a { display: inline-flex; min-height: 44px; align-items: center; }
 #intro .source .plain { font-size: 14px; color: var(--ink); }
+#intro .source .more { display: flex; gap: 20px; }
 
 /* The button of the story: a big one, to be pressed. */
 #start { display: flex; align-items: center; gap: 16px; margin-top: 18px; text-align: left; }

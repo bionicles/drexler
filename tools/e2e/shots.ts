@@ -23,6 +23,15 @@ const workshop =
     for (const step of steps) await visit.tab.run(step);
     await Bun.sleep(3500);
   };
+/** The molecule zoo, scrolled to one of its clips. */
+const zoo =
+  (animal: number): Scene =>
+  async (visit) => {
+    await visit.click("#intro [data-zoo]");
+    await visit.tab.until(`document.querySelectorAll("#zoo canvas").length > 0`);
+    if (animal > 1) await visit.tab.run(`document.querySelector("#zoo .animal:nth-child(${animal})").scrollIntoView()`);
+    await Bun.sleep(4000);
+  };
 /** A test bench of the plan, after some of its choices. */
 const bench = (id: string, ...steps: string[]): Scene => benchFrom("start", id, ...steps);
 const benchFrom = (end: "start" | "end", id: string, ...steps: string[]): Scene =>
@@ -142,6 +151,9 @@ export const SCENES: Record<string, Scene> = {
     await visit.click("#intro [data-transcript]");
     await visit.settle();
   },
+  zoo: zoo(1),
+  zoo4: zoo(4),
+  zoo6: zoo(6),
   truth: async (visit) => {
     await visit.goTo(290);
     await visit.click("#open-truth");

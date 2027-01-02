@@ -19,6 +19,7 @@ import { TwinSheet } from "./sheets/twin";
 import { Sheet } from "./sheets/sheet";
 import { fillTranscript } from "./sheets/transcript";
 import { fillTruth } from "./sheets/truth";
+import { Zoo } from "./sheets/zoo";
 import { Sound } from "./sound";
 import { speedMenu } from "./speed";
 import { Stage } from "./stage";
@@ -162,7 +163,7 @@ class Page {
       if (this.mode === "workshop") map.hidden = !map.hidden;
       else contents.toggle();
     });
-    for (const [link, sheet] of [["[data-roadmap]", roadmap], ["[data-transcript]", transcript]] as const) {
+    for (const [link, sheet] of [["[data-roadmap]", roadmap], ["[data-transcript]", transcript], ["[data-zoo]", new Zoo(this.facts)]] as const) {
       for (const button of document.querySelectorAll(link)) button.addEventListener("click", () => sheet.show());
     }
     find("#start").addEventListener("click", () => {

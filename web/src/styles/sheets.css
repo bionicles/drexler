@@ -123,6 +123,15 @@ i.motion { background: var(--teal); }
 .what-if small { flex: 1 0 100%; }
 .supposed li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 0; border-top: 1px solid var(--line); }
 
+/* The zoo */
+.cages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; margin: 14px 0; }
+.animal { padding: 0 14px 14px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.animal canvas { display: block; width: calc(100% + 28px); margin: 0 -14px 10px; border-bottom: 1px solid var(--line); }
+.animal h3 { margin: 0; }
+.ending { margin: 2px 0 6px; font-weight: 600; }
+.ending[data-ending="works"] { color: color-mix(in srgb, var(--ink) 45%, var(--teal)); }
+.ending[data-ending="fails"] { color: color-mix(in srgb, var(--ink) 45%, var(--coral)); }
+
 /* Test benches */
 .trial { margin: 4px 0 14px; }
 .plot-key { margin: 14px 0; }

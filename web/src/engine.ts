@@ -3,7 +3,7 @@
 import init, { App, ask_twin, facts as factsJson, programme as programmeJson, shaken as shakenInEngine } from "../pkg/apm_web.js";
 
 /** Test benches that need a file of their own. */
-type Bench = "joints" | "landing" | "leaving" | "round" | "twice" | "loading";
+type Bench = "joints" | "landing" | "leaving" | "round" | "twice" | "loading" | "zoo";
 
 /** Written into the script by build.ts. */
 declare const ASSETS: Record<"wasm" | "library" | "narration" | Bench, { url: string; size: number }>;
