@@ -77,7 +77,7 @@ type Groups = BTreeMap<(Part, i32, i32), Mesh>;
 /// Cut whole triangles into bins. Split at access edges before calling this.
 fn collect(groups: &mut Groups, source: &Mesh, key: impl Fn(Vec3, Paint) -> Option<((Part, i32, i32), Paint)>) {
     let mut indices = BTreeMap::new();
-    for tri in source.indices.chunks_exact(3) {
+    for tri in source.indices.as_chunks::<3>().0 {
         let center = tri.iter().map(|&i| Vec3::from(source.vertices[i as usize].position)).sum::<Vec3>() / 3.;
         let paint = Paint::ALL[source.vertices[tri[0] as usize].paint[0] as usize];
         let Some((key, paint)) = key(center, paint) else { continue };
